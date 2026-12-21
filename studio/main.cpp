@@ -1,4 +1,5 @@
 #include "core/scene_data.h"
+#include "studio/app_config.h"
 #include "studio/theme.h"
 
 #include <SDL3/SDL.h>
@@ -108,10 +109,16 @@ int main(int argc, char* argv[]) {
     imgui_gpu_info.MSAASamples = SDL_GPU_SAMPLECOUNT_1;
     ImGui_ImplSDLGPU3_Init(&imgui_gpu_info);
 
+    autobot::studio::AppConfigManager app_config;
+    app_config.Load();
+    app_config.ProbePythonEnvironment();
+
     std::cout << "Autobot Lab v" << info.version << " (" << info.platform << ")\n"
               << "GPU Backend: " << gpu_driver << " | Dear ImGui " << IMGUI_VERSION << " (docking)\n"
               << "Logical CPU Cores: " << info.logical_cpu_cores
-              << " | Recommended Instances: " << info.recommended_instances << "\n";
+              << " | Recommended Instances: " << info.recommended_instances << "\n"
+              << "Config File: " << app_config.ConfigFilePath().string() << "\n"
+              << app_config.PythonStatus().SummaryLabel() << "\n";
 
     bool running = true;
     int rendered_frames = 0;

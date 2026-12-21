@@ -31,7 +31,20 @@ endif()
 message(STATUS "Autobot Lab v${PROJECT_VERSION} configuring for ${AUTOBOT_PLATFORM_NAME} (${CMAKE_SYSTEM_PROCESSOR})")
 
 # ------------------------------------------------------------------------------
-# Dependency 1: SDL3 (Static build — Metal on macOS, Vulkan on Linux/Windows)
+# Dependency 1: nlohmann/json (Header-only JSON for core & studio serialization)
+# ------------------------------------------------------------------------------
+set(JSON_BuildTests OFF CACHE INTERNAL "")
+set(JSON_Install OFF CACHE INTERNAL "")
+
+FetchContent_Declare(
+    nlohmann_json
+    URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+FetchContent_MakeAvailable(nlohmann_json)
+
+# ------------------------------------------------------------------------------
+# Dependency 2: SDL3 (Static build — Metal on macOS, Vulkan on Linux/Windows)
 # ------------------------------------------------------------------------------
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
 set(SDL_STATIC ON CACHE BOOL "" FORCE)
@@ -52,7 +65,7 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(SDL3)
 
 # ------------------------------------------------------------------------------
-# Dependency 2: Dear ImGui (docking branch + SDL3 & SDL_GPU backends)
+# Dependency 3: Dear ImGui (docking branch + SDL3 & SDL_GPU backends)
 # ------------------------------------------------------------------------------
 FetchContent_Declare(
     imgui
@@ -94,6 +107,11 @@ target_include_directories(autobot_core
         ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
+target_link_libraries(autobot_core
+    PUBLIC
+        nlohmann_json::nlohmann_json
+)
+
 if(MSVC)
     target_compile_options(autobot_core PRIVATE /W4)
 else()
@@ -105,6 +123,7 @@ endif()
 # ------------------------------------------------------------------------------
 add_executable(autobot_studio
     studio/main.cpp
+    studio/app_config.cpp
 )
 
 target_include_directories(autobot_studio
@@ -115,7 +134,6 @@ target_include_directories(autobot_studio
 target_link_libraries(autobot_studio
     PRIVATE
         autobot_core
-        SDL3::SDL3-static
         imgui_sdl3_gpu
 )
 
