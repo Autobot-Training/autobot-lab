@@ -1,0 +1,147 @@
+# Project Context & Design Decisions: Motor-Agnostic Robotics Studio (`Autobot Lab`)
+
+This document captures the complete architectural decision log, rejected alternatives, physics & RL formulations, IPC/threading mechanics, and implementation guardrails pairing with `ai/ARCHITECTURE.md` and `ai/UI_UX_SPEC.md`.
+
+---
+
+## 1. Product Vision, Lifecycle & Scope
+
+The goal is a lightweight, cross-platform (**Linux, macOS, Windows**) native **C++20** desktop studio built with **Android Studio's project launcher ergonomics** and **Unreal Engine 4's viewport/Blueprint workflow**, stripped of all game-dev bloat and purpose-built for Reinforcement Learning (RL) robotics on mid-range and low-end laptops (**CPU-first**, zero high-end GPU required).
+
+### End-to-End User Workflow
+1. **Welcome Hub (Android Studio Style):** Launch into a clean Project Hub showing recent bot projects (with 3D thumbnails and rig summaries), Python/PyTorch readiness, and one-click **`+ New Bot Project`** or **`Open Folder / .rsim`**. Creating a project immediately creates its self-contained directory on disk.
+2. **Design World & Rig Precisely (Edit Mode):** Sculpt 3D terrain, drop props and A-to-B Trigger Volumes, import a single-mesh or hierarchical `.glb` model, and snap on motor-agnostic **"Just Engine"** actuators, **"Just Sensor"** modules, and **Aero Surfaces** using triangle surface/edge snapping, **Planar/Radial Mirror Symmetry**, and live **CoM / Lift / Thrust vector overlays**.
+3. **Wire Brain & Configure Compute (Blueprint + `⚙ Settings`):** Drag robot parts straight from the Scene Outliner onto the UE4-style Blueprint canvas, expose rich body-frame physical pins, wire layers (`RunningNorm`, `HistoryStack`, `Linear`, custom Python overrides), set **`Parallel Instances (N)`**, **`Physics Hz`**, and **`Brain Hz`** in the right-hand `⚙ Settings` tab, preview live, train in the background without dropping 60 FPS UI smoothness, and click **`Export Brain`** for standalone deployment.
+
+### Scope Boundaries
+* **In Scope (v0.1):** Android Studio-style Welcome Hub, distilled UE4-style 3D Studio Editor, precision symmetry rigging & CoM/Aero overlays, self-contained single-scene save/`.rsim` packaging, native C++ multi-threaded MuJoCo physics core (`Physics Hz` / `Brain Hz` sub-stepping), "Just Engine" & "Just Sensor" suites, crash-isolated Python subprocess worker over Shared Memory IPC, UE4-style Blueprint with part drag-and-drop & one-way Python overrides, 2-Tier (C++ stack + custom Python) rewards, batched PyTorch PPO/SAC training, telemetry/scrubber UI, and standalone Brain export (`.py` + `.pt` + `.onnx` + `io_manifest.json`).
+* **Out of Scope (Phase 2 — leave clean hooks, do not build in v0.1):**
+  * Hardware-specific mid-layer translator mapping abstract policies to physical ESCs/servos/PWM or ROS 2 hardware drivers.
+  * BYO-API Frontier LLM Supervisor (`llm_panel.h`) operating outside the real-time loop for zero-shot Tier-2 Python reward generation, post-run reflection, and curriculum scaling.
+* **Default v0.1 Starter Archetype:** Simple RC plane (`.glb` model with 1 Nose/Tail Thruster + mirrored Aileron Hinges, Elevator Hinge, Rudder Hinge, and Wing Aero Surfaces) flying through sculpted terrain and cylinder tree proxies with wind, drag, and ray sensors active.
+
+### How This Differs from ROS 2 & MoveIt 2
+| Dimension | ROS 2 | MoveIt 2 | Autobot Lab (This Studio) |
+| :--- | :--- | :--- | :--- |
+| **Primary Job** | Hardware messaging middleware (`DDS`, drivers, `ros2_control`) | Classical geometric path planning & IK (OMPL, CHOMP, PILZ) | Interactive 3D physics authoring + parallel RL brain training |
+| **Control Paradigm** | Arbitrary user nodes | Classical search/optimization planners | Learned Neural Networks (PyTorch PPO/SAC via UE4-style Blueprints) |
+| **Best Robot Types** | Deployed physical hardware | Industrial/collaborative robotic arms | Dynamic, unstable, custom bots (planes, drones, walkers, rovers) |
+| **Setup Overhead** | Heavy (Linux-centric, URDF/YAML/launch files) | Requires URDF + SRDF + setup assistant | Zero XML—import `.glb`, snap & mirror engines/sensors, wire & **Train** |
+| **Deployment Link** | Downstream runtime target | Separate classical layer | Upstream brain studio exporting portable `.py` / `.onnx` policies |
+
+---
+
+## 2. Locked Tech Stack & Settled Architectural Decisions (Do Not Revert)
+
+| Area | Chosen Solution | Rejected Alternative | Why We Chose This |
+| :--- | :--- | :--- | :--- |
+| **App Architecture** | Standalone native C++20 app linking `libmujoco` directly | MuJoCo Studio viewer architecture | Full control over Welcome Hub, UE4-style dock layout, precision rigging gizmos, and `.rsim` packaging. |
+| **Physics Engine** | **Native C++ `libmujoco` (3.2.x / 3.3.x+ official prebuilt binaries)** | Python `mujoco` package; or building `libmujoco` from source | Native C++ callbacks (`mjcb_passive`, `mjcb_control`) and C++ thread pools eliminate Python GIL & per-substep overhead. Official prebuilt binaries (`mjSpec` + `mj_multiRay` normals landed in MuJoCo 3.2+) cut initial CMake configure/build time from minutes to seconds. |
+| **Studio $\leftrightarrow$ Python Process Model** | **Crash-Isolated Python Subprocess (`worker_daemon.py`) + Shared Memory IPC** | Embedded Python (`pybind11::embed`) inside `studio` | Arbitrary user Python in custom Blueprint nodes or custom reward scripts can throw, hang, or segfault. Running Python in a child process importing `py_bridge` guarantees **the Studio UI never crashes or loses unsaved scene edits**, avoids GIL contention with the 60 FPS `SDL_GPU` render thread, and streams Live Watch transforms/telemetry over Shared Memory with near-zero latency. |
+| **Windowing & 3D Viewport Renderer** | **`SDL3` + `SDL_GPU` (Native Metal on macOS, Native Vulkan on Linux & Windows) + GLM** | Legacy OpenGL 4.1; Google Filament; or maintaining separate raw Metal + raw Vulkan codebases | Compiles cleanly via CMake `FetchContent` with zero external LunarG Vulkan SDK install required; runs first-class **Metal** on macOS (avoiding Apple's deprecated OpenGL 4.1 translation layer) and **Vulkan** on Linux/Windows (with automatic D3D12 fallback on older budget Windows laptops lacking Vulkan drivers). Supported officially by upstream Dear ImGui (`imgui_impl_sdl3` + `imgui_impl_sdlgpu3`), includes native OS file/folder dialogs (`SDL_ShowOpenFileDialog` / `SDL_ShowOpenFolderDialog`), and needs only ~3 small shaders embedded as MSL + SPIR-V C++ headers. |
+| **3D Model Loader** | **`tinygltf`** (retaining CPU triangle buffers for editor picking) | Assimp | Lightweight header-only glTF 2.0 loader preserving parent-child part trees while keeping CPU-side vertex/index arrays available for exact triangle surface, vertex, and edge-midpoint rigging snaps. |
+| **Core UI, Gizmos & Plots** | **Dear ImGui (`docking`) + ImGuizmo + ImPlot** | Qt / Electron / WebView | Zero bloat, 60 FPS native dockable workspace (`Details` + `⚙ Settings` sibling tabs, Outliner, Viewport, Telemetry) running in <50 MB RAM. |
+| **Node Graph & Code UI** | **`imgui-node-editor` (maintained fork) + `ImGuiColorTextEdit`** | `imnodes` / external editor | Built-in zoom/pan, group boxes, custom pin rendering, pulsing active bezier wires, and instant in-app syntax-highlighted Python overrides. |
+| **Blueprint Input UX** | **UE4 Drag-from-Outliner Part Nodes + Selective Feature Pins + Pin Splitting** | Giant flat list of global state variables | Keeps complex robots clean: users drag a specific wing/sensor/engine onto the canvas, click `+ Add Feature Pin` for body-frame physical signals, and right-click to split/combine vector or symmetry pins. |
+| **Code $\leftrightarrow$ UI Sync** | **One-Way Custom Override** | Two-way Python-to-slider AST parsing | Parsing arbitrary user Python back into sliders is brittle. Once unlocked, custom Python is the permanent source of truth. |
+| **Reward Architecture** | **Two-Tier: Native C++ Modular Stack + Optional Vectorized Python Hook** | Hardcoded task reward OR Python-only sub-step callbacks | Gives beginners instant zero-code slider rewards at native C++ speed while giving robotics engineers (and Phase 2 LLMs) arbitrary PyTorch reward math evaluated once per `Brain Hz` batch step. |
+| **Startup & Packaging** | **Android Studio Welcome Hub + `1 Project = 1 Scene` Folder + `.rsim` (`miniz`)** | Booting into an unsaved blank scene; multi-scene projects | Establishing the project folder upfront eliminates temp-path asset bugs; `recent_projects.json` + `thumbnail.png` makes switching bots effortless. |
+| **Trained Policy Output** | **Standalone Brain Bundle (`policy.py`, `weights.pt`, `policy.onnx`, `io_manifest.json`)** | Studio-locked checkpoint files | Engineers can immediately run trained policies in external Python scripts or lightweight C++/ONNX embedded runtimes with frozen `RunningNorm` stats and documented actuator limits. |
+
+---
+
+## 3. Precision Rigging, Off-Center Wrench Physics & Aero Mechanics
+
+### Exact Attachment Point Mechanics (`mjsSite` + Multi-Part CoM)
+When an engineer attaches a **Thruster** near a wingtip, physics must reflect the exact lever arm:
+1. **Part Mass & Center of Mass:** Each rigged `.glb` part receives an auto-fitted collision proxy (oriented box, capsule, or cylinder) with configurable mass/density. MuJoCo computes the exact composite Center of Mass ($\mathbf{r}_{\text{CoM}}$) and inertia tensor—which we also preview live in Edit Mode as a yellow/black **CoM HUD sphere**.
+2. **Site-Mounted Thrusters:** Every Thruster compiles to an `mjsSite` fixed at the exact local attachment point $\mathbf{r}_{\text{site}}$ and local thrust axis $\hat{\mathbf{u}}_{\text{site}}$ on its owning body, driven by a MuJoCo site-transmission actuator (`gear = [0, 0, 1, 0, 0, 0]` along site $+Z$ or local axis). MuJoCo natively applies both linear force $\mathbf{F} = f \hat{\mathbf{u}}_{\text{site}}$ and exact off-center torque:
+   $$\boldsymbol{\tau} = (\mathbf{r}_{\text{site}} - \mathbf{r}_{\text{CoM}}) \times \mathbf{F}$$
+   Asymmetric thrust or wingtip mounting therefore produces immediate, physically accurate yaw/roll/pitch moments.
+3. **Single-Mesh vs. Multi-Node `.glb` Models:**
+   * **Thrusters**, **Sensors**, and **Aero Surfaces** require only an `mjsSite` frame—so they attach anywhere on *either* a single static mesh (e.g., a one-piece quadcopter frame) or a child sub-mesh.
+   * **Hinge** and **Piston** engines create articulated MuJoCo joints (`mjJNT_HINGE`, `mjJNT_SLIDE`) between a parent body and a child `.glb` sub-mesh node at the snapped hinge pivot/seam.
+
+### Symmetry / Mirror Placement Math
+* Given a robot symmetry plane (default root local `X = 0` sagittal plane with normal $\hat{\mathbf{n}} = (1, 0, 0)$, or $K$-way radial symmetry around root $+Z$):
+  * **Planar reflection** mirrors attachment position $\mathbf{p}' = \mathbf{p} - 2(\mathbf{p}\cdot\hat{\mathbf{n}})\hat{\mathbf{n}}$ and reflects the local thrust/sensor forward & lateral axes across the plane so toe-in/dihedral angles mirror symmetrically.
+  * Mirrored pairs hold a `symmetry_partner_id`: editing physical limits (`F_max`, lag `alpha`, aero coefficients, sensor range/FOV) on either side syncs both automatically, while Blueprint codegen exposes independent `_L` and `_R` pins (or a combinable `[2]` pin).
+
+### Environment & Per-Surface Analytical Aerodynamics (`core/env_fields.h`)
+Injected natively in C++ (`mjcb_passive`) without expensive CFD:
+* **Air Density from Temperature & Altitude:**
+  $$\rho = \frac{P(h)}{R_{\text{specific}} \cdot T(h)}$$
+* **Local Relative Airflow per Aero Surface Site:** Computes local point velocity $\mathbf{v}_{\text{surf}}$ (including angular velocity $\boldsymbol{\omega} \times \mathbf{r}$!) minus local wind + 3D turbulence gust $\mathbf{v}_{\text{wind}}$:
+  $$\mathbf{v}_{\text{rel}} = \mathbf{v}_{\text{surf}} - \mathbf{v}_{\text{wind}}, \quad q = \frac{1}{2}\rho \|\mathbf{v}_{\text{rel}}\|^2$$
+  Decomposes $\mathbf{v}_{\text{rel}}$ into the wing's chord/normal frame to compute Angle of Attack $\alpha$ and Sideslip $\beta$, applying analytical lift $L = q S C_L(\alpha)$ (with post-stall drop-off) and drag $D = q S C_D(\alpha)$ directly at the wing's aerodynamic center site—and caching $(\alpha, \beta, q, \mathbf{v}_{\text{rel}})$ so the engineer can wire them straight into the Blueprint!
+
+### "Just Engine" & "Just Sensor" Hardware Guardrails
+* **"Just Engine" (`Hinge`, `Piston`, `Thruster`):** Enforces `[-F_max, F_max]` saturation and first-order lag integrated at `Physics Hz`:
+  $$\dot{f} = \frac{f_{\text{desired}} - f}{\alpha}$$
+  Exposes current lagged state $f$ as an optional Blueprint input pin so policies can compensate for spool-up/servo transit delay.
+* **"Just Sensor" (`RayFan`, `ConeSonar`, `DopplerRadar`, `Altimeter`):** Uses native `mj_multiRay(..., normal, ...)` (MuJoCo 3.2.x/3.3.x+) with `bodyexclude`, `geomgroup` bitmask (ignoring Trigger Volumes), `min_range` blind zone, `max_range` cutoff, Gaussian noise, random dropout, and `update_hz` decimation.
+
+---
+
+## 4. Timing Decimation, CPU Budget & Shared Memory IPC
+
+### Physics Hz vs. Brain Hz Sub-Stepping
+Real flight/robot controllers run inner physics continuously while neural policies infer at 20–100 Hz. Exposing both in `⚙ Settings` gives massive speedups on low-end CPUs:
+* Default **`Physics Rate`** = `500 Hz` (`dt = 0.002 s`), **`Brain Rate`** = `50 Hz` $\rightarrow$ **`action_repeat = 10`**.
+* For each `runner.step(actions_batch)` call:
+  1. C++ worker threads step their `mjData` fork `10` times in tight native code (updating lag, wind, aero, contacts, and latching any mid-substep crash or Goal Zone entry).
+  2. Raycast sensors execute only on due `update_hz` ticks (e.g., once at the end of the 10 sub-steps).
+  3. Observations, Tier-1 C++ rewards, termination/truncation flags, and rich state tensors write directly into contiguous `[N, ...]` buffers.
+
+### Foreground 60 FPS UI Protection (`Parallel Instances N`)
+* `⚙ Settings` auto-detects `L = std::thread::hardware_concurrency()` and defaults **`Parallel Instances (N)`** to `max(1, L - 2)`.
+* Worker threads default to **Below-Normal OS Thread Priority** (`setpriority` / `QoS_CLASS_UTILITY` on macOS / `THREAD_PRIORITY_BELOW_NORMAL` on Windows) so the foreground `SDL3` + `SDL_GPU` + ImGui UI thread always wins scheduling quanta and stays locked at 60 FPS even during heavy rollouts.
+* When **Live Watch** is enabled, worker `0` paces to real-time 60 FPS and publishes transforms, ray hits, force vectors, and active layer magnitudes into the Shared Memory live slot, while workers `1 .. N-1` run unthrottled headless rollouts.
+
+### Subprocess + Shared Memory Layout (`shm_protocol.h`)
+* **Control Channel (Local Pipe / Domain Socket):** JSON-RPC messages between `studio` (`worker_client.h`) and `trainer/worker_daemon.py` for low-frequency actions (`validate_graph`, `start_train`, `pause_train`, `stop_train`, `sync_settings`, `export_brain`).
+* **Data Plane (Memory-Mapped Shared Memory Segment):**
+  * `LiveWatchFrame` (double-buffered sequence lock): body `xpos`/`xquat` array, sensor ray hit distances/velocities, engine force vectors, current step reward, and layer activation summaries for pulsing Blueprint wires.
+  * `TelemetryRingBuffer`: lock-free SPSC ring of batch metrics (mean reward, episode length, policy/value loss, entropy, steps/sec, action histogram bins).
+  * `TrajectorySnapshot` slots: compact Best Episode and Worst Crash circular buffers for the **Trajectory Scrubber**.
+
+---
+
+## 5. UE4-Style Blueprint Data Model & Codegen
+
+### Decoupled Graph Schema (`scene_data.h` / `project.json`)
+Independent of `imgui-node-editor` headers:
+* **`GraphNode`:** `id`, `type` (`PartInput`, `RunningNorm`, `HistoryStack`, `Linear`, `LayerNorm`, `Dropout`, `GRU`, `LSTM`, `Activation`, `MathOp`, `Concat`, `Split`, `CustomCode`, `EngineOutput`), `source_entity_id` (for `PartInput` / `EngineOutput`), `exposed_features`, `params`, `editor_pos`, `code_body`, `is_custom_override`.
+* **`GraphPin`:** `id`, `node_id`, `name`, `kind` (`Input`/`Output`), `data_type`, `shape` (e.g., `[3]`, `[1]`, `[64]`), `split_parent_id`.
+* **`GraphLink`:** `id`, `start_pin_id`, `end_pin_id`.
+* **`GraphGroup`:** `id`, `label`, `bounds`, `color`, `frozen` (sets `requires_grad = False` on enclosed modules during training).
+
+### Built-In `RunningNorm` & `HistoryStack(k)`
+* **`RunningNorm`:** Maintains Welford running `mean` and `var` buffers (`register_buffer`) updated during rollout collection and frozen automatically during `Export Brain` so mixed physical units (`m`, `m/s`, `rad/s`, `Pa`) never destabilize gradients.
+* **`HistoryStack(k)`:** Maintains a per-fork `[N, k, D]` ring buffer flattened to `[N, k * D]`, giving feed-forward MLPs short-term velocity/acceleration/wind-gust memory on low-end CPUs without recurrent BPTT cost.
+
+---
+
+## 6. Two-Tier Reward & Batched RL Mechanics (`rl_loop.py`, `reward_runner.py`)
+
+### Tier-1 C++ Stack + Tier-2 Vectorized Python Hook
+1. **Tier 1 (`core/reward_terms.h`):** Computes base scalar reward per fork across the `action_repeat` sub-steps:
+   $$r_{\text{base}} = w_{\text{prog}}(d_{t-1} - d_t) + w_{\text{goal}}\mathbb{I}_{\text{goal}} + w_{\text{alive}} - w_{\text{att}}\,\phi_{\text{tilt/spin}} - w_{\text{eff}}\|a_t\|^2 - w_{\text{smooth}}\|a_t - a_{t-1}\|^2 - w_{\text{crash}}\mathbb{I}_{\text{crash}}$$
+2. **Tier 2 (`trainer/reward_runner.py`):** If enabled, passes batched `[N, ...]` PyTorch views of the post-step state dictionary, `actions`, and `base_reward` into the user's `custom_reward(state, actions, base_reward)` function once per `Brain Hz` tick. Validated on **Apply** with dummy `[2, ...]` tensors so shape or key typos are caught immediately in the editor.
+
+### Termination vs. Time-Limit Truncation
+* `parallel_runner` emits **two separate boolean masks**: `terminated` (true physical failure/Kill Zone or one-shot Goal completion) and `truncated` (`episode_time >= max_episode_sec`).
+* In GAE / SAC targets, `truncated` steps bootstrap $V(s_{\text{terminal\_obs}})$ before auto-resetting the fork, preventing artificial value boundary bias on survival tasks.
+
+### Actor-Critic PPO Core Loss
+Users wire only the **Actor** in the Blueprint (`obs -> action_mean` in `[-1, 1]`, paired with learnable log-std $\log \sigma$); `rl_loop.py` auto-constructs the Critic $V(s)$ sharing normalized inputs:
+$$\mathcal{L} = -\mathbb{E}\Big[\min\big(\rho_t(\theta) A_t,\; \text{clip}(\rho_t(\theta), 1-\epsilon, 1+\epsilon) A_t\big)\Big] + c_v \text{MSE}(V_\phi(s_t), R_t) - c_e \mathcal{H}(\pi_\theta(\cdot \mid s_t))$$
+
+---
+
+## 7. Critical Implementation Gotchas
+1. **Cross-Platform `SDL_GPU` Shaders (Metal MSL + Vulkan SPIR-V):** Our 3D robotics viewport only needs ~3 lightweight graphics pipelines (lit heightfield/mesh, unlit 3D debug lines & translucent cones, ground grid). Embed precompiled **MSL** source strings (for macOS Metal) and **SPIR-V** bytecode arrays (for Linux/Windows Vulkan, plus optional DXIL bytecode if Windows D3D12 fallback is triggered) directly in `studio/shaders/` C++ headers so runtime startup requires zero external shader compiler tools (`glslang`/`dxc`/`shaderc`). Also note Metal/Vulkan clip-space NDC (`Z in [0, 1]`, top-left texture UV origin) when configuring `glm::perspectiveZO` (`GLM_FORCE_DEPTH_ZERO_TO_ONE`).
+2. **MuJoCo Global Callback Thread Safety:** `mjcb_passive` and `mjcb_control` are global function pointers invoked concurrently by all $N$ worker threads. Store all per-fork context (`ForkContext*`) in `d->userdata` and read `const SimConfig*` immutably—never mutate global/static variables inside callbacks.
+3. **Fork Compatibility for ImGui Ecosystem:** Pin `SDL3`, `imgui` (`docking`, using built-in `imgui_impl_sdl3` + `imgui_impl_sdlgpu3`), `ImGuizmo`, `implot`, `imgui-node-editor` (maintained docking-compatible fork), and `ImGuiColorTextEdit` to tested tags/commits in CMake `FetchContent`. Note that `ImGuizmo`, `ImPlot`, `imgui-node-editor`, and `ImGuiColorTextEdit` emit pure `ImDrawList` geometry and are 100% graphics-API agnostic across Metal and Vulkan.
+4. **Enforce Headless `core` Target in CMake:** Build `core` as its own CMake target with **only** `libmujoco` and C++20 STL headers linked—if anyone accidentally `#include`s an `SDL3`, Metal, Vulkan, or ImGui header inside `core/`, the build must fail immediately.
+5. **Clean Orphan Cleanup for Subprocess & SHM:** `worker_daemon.py` must monitor parent `studio` heartbeat/pipe EOF so if `studio` is force-killed, the background Python process exits promptly and unlinks its Shared Memory segment.
