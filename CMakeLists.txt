@@ -124,6 +124,8 @@ endif()
 add_executable(autobot_studio
     studio/main.cpp
     studio/app_config.cpp
+    studio/serializer.cpp
+    studio/panels/welcome_panel.cpp
 )
 
 target_include_directories(autobot_studio
