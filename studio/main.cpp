@@ -1,7 +1,11 @@
 #include "core/scene_data.h"
+#include "studio/theme.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_gpu.h>
+#include <imgui.h>
+#include <imgui_impl_sdl3.h>
+#include <imgui_impl_sdlgpu3.h>
 
 #include <cstring>
 #include <iostream>
@@ -16,12 +20,10 @@ SDL_GPUDevice* CreatePreferredGPUDevice() {
         SDL_GPU_SHADERFORMAT_DXIL;
 
 #if defined(AUTOBOT_PLATFORM_MACOS)
-    // First-class Metal backend on macOS
     if (SDL_GPUDevice* dev = SDL_CreateGPUDevice(kFormats, false, "metal")) {
         return dev;
     }
 #else
-    // Prefer Vulkan on Linux and Windows, with automatic fallback (e.g., D3D12 on older Windows drivers)
     if (SDL_GPUDevice* dev = SDL_CreateGPUDevice(kFormats, false, "vulkan")) {
         return dev;
     }
@@ -84,9 +86,30 @@ int main(int argc, char* argv[]) {
         SDL_GPU_SWAPCHAINCOMPOSITION_SDR,
         SDL_GPU_PRESENTMODE_VSYNC);
 
-    const char* gpu_driver = SDL_GetGPUDeviceDriver(gpu_device);
+    const char* raw_driver = SDL_GetGPUDeviceDriver(gpu_device);
+    const std::string gpu_driver = raw_driver ? raw_driver : "unknown";
+
+    // Initialize Dear ImGui context (docking + UE4 dark theme)
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+    io.IniFilename = nullptr;  // Keep project directories clean; layout managed by Studio
+
+    const float pixel_density = SDL_GetWindowPixelDensity(window);
+    const auto fonts = autobot::studio::ConfigureStudioFonts(pixel_density);
+    autobot::studio::ApplyStudioTheme();
+
+    ImGui_ImplSDL3_InitForSDLGPU(window);
+    ImGui_ImplSDLGPU3_InitInfo imgui_gpu_info{};
+    imgui_gpu_info.Device = gpu_device;
+    imgui_gpu_info.ColorTargetFormat = SDL_GetGPUSwapchainTextureFormat(gpu_device, window);
+    imgui_gpu_info.MSAASamples = SDL_GPU_SAMPLECOUNT_1;
+    ImGui_ImplSDLGPU3_Init(&imgui_gpu_info);
+
     std::cout << "Autobot Lab v" << info.version << " (" << info.platform << ")\n"
-              << "GPU Backend: " << (gpu_driver ? gpu_driver : "unknown") << "\n"
+              << "GPU Backend: " << gpu_driver << " | Dear ImGui " << IMGUI_VERSION << " (docking)\n"
               << "Logical CPU Cores: " << info.logical_cpu_cores
               << " | Recommended Instances: " << info.recommended_instances << "\n";
 
@@ -96,6 +119,7 @@ int main(int argc, char* argv[]) {
     while (running) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
+            ImGui_ImplSDL3_ProcessEvent(&event);
             if (event.type == SDL_EVENT_QUIT) {
                 running = false;
             } else if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
@@ -103,6 +127,41 @@ int main(int argc, char* argv[]) {
                 running = false;
             }
         }
+
+        if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) {
+            SDL_Delay(16);
+            continue;
+        }
+
+        ImGui_ImplSDLGPU3_NewFrame();
+        ImGui_ImplSDL3_NewFrame();
+        ImGui::NewFrame();
+
+        // Full-window DockSpace + top status bar verifying theme & GPU backend
+        if (ImGui::BeginMainMenuBar()) {
+            ImGui::PushFont(fonts.ui_regular);
+            ImGui::TextColored(autobot::studio::ThemeTokens::AccentBlue, "AUTOBOT LAB");
+            ImGui::Separator();
+            ImGui::TextDisabled("v%.*s", static_cast<int>(info.version.size()), info.version.data());
+
+            const std::string status_text =
+                "GPU: " + gpu_driver + "  |  " +
+                std::to_string(info.logical_cpu_cores) + " Cores  |  " +
+                std::to_string(static_cast<int>(io.Framerate + 0.5f)) + " FPS";
+            const float text_w = ImGui::CalcTextSize(status_text.c_str()).x;
+            const float avail_w = ImGui::GetContentRegionAvail().x;
+            if (avail_w > text_w + 12.0f) {
+                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + avail_w - text_w - 8.0f);
+            }
+            ImGui::TextColored(autobot::studio::ThemeTokens::AccentGreen, "%s", status_text.c_str());
+            ImGui::PopFont();
+            ImGui::EndMainMenuBar();
+        }
+
+        ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport());
+
+        ImGui::Render();
+        ImDrawData* draw_data = ImGui::GetDrawData();
 
         SDL_GPUCommandBuffer* cmd_buf = SDL_AcquireGPUCommandBuffer(gpu_device);
         if (!cmd_buf) {
@@ -118,14 +177,17 @@ int main(int argc, char* argv[]) {
         }
 
         if (swapchain_tex != nullptr) {
-            // UE4 dark slate clear color (#181A1F)
+            // Mandatory vertex/index upload before starting the SDL_GPU render pass
+            Imgui_ImplSDLGPU3_PrepareDrawData(draw_data, cmd_buf);
+
             SDL_GPUColorTargetInfo color_target{};
             color_target.texture = swapchain_tex;
-            color_target.clear_color = SDL_FColor{0.094f, 0.102f, 0.122f, 1.0f};
+            color_target.clear_color = SDL_FColor{0.082f, 0.090f, 0.106f, 1.0f};
             color_target.load_op = SDL_GPU_LOADOP_CLEAR;
             color_target.store_op = SDL_GPU_STOREOP_STORE;
 
             SDL_GPURenderPass* render_pass = SDL_BeginGPURenderPass(cmd_buf, &color_target, 1, nullptr);
+            ImGui_ImplSDLGPU3_RenderDrawData(draw_data, cmd_buf, render_pass);
             SDL_EndGPURenderPass(render_pass);
         }
 
@@ -138,6 +200,10 @@ int main(int argc, char* argv[]) {
     }
 
     SDL_WaitForGPUIdle(gpu_device);
+    ImGui_ImplSDL3_Shutdown();
+    ImGui_ImplSDLGPU3_Shutdown();
+    ImGui::DestroyContext();
+
     SDL_ReleaseWindowFromGPUDevice(gpu_device, window);
     SDL_DestroyGPUDevice(gpu_device);
     SDL_DestroyWindow(window);

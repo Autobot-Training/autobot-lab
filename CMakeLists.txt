@@ -31,7 +31,7 @@ endif()
 message(STATUS "Autobot Lab v${PROJECT_VERSION} configuring for ${AUTOBOT_PLATFORM_NAME} (${CMAKE_SYSTEM_PROCESSOR})")
 
 # ------------------------------------------------------------------------------
-# Dependency: SDL3 (Static build — Metal on macOS, Vulkan on Linux/Windows)
+# Dependency 1: SDL3 (Static build — Metal on macOS, Vulkan on Linux/Windows)
 # ------------------------------------------------------------------------------
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
 set(SDL_STATIC ON CACHE BOOL "" FORCE)
@@ -50,6 +50,37 @@ FetchContent_Declare(
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 FetchContent_MakeAvailable(SDL3)
+
+# ------------------------------------------------------------------------------
+# Dependency 2: Dear ImGui (docking branch + SDL3 & SDL_GPU backends)
+# ------------------------------------------------------------------------------
+FetchContent_Declare(
+    imgui
+    URL https://github.com/ocornut/imgui/archive/refs/tags/v1.91.9b-docking.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+FetchContent_MakeAvailable(imgui)
+
+add_library(imgui_sdl3_gpu STATIC
+    ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_demo.cpp
+    ${imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_sdlgpu3.cpp
+)
+
+target_include_directories(imgui_sdl3_gpu
+    PUBLIC
+        ${imgui_SOURCE_DIR}
+        ${imgui_SOURCE_DIR}/backends
+)
+
+target_link_libraries(imgui_sdl3_gpu
+    PUBLIC
+        SDL3::SDL3-static
+)
 
 # ------------------------------------------------------------------------------
 # Target 1: autobot_core (Pure C++20 — ZERO SDL3, Metal, Vulkan, or ImGui deps)
@@ -76,10 +107,16 @@ add_executable(autobot_studio
     studio/main.cpp
 )
 
+target_include_directories(autobot_studio
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
 target_link_libraries(autobot_studio
     PRIVATE
         autobot_core
         SDL3::SDL3-static
+        imgui_sdl3_gpu
 )
 
 if(MSVC)
