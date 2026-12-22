@@ -12,6 +12,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(FetchContent)
+include(CTest)
 
 # Platform detection
 if(APPLE)
@@ -65,7 +66,7 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(SDL3)
 
 # ------------------------------------------------------------------------------
-# Dependency 3: Dear ImGui (docking branch + SDL3 & SDL_GPU backends)
+# Dependency 3: Dear ImGui (docking branch — split into pure CPU core & SDL_GPU backend)
 # ------------------------------------------------------------------------------
 FetchContent_Declare(
     imgui
@@ -74,24 +75,32 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(imgui)
 
-add_library(imgui_sdl3_gpu STATIC
+add_library(imgui_core STATIC
     ${imgui_SOURCE_DIR}/imgui.cpp
     ${imgui_SOURCE_DIR}/imgui_demo.cpp
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
     ${imgui_SOURCE_DIR}/imgui_tables.cpp
     ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+)
+
+target_include_directories(imgui_core
+    PUBLIC
+        ${imgui_SOURCE_DIR}
+)
+
+add_library(imgui_sdl3_gpu STATIC
     ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
     ${imgui_SOURCE_DIR}/backends/imgui_impl_sdlgpu3.cpp
 )
 
 target_include_directories(imgui_sdl3_gpu
     PUBLIC
-        ${imgui_SOURCE_DIR}
         ${imgui_SOURCE_DIR}/backends
 )
 
 target_link_libraries(imgui_sdl3_gpu
     PUBLIC
+        imgui_core
         SDL3::SDL3-static
 )
 
@@ -119,7 +128,33 @@ else()
 endif()
 
 # ------------------------------------------------------------------------------
-# Target 2: autobot_studio (Native Desktop Studio Executable)
+# Target 2: studio_ui (Design Tokens, Typography & Reusable Component Library)
+# Pure Dear ImGui — compiles & tests headlessly with zero GPU/Window dependency
+# ------------------------------------------------------------------------------
+add_library(studio_ui STATIC
+    studio/ui/theme.cpp
+    studio/ui/typography.cpp
+    studio/ui/components.cpp
+)
+
+target_include_directories(studio_ui
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+target_link_libraries(studio_ui
+    PUBLIC
+        imgui_core
+)
+
+if(MSVC)
+    target_compile_options(studio_ui PRIVATE /W4)
+else()
+    target_compile_options(studio_ui PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# ------------------------------------------------------------------------------
+# Target 3: autobot_studio (Native Desktop Studio Executable)
 # ------------------------------------------------------------------------------
 add_executable(autobot_studio
     studio/main.cpp
@@ -136,6 +171,7 @@ target_include_directories(autobot_studio
 target_link_libraries(autobot_studio
     PRIVATE
         autobot_core
+        studio_ui
         imgui_sdl3_gpu
 )
 
@@ -143,4 +179,44 @@ if(MSVC)
     target_compile_options(autobot_studio PRIVATE /W4)
 else()
     target_compile_options(autobot_studio PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# ------------------------------------------------------------------------------
+# Target 4: autobot_tests (C++20 doctest Unit + Headless UI Component Suite)
+# ------------------------------------------------------------------------------
+if(BUILD_TESTING)
+    FetchContent_Declare(
+        doctest
+        URL https://github.com/doctest/doctest/archive/refs/tags/v2.4.11.tar.gz
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+    FetchContent_MakeAvailable(doctest)
+
+    add_executable(autobot_tests
+        tests/test_main.cpp
+        tests/test_tokens.cpp
+        tests/test_ui_components.cpp
+        tests/test_core_serializer.cpp
+        studio/serializer.cpp
+    )
+
+    target_include_directories(autobot_tests
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    target_link_libraries(autobot_tests
+        PRIVATE
+            autobot_core
+            studio_ui
+            doctest::doctest
+    )
+
+    if(MSVC)
+        target_compile_options(autobot_tests PRIVATE /W4)
+    else()
+        target_compile_options(autobot_tests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+
+    add_test(NAME autobot_unit_and_ui_tests COMMAND autobot_tests)
 endif()

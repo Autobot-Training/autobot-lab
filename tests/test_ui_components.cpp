@@ -1,0 +1,285 @@
+#include "studio/ui/components.h"
+#include "studio/ui/typography.h"
+#include "tests/ui_test_harness.h"
+
+#include <doctest/doctest.h>
+
+#include <array>
+#include <string_view>
+#include <utility>
+
+using namespace autobot::studio::ui;
+using autobot::tests::HeadlessUiHarness;
+
+TEST_CASE("Typography primitives render all variants and tones without stack leaks") {
+    HeadlessUiHarness ui;
+
+    CHECK(ToUppercaseAscii("Sensor - Doppler_Radar") == "SENSOR - DOPPLER_RADAR");
+
+    for (int wt : {400, 500, 600, 700}) {
+        SetChromeConfig({.ue4_bevel_enabled = true, .button_font_weight = wt});
+        ui.RunFrame([&] {
+            Text(TextVariant::HeadingLg, "Recent Projects (1 Project = 1 Scene)");
+            Text(TextVariant::HeadingSm, "RC Plane Forest A-to-B");
+            Text(TextVariant::CardTitle, "Sensor - Doppler_Radar");
+            Text(TextVariant::Control, "Compile to PyTorch");
+            Text(TextVariant::Body, "Recent Projects");
+            Text(TextVariant::TreeItem, "Doppler_Radar");
+            Text(TextVariant::Label, "Max Range");
+            Text(TextVariant::MonoChip, "+742.5");
+            Text(TextVariant::MonoValue, "18,640 steps/sec");
+            Text(TextVariant::MonoCode, "def forward(self, x):");
+            KeyValueReadout("Reward:", "+742.5", tokens::Success);
+        });
+        CHECK(ui.TotalRenderedVertices() > 0);
+    }
+}
+
+TEST_CASE("UE4 Slate Buttons handle variants, bevel toggle, clicks, and disabled guard") {
+    HeadlessUiHarness ui;
+
+    SUBCASE("All button variants render cleanly in both UE4 Bevel ON and OFF modes") {
+        for (bool bevel : {true, false}) {
+            SetChromeConfig({.ue4_bevel_enabled = bevel, .button_font_weight = 600});
+            ui.RunFrame([&] {
+                Button("Secondary", {.variant = ButtonVariant::Secondary});
+                Button("Primary",   {.variant = ButtonVariant::Primary});
+                Button("Success",   {.variant = ButtonVariant::Success});
+                Button("Warning",   {.variant = ButtonVariant::Warning});
+                Button("Danger",    {.variant = ButtonVariant::Danger});
+                Button("ToggleOn",  {.variant = ButtonVariant::ToggleOn});
+                Button("Ghost",     {.variant = ButtonVariant::Ghost});
+                Button("Small##sm", {.variant = ButtonVariant::Primary, .size = ButtonSize::Sm});
+            });
+            CHECK(ui.TotalRenderedVertices() > 50);
+        }
+    }
+
+    SUBCASE("Enabled button fires on click while disabled button blocks clicks") {
+        ImVec2 enabled_center{};
+        ImVec2 disabled_center{};
+        int enabled_clicks = 0;
+        int disabled_clicks = 0;
+
+        auto render = [&] {
+            if (Button("Compile##en", {.variant = ButtonVariant::Primary, .width = 120.0f, .height = 28.0f})) {
+                ++enabled_clicks;
+            }
+            enabled_center = ImVec2(
+                (ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f,
+                (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f);
+
+            if (Button("Locked##dis", {.variant = ButtonVariant::Primary, .disabled = true, .width = 120.0f, .height = 28.0f})) {
+                ++disabled_clicks;
+            }
+            disabled_center = ImVec2(
+                (ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f,
+                (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f);
+        };
+
+        ui.RunFrame(render);
+        ui.ClickAt(enabled_center, render);
+        CHECK(enabled_clicks == 1);
+
+        ui.ClickAt(disabled_center, render);
+        CHECK(disabled_clicks == 0);
+    }
+
+    SUBCASE("ToggleButton flips state and ToolButton enforces exact 28x26 pixel geometry") {
+        bool bevel_toggle = true;
+        ImVec2 toggle_center{};
+        ImVec2 tool_size{};
+
+        auto render = [&] {
+            ToggleButton("UE4 Bevel", &bevel_toggle, ButtonSize::Sm);
+            toggle_center = ImVec2(
+                (ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f,
+                (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f);
+
+            ToolButton("move_tool", "M", true, "Move");
+            tool_size = ImGui::GetItemRectSize();
+        };
+
+        ui.RunFrame(render);
+        CHECK(tool_size.x == doctest::Approx(tokens::ToolBtnWidth));
+        CHECK(tool_size.y == doctest::Approx(tokens::ToolBtnHeight));
+
+        ui.ClickAt(toggle_center, render);
+        CHECK(bevel_toggle == false);
+    }
+}
+
+TEST_CASE("ModePills, FilterPills, and GeomGroupMaskRow transition state on click") {
+    HeadlessUiHarness ui;
+
+    SUBCASE("ModePills switches between Edit, Preview, and Train") {
+        StudioMode mode = StudioMode::Edit;
+        ImVec2 pills_min{};
+        ImVec2 pills_max{};
+
+        auto render = [&] {
+            ModePills("top_modes", &mode);
+            pills_min = ImGui::GetItemRectMin();
+            pills_max = ImGui::GetItemRectMax();
+        };
+
+        ui.RunFrame(render);
+        const float y_mid = (pills_min.y + pills_max.y) * 0.5f;
+        const float width = pills_max.x - pills_min.x;
+
+        // Click middle segment (PREVIEW)
+        ui.ClickAt(ImVec2(pills_min.x + width * 0.50f, y_mid), render);
+        CHECK(mode == StudioMode::Preview);
+
+        // Click right segment (TRAIN)
+        ui.ClickAt(ImVec2(pills_min.x + width * 0.88f, y_mid), render);
+        CHECK(mode == StudioMode::Train);
+    }
+
+    SUBCASE("FilterPills switches active filter tab") {
+        static constexpr std::array<std::string_view, 3> kTabs = {"All", "Local", "Imported"};
+        int active_tab = 0;
+        ImVec2 bar_min{};
+        ImVec2 bar_max{};
+
+        auto render = [&] {
+            FilterPills("hub_filters", kTabs, &active_tab);
+            bar_min = ImGui::GetItemRectMin();
+            bar_max = ImGui::GetItemRectMax();
+        };
+
+        ui.RunFrame(render);
+        ui.ClickAt(ImVec2(bar_max.x - 18.0f, (bar_min.y + bar_max.y) * 0.5f), render);
+        CHECK(active_tab == 2);
+    }
+
+    SUBCASE("GeomGroupMaskRow toggles individual collision layer bits") {
+        uint32_t mask = 0b00111u;  // bits 0, 1, 2 active (matches HTML Frame 2 default)
+        ImVec2 row_pos{};
+
+        auto render = [&] {
+            row_pos = ImGui::GetCursorScreenPos();
+            GeomGroupMaskRow("sensor_mask", &mask, 5, 200.0f);
+        };
+
+        ui.RunFrame(render);
+        // Bit 3 button sits around 70% across the 200px row
+        ui.ClickAt(ImVec2(row_pos.x + 140.0f, row_pos.y + 11.0f), render);
+        CHECK((mask & (1u << 3u)) != 0u);
+
+        // Bit 0 button sits near left edge
+        ui.ClickAt(ImVec2(row_pos.x + 15.0f, row_pos.y + 11.0f), render);
+        CHECK((mask & 1u) == 0u);
+    }
+}
+
+TEST_CASE("Cards, Panels, Inspector Sliders, Scrubber, Modals, and Toasts work end-to-end") {
+    HeadlessUiHarness ui;
+
+    SUBCASE("PanelHeader, AssetTile, HierarchyTreeRow, Chips, and StatusBar match exact heights") {
+        ImVec2 hdr_sz{};
+        ImVec2 tile_sz{};
+        ImVec2 lock_sz{};
+        ImVec2 sb_sz{};
+
+        ui.RunFrame([&] {
+            PanelHeader("Inspector", "", std::make_pair(std::string_view("Doppler_Radar"), ChipTone::Teal));
+            hdr_sz = ImGui::GetItemRectSize();
+
+            for (ChipTone tone : {ChipTone::Neutral, ChipTone::Blue, ChipTone::Teal, ChipTone::Green,
+                                  ChipTone::Amber, ChipTone::Red, ChipTone::Purple, ChipTone::Orange}) {
+                Chip("+742.5", tone);
+                ImGui::SameLine();
+            }
+            ImGui::NewLine();
+
+            HubNavItem("nav_recent", "Recent Projects", true);
+            HierarchyTreeRow("tree_0", "Environment", 0, tokens::GroupFrozenBorder, false);
+            HierarchyTreeRow("tree_2", "Doppler_Radar", 2, tokens::NodeInputsPin, true);
+
+            AssetTile("tile_plane", ".GLB", tokens::TextSecondary, "RC_Plane.glb");
+            tile_sz = ImGui::GetItemRectSize();
+
+            BlueprintPinDot(tokens::NodeInputsPin, false);
+            BlueprintPinDot(tokens::NodeCustomPin, true);
+            ValidationBanner(true, "OK: Dummy tensor torch.zeros(1, 64) -> [1, 64]");
+            ValidationBanner(false, "Line 12 Shape Error: expected [1, 64], got [1, 32]");
+
+            TrainLockBanner("Scene Editing Locked During Training");
+            lock_sz = ImGui::GetItemRectSize();
+
+            static constexpr std::array<std::pair<std::string_view, std::string_view>, 2> kLeft = {{
+                {"Environment", "Forest A-to-B"},
+                {"Trainer", "PyTorch CPU"},
+            }};
+            static constexpr std::array<StatusBarRightItem, 2> kRight = {{
+                {"Reward", "+742.5", tokens::Success},
+                {"Crashes", "18", tokens::Danger},
+            }};
+            StatusBar(kLeft, kRight);
+            sb_sz = ImGui::GetItemRectSize();
+        });
+
+        CHECK(hdr_sz.y  == doctest::Approx(tokens::PanelHeaderHeight));
+        CHECK(tile_sz.x == doctest::Approx(tokens::AssetTileMinWidth));
+        CHECK(tile_sz.y == doctest::Approx(tokens::AssetTileHeight));
+        CHECK(lock_sz.y == doctest::Approx(tokens::TrainBannerHeight));
+        CHECK(sb_sz.y   == doctest::Approx(tokens::StatusBarHeight));
+    }
+
+    SUBCASE("PropertySliderFloat and ScrubberTrack update values accurately on mouse interaction") {
+        float max_range = 20.0f;
+        int scrub_step = 10;
+        ImVec2 slider_min{}, slider_max{};
+        ImVec2 scrub_min{}, scrub_max{};
+
+        auto render = [&] {
+            CardBox("sensor_card", "Sensor - Doppler_Radar", [&] {
+                PropertySliderFloat("max_range", "Max Range", &max_range, 0.0f, 100.0f, "%.0f m");
+                slider_min = ImGui::GetItemRectMin();
+                slider_max = ImGui::GetItemRectMax();
+            });
+
+            ScrubberTrack("episode_scrub", &scrub_step, 128, false);
+            scrub_min = ImGui::GetItemRectMin();
+            scrub_max = ImGui::GetItemRectMax();
+        };
+
+        ui.RunFrame(render);
+
+        // Drag slider to near its right end
+        const float slider_y = (slider_min.y + slider_max.y) * 0.5f;
+        ui.DragMouse(
+            ImVec2(slider_min.x + 110.0f, slider_y),
+            ImVec2(slider_max.x - 60.0f, slider_y),
+            render);
+        CHECK(max_range > 70.0f);
+
+        // Click exact midpoint of ScrubberTrack -> step ~64 / 128
+        ui.ClickAt(
+            ImVec2((scrub_min.x + scrub_max.x) * 0.5f, (scrub_min.y + scrub_max.y) * 0.5f),
+            render);
+        CHECK(scrub_step >= 62);
+        CHECK(scrub_step <= 66);
+    }
+
+    SUBCASE("ModalCard and ToastManager lifecycle operate cleanly") {
+        bool modal_open = true;
+        ToastManager toast;
+        toast.Show("Compiled BlueprintPolicy(nn.Module)", 0.5f);
+        CHECK(toast.IsVisible());
+
+        ui.RunFrame([&] {
+            ModalCard("export_modal", "Project Package, Export & Reuse", &modal_open, 520.0f,
+                [&] { Text(TextVariant::Body, "Export portable .alab archive"); },
+                [&] { Chip("Package Valid", ChipTone::Green); });
+            toast.Render(0.1f);
+        });
+        CHECK(toast.IsVisible());
+
+        ui.RunFrame([&] {
+            toast.Render(0.6f);
+        });
+        CHECK(!toast.IsVisible());
+    }
+}

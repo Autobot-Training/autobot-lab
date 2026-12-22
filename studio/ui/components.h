@@ -1,0 +1,204 @@
+#pragma once
+
+#include "studio/ui/theme.h"
+#include "studio/ui/tokens.h"
+#include "studio/ui/typography.h"
+
+#include <imgui.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <utility>
+
+namespace autobot::studio::ui {
+
+// ============================================================================
+// 1. Buttons & Viewport Tool Buttons (studio-ui-project.html lines 82-154, 588-601)
+// ============================================================================
+enum class ButtonVariant : uint8_t {
+    Secondary = 0,  // .btn default dark (#232933)
+    Primary,        // .btn-primary (#3B8EEA / UE4 blue bevel)
+    Success,        // .btn-success (#1F7A56, border #2EC486)
+    Warning,        // .btn-warning (#F0A830 / UE4 amber bevel, dark text)
+    Danger,         // .btn-danger (#8F2C2C, border #E55353)
+    ToggleOn,       // .btn-toggle-on (rgba(59,142,234,0.25), border #3B8EEA)
+    Ghost,          // transparent chrome button (e.g. menu links, subtle tabs)
+};
+
+enum class ButtonSize : uint8_t {
+    Md = 0,         // .btn (padding: 5px 10px)
+    Sm,             // .btn-sm (padding: 3px 8px)
+};
+
+struct ButtonProps {
+    ButtonVariant variant = ButtonVariant::Secondary;
+    ButtonSize size = ButtonSize::Md;
+    bool disabled = false;
+    float width = 0.0f;         // 0 = hug text, <0 or >0 = explicit width
+    float height = 0.0f;        // 0 = standard size height
+    const char* tooltip = nullptr;
+};
+
+bool Button(const char* label, const ButtonProps& props = {});
+bool PrimaryButton(const char* label, ButtonSize size = ButtonSize::Md, float width = 0.0f, bool disabled = false);
+bool ToggleButton(const char* label, bool* active, ButtonSize size = ButtonSize::Md, bool disabled = false);
+bool ToolButton(const char* id, const char* short_glyph, bool active, const char* tooltip = nullptr);
+
+// ============================================================================
+// 2. Mode Pills, Segmented Filter Bars & GeomGroup Masks (lines 272-295, 480-483, 621-631)
+// ============================================================================
+enum class StudioMode : uint8_t {
+    Edit = 0,
+    Preview = 1,
+    Train = 2,
+};
+
+bool ModePills(const char* id, StudioMode* active_mode);
+bool FilterPills(const char* id, std::span<const std::string_view> labels, int* active_index);
+bool GeomGroupMaskRow(const char* id, uint32_t* mask_bits, int bit_count = 5, float total_width = 0.0f);
+
+// ============================================================================
+// 3. Semantic Chips, Readout Badges & Viewport HUD Pills (lines 296-306, 425-444, 564-575)
+// ============================================================================
+bool Chip(std::string_view label, ChipTone tone = ChipTone::Neutral, bool clickable = false);
+void HwReadoutPill(std::string_view readout_text);
+void HudPill(const char* id, const std::function<void()>& content);
+
+// ============================================================================
+// 4. Panels, Card Boxes, Dashed Action Cards & Modals (lines 340-380, 507-519, 799-829)
+// ============================================================================
+void PanelHeader(
+    std::string_view title,
+    std::string_view right_mono_sub = "",
+    std::optional<std::pair<std::string_view, ChipTone>> right_chip = std::nullopt);
+
+void CardBox(
+    const char* id,
+    std::string_view uppercase_title,
+    const std::function<void()>& body,
+    const std::function<void()>& header_right = nullptr);
+
+bool DashedActionCard(
+    const char* id,
+    ImVec2 size,
+    std::string_view icon_text,
+    const ImVec4& icon_color,
+    std::string_view title,
+    std::string_view subtitle);
+
+void ModalCard(
+    const char* modal_id,
+    std::string_view title,
+    bool* is_open,
+    float width,
+    const std::function<void()>& body,
+    const std::function<void()>& footer = nullptr);
+
+// ============================================================================
+// 5. Inspector Property Rows & Form Inputs (lines 381-423, 1262-1294, 1482-1498)
+// ============================================================================
+bool PropertySliderFloat(
+    const char* id,
+    std::string_view label,
+    float* value,
+    float v_min,
+    float v_max,
+    const char* value_fmt = "%.2f",
+    float label_width = 84.0f,
+    float value_width = 50.0f);
+
+bool PropertySliderInt(
+    const char* id,
+    std::string_view label,
+    int* value,
+    int v_min,
+    int v_max,
+    const char* value_fmt = "%d",
+    float label_width = 84.0f,
+    float value_width = 50.0f);
+
+bool PropertyInputText(
+    const char* id,
+    std::string_view label,
+    char* buffer,
+    size_t buffer_size,
+    float input_width = 80.0f);
+
+bool PropertySelect(
+    const char* id,
+    std::string_view label,
+    int* current_index,
+    std::span<const char* const> options,
+    float select_width = 96.0f);
+
+void PropertyValue(
+    std::string_view label,
+    std::string_view mono_value,
+    const ImVec4& value_color = tokens::TextPrimary);
+
+bool SearchInput(
+    const char* id,
+    const char* placeholder,
+    char* buffer,
+    size_t buffer_size,
+    float width = 185.0f);
+
+// ============================================================================
+// 6. Navigation, Hierarchy, Assets, Blueprint Chrome, Scrubber & Status/Toast
+// ============================================================================
+bool HubNavItem(const char* id, std::string_view label, bool active);
+
+bool HierarchyTreeRow(
+    const char* id,
+    std::string_view label,
+    int indent_level,
+    const ImVec4& dot_color,
+    bool selected);
+
+bool AssetTile(
+    const char* id,
+    std::string_view category_tag,
+    const ImVec4& category_color,
+    std::string_view asset_name,
+    ImVec2 size = ImVec2(tokens::AssetTileMinWidth, tokens::AssetTileHeight));
+
+void BlueprintPinDot(const ImVec4& pin_color, bool is_error = false);
+void ValidationBanner(bool is_valid, std::string_view message);
+void TrainLockBanner(std::string_view message, const std::function<void()>& right_actions = nullptr);
+
+// Multi-stop reward gradient timeline track with draggable needle (lines 760-780, 1524-1526)
+bool ScrubberTrack(
+    const char* id,
+    int* current_step,
+    int max_steps,
+    bool crash_mode = false);
+
+struct StatusBarRightItem {
+    std::string_view key;
+    std::string_view value;
+    ImVec4 value_color = tokens::TextPrimary;
+};
+
+void StatusBar(
+    std::span<const std::pair<std::string_view, std::string_view>> left_items,
+    std::span<const StatusBarRightItem> right_items);
+
+class ToastManager {
+public:
+    void Show(std::string message, float duration_sec = 2.2f);
+    void Render(float dt_sec);
+    bool IsVisible() const noexcept { return remaining_sec_ > 0.0f && !message_.empty(); }
+    const std::string& CurrentMessage() const noexcept { return message_; }
+
+private:
+    std::string message_;
+    float remaining_sec_ = 0.0f;
+};
+
+}  // namespace autobot::studio::ui
