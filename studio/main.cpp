@@ -2,7 +2,10 @@
 #include "studio/app_config.h"
 #include "studio/panels/welcome_panel.h"
 #include "studio/serializer.h"
-#include "studio/theme.h"
+#include "studio/ui/theme.h"
+#include "studio/ui/tokens.h"
+#include "studio/ui/typography.h"
+#include "studio/workspace.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_gpu.h>
@@ -19,15 +22,11 @@
 
 namespace {
 
-enum class AppMode : uint8_t {
-    Launcher = 0,
-    Studio = 1,
-};
-
 constexpr int kLauncherWidth = 1260;
 constexpr int kLauncherHeight = 780;
 constexpr int kStudioWidth = 1440;
 constexpr int kStudioHeight = 880;
+constexpr int kCaptureFrames = 30;
 
 SDL_GPUDevice* CreatePreferredGPUDevice() {
     constexpr SDL_GPUShaderFormat kFormats =
@@ -54,8 +53,8 @@ void TransitionToStudioWindow(SDL_Window* window, const autobot::core::ProjectDa
         window,
         autobot::studio::ui::tokens::MinStudioWindowWidth,
         autobot::studio::ui::tokens::MinStudioWindowHeight);
+    SDL_SetWindowSize(window, kStudioWidth, kStudioHeight);
     if (!hidden) {
-        SDL_SetWindowSize(window, kStudioWidth, kStudioHeight);
         SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     }
 }
@@ -73,15 +72,56 @@ void TransitionToLauncherWindow(SDL_Window* window, std::string_view version, bo
     }
 }
 
+// Copies a rendered RGBA/BGRA target to a .bmp file (used by --capture).
+bool SaveTextureAsBmp(SDL_GPUDevice* dev, SDL_GPUTexture* tex, SDL_GPUTextureFormat fmt, int w, int h, const std::string& path) {
+    SDL_GPUTransferBufferCreateInfo info{};
+    info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+    info.size = static_cast<Uint32>(w * h * 4);
+    SDL_GPUTransferBuffer* buf = SDL_CreateGPUTransferBuffer(dev, &info);
+    SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(dev);
+    SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(cmd);
+    SDL_GPUTextureRegion src{};
+    src.texture = tex;
+    src.w = static_cast<Uint32>(w);
+    src.h = static_cast<Uint32>(h);
+    src.d = 1;
+    SDL_GPUTextureTransferInfo dst{};
+    dst.transfer_buffer = buf;
+    SDL_DownloadFromGPUTexture(pass, &src, &dst);
+    SDL_EndGPUCopyPass(pass);
+    SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+    SDL_WaitForGPUFences(dev, true, &fence, 1);
+    SDL_ReleaseGPUFence(dev, fence);
+
+    const SDL_PixelFormat pf = fmt == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM ? SDL_PIXELFORMAT_BGRX32 : SDL_PIXELFORMAT_RGBX32;
+    bool ok = false;
+    if (void* px = SDL_MapGPUTransferBuffer(dev, buf, false)) {
+        if (SDL_Surface* surf = SDL_CreateSurfaceFrom(w, h, pf, px, w * 4)) {
+            ok = SDL_SaveBMP(surf, path.c_str());
+            SDL_DestroySurface(surf);
+        }
+        SDL_UnmapGPUTransferBuffer(dev, buf);
+    }
+    SDL_ReleaseGPUTransferBuffer(dev, buf);
+    return ok;
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
     bool smoke_test = false;
     std::string cli_project_path;
+    std::string capture_path;  // --capture out.bmp: render a few hidden frames, save the last one, exit
+    std::string capture_view;  // --view edit|preview|train|blueprint|tokens
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--smoke-test") == 0) {
             smoke_test = true;
+        } else if (std::strcmp(argv[i], "--capture") == 0 && i + 1 < argc) {
+            capture_path = argv[++i];
+            smoke_test = true;
+        } else if (std::strcmp(argv[i], "--view") == 0 && i + 1 < argc) {
+            capture_view = argv[++i];
         } else if (argv[i][0] != '-') {
             cli_project_path = argv[i];
         }
@@ -144,8 +184,8 @@ int main(int argc, char* argv[]) {
     io.IniFilename = nullptr;
 
     const float pixel_density = SDL_GetWindowPixelDensity(window);
-    (void)autobot::studio::ConfigureStudioFonts(pixel_density);
-    autobot::studio::ApplyStudioTheme();
+    (void)autobot::studio::ui::ConfigureTypography(pixel_density);
+    autobot::studio::ui::ApplySlateTheme();
 
     ImGui_ImplSDL3_InitForSDLGPU(window);
     ImGui_ImplSDLGPU3_InitInfo imgui_gpu_info{};
@@ -160,8 +200,17 @@ int main(int argc, char* argv[]) {
 
     autobot::studio::WelcomePanel welcome_panel(app_config, info);
 
-    AppMode app_mode = AppMode::Launcher;
-    std::optional<autobot::core::ProjectData> active_project;
+    std::optional<autobot::studio::StudioWorkspace> workspace;
+    const auto open_workspace = [&](autobot::core::ProjectData project) {
+        TransitionToStudioWindow(window, project, smoke_test);
+        workspace.emplace(std::move(project), app_config, info);
+    };
+    const auto close_workspace = [&] {
+        workspace.reset();
+        app_config.RefreshDiskStatus();
+        welcome_panel.ClearBannerMessage();
+        TransitionToLauncherWindow(window, info.version, smoke_test);
+    };
 
     // Optional CLI direct-open support
     if (!cli_project_path.empty()) {
@@ -174,12 +223,20 @@ int main(int argc, char* argv[]) {
                 loaded.RigSummaryLabel(),
                 loaded.template_id,
                 loaded.sim.parallel_instances);
-            active_project = std::move(loaded);
-            app_mode = AppMode::Studio;
-            TransitionToStudioWindow(window, *active_project, smoke_test);
+            open_workspace(std::move(loaded));
         } else {
             std::cerr << "Warning: Could not open CLI project path '" << cli_project_path << "': " << err << "\n";
         }
+    }
+
+    if (workspace && !capture_view.empty()) {
+        using autobot::studio::WorkspaceView;
+        using autobot::studio::ui::StudioMode;
+        auto& state = workspace->State();
+        if (capture_view == "preview") state.mode = StudioMode::Preview;
+        if (capture_view == "train") state.mode = StudioMode::Train;
+        if (capture_view == "blueprint") state.view = WorkspaceView::Blueprint;
+        if (capture_view == "tokens") state.view = WorkspaceView::Tokens;
     }
 
     // Automated smoke-test hook exercising Welcome Hub -> Create Project -> Studio -> Close Project -> Welcome Hub
@@ -199,11 +256,14 @@ int main(int argc, char* argv[]) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             ImGui_ImplSDL3_ProcessEvent(&event);
-            if (event.type == SDL_EVENT_QUIT) {
-                running = false;
-            } else if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
-                       event.window.windowID == SDL_GetWindowID(window)) {
-                running = false;
+            if (event.type == SDL_EVENT_QUIT ||
+                (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
+                 event.window.windowID == SDL_GetWindowID(window))) {
+                if (workspace) {
+                    workspace->RequestExit(autobot::studio::StudioWorkspace::Exit::Quit);
+                } else {
+                    running = false;
+                }
             }
         }
 
@@ -214,7 +274,7 @@ int main(int argc, char* argv[]) {
 
         // Smoke-test lifecycle transitions across frames
         if (smoke_test && smoke_proj_env && smoke_proj_env[0] != '\0') {
-            if (rendered_frames == 1 && app_mode == AppMode::Launcher) {
+            if (rendered_frames == 1 && !workspace) {
                 autobot::core::ProjectData created;
                 std::string err;
                 if (!autobot::studio::CreateNewProjectOnDisk(
@@ -233,14 +293,9 @@ int main(int argc, char* argv[]) {
                     created.RigSummaryLabel(),
                     created.template_id,
                     created.sim.parallel_instances);
-                active_project = std::move(created);
-                app_mode = AppMode::Studio;
-                TransitionToStudioWindow(window, *active_project, smoke_test);
-            } else if (rendered_frames == 3 && app_mode == AppMode::Studio) {
-                active_project.reset();
-                app_mode = AppMode::Launcher;
-                app_config.RefreshDiskStatus();
-                TransitionToLauncherWindow(window, info.version, smoke_test);
+                open_workspace(std::move(created));
+            } else if (rendered_frames == 3 && workspace) {
+                close_workspace();
             }
         }
 
@@ -248,55 +303,17 @@ int main(int argc, char* argv[]) {
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
 
-        if (app_mode == AppMode::Launcher) {
+        if (!workspace) {
             if (auto chosen = welcome_panel.Render(window, gpu_driver)) {
-                active_project = std::move(*chosen);
-                app_mode = AppMode::Studio;
-                TransitionToStudioWindow(window, *active_project, smoke_test);
+                open_workspace(std::move(*chosen));
             }
-        } else if (active_project.has_value()) {
-            bool request_close_project = false;
-
-            if (ImGui::BeginMainMenuBar()) {
-                if (ImGui::BeginMenu("File")) {
-                    if (ImGui::MenuItem("Save Project", "Cmd+S")) {
-                        std::string err;
-                        autobot::studio::SaveProjectToDisk(*active_project, err);
-                    }
-                    ImGui::Separator();
-                    if (ImGui::MenuItem("Close Project (Welcome Hub)")) {
-                        request_close_project = true;
-                    }
-                    ImGui::EndMenu();
-                }
-
-                ImGui::Separator();
-                ImGui::TextColored(autobot::studio::ThemeTokens::AccentBlue, "%s", active_project->name.c_str());
-                ImGui::TextDisabled(" (%s)", active_project->RigSummaryLabel().c_str());
-
-                const std::string status_text =
-                    std::to_string(active_project->sim.physics_hz) + "/" +
-                    std::to_string(active_project->sim.brain_hz) + " Hz  |  " +
-                    std::to_string(active_project->sim.parallel_instances) + " Inst  |  " +
-                    "GPU: " + gpu_driver + "  |  " +
-                    std::to_string(static_cast<int>(io.Framerate + 0.5f)) + " FPS";
-                const float text_w = ImGui::CalcTextSize(status_text.c_str()).x;
-                const float avail_w = ImGui::GetContentRegionAvail().x;
-                if (avail_w > text_w + 12.0f) {
-                    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + avail_w - text_w - 8.0f);
-                }
-                ImGui::TextColored(autobot::studio::ThemeTokens::AccentGreen, "%s", status_text.c_str());
-                ImGui::EndMainMenuBar();
-            }
-
-            ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport());
-
-            if (request_close_project) {
-                active_project.reset();
-                app_mode = AppMode::Launcher;
-                app_config.RefreshDiskStatus();
-                welcome_panel.ClearBannerMessage();
-                TransitionToLauncherWindow(window, info.version, smoke_test);
+        } else {
+            workspace->Render(window, gpu_driver);
+            using Exit = autobot::studio::StudioWorkspace::Exit;
+            if (workspace->ExitRequested() == Exit::Quit) {
+                running = false;
+            } else if (workspace->ExitRequested() == Exit::ToHub) {
+                close_workspace();
             }
         }
 
@@ -333,12 +350,41 @@ int main(int argc, char* argv[]) {
         SDL_SubmitGPUCommandBuffer(cmd_buf);
 
         ++rendered_frames;
-        const int target_frames = (smoke_proj_env && smoke_proj_env[0] != '\0') ? 5 : 3;
+        const int target_frames = !capture_path.empty() ? kCaptureFrames
+            : (smoke_proj_env && smoke_proj_env[0] != '\0') ? 5 : 3;
+        if (!capture_path.empty() && rendered_frames == kCaptureFrames) {
+            const int w = static_cast<int>(draw_data->DisplaySize.x * draw_data->FramebufferScale.x);
+            const int h = static_cast<int>(draw_data->DisplaySize.y * draw_data->FramebufferScale.y);
+            SDL_GPUTextureCreateInfo ti{};
+            ti.type = SDL_GPU_TEXTURETYPE_2D;
+            ti.format = imgui_gpu_info.ColorTargetFormat;
+            ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+            ti.width = static_cast<Uint32>(w);
+            ti.height = static_cast<Uint32>(h);
+            ti.layer_count_or_depth = 1;
+            ti.num_levels = 1;
+            SDL_GPUTexture* target = SDL_CreateGPUTexture(gpu_device, &ti);
+            SDL_GPUCommandBuffer* cap = SDL_AcquireGPUCommandBuffer(gpu_device);
+            Imgui_ImplSDLGPU3_PrepareDrawData(draw_data, cap);
+            SDL_GPUColorTargetInfo ct{};
+            ct.texture = target;
+            ct.load_op = SDL_GPU_LOADOP_CLEAR;
+            ct.store_op = SDL_GPU_STOREOP_STORE;
+            SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cap, &ct, 1, nullptr);
+            ImGui_ImplSDLGPU3_RenderDrawData(draw_data, cap, pass);
+            SDL_EndGPURenderPass(pass);
+            SDL_SubmitGPUCommandBuffer(cap);
+            if (!SaveTextureAsBmp(gpu_device, target, ti.format, w, h, capture_path)) {
+                std::cerr << "Capture failed: " << SDL_GetError() << "\n";
+            }
+            SDL_ReleaseGPUTexture(gpu_device, target);
+        }
         if (smoke_test && rendered_frames >= target_frames) {
             running = false;
         }
     }
 
+    workspace.reset();
     SDL_WaitForGPUIdle(gpu_device);
     ImGui_ImplSDL3_Shutdown();
     ImGui_ImplSDLGPU3_Shutdown();

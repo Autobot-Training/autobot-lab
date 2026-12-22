@@ -1,0 +1,58 @@
+#pragma once
+
+#include "core/scene_data.h"
+#include "studio/ui/components.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace autobot::studio {
+
+enum class EditTool : uint8_t { Move, Rotate, Scale, Raise, Lower, Smooth, PlaceTree, Trigger };
+enum class WorkspaceView : uint8_t { Scene, Blueprint, Tokens };
+
+// Selection ids that are not scene entities.
+inline constexpr const char* kSelectEnvironment = "@environment";
+inline constexpr const char* kSelectTerrain = "@terrain";
+inline constexpr const char* kSelectRobot = "@robot";
+
+// Everything the panels share: the open project, selection, tool and undo history.
+class Editor {
+public:
+    explicit Editor(core::ProjectData opened);
+
+    core::ProjectData project;
+    ui::StudioMode mode = ui::StudioMode::Edit;
+    WorkspaceView view = WorkspaceView::Scene;
+    EditTool tool = EditTool::Move;
+    std::string selected = kSelectEnvironment;
+    ui::ToastManager toast;
+
+    // Call after every edit to `project`.
+    void Changed() { ++revision_; }
+    uint64_t Revision() const noexcept { return revision_; }
+    bool Dirty() const noexcept { return revision_ != saved_revision_; }
+
+    bool Save();
+
+    // Call once per frame. While `interacting` (a slider or gizmo is held) edits are merged into
+    // one undo step.
+    void TickHistory(bool interacting);
+    bool CanUndo() const noexcept { return !undo_.empty(); }
+    bool CanRedo() const noexcept { return !redo_.empty(); }
+    void Undo();
+    void Redo();
+
+private:
+    void Restore(std::vector<core::ProjectData>& from, std::vector<core::ProjectData>& to);
+
+    uint64_t revision_ = 1;
+    uint64_t saved_revision_ = 1;
+    uint64_t snapshot_revision_ = 1;
+    core::ProjectData snapshot_;
+    std::vector<core::ProjectData> undo_;
+    std::vector<core::ProjectData> redo_;
+};
+
+}  // namespace autobot::studio

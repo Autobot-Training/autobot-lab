@@ -175,6 +175,10 @@ add_executable(autobot_studio
     studio/serializer.cpp
     studio/package.cpp
     studio/panels/welcome_panel.cpp
+    studio/panels/tokens_panel.cpp
+    studio/file_dialogs.cpp
+    studio/editor.cpp
+    studio/workspace.cpp
 )
 
 target_include_directories(autobot_studio
@@ -214,10 +218,15 @@ if(BUILD_TESTING)
         tests/test_core_serializer.cpp
         tests/test_scene_package.cpp
         tests/test_welcome_panel.cpp
+        tests/test_workspace.cpp
         studio/app_config.cpp
         studio/serializer.cpp
         studio/package.cpp
         studio/panels/welcome_panel.cpp
+        studio/panels/tokens_panel.cpp
+        studio/file_dialogs.cpp
+        studio/editor.cpp
+        studio/workspace.cpp
     )
 
     target_include_directories(autobot_tests
