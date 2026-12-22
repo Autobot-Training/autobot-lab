@@ -48,7 +48,8 @@ private:
     bool HandleGizmo(Editor& ed);
     void HandleCamera(bool hovered);
     void HandleDrop(Editor& ed, const std::optional<Ray>& ray);
-    void Focus(const core::ProjectData& p, const ScenePoses& poses, const std::string& id);
+    // The current view moved to frame `id`, or the default view if there is nothing to frame.
+    OrbitCamera FocusOn(const core::ProjectData& p, const ScenePoses& poses, const std::string& id) const;
 
     struct GpuModel {
         std::shared_ptr<const GlbModel> source;
@@ -64,6 +65,7 @@ private:
     uint64_t terrain_revision_ = 0;
     ImVec2 origin_{}, size_{};
     bool framed_ = false;
+    CameraGlide glide_;
     int drag_button_ = -1;
 };
 

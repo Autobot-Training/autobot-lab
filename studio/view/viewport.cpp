@@ -257,10 +257,12 @@ std::string Viewport::Pick(const core::ProjectData& p, const ScenePoses& poses, 
     return best;
 }
 
-void Viewport::Focus(const core::ProjectData& p, const ScenePoses& poses, const std::string& id) {
+OrbitCamera Viewport::FocusOn(const core::ProjectData& p, const ScenePoses& poses, const std::string& id) const {
     const auto look = [&](const core::Vec3& at, float radius) {
-        camera.target = ToGlm(at);
-        camera.distance = std::max(0.5f, radius * 4.0f);
+        OrbitCamera to = camera;
+        to.target = ToGlm(at);
+        to.distance = std::max(0.5f, radius * 4.0f);
+        return to;
     };
     const auto part_radius = [&](const core::RobotPart& part) { return core::Length(ScaledExtents(part.half_extents, part.transform.scale)); };
     if (id == kSelectRobot && !p.parts.empty()) {
@@ -287,7 +289,7 @@ void Viewport::Focus(const core::ProjectData& p, const ScenePoses& poses, const 
     if (const auto ref = core::FindEntity(p, id); ref && ref->kind == core::EntityKind::Container) {
         return look(core::EntityFrame(p, id)->pos, 2.0f);
     }
-    camera = OrbitCamera{};
+    return {};
 }
 
 bool Viewport::HandleGizmo(Editor& ed) {
@@ -382,8 +384,9 @@ void Viewport::EditFrame(Editor& ed) {
     ScenePoses poses = EditPoses(p);
     if (!framed_) {
         framed_ = true;
-        if (!poses.parts.empty()) Focus(p, poses, kSelectRobot);
+        if (!poses.parts.empty()) camera = FocusOn(p, poses, kSelectRobot);
     }
+    glide_.Step(camera, std::min(ImGui::GetIO().DeltaTime, 0.05f));  // still a glide after a slow frame
     BeginScene(p, ed.Revision());
     if (const ImTextureID tex = renderer_.ViewTexture()) {  // drawn first, so the handles sit on top
         ImGui::GetWindowDrawList()->AddImage(tex, origin_, ImVec2(origin_.x + size_.x, origin_.y + size_.y));
@@ -408,6 +411,8 @@ void Viewport::EditFrame(Editor& ed) {
     }
     if (!on_gizmo) HandleDrop(ed, ray);
     HandleCamera(hovered || on_gizmo);
+    // Taking hold of the camera or a handle ends a focus move.
+    if (drag_button_ >= 0 || ImGuizmo::IsUsing() || (hovered && ImGui::GetIO().MouseWheel != 0)) glide_.Stop();
 
     if (ray && clicked && !ImGui::GetIO().KeyAlt) {
         const float t = RaycastTerrain(p, *ray);
@@ -433,7 +438,7 @@ void Viewport::EditFrame(Editor& ed) {
     }
     poses = EditPoses(p);  // an edit above may have added or moved entities
     if ((hovered || on_gizmo) && !ImGui::GetIO().WantTextInput && ImGui::GetIO().KeyMods == ImGuiMod_None) {
-        if (ImGui::IsKeyPressed(ImGuiKey_F, false)) Focus(p, poses, ed.selected);
+        if (ImGui::IsKeyPressed(ImGuiKey_F, false)) glide_.Start(camera, FocusOn(p, poses, ed.selected));
         if (ImGui::IsKeyPressed(ImGuiKey_W, false)) ed.tool = EditTool::Move;
         if (ImGui::IsKeyPressed(ImGuiKey_E, false)) ed.tool = EditTool::Rotate;
         if (ImGui::IsKeyPressed(ImGuiKey_R, false)) ed.tool = EditTool::Scale;

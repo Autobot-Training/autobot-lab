@@ -2,6 +2,7 @@
 
 #include "studio/view/mesh.h"
 
+#include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
@@ -43,6 +44,41 @@ struct OrbitCamera {
         const glm::vec3 p0 = glm::vec3(a) / a.w, p1 = glm::vec3(b) / b.w;
         return {p0, glm::normalize(p1 - p0)};
     }
+};
+
+// A short move from one view to another: fast at first, then settling.
+class CameraGlide {
+public:
+    static constexpr float kSeconds = 0.25f;
+
+    void Start(const OrbitCamera& from, const OrbitCamera& to) {
+        from_ = from;
+        to_ = to;
+        // Turn the short way round.
+        from_.yaw = to.yaw + std::remainder(from.yaw - to.yaw, glm::two_pi<float>());
+        time_ = 0;
+    }
+    void Stop() { time_ = kSeconds; }
+    bool Active() const { return time_ < kSeconds; }
+
+    void Step(OrbitCamera& camera, float dt) {
+        if (!Active()) return;
+        time_ += dt;
+        if (!Active()) {
+            camera = to_;
+            return;
+        }
+        const float left = 1.0f - time_ / kSeconds;
+        const float t = 1.0f - left * left * left;
+        camera.target = glm::mix(from_.target, to_.target, t);
+        camera.yaw = glm::mix(from_.yaw, to_.yaw, t);
+        camera.pitch = glm::mix(from_.pitch, to_.pitch, t);
+        camera.distance = from_.distance * std::pow(to_.distance / from_.distance, t);  // even zoom speed
+    }
+
+private:
+    OrbitCamera from_, to_;
+    float time_ = kSeconds;
 };
 
 }  // namespace autobot::studio

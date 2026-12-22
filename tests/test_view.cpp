@@ -89,5 +89,38 @@ TEST_CASE("Viewport mouse input selects, places, orbits, pans and zooms") {
     ed.selected = box;
     io.AddKeyEvent(ImGuiKey_F, true);
     ui.RunFrame(draw);
-    CHECK(glm::length(view.camera.target - glm::vec3(0, 0, 1)) < 1e-4f);
+    // F glides there, getting closer every frame, and arrives within the set time.
+    const auto off = [&] { return glm::length(view.camera.target - glm::vec3(0, 0, 1)); };
+    const float start = off();
+    ui.RunFrame(draw);
+    CHECK(off() < start);
+    CHECK(off() > 0.01f);
+    for (int i = 0; i < 16; ++i) ui.RunFrame(draw);
+    CHECK(off() < 1e-4f);
+
+    // Taking the camera part way stops the glide where it is.
+    view.camera.target = {20, 0, 1};
+    io.AddKeyEvent(ImGuiKey_F, false);
+    ui.RunFrame(draw);
+    io.AddKeyEvent(ImGuiKey_F, true);
+    for (int i = 0; i < 3; ++i) ui.RunFrame(draw);
+    drag(ImGuiMouseButton_Right);
+    const float stopped = off();
+    CHECK(stopped > 0.01f);
+    for (int i = 0; i < 20; ++i) ui.RunFrame(draw);
+    CHECK(off() == stopped);
+}
+
+TEST_CASE("A camera glide turns the short way round") {
+    OrbitCamera from, to;
+    from.yaw = 3.0f + 4 * glm::pi<float>();
+    to.yaw = -3.0f;
+    CameraGlide glide;
+    glide.Start(from, to);
+    OrbitCamera cam = from;
+    glide.Step(cam, 0.05f);
+    CHECK(std::abs(cam.yaw - to.yaw) < 0.3f);
+    glide.Step(cam, 1.0f);
+    CHECK(cam.yaw == to.yaw);
+    CHECK(!glide.Active());
 }
