@@ -22,7 +22,6 @@
 | **Frame 4: Blueprint & Code Modal** | `lines 635–728`, `905–988`, `1367–1464`, `1673–1702` | `#frame-blueprint`, `.bp-bar`, `.bp-canvas`, `.bp-group`, `.bp-node`, `.pin-row`, `#code-modal`, `.banner-err/.banner-ok` | `studio/panels/blueprint_panel.h` |
 | **Frame 5: Train Mode & Scrubber** | `lines 729–790`, `1466–1555`, `2278–2310` | `#frame-train`, `.train-banner`, `.train-left`, `.headless-cover`, `.scrubber`, `.scrub-track`, `.train-right` | `studio/panels/training_panel.h`, `settings_panel.h` |
 | **Frame 6: Package, Export & Reuse** | `lines 791–862`, `1557–1615` | `#frame-export`, `.modal-card`, `.tree-box`, `.exp-grid`, `.reuse-item` | `studio/serializer.h`, `brain_exporter.py` |
-| **Frame 7: Design Tokens & Gallery** | `lines 863–904`, `1617–1655`, `2312–2389` | `#frame-tokens`, `.swatch-grid`, `.btn-gallery`, `#toast` (`lines 990–1008`) | `studio/ui/tokens.h`, `studio/ui/components.h` |
 
 ---
 
@@ -77,7 +76,7 @@ Matches `docs/design/studio-ui-project.html` (`lines 8–59` and Frame 7 `TOKENS
 * **Canonical Bar & Panel Dimensions:**
   * `#menu-bar`: `36px` H | `#status-bar`: `24px` H | `.panel-hdr`: `27px` H | `.modal-hdr`: `35px` H | `.train-banner`: `30px` H | `.bp-bar`: `36px` H
   * `.hub-sidebar`: `220px` W | `.hierarchy`: `225px` W | `.inspector`: `290px` W | `.train-left`: `258px` W | `.train-right`: `292px` W
-  * `.cb-dock`: `220px` H (`.cb-tree`: `168px` W, `.cb-tile`: `112+ x 90`) | `.mini-bp`: `148px` H | `.scrubber`: `142px` H (`.scrub-track`: `24px` H) | `.tool-btn`: `28x26`.
+  * `.cb-dock`: `220px` H by default, resizable (`.cb-tree`: `168px` W, `.cb-tile`: `112+ x 90`) | `.mini-bp`: `148px` H | `.scrubber`: `142px` H (`.scrub-track`: `24px` H) | `.tool-btn`: `28x26`.
 
 ---
 
@@ -114,7 +113,7 @@ All Studio views assemble exclusively from these tested building blocks:
 
 ## 4. Screen Workflows, Precision Rigging & Blueprint Feature Catalog
 
-### A. Seven Canonical Screens (`docs/design/studio-ui-project.html`)
+### A. Six Canonical Screens (`docs/design/studio-ui-project.html`)
 1. **Frame 1 — Project Hub (`lines 1073–1198`):** 3-column recent project thumbnail cards (`All | Local | Imported` filter + search), dashed `+ Create New Project from Template` and `Import .alab Project` tiles, and 3-column `Starter Templates` (`Aerial RC Flight`, `Ground Rover Maze`, `Blank 1-Scene Project`).
 2. **Frame 2 — Edit Mode (`lines 1200–1297`):** Left `Hierarchy` (`Environment`, `Terrain`, `Spawn Point A`, `Goal Zone B`, `Kill Zone`, `Obstacles/Trees`, `Robot` parts/actuators/sensors), center 3D Viewport with top `.vp-hud` + left vertical `.float-tools` (`Move`, `Rotate`, `Scale`, `Raise`, `Lower`, `Smooth`, `Place Tree`, `Trigger Volume`) + bottom `Content Browser` (folder tree, breadcrumbs, search, type filter, Grid/List; double-click or drag to add; `studio/panels/content_browser.h`), and right `Inspector` (context properties + `GeomGroup Mask` + `Terrain Brush` + `Environment Fields`).
    * **Precision Rigging Extensions:** Triangle surface/edge/vertex snapping, Planar/Radial **Mirror Symmetry** (`Wing_L` $\leftrightarrow$ `Wing_R`), and toggleable CoM / Thrust Line-of-Action / Aero Lift HUD overlays.
@@ -122,7 +121,6 @@ All Studio views assemble exclusively from these tested building blocks:
 4. **Frame 4 — Blueprint & Code (`lines 1367–1464`, `#code-modal` `lines 1673–1702`):** `+ Add Node`, `Auto-Layout`, `Validate Graph`, `Compile to PyTorch`, validation status chip (`Graph Valid` / `N Shape Errors`), zoom controls (`- / 100% / + / Fit`), `24px`/`120px` dual grid, trainable/frozen Group Boxes (`Navigation Core [TRAINABLE]`, `Wing Stabilizer [FROZEN]`), category-colored nodes (`Inputs`, `Core Layers`, `Activations`, `Custom`, `Engine Outputs`), red shape-mismatch wire badges (`[64] vs [128]`), and double-click one-way Python `#code-modal` with inline error-line highlighting.
 5. **Frame 5 — Train Mode (`lines 1466–1555`):** Top amber lock banner (`Scene Editing Locked During Training · N Forks (N-1 Headless + 1 Live Watch) | 500 Hz` with `Pause`, `Stop`, `Live Watch: ON/OFF`), left `Reward & RL Settings` (Instance count, Physics/Brain Hz, PPO/SAC hyperparameters, Reward Tuner sliders, `Open Reward Script`), center viewport (with `Headless Mode Active` cover when Live Watch is off) + bottom `Trajectory Scrubber` (`Best Episode` vs. `Worst Crash` gradient track, `Step- / Play / Step+ / Loop`, frame telemetry readout), and right `Telemetry` (`Mean Reward & Episode Length`, `Action Distribution & Losses`, `2D Polar Radar Scope`).
 6. **Frame 6 — Package, Export & Reuse (`lines 1557–1615`):** Self-contained folder tree summary, portable `.alab` & MuJoCo `.mjz` export, standalone Brain export (`.py` + `.pt` + `.onnx` + `io_manifest.json`), and cross-project `Import Environment` / `Import Robot Rig`.
-7. **Frame 7 — Design Tokens & Gallery (`lines 1617–1655`):** Built-in live reference gallery of UE4 Slate buttons, bevel/weight toggles, and clickable `#HEX` color swatches.
 
 ### B. Physical Feature Pin Catalog (Left Side of Blueprint)
 Dragging a robot part, sensor, or trigger onto the Blueprint canvas exposes body-frame physical pins:

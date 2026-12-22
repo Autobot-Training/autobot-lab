@@ -217,6 +217,10 @@ bool AppConfigManager::Load() {
         custom_python_path_ = j["custom_python_path"].get<std::string>();
     }
 
+    if (j.contains("content_browser_height") && j["content_browser_height"].is_number()) {
+        content_browser_height_ = std::clamp(j["content_browser_height"].get<float>(), 50.0f, 4000.0f);
+    }
+
     recent_projects_.clear();
     if (j.contains("recent_projects") && j["recent_projects"].is_array()) {
         for (const auto& item : j["recent_projects"]) {
@@ -250,6 +254,7 @@ bool AppConfigManager::Save() const {
     j["version"] = 1;
     j["default_projects_dir"] = default_projects_dir_;
     j["custom_python_path"] = custom_python_path_;
+    j["content_browser_height"] = content_browser_height_;
 
     nlohmann::json arr = nlohmann::json::array();
     for (const auto& item : recent_projects_) {
@@ -429,6 +434,12 @@ size_t AppConfigManager::PruneMissingRecentProjects() {
 
 void AppConfigManager::SetDefaultProjectsDir(std::string dir) {
     default_projects_dir_ = std::move(dir);
+    Save();
+}
+
+void AppConfigManager::SetContentBrowserHeight(float height) {
+    if (height == content_browser_height_) return;
+    content_browser_height_ = height;
     Save();
 }
 

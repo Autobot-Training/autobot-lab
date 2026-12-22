@@ -57,7 +57,7 @@ TEST_CASE("Workspace renders every view and guards unsaved changes on exit") {
     studio::StudioWorkspace ws(MakeProject(dir), config, core::GetBuildInfo());
     const auto draw = [&] { ws.Render(nullptr, "headless"); };
 
-    for (const auto view : {studio::WorkspaceView::Scene, studio::WorkspaceView::Blueprint, studio::WorkspaceView::Tokens}) {
+    for (const auto view : {studio::WorkspaceView::Scene, studio::WorkspaceView::Blueprint}) {
         ws.State().view = view;
         ui.RunRootFrame(draw);
         ui.RunRootFrame(draw);

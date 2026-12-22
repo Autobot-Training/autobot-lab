@@ -62,6 +62,9 @@ public:
     const std::string& CustomPythonPath() const noexcept { return custom_python_path_; }
     void SetCustomPythonPath(std::string python_path);
 
+    float ContentBrowserHeight() const noexcept { return content_browser_height_; }
+    void SetContentBrowserHeight(float height);
+
     const std::vector<RecentProjectEntry>& RecentProjects() const noexcept { return recent_projects_; }
     const PythonEnvStatus& PythonStatus() const noexcept { return python_status_; }
 
@@ -74,6 +77,7 @@ private:
     std::filesystem::path config_file_path_;
     std::string default_projects_dir_;
     std::string custom_python_path_;
+    float content_browser_height_ = 220.0f;
     std::vector<RecentProjectEntry> recent_projects_;
     PythonEnvStatus python_status_;
 };

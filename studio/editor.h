@@ -10,7 +10,7 @@
 namespace autobot::studio {
 
 enum class EditTool : uint8_t { Move, Rotate, Scale, Raise, Lower, Smooth, PlaceTree, Trigger };
-enum class WorkspaceView : uint8_t { Scene, Blueprint, Tokens };
+enum class WorkspaceView : uint8_t { Scene, Blueprint };
 
 // Selection ids that are not scene entities.
 inline constexpr const char* kSelectEnvironment = "@environment";

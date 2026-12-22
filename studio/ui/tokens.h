@@ -2,11 +2,9 @@
 
 #include <imgui.h>
 
-#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <span>
 #include <string>
 #include <string_view>
 
@@ -212,6 +210,8 @@ inline constexpr float TrainLeftWidth      = 258.0f;
 inline constexpr float TrainRightWidth     = 292.0f;
 
 inline constexpr float ContentBrowserHeight = 220.0f;
+inline constexpr float ContentBrowserMinHeight = 110.0f;
+inline constexpr float SplitterHeight      = 5.0f;
 inline constexpr float ContentTreeWidth    = 168.0f;
 inline constexpr float ContentToolbarHeight = 34.0f;
 inline constexpr float MiniBlueprintHeight = 148.0f;
@@ -303,61 +303,5 @@ constexpr NodeCategoryColors GetNodeCategoryColors(NodeCategory category) noexce
     }
     return {tokens::NodeCoreHdr, tokens::NodeCorePin};
 }
-
-// Swatch metadata table mirroring Frame 7 `TOKENS` (lines 2313-2336) for Design Tokens view & tests
-struct TokenSwatchSpec {
-    std::string_view section;
-    std::string_view role;
-    std::string_view hex;
-    ImVec4 color;
-};
-
-inline constexpr std::array<TokenSwatchSpec, 36> kDesignTokenSwatches = {{
-    // UI Chrome (11)
-    {"UI Chrome", "Void / Base",       "#13161B", tokens::BgVoid},
-    {"UI Chrome", "Panel Surface",     "#1B1F27", tokens::BgPanel},
-    {"UI Chrome", "Viewport Clear",    "#202630", tokens::BgViewport},
-    {"UI Chrome", "Elevated Frame",    "#232933", tokens::BgElevated},
-    {"UI Chrome", "Hover Fill",        "#2F3744", tokens::BgHover},
-    {"UI Chrome", "Border / Hairline", "#323A47", tokens::Border},
-    {"UI Chrome", "Grid Minor",        "#262C36", tokens::GridMinor},
-    {"UI Chrome", "Grid Major",        "#384150", tokens::GridMajor},
-    {"UI Chrome", "Text Primary",      "#E6EAF0", tokens::TextPrimary},
-    {"UI Chrome", "Text Secondary",    "#8E98A8", tokens::TextSecondary},
-    {"UI Chrome", "Text Disabled",     "#586272", tokens::TextDisabled},
-
-    // Modes & Status (6)
-    {"Modes & Status", "Primary Accent",    "#3B8EEA", tokens::Accent},
-    {"Modes & Status", "Accent Hover",      "#55A2F6", tokens::AccentHover},
-    {"Modes & Status", "Accent Pressed",    "#2872C6", tokens::AccentPressed},
-    {"Modes & Status", "Success / Preview", "#2EC486", tokens::Success},
-    {"Modes & Status", "Warning / Train",   "#F0A830", tokens::Warning},
-    {"Modes & Status", "Danger / Error",    "#E55353", tokens::Danger},
-
-    // Blueprint Node Categories (10)
-    {"Blueprint Node Categories", "Inputs Header",      "#1F7A8C", tokens::NodeInputsHdr},
-    {"Blueprint Node Categories", "Inputs Pin",         "#38B6CC", tokens::NodeInputsPin},
-    {"Blueprint Node Categories", "Core Layers Header", "#2E5FA8", tokens::NodeCoreHdr},
-    {"Blueprint Node Categories", "Core Layers Pin",    "#5C93E8", tokens::NodeCorePin},
-    {"Blueprint Node Categories", "Activations Header", "#2D7D5B", tokens::NodeActHdr},
-    {"Blueprint Node Categories", "Activations Pin",    "#52C290", tokens::NodeActPin},
-    {"Blueprint Node Categories", "Custom Header",      "#7A4BB8", tokens::NodeCustomHdr},
-    {"Blueprint Node Categories", "Custom Pin",         "#B082F0", tokens::NodeCustomPin},
-    {"Blueprint Node Categories", "Engine Header",      "#B85A2B", tokens::NodeEngineHdr},
-    {"Blueprint Node Categories", "Engine Pin",         "#EB824B", tokens::NodeEnginePin},
-
-    // Viewport Overlays & Telemetry (3)
-    {"Viewport Overlays & Telemetry", "Force Vectors", "#F5B942", tokens::ForceVectors},
-    {"Viewport Overlays & Telemetry", "Value Loss",    "#A675E8", tokens::ValueLoss},
-    {"Viewport Overlays & Telemetry", "Radar Recede",  "#65B4F0", tokens::RadarRecede},
-
-    // Code Editor Syntax (6)
-    {"Code Editor Syntax", "Current Line", "#1E242E", tokens::CodeCurrentLine},
-    {"Code Editor Syntax", "Keywords",     "#C792EA", tokens::CodeKeywords},
-    {"Code Editor Syntax", "Builtins",     "#5CCFE6", tokens::CodeBuiltins},
-    {"Code Editor Syntax", "Strings",      "#7BD88F", tokens::CodeStrings},
-    {"Code Editor Syntax", "Numbers",      "#F78C6C", tokens::CodeNumbers},
-    {"Code Editor Syntax", "Comments",     "#677385", tokens::CodeComments},
-}};
 
 }  // namespace autobot::studio::ui

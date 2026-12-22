@@ -70,6 +70,7 @@ private:
     int right_tab_ = 0;  // 0 = Details, 1 = Settings
     ContentBrowser browser_;
     bool show_browser_ = true;
+    float browser_height_;
 };
 
 }  // namespace autobot::studio

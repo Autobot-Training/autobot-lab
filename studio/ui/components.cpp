@@ -1804,6 +1804,39 @@ int Breadcrumbs(const char* id, std::span<const std::string> parts, float height
     return clicked;
 }
 
+SplitterEvent HorizontalSplitter(const char* id, float width, float* height, float min_height, float max_height, float default_height) {
+    ImGui::InvisibleButton(id, ImVec2(std::max(1.0f, width), tokens::SplitterHeight));
+    const bool active = ImGui::IsItemActive();
+    const bool hot = active || ImGui::IsItemHovered();
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(a, b, ToImU32(hot ? tokens::Accent : tokens::BgVoid));
+    if (hot) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+    } else {
+        const float mid = std::floor((a.y + b.y) * 0.5f), x = std::floor((a.x + b.x) * 0.5f);
+        dl->AddRectFilled(ImVec2(x - 16, mid - 1), ImVec2(x + 16, mid + 1), ToImU32(tokens::BorderHover), 1.0f);
+    }
+
+    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+        *height = std::clamp(default_height, min_height, max_height);
+        ImGui::ClearActiveID();  // so the rest of this press does not drag
+        return SplitterEvent::Done;
+    }
+    // Where the bar was grabbed, relative to the panel's top edge.
+    ImGuiStorage* store = ImGui::GetStateStorage();
+    const ImGuiID key = ImGui::GetItemID();
+    const float mouse_y = ImGui::GetIO().MousePos.y;
+    if (ImGui::IsItemActivated()) store->SetFloat(key, *height + mouse_y);
+    if (active) {
+        const float wanted = std::clamp(store->GetFloat(key) - mouse_y, min_height, max_height);
+        if (wanted == *height) return SplitterEvent::None;
+        *height = wanted;
+        return SplitterEvent::Dragging;
+    }
+    return ImGui::IsItemDeactivated() ? SplitterEvent::Done : SplitterEvent::None;
+}
+
 void BlueprintPinDot(const ImVec4& pin_color, bool is_error) {
     const ImVec2 p_min = ImGui::GetCursorScreenPos();
     const float d = tokens::PinDotDiameter;

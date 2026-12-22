@@ -4,7 +4,6 @@
 #include "core/scene_ops.h"
 #include "studio/panels/export_panel.h"
 #include "studio/panels/scene_panels.h"
-#include "studio/panels/tokens_panel.h"
 
 #include <ImGuizmo.h>
 
@@ -20,6 +19,8 @@ using namespace ui;
 
 namespace {
 
+constexpr float kMinViewportHeight = 160.0f;
+
 void NotBuiltYet(std::string_view title, std::string_view text) {
     const ImVec2 area = ImGui::GetWindowSize();
     const ImVec2 a = MeasureText(TextVariant::HeadingLg, title), b = MeasureText(TextVariant::Body, text);
@@ -33,7 +34,8 @@ void NotBuiltYet(std::string_view title, std::string_view text) {
 
 StudioWorkspace::StudioWorkspace(
     core::ProjectData project, AppConfigManager& config, const core::BuildInfo& info, SDL_GPUDevice* device)
-    : editor_(std::move(project)), config_(config), info_(info), viewport_(device) {
+    : editor_(std::move(project)), config_(config), info_(info), viewport_(device),
+      browser_height_(config.ContentBrowserHeight()) {
     browser_.Refresh(editor_.project);
     if (const auto missing = MissingModels(editor_.project); !missing.empty()) {
         editor_.toast.Show("Model file missing: " + missing.front() + ". Shown as a red shape.", 10.0f);
@@ -78,17 +80,13 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
 
     const float body_h = std::max(120.0f, vp->Size.y - tokens::MenuBarHeight - tokens::StatusBarHeight);
     ImGui::SetCursorScreenPos(ImVec2(vp->Pos.x, vp->Pos.y + tokens::MenuBarHeight));
-    const bool padded = editor_.view == WorkspaceView::Tokens;
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, padded ? ImVec2(26, 20) : ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
     ImGui::PushStyleColor(ImGuiCol_ChildBg, tokens::BgVoid);
-    ImGui::BeginChild("##Workspace", ImVec2(vp->Size.x, body_h),
-                      padded ? ImGuiChildFlags_AlwaysUseWindowPadding : ImGuiChildFlags_None,
-                      padded ? 0 : ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::BeginChild("##Workspace", ImVec2(vp->Size.x, body_h), ImGuiChildFlags_None,
+                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopStyleColor();
     ImGui::PopStyleVar();
-    if (editor_.view == WorkspaceView::Tokens) {
-        RenderTokensPanel(editor_.toast);
-    } else if (editor_.view == WorkspaceView::Blueprint) {
+    if (editor_.view == WorkspaceView::Blueprint) {
         NotBuiltYet("Blueprint", "The node editor arrives in Step 15.");
     } else if (editor_.mode == StudioMode::Preview) {
         NotBuiltYet("Preview Mode", "Live physics arrives in Step 14.");
@@ -202,7 +200,6 @@ void StudioWorkspace::RenderMenus(SDL_Window* window) {
     menu("View", [&] {
         if (ImGui::MenuItem("Scene", nullptr, editor_.view == WorkspaceView::Scene)) editor_.view = WorkspaceView::Scene;
         if (ImGui::MenuItem("Blueprint", nullptr, editor_.view == WorkspaceView::Blueprint)) editor_.view = WorkspaceView::Blueprint;
-        if (ImGui::MenuItem("Design Tokens", nullptr, editor_.view == WorkspaceView::Tokens)) editor_.view = WorkspaceView::Tokens;
         ImGui::Separator();
         ImGui::MenuItem("Content Browser", nullptr, &show_browser_);
     });
@@ -252,16 +249,24 @@ void StudioWorkspace::RenderSceneView(SDL_Window* window) {
 
     const float center_w = std::max(160.0f, area.x - tokens::HierarchyWidth - tokens::InspectorWidth - 2);
     ImGui::BeginGroup();
-    const float browser_h = show_browser_ ? std::min(tokens::ContentBrowserHeight, area.y * 0.5f) : 0.0f;
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+    // The chosen height is kept as is; only what is shown shrinks when the window is short.
+    const float max_h = std::max(tokens::ContentBrowserMinHeight, area.y - kMinViewportHeight);
+    const float browser_h = std::floor(std::clamp(browser_height_, tokens::ContentBrowserMinHeight, max_h));
     ImGui::PushStyleColor(ImGuiCol_ChildBg, tokens::BgViewport);
-    ImGui::BeginChild("##viewport", ImVec2(center_w, area.y - (show_browser_ ? browser_h + 1 : 0)), ImGuiChildFlags_None,
+    ImGui::BeginChild("##viewport", ImVec2(center_w, area.y - (show_browser_ ? browser_h + tokens::SplitterHeight : 0)), ImGuiChildFlags_None,
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopStyleColor();
     RenderViewport();
     ImGui::EndChild();
     if (show_browser_) {
+        float dragged = browser_h;
+        const SplitterEvent event = HorizontalSplitter("##browser_split", center_w, &dragged, tokens::ContentBrowserMinHeight, max_h, tokens::ContentBrowserHeight);
+        if (event != SplitterEvent::None) browser_height_ = dragged;
+        if (event == SplitterEvent::Done) config_.SetContentBrowserHeight(browser_height_);
         Dock("##content_browser", ImVec2(center_w, browser_h), [&] { browser_.Render(editor_, [&] { BrowseForModel(window); }); });
     }
+    ImGui::PopStyleVar();
     ImGui::EndGroup();
     ImGui::SameLine();
 

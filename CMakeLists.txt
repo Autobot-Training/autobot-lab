@@ -208,7 +208,6 @@ add_executable(autobot_studio
     studio/serializer.cpp
     studio/package.cpp
     studio/panels/welcome_panel.cpp
-    studio/panels/tokens_panel.cpp
     studio/panels/export_panel.cpp
     studio/panels/scene_panels.cpp
     studio/panels/content_browser.cpp
@@ -272,7 +271,6 @@ if(BUILD_TESTING)
         studio/serializer.cpp
         studio/package.cpp
         studio/panels/welcome_panel.cpp
-        studio/panels/tokens_panel.cpp
         studio/panels/export_panel.cpp
         studio/panels/scene_panels.cpp
         studio/panels/content_browser.cpp

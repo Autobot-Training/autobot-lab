@@ -30,15 +30,6 @@ float ContrastRatio(const ImVec4& fg, const ImVec4& bg) {
 TEST_CASE("Design tokens match docs/design/studio-ui-project.html hex palette verbatim") {
     using namespace autobot::studio::ui;
 
-    SUBCASE("All 36 Frame-7 token swatches round-trip to exact uppercase #HEX") {
-        CHECK(kDesignTokenSwatches.size() == 36);
-        for (const auto& swatch : kDesignTokenSwatches) {
-            INFO("Section: " << swatch.section << " | Role: " << swatch.role);
-            CHECK(ColorToHexString(swatch.color) == std::string(swatch.hex));
-            CHECK(swatch.color.w == doctest::Approx(1.0f));
-        }
-    }
-
     SUBCASE("Key CSS :root variables match exact RGB channels") {
         CHECK(ColorToHexString(tokens::BgProto)       == "#0D1014");
         CHECK(ColorToHexString(tokens::BgVoid)        == "#13161B");

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 
@@ -162,4 +163,59 @@ TEST_CASE("Tiles select on click, add on double-click, and keep Delete away from
             ui.RunRootFrame(draw);
         }
     }
+}
+
+TEST_CASE("The Content Browser is resized by its top edge and the height is remembered") {
+    TempProject t;
+    const std::string config_dir = (t.dir / "config").string();  // never the user's own settings
+#if defined(_WIN32)
+    _putenv_s("AUTOBOT_CONFIG_DIR", config_dir.c_str());
+#else
+    setenv("AUTOBOT_CONFIG_DIR", config_dir.c_str(), 1);
+#endif
+    using namespace studio::ui;
+    tests::HeadlessUiHarness ui(ImVec2(1440, 880));
+    studio::AppConfigManager config;
+    REQUIRE(config.ContentBrowserHeight() == tokens::ContentBrowserHeight);
+    studio::StudioWorkspace ws(t.data, config, core::GetBuildInfo());
+    const auto draw = [&] { ws.Render(nullptr, "headless"); };
+    auto& io = ImGui::GetIO();
+    ui.RunRootFrame(draw);
+    ui.RunRootFrame(draw);
+
+    const float bottom = 880 - tokens::StatusBarHeight;
+    const auto edge = [&](float height) { return ImVec2(600, bottom - height - tokens::SplitterHeight * 0.5f); };
+    const auto drag = [&](ImVec2 from, ImVec2 to) {
+        io.AddMousePosEvent(from.x, from.y);
+        ui.RunRootFrame(draw);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        ui.RunRootFrame(draw);
+        io.AddMousePosEvent(to.x, to.y);
+        ui.RunRootFrame(draw);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        ui.RunRootFrame(draw);
+        ui.RunRootFrame(draw);
+    };
+    drag(edge(220), edge(400));
+    CHECK(config.ContentBrowserHeight() == doctest::Approx(400));
+    studio::AppConfigManager reopened;
+    REQUIRE(reopened.Load());
+    CHECK(reopened.ContentBrowserHeight() == doctest::Approx(400));
+    CHECK(!ws.State().Dirty());
+
+    drag(edge(400), ImVec2(600, 5));  // stops while the 3D view is still usable
+    const float tallest = config.ContentBrowserHeight();
+    CHECK(tallest == doctest::Approx(bottom - tokens::MenuBarHeight - 160));
+    drag(edge(tallest), ImVec2(600, 878));
+    CHECK(config.ContentBrowserHeight() == doctest::Approx(tokens::ContentBrowserMinHeight));
+
+    for (int i = 0; i < 30; ++i) ui.RunRootFrame(draw);  // let the double-click time pass
+    ui.ClickAtRoot(edge(tokens::ContentBrowserMinHeight), draw);
+    ui.ClickAtRoot(edge(tokens::ContentBrowserMinHeight), draw);
+    CHECK(config.ContentBrowserHeight() == doctest::Approx(tokens::ContentBrowserHeight));
+#if defined(_WIN32)
+    _putenv_s("AUTOBOT_CONFIG_DIR", "");
+#else
+    unsetenv("AUTOBOT_CONFIG_DIR");
+#endif
 }

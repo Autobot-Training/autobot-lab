@@ -237,6 +237,11 @@ bool FolderTreeRow(
 // Path pill. Returns the index of the clicked part, or -1.
 int Breadcrumbs(const char* id, std::span<const std::string> parts, float height);
 
+// Drag bar on the top edge of a bottom panel. Dragging up grows `*height`; a double-click restores
+// `default_height`. Done is returned once per change, when the mouse is released.
+enum class SplitterEvent : uint8_t { None, Dragging, Done };
+SplitterEvent HorizontalSplitter(const char* id, float width, float* height, float min_height, float max_height, float default_height);
+
 void BlueprintPinDot(const ImVec4& pin_color, bool is_error = false);
 void ValidationBanner(bool is_valid, std::string_view message);
 void TrainLockBanner(std::string_view message, const std::function<void()>& right_actions = nullptr);
