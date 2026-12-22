@@ -1,0 +1,1964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Autobot Lab — Forest_RC_Plane</title>
+<style>
+  :root {
+    --bg-void: #13161B;
+    --bg-panel: #1B1F27;
+    --bg-viewport: #202630;
+    --bg-elevated: #232933;
+    --bg-hover: #2F3744;
+    --border: #323A47;
+    --border-hdr: #2A313D;
+    --grid-minor: #262C36;
+    --grid-major: #384150;
+    --text-primary: #E6EAF0;
+    --text-secondary: #8E98A8;
+    --text-disabled: #586272;
+
+    --accent: #3B8EEA;
+    --accent-hover: #55A2F6;
+    --accent-pressed: #2872C6;
+    --success: #2EC486;
+    --warning: #F0A830;
+    --danger: #E55353;
+
+    --force-vec: #F5B942;
+    --wind-streak: rgba(138, 200, 255, 0.40);
+    --sensor-ray: rgba(56, 182, 204, 0.35);
+    --value-loss: #A675E8;
+    --radar-recede: #65B4F0;
+
+    --node-in-hdr: #1F7A8C;
+    --node-in-pin: #38B6CC;
+    --node-core-hdr: #2E5FA8;
+    --node-core-pin: #5C93E8;
+    --node-act-hdr: #2D7D5B;
+    --node-act-pin: #52C290;
+    --node-cust-hdr: #7A4BB8;
+    --node-cust-pin: #B082F0;
+    --node-eng-hdr: #B85A2B;
+    --node-eng-pin: #EB824B;
+    --grp-normal-bg: rgba(59, 142, 234, 0.08);
+    --grp-frozen-bg: rgba(92, 118, 141, 0.14);
+
+    --code-kw: #C792EA;
+    --code-bi: #5CCFE6;
+    --code-str: #7BD88F;
+    --code-num: #F78C6C;
+    --code-cmt: #677385;
+    --code-err: rgba(229, 83, 83, 0.25);
+
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: var(--bg-void);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    line-height: 1.35;
+    font-weight: 400;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  .mono { font-family: var(--font-mono); }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: var(--bg-void); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--grid-major); }
+
+  /* ==================== ROW 1: NATIVE macOS WINDOW TITLE BAR ==================== */
+  #mac-titlebar {
+    height: 28px;
+    background: #ECECEE;
+    border-bottom: 1px solid #D1D1D6;
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .mac-lights {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .mac-light {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 0.5px solid rgba(0, 0, 0, 0.14);
+  }
+  .mac-close { background: #FF5F57; }
+  .mac-min { background: #FFBD2E; }
+  .mac-zoom { background: #28C840; }
+  .mac-title-text {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #3A3D42;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ==================== ROW 2: DARK APP MENU & MODE HEADER ==================== */
+  #app-header {
+    height: 38px;
+    background: var(--bg-void);
+    border-bottom: 1px solid var(--border-hdr);
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    gap: 10px;
+    flex-shrink: 0;
+    position: relative;
+    z-index: 200;
+  }
+  .app-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: 4px;
+    flex-shrink: 0;
+  }
+  .app-brand-name {
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+
+  .menu-bar {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .menu-wrap { position: relative; }
+  .menu-trigger {
+    padding: 4px 8px;
+    border-radius: 3px;
+    font-size: 12px;
+    font-weight: 400;
+    color: #B4BCC9;
+    cursor: pointer;
+    background: transparent;
+    border: none;
+    letter-spacing: 0;
+    text-shadow: none;
+  }
+  .menu-trigger:hover, .menu-wrap.open .menu-trigger {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+  .menu-dropdown {
+    display: none;
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    min-width: 230px;
+    background: #1C212A;
+    border: 1px solid #353E4D;
+    border-radius: 4px;
+    padding: 4px 0;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.60);
+    z-index: 500;
+  }
+  .menu-wrap.open .menu-dropdown { display: block; }
+  .menu-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 12px;
+    font-size: 11.5px;
+    color: var(--text-primary);
+    cursor: pointer;
+    gap: 18px;
+  }
+  .menu-item:hover { background: var(--accent); color: #FFFFFF; }
+  .menu-item .sc { font-family: var(--font-mono); font-size: 10px; color: var(--text-secondary); }
+  .menu-item:hover .sc { color: rgba(255,255,255,0.8); }
+  .menu-sep { height: 1px; background: var(--border); margin: 4px 8px; }
+  .menu-check { display: inline-block; width: 14px; color: var(--accent-hover); font-weight: 700; }
+  .menu-item:hover .menu-check { color: #FFFFFF; }
+
+  /* Center Segmented Mode Pills */
+  .mode-pills {
+    margin: 0 auto;
+    display: inline-flex;
+    align-items: center;
+    background: #181C23;
+    border: 1px solid #2F3744;
+    border-radius: 4px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .mode-pill {
+    padding: 3px 15px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.12s ease;
+  }
+  .mode-pill:hover { color: var(--text-primary); background: rgba(255, 255, 255, 0.04); }
+  .mode-pill.active-edit {
+    background: linear-gradient(180deg, #4B9BF2 0%, #2B74C9 100%);
+    border-color: #3B8EEA;
+    color: #FFFFFF;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 0 8px rgba(59, 142, 234, 0.35);
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+  }
+  .mode-pill.active-preview {
+    background: linear-gradient(180deg, #33D08F 0%, #229F6C 100%);
+    border-color: #2EC486;
+    color: #0B1913;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 0 8px rgba(46, 196, 134, 0.30);
+    text-shadow: none;
+  }
+  .mode-pill.active-train {
+    background: linear-gradient(180deg, #F6B94E 0%, #D9921D 100%);
+    border-color: #F0A830;
+    color: #13161B;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 0 8px rgba(240, 168, 48, 0.32);
+    text-shadow: none;
+  }
+
+  .hw-readout {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-secondary);
+    background: #181C23;
+    border: 1px solid #2F3744;
+    padding: 4px 10px;
+    border-radius: 4px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* ==================== UE4 SLATE BUTTONS ==================== */
+  .btn, .tool-btn, .filter-pill, .mask-btn, .cb-nav-btn, .cb-view-btn, .dock-tab {
+    font-family: var(--font-sans);
+    font-weight: 600;
+    letter-spacing: 0.015em;
+    text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+    cursor: pointer;
+    border-radius: 3px;
+    transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    white-space: nowrap;
+  }
+  .btn, .cb-nav-btn, .cb-view-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 4px 10px;
+    font-size: 11px;
+    color: var(--text-primary);
+    background-color: var(--bg-elevated);
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(0, 0, 0, 0.14) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+    border: 1px solid var(--border);
+  }
+  .btn:hover:not(:disabled), .cb-nav-btn:hover:not(:disabled), .cb-view-btn:hover:not(:disabled) {
+    background-color: var(--bg-hover);
+    border-color: #4A5568;
+  }
+  .btn:active:not(:disabled), .tool-btn:active, .cb-nav-btn:active:not(:disabled), .cb-view-btn:active:not(:disabled), .mask-btn:active {
+    transform: translateY(1px);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  }
+  .btn:disabled, .cb-nav-btn:disabled { opacity: 0.40; cursor: not-allowed; text-shadow: none; }
+  .btn-sm { padding: 3px 8px; font-size: 11px; }
+  .btn-primary {
+    background: linear-gradient(180deg, #4B9BF2 0%, #2F7BD3 100%);
+    border-color: #205B9E;
+    color: #FFFFFF;
+  }
+  .btn-primary:hover:not(:disabled) { background: linear-gradient(180deg, #5EA9FA 0%, #3B8EEA 100%); }
+  .btn-success {
+    background: linear-gradient(180deg, #279367 0%, #1C704E 100%);
+    border-color: #2EC486;
+    color: #E8FFF4;
+  }
+  .btn-warning {
+    background: linear-gradient(180deg, #F6B94E 0%, #D9921D 100%);
+    border-color: #A46B0F;
+    color: #13161B;
+    text-shadow: none;
+  }
+  .btn-danger {
+    background: linear-gradient(180deg, #A93636 0%, #7E2525 100%);
+    border-color: var(--danger);
+    color: #FFEAEA;
+  }
+  .btn-toggle-on {
+    background: linear-gradient(180deg, rgba(59, 142, 234, 0.34) 0%, rgba(59, 142, 234, 0.18) 100%);
+    border-color: var(--accent);
+    color: #D7EAFF;
+  }
+
+  /* ==================== MAIN LAYOUT ==================== */
+  #app-shell {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 66px);
+    width: 100vw;
+    min-height: 0;
+  }
+  #workspace {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+    background: var(--bg-void);
+  }
+  .screen { display: none; width: 100%; height: 100%; min-height: 0; }
+  .screen.active { display: flex; }
+
+  #status-bar {
+    height: 24px;
+    background: var(--bg-void);
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    gap: 14px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--text-secondary);
+    flex-shrink: 0;
+  }
+  #status-bar strong { color: var(--text-primary); font-weight: 500; }
+  .sb-right { margin-left: auto; display: flex; gap: 14px; }
+
+  /* ==================== PANELS, DOCK TABS & CONTROLS ==================== */
+  .panel { background: var(--bg-panel); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .panel-hdr {
+    height: 27px;
+    padding: 0 9px;
+    background: var(--bg-void);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-primary);
+    flex-shrink: 0;
+  }
+  .panel-hdr .sub { font-size: 10px; color: var(--text-secondary); font-family: var(--font-mono); font-weight: 400; }
+  .panel-body { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 8px; }
+
+  .dock-tab-bar {
+    height: 25px;
+    background: var(--bg-void);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: flex-end;
+    padding: 0 6px;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+  .dock-tab {
+    background: transparent;
+    border: 1px solid transparent;
+    border-bottom: none;
+    border-radius: 3px 3px 0 0;
+    color: var(--text-secondary);
+    padding: 3px 12px;
+    font-size: 11px;
+    font-weight: 500;
+    text-shadow: none;
+    height: 22px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dock-tab:hover { color: var(--text-primary); background: rgba(255,255,255,0.04); }
+  .dock-tab.active {
+    background: var(--bg-panel);
+    border-color: var(--border);
+    color: var(--text-primary);
+    font-weight: 600;
+    box-shadow: inset 0 2px 0 var(--accent);
+  }
+
+  .card-box { background: var(--bg-void); border: 1px solid var(--border); border-radius: 3px; padding: 8px; margin-bottom: 8px; }
+  .card-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.55px; color: var(--text-secondary); margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .row:last-child { margin-bottom: 0; }
+  .lbl { font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
+  .val { font-size: 11px; color: var(--text-primary); font-family: var(--font-mono); min-width: 48px; text-align: right; }
+
+  .input, select {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    border-radius: 3px;
+    padding: 3px 7px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    outline: none;
+    user-select: text;
+  }
+  .input:focus, select:focus { border-color: var(--accent); }
+
+  input[type="range"] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 4px; background: var(--bg-elevated);
+    border: 1px solid var(--border); border-radius: 2px; outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 11px; height: 11px; border-radius: 2px;
+    background: var(--accent); cursor: pointer; border: 1px solid rgba(255, 255, 255, 0.25);
+  }
+
+  .chip {
+    display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 3px;
+    font-size: 9.5px; font-family: var(--font-mono); font-weight: 600;
+    border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text-secondary);
+  }
+  .chip-blue { background: rgba(59, 142, 234, 0.16); border-color: var(--accent); color: #90C3FF; }
+  .chip-teal { background: rgba(56, 182, 204, 0.15); border-color: var(--node-in-hdr); color: var(--node-in-pin); }
+  .chip-green { background: rgba(46, 196, 134, 0.15); border-color: var(--success); color: var(--success); }
+  .chip-amber { background: rgba(240, 168, 48, 0.16); border-color: var(--warning); color: var(--warning); }
+  .chip-red { background: rgba(229, 83, 83, 0.18); border-color: var(--danger); color: #FF9C9C; }
+  .chip-purple { background: rgba(176, 130, 240, 0.18); border-color: var(--node-cust-hdr); color: var(--node-cust-pin); }
+  .chip-orange { background: rgba(235, 130, 75, 0.16); border-color: var(--node-eng-hdr); color: var(--node-eng-pin); }
+
+  /* ==================== EDIT & PREVIEW LAYOUT ==================== */
+  .hierarchy { width: 225px; border-right: 1px solid var(--border); flex-shrink: 0; }
+  .inspector { width: 290px; border-left: 1px solid var(--border); flex-shrink: 0; }
+  .center-col { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+
+  .tree-row { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 3px; cursor: pointer; color: var(--text-secondary); font-size: 11.5px; }
+  .tree-row:hover { background: var(--bg-hover); color: var(--text-primary); }
+  .tree-row.selected { background: rgba(59, 142, 234, 0.22); color: var(--text-primary); box-shadow: inset 2px 0 0 var(--accent); }
+  .t-i1 { padding-left: 20px; }
+  .t-i2 { padding-left: 34px; }
+  .t-i3 { padding-left: 46px; }
+  .t-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+
+  .center-view { flex: 1; display: none; flex-direction: column; min-height: 0; min-width: 0; position: relative; }
+  .center-view.active { display: flex; }
+
+  .vp-wrap { flex: 1; position: relative; background: var(--bg-viewport); min-height: 0; overflow: hidden; }
+  .vp-wrap canvas { width: 100%; height: 100%; display: block; }
+  .vp-hud { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; justify-content: space-between; pointer-events: none; gap: 8px; }
+  .hud-pill { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; background: rgba(19, 22, 27, 0.88); border: 1px solid var(--border); border-radius: 3px; padding: 3px 9px; font-size: 11px; color: var(--text-secondary); }
+  .float-tools { position: absolute; left: 8px; top: 44px; background: rgba(19, 22, 27, 0.92); border: 1px solid var(--border); border-radius: 4px; padding: 4px; display: flex; flex-direction: column; gap: 3px; }
+  .tool-btn {
+    width: 28px; height: 26px; background-color: var(--bg-elevated);
+    background-image: linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(0,0,0,0.14) 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.10);
+    border: 1px solid var(--border); color: var(--text-secondary); font-size: 11px;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .tool-btn:hover { background-color: var(--bg-hover); color: var(--text-primary); }
+  .tool-btn.active { background: linear-gradient(180deg, #4B9BF2 0%, #2F7BD3 100%); border-color: #205B9E; color: #fff; }
+
+  .mask-row { display: flex; gap: 4px; }
+  .mask-btn { flex: 1; padding: 4px 0; font-size: 11px; font-family: var(--font-mono); background: var(--bg-elevated); border: 1px solid var(--border); color: var(--text-secondary); }
+  .mask-btn.on { background: rgba(56, 182, 204, 0.22); border-color: var(--node-in-pin); color: var(--node-in-pin); }
+
+  /* ==================== CONTENT BROWSER (UNITY / UE4 STYLE) ==================== */
+  .cb-dock { height: 200px; border-top: 1px solid var(--border); background: var(--bg-panel); display: flex; flex-direction: column; flex-shrink: 0; }
+  .cb-dock.hidden { display: none; }
+  .cb-split { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+  .cb-tree { width: 168px; background: #171B22; border-right: 1px solid var(--border); overflow-y: auto; padding: 4px; flex-shrink: 0; }
+  .cb-tree-item { display: flex; align-items: center; gap: 5px; padding: 4px 6px; border-radius: 3px; cursor: pointer; color: var(--text-secondary); font-size: 11px; }
+  .cb-tree-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+  .cb-tree-item.active { background: rgba(59, 142, 234, 0.22); color: var(--text-primary); box-shadow: inset 2px 0 0 var(--accent); }
+  .cb-chev { width: 11px; text-align: center; font-size: 9px; color: var(--text-disabled); flex-shrink: 0; }
+  .cb-count { margin-left: auto; font-family: var(--font-mono); font-size: 9px; color: var(--text-disabled); background: var(--bg-void); border: 1px solid var(--border); border-radius: 2px; padding: 0 4px; }
+
+  .cb-right { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-void); }
+  .cb-toolbar { height: 30px; background: var(--bg-panel); border-bottom: 1px solid var(--border); padding: 0 8px; display: flex; align-items: center; gap: 5px; flex-shrink: 0; overflow-x: auto; }
+  .cb-nav-btn { width: 22px; height: 22px; padding: 0; font-size: 11px; }
+  .cb-view-btn { height: 22px; padding: 0 7px; font-size: 10px; }
+  .cb-view-btn.active { background: var(--accent); border-color: #205B9E; color: #fff; }
+  .cb-crumbs { display: inline-flex; align-items: center; gap: 3px; background: var(--bg-void); border: 1px solid var(--border); border-radius: 3px; padding: 2px 7px; height: 22px; font-family: var(--font-mono); font-size: 10.5px; color: var(--text-secondary); }
+  .cb-crumb { cursor: pointer; }
+  .cb-crumb:hover { color: var(--accent-hover); }
+  .cb-crumb.last { color: var(--text-primary); font-weight: 600; }
+
+  .cb-content { flex: 1; overflow-y: auto; padding: 8px; min-height: 0; }
+  .cb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 7px; }
+  .cb-tile { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 3px; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; }
+  .cb-tile:hover { border-color: #4D596E; background: var(--bg-elevated); }
+  .cb-tile.selected { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(59, 142, 234, 0.45); }
+  .cb-tile-thumb { height: 48px; background: #171B22; display: flex; align-items: center; justify-content: center; position: relative; }
+  .cb-tile-stripe { height: 3px; width: 100%; }
+  .cb-tile-body { padding: 4px 6px 5px; }
+  .cb-tile-name { font-size: 10px; font-family: var(--font-mono); color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cb-tile-tag { font-size: 8.5px; color: var(--text-secondary); margin-top: 1px; }
+
+  .cb-table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+  .cb-table th { text-align: left; padding: 4px 8px; font-size: 10px; font-weight: 600; color: var(--text-secondary); background: var(--bg-panel); border-bottom: 1px solid var(--border); position: sticky; top: 0; cursor: pointer; }
+  .cb-table td { padding: 4px 8px; border-bottom: 1px solid #1E232B; color: var(--text-secondary); font-family: var(--font-mono); }
+  .cb-table tr { cursor: pointer; }
+  .cb-table tr:hover td { background: var(--bg-hover); color: var(--text-primary); }
+  .cb-table tr.selected td { background: rgba(59, 142, 234, 0.22); color: var(--text-primary); }
+
+  /* ==================== NN BLUEPRINT CANVAS ==================== */
+  .bp-bar { height: 34px; background: var(--bg-panel); border-bottom: 1px solid var(--border); padding: 0 10px; display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .bp-canvas {
+    flex: 1; position: relative; overflow: hidden; background-color: var(--bg-void);
+    background-image:
+      linear-gradient(var(--grid-major) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-major) 1px, transparent 1px),
+      linear-gradient(var(--grid-minor) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-minor) 1px, transparent 1px);
+    background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+    cursor: grab;
+  }
+  .bp-canvas:active { cursor: grabbing; }
+  #bp-world { position: absolute; left: 0; top: 0; width: 1320px; height: 640px; transform-origin: 0 0; }
+  #bp-wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+  .bp-group { position: absolute; border-radius: 6px; z-index: 0; }
+  .bp-group.normal { background: var(--grp-normal-bg); border: 1px solid var(--accent); }
+  .bp-group.frozen { background: var(--grp-frozen-bg); border: 1px dashed #5C768D; }
+  .bp-group-hdr { padding: 5px 10px; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.06); }
+  .bp-node { position: absolute; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 8px 20px rgba(0,0,0,0.45); z-index: 2; }
+  .bp-node:hover { border-color: var(--accent); }
+  .bp-node.frozen { opacity: 0.6; filter: grayscale(0.75); }
+  .bp-node-hdr { padding: 5px 9px; font-size: 11px; font-weight: 700; color: #fff; border-radius: 3px 3px 0 0; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .bp-node-body { padding: 7px 9px; }
+  .pin-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: var(--font-mono); font-size: 10px; color: var(--text-primary); margin: 4px 0; }
+  .pin-dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #13161B; flex-shrink: 0; }
+
+  .mini-bp { height: 142px; border-top: 1px solid var(--border); background: var(--bg-void); display: flex; flex-direction: column; flex-shrink: 0; cursor: pointer; }
+
+  /* ==================== TRAIN MODE ==================== */
+  #screen-train { flex-direction: column; }
+  .train-banner { height: 30px; background: rgba(240,168,48,0.14); border-bottom: 1px solid rgba(240,168,48,0.45); padding: 0 12px; display: flex; align-items: center; justify-content: space-between; color: var(--warning); font-size: 11px; font-weight: 600; flex-shrink: 0; }
+  .train-split { flex: 1; display: flex; min-height: 0; }
+  .train-left { width: 256px; border-right: 1px solid var(--border); flex-shrink: 0; }
+  .train-right { width: 292px; border-left: 1px solid var(--border); flex-shrink: 0; }
+  .headless-cover { position: absolute; inset: 0; background: rgba(19,22,27,0.93); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 8px; z-index: 12; }
+  .headless-cover.show { display: flex; }
+  .scrubber { height: 138px; border-top: 1px solid var(--border); background: var(--bg-panel); display: flex; flex-direction: column; flex-shrink: 0; }
+  .scrub-track { position: relative; height: 24px; margin: 8px 10px 6px; border-radius: 3px; border: 1px solid var(--border); background: linear-gradient(90deg, #E55353 0%, #F0A830 30%, #2EC486 60%, #2EC486 100%); cursor: pointer; }
+  .scrub-track.crash { background: linear-gradient(90deg, #F0A830 0%, #F0A830 38%, #E55353 76%, #E55353 100%); }
+  .scrub-needle { position: absolute; top: -2px; bottom: -2px; width: 3px; background: #FFFFFF; box-shadow: 0 0 6px rgba(0,0,0,0.9); pointer-events: none; }
+  .scrub-readout { display: flex; gap: 10px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 10.5px; color: var(--text-secondary); }
+  .scrub-readout strong { color: var(--text-primary); }
+
+  /* ==================== PROJECT HUB ==================== */
+  .hub-sidebar { width: 220px; background: var(--bg-panel); border-right: 1px solid var(--border); padding: 12px; display: flex; flex-direction: column; flex-shrink: 0; }
+  .hub-nav { padding: 7px 10px; border-radius: 3px; color: var(--text-secondary); cursor: pointer; margin-bottom: 2px; font-size: 12px; }
+  .hub-nav:hover { background: var(--bg-hover); color: var(--text-primary); }
+  .hub-nav.active { background: var(--bg-elevated); color: var(--text-primary); box-shadow: inset 3px 0 0 var(--accent); font-weight: 500; }
+  .hub-footer-btns { margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .hub-main { flex: 1; padding: 18px 24px; overflow-y: auto; background: var(--bg-void); }
+  .hub-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+  .filter-bar { display: inline-flex; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 3px; padding: 2px; gap: 2px; }
+  .filter-pill { background: transparent; border: 1px solid transparent; color: var(--text-secondary); padding: 3px 9px; font-size: 11px; }
+  .filter-pill.active { background: var(--bg-elevated); border-color: var(--border); color: var(--text-primary); }
+  .proj-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .proj-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; }
+  .proj-card:hover { border-color: var(--accent); }
+  .proj-thumb { height: 116px; background: var(--bg-viewport); border-bottom: 1px solid var(--border); }
+  .proj-thumb svg { width: 100%; height: 100%; display: block; }
+  .proj-info { padding: 9px 11px; }
+  .proj-name { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: 600; margin-bottom: 4px; }
+  .proj-desc { font-size: 11px; color: var(--text-secondary); margin-bottom: 6px; }
+  .proj-dashed { border: 1px dashed var(--grid-major); background: transparent; align-items: center; justify-content: center; min-height: 192px; color: var(--text-secondary); gap: 6px; padding: 12px; text-align: center; }
+  .proj-dashed:hover { border-color: var(--accent); color: var(--text-primary); background: rgba(59,142,234,0.05); }
+  .tpl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .tpl-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 4px; padding: 11px; cursor: pointer; }
+  .tpl-card:hover { border-color: var(--accent); }
+
+  /* ==================== MODALS & CODE EDITOR ==================== */
+  .backdrop { position: fixed; inset: 0; background: rgba(10,12,16,0.72); display: none; align-items: center; justify-content: center; z-index: 400; }
+  .backdrop.open { display: flex; }
+  .modal-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 5px; box-shadow: 0 22px 52px rgba(0,0,0,0.65); display: flex; flex-direction: column; overflow: hidden; max-width: 92vw; max-height: 88vh; }
+  .modal-hdr { height: 35px; background: var(--bg-void); border-bottom: 1px solid var(--border); padding: 0 14px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 700; }
+  .modal-body { padding: 14px; overflow-y: auto; }
+  .modal-ftr { padding: 10px 14px; background: var(--bg-void); border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+
+  .tree-box { background: var(--bg-void); border: 1px solid var(--border); border-radius: 3px; padding: 9px 12px; font-family: var(--font-mono); font-size: 11px; line-height: 1.75; color: var(--text-secondary); }
+  .tree-box strong { color: var(--text-primary); }
+  .exp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+  .exp-card { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 3px; padding: 11px; display: flex; flex-direction: column; gap: 6px; }
+  .reuse-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 3px; padding: 8px 11px; margin-top: 8px; }
+
+  .code-shell { position: relative; display: flex; background: var(--bg-void); border: 1px solid var(--border); border-radius: 3px; font-family: var(--font-mono); font-size: 12px; line-height: 1.55; overflow: hidden; min-height: 220px; }
+  .code-gutter { width: 38px; background: #101318; border-right: 1px solid var(--border); color: var(--text-disabled); padding: 10px 6px; text-align: right; white-space: pre; }
+  .code-edit-wrap { position: relative; flex: 1; min-width: 0; }
+  .code-highlight, .code-input { margin: 0; padding: 10px; font-family: var(--font-mono); font-size: 12px; line-height: 1.55; white-space: pre; width: 100%; height: 100%; min-height: 220px; border: 0; outline: 0; }
+  .code-highlight { pointer-events: none; color: var(--text-primary); }
+  .code-input { position: absolute; inset: 0; background: transparent; color: transparent; caret-color: var(--text-primary); resize: none; user-select: text; }
+  .code-line-err { background: var(--code-err); display: inline-block; width: 100%; }
+  .syn-kw { color: var(--code-kw); }
+  .syn-bi { color: var(--code-bi); }
+  .syn-num { color: var(--code-num); }
+  .syn-cmt { color: var(--code-cmt); }
+  .banner-err { margin-top: 8px; padding: 7px 10px; background: var(--code-err); border: 1px solid var(--danger); border-radius: 3px; font-family: var(--font-mono); font-size: 11px; color: #FFB6B6; }
+  .banner-ok { margin-top: 8px; padding: 7px 10px; background: rgba(46,196,134,0.16); border: 1px solid var(--success); border-radius: 3px; font-family: var(--font-mono); font-size: 11px; color: var(--success); }
+
+  #toast { position: fixed; bottom: 32px; right: 16px; background: var(--bg-elevated); border: 1px solid var(--success); color: var(--text-primary); padding: 7px 13px; border-radius: 3px; font-size: 11.5px; font-weight: 500; box-shadow: 0 8px 24px rgba(0,0,0,0.55); opacity: 0; pointer-events: none; transform: translateY(6px); transition: all 0.18s ease; z-index: 600; }
+  #toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+
+<!-- ROW 1: NATIVE macOS WINDOW TITLE BAR -->
+<div id="mac-titlebar">
+  <div class="mac-lights">
+    <span class="mac-light mac-close"></span>
+    <span class="mac-light mac-min"></span>
+    <span class="mac-light mac-zoom"></span>
+  </div>
+  <div class="mac-title-text" id="mac-title-text">Autobot Lab — Forest_RC_Plane [/Users/ozan/AutobotLabProjects/Forest_RC_Plane]</div>
+</div>
+
+<!-- ROW 2: DARK APP MENU & MODE HEADER -->
+<div id="app-header">
+  <div class="app-brand">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+      <rect x="1" y="1" width="18" height="18" rx="4" fill="#1A212C" stroke="#3B8EEA" stroke-width="1.3"/>
+      <path d="M10 4.2L15.1 14.2H4.9L10 4.2Z" stroke="#38B6CC" stroke-width="1.4" fill="rgba(56,182,204,0.16)"/>
+      <circle cx="10" cy="11.2" r="1.5" fill="#F0A830"/>
+    </svg>
+    <span class="app-brand-name">AUTOBOT LAB</span>
+  </div>
+
+  <div class="menu-bar" id="menu-bar">
+    <div class="menu-wrap">
+      <button class="menu-trigger" data-menu="file">File</button>
+      <div class="menu-dropdown">
+        <div class="menu-item" onclick="openHub()"><span>Project Hub...</span></div>
+        <div class="menu-item" onclick="openProject('New_Project'); toast('Created New_Project')"><span>New Project...</span><span class="sc">Cmd+N</span></div>
+        <div class="menu-item" onclick="openHub()"><span>Open Folder...</span><span class="sc">Cmd+O</span></div>
+        <div class="menu-item" onclick="openExportModal()"><span>Import .alab Package...</span></div>
+        <div class="menu-sep"></div>
+        <div class="menu-item" onclick="toast('Saved ' + currentProject + '/project.json & terrain.bin')"><span>Save Project</span><span class="sc">Cmd+S</span></div>
+        <div class="menu-item" onclick="openExportModal()"><span>Package &amp; Export (.alab / .mjz)...</span></div>
+        <div class="menu-item" onclick="openExportModal()"><span>Import Environment / Robot Rig...</span></div>
+        <div class="menu-sep"></div>
+        <div class="menu-item" onclick="openHub()"><span>Close Project</span></div>
+      </div>
+    </div>
+
+    <div class="menu-wrap">
+      <button class="menu-trigger" data-menu="edit">Edit</button>
+      <div class="menu-dropdown">
+        <div class="menu-item" onclick="toast('Undo')"><span>Undo</span><span class="sc">Cmd+Z</span></div>
+        <div class="menu-item" onclick="toast('Redo')"><span>Redo</span><span class="sc">Shift+Cmd+Z</span></div>
+        <div class="menu-sep"></div>
+        <div class="menu-item" onclick="toast('Duplicated ' + selectedName)"><span>Duplicate Selected</span><span class="sc">Cmd+D</span></div>
+        <div class="menu-item" onclick="toast('Deleted ' + selectedName)"><span>Delete Selected</span><span class="sc">Del</span></div>
+        <div class="menu-sep"></div>
+        <div class="menu-item" onclick="setAppMode('edit'); selectHierarchy('env')"><span>Project Settings...</span></div>
+      </div>
+    </div>
+
+    <div class="menu-wrap">
+      <button class="menu-trigger" data-menu="view">View</button>
+      <div class="menu-dropdown">
+        <div class="menu-item" onclick="setAppMode('edit'); setCenterTab('viewport')"><span>3D Viewport</span></div>
+        <div class="menu-item" onclick="setAppMode('edit'); setCenterTab('blueprint')"><span>NN Blueprint</span></div>
+        <div class="menu-item" onclick="toggleContentBrowser()"><span><span class="menu-check" id="chk-cb">&#10003;</span>Content Browser</span></div>
+        <div class="menu-item" onclick="setAppMode('train')"><span>Training Telemetry</span></div>
+        <div class="menu-item" onclick="setAppMode('preview')"><span>2D Polar Radar Scope</span></div>
+        <div class="menu-sep"></div>
+        <div class="menu-item" onclick="resetLayout()"><span>Reset Layout</span></div>
+      </div>
+    </div>
+
+    <div class="menu-wrap">
+      <button class="menu-trigger" data-menu="sim">Simulation</button>
+      <div class="menu-dropdown">
+        <div class="menu-item" onclick="setAppMode('edit')"><span>Edit Mode</span></div>
+        <div class="menu-item" onclick="setAppMode('preview')"><span>Preview Mode (1 Fork)</span></div>
+        <div class="menu-item" onclick="setAppMode('train')"><span>Start Training (16 Forks)</span></div>
+        <div class="menu-sep"></div>
+        <div class="menu-item" onclick="if(appMode==='train') toggleTrainPause(); else togglePrevPlay();"><span>Pause / Resume</span><span class="sc">Space</span></div>
+        <div class="menu-item" onclick="simTime=0; toast('Simulation reset to Spawn A')"><span>Reset Simulation</span></div>
+      </div>
+    </div>
+
+    <div class="menu-wrap">
+      <button class="menu-trigger" data-menu="help">Help</button>
+      <div class="menu-dropdown">
+        <div class="menu-item" onclick="toast('Right-drag orbit · Middle-drag pan · Scroll zoom · F focus')"><span>Viewport Controls</span></div>
+        <div class="menu-item" onclick="toast('W Move · E Rotate · R Scale · F Focus · Esc Close modal')"><span>Keyboard Shortcuts</span></div>
+        <div class="menu-sep"></div>
+        <div class="menu-item" onclick="toast('Autobot Lab v1.0 — C++20 / libmujoco 4.2 / PyTorch CPU')"><span>About Autobot Lab</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mode-pills">
+    <button class="mode-pill active-edit" id="pill-edit" onclick="setAppMode('edit')">EDIT</button>
+    <button class="mode-pill" id="pill-preview" onclick="setAppMode('preview')">PREVIEW</button>
+    <button class="mode-pill" id="pill-train" onclick="setAppMode('train')">TRAIN</button>
+  </div>
+
+  <div class="hw-readout" id="hw-readout">MuJoCo: Offline | metal | 118 FPS</div>
+</div>
+
+<!-- APP SHELL -->
+<div id="app-shell">
+  <div id="workspace">
+
+    <!-- ==================== EDIT MODE ==================== -->
+    <section class="screen active" id="screen-edit">
+      <aside class="panel hierarchy">
+        <div class="panel-hdr"><span>Hierarchy</span><span class="sub" id="hier-proj-name">Forest_RC_Plane</span></div>
+        <div class="panel-body" id="hier-body">
+          <div class="tree-row" data-key="env" onclick="selectHierarchy('env')"><span class="t-dot" style="background:#5C768D;"></span>Environment</div>
+          <div class="tree-row t-i1" data-key="terrain" onclick="selectHierarchy('terrain')"><span class="t-dot" style="background:#384150;"></span>Terrain</div>
+          <div class="tree-row t-i1" data-key="spawn" onclick="selectHierarchy('spawn')"><span class="t-dot" style="background:#38B6CC;"></span>Spawn Point A</div>
+          <div class="tree-row t-i1" data-key="goal" onclick="selectHierarchy('goal')"><span class="t-dot" style="background:#2EC486;"></span>Goal Zone B</div>
+          <div class="tree-row t-i1" data-key="kill" onclick="selectHierarchy('kill')"><span class="t-dot" style="background:#E55353;"></span>Kill Zone</div>
+          <div class="tree-row t-i1" data-key="trees" onclick="selectHierarchy('trees')"><span class="t-dot" style="background:#586272;"></span>Obstacles/Trees</div>
+          <div class="tree-row t-i2" data-key="tree1" onclick="selectHierarchy('tree1')"><span class="t-dot" style="background:#4B5668;"></span>Tree_01</div>
+          <div class="tree-row t-i2" data-key="tree2" onclick="selectHierarchy('tree2')"><span class="t-dot" style="background:#4B5668;"></span>Tree_02</div>
+          <div class="tree-row t-i2" data-key="tree3" onclick="selectHierarchy('tree3')"><span class="t-dot" style="background:#4B5668;"></span>Tree_03</div>
+          <div class="tree-row" data-key="robot" onclick="selectHierarchy('robot')"><span class="t-dot" style="background:#E6EAF0;"></span>Robot (RC_Plane_v1)</div>
+          <div class="tree-row t-i1" data-key="chassis" onclick="selectHierarchy('chassis')"><span class="t-dot" style="background:#E6EAF0;"></span>Chassis_Mesh</div>
+          <div class="tree-row t-i1" data-key="actuators" onclick="selectHierarchy('actuators')"><span class="t-dot" style="background:#EB824B;"></span>Actuators</div>
+          <div class="tree-row t-i2" data-key="thruster" onclick="selectHierarchy('thruster')"><span class="t-dot" style="background:#EB824B;"></span>Thruster</div>
+          <div class="tree-row t-i2" data-key="elevator" onclick="selectHierarchy('elevator')"><span class="t-dot" style="background:#EB824B;"></span>Elevator</div>
+          <div class="tree-row t-i2" data-key="aileron_l" onclick="selectHierarchy('aileron_l')"><span class="t-dot" style="background:#EB824B;"></span>Aileron_L</div>
+          <div class="tree-row t-i2" data-key="aileron_r" onclick="selectHierarchy('aileron_r')"><span class="t-dot" style="background:#EB824B;"></span>Aileron_R</div>
+          <div class="tree-row t-i1" data-key="sensors" onclick="selectHierarchy('sensors')"><span class="t-dot" style="background:#38B6CC;"></span>Sensors</div>
+          <div class="tree-row t-i2" data-key="rayfan" onclick="selectHierarchy('rayfan')"><span class="t-dot" style="background:#38B6CC;"></span>RayFan_LiDAR</div>
+          <div class="tree-row t-i2 selected" data-key="doppler" onclick="selectHierarchy('doppler')"><span class="t-dot" style="background:#38B6CC;"></span>Doppler_Radar</div>
+          <div class="tree-row t-i2" data-key="altimeter" onclick="selectHierarchy('altimeter')"><span class="t-dot" style="background:#38B6CC;"></span>Altimeter</div>
+        </div>
+      </aside>
+
+      <div class="center-col">
+        <!-- Minimal Integrated Dock Tabs -->
+        <div class="dock-tab-bar">
+          <button class="dock-tab active" id="tab-viewport" onclick="setCenterTab('viewport')">3D Viewport</button>
+          <button class="dock-tab" id="tab-blueprint" onclick="setCenterTab('blueprint')">NN Blueprint</button>
+        </div>
+
+        <!-- TAB 1: 3D VIEWPORT -->
+        <div class="center-view active" id="view-viewport">
+          <div class="vp-wrap">
+            <canvas id="canvas-edit"></canvas>
+            <div class="vp-hud">
+              <div class="hud-pill"><span style="color:#3B8EEA;font-weight:600;">Edit Mode</span><span>&nbsp;Right-drag orbit, middle-drag pan, scroll zoom, F focus, W/E/R move/rotate/scale</span></div>
+              <div class="hud-pill">Tool: <strong id="edit-tool-lbl" style="color:var(--text-primary);">Move</strong></div>
+            </div>
+            <div class="float-tools">
+              <button class="tool-btn active" data-tool="Move" title="Move (W)" onclick="setEditTool('Move', this)">W</button>
+              <button class="tool-btn" data-tool="Rotate" title="Rotate (E)" onclick="setEditTool('Rotate', this)">E</button>
+              <button class="tool-btn" data-tool="Scale" title="Scale (R)" onclick="setEditTool('Scale', this)">R</button>
+              <button class="tool-btn" data-tool="Raise" title="Terrain Raise" onclick="setEditTool('Raise', this)">+</button>
+              <button class="tool-btn" data-tool="Lower" title="Terrain Lower" onclick="setEditTool('Lower', this)">&minus;</button>
+              <button class="tool-btn" data-tool="Smooth" title="Terrain Smooth" onclick="setEditTool('Smooth', this)">~</button>
+              <button class="tool-btn" data-tool="Place Tree" title="Place Tree" onclick="setEditTool('Place Tree', this)">T</button>
+              <button class="tool-btn" data-tool="Trigger" title="Trigger Volume" onclick="setEditTool('Trigger', this)">V</button>
+            </div>
+          </div>
+
+          <!-- UNITY / UE4-STYLE CONTENT BROWSER -->
+          <div class="cb-dock" id="cb-dock">
+            <div class="panel-hdr">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span>Content Browser</span>
+                <button class="btn btn-sm btn-primary" onclick="openImportModal()">+ Import...</button>
+                <button class="btn btn-sm" onclick="toast('Saved all modified assets')">Save All</button>
+              </div>
+              <div style="display:flex;align-items:center;gap:4px;">
+                <button class="cb-view-btn active" id="cb-view-grid" onclick="cbSetView('grid')">Grid</button>
+                <button class="cb-view-btn" id="cb-view-list" onclick="cbSetView('list')">List</button>
+              </div>
+            </div>
+            <div class="cb-split">
+              <div class="cb-tree" id="cb-tree"></div>
+              <div class="cb-right">
+                <div class="cb-toolbar">
+                  <button class="cb-nav-btn" id="cb-back" title="Back" onclick="cbGoBack()">&lt;</button>
+                  <button class="cb-nav-btn" id="cb-fwd" title="Forward" onclick="cbGoForward()">&gt;</button>
+                  <button class="cb-nav-btn" id="cb-up" title="Up" onclick="cbGoUp()">^</button>
+                  <div class="cb-crumbs" id="cb-crumbs"></div>
+                  <button class="cb-view-btn active" id="cb-rec-btn" onclick="cbToggleRecursive()">Recursive</button>
+                  <input class="input" id="cb-search" placeholder="Search assets..." style="width:136px;height:22px;margin-left:auto;" oninput="cbRenderContent()">
+                  <select id="cb-type-filter" style="height:22px;" onchange="cbRenderContent()">
+                    <option value="all">All Types</option>
+                    <option value="Mesh">Mesh</option>
+                    <option value="Engine">Engine</option>
+                    <option value="Sensor">Sensor</option>
+                    <option value="Trigger">Trigger</option>
+                    <option value="Environment">Environment</option>
+                    <option value="Blueprint">Blueprint</option>
+                    <option value="Checkpoint">Checkpoint</option>
+                  </select>
+                </div>
+                <div class="cb-content" id="cb-content"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: NN BLUEPRINT WORKSPACE -->
+        <div class="center-view" id="view-blueprint">
+          <div class="bp-bar">
+            <button class="btn btn-sm" onclick="toast('Add Node: Linear, LayerNorm, Tanh, Concat, Custom')">+ Add Node</button>
+            <button class="btn btn-sm" onclick="bpReset()">Auto-Layout</button>
+            <button class="btn btn-sm" onclick="bpValidate()">Validate Graph</button>
+            <button class="btn btn-sm btn-primary" onclick="toast('Compiled BlueprintPolicy(nn.Module)')">Compile to PyTorch</button>
+            <span class="chip chip-red" id="bp-pill" style="cursor:pointer;" onclick="openCodeModal()">1 Shape Error</span>
+            <div style="margin-left:auto;display:flex;align-items:center;gap:4px;">
+              <button class="btn btn-sm" onclick="bpZoomBy(0.9)">&minus;</button>
+              <span class="mono" id="bp-zoom-lbl" style="color:var(--text-secondary);padding:0 4px;">100%</span>
+              <button class="btn btn-sm" onclick="bpZoomBy(1.1)">+</button>
+              <button class="btn btn-sm" onclick="bpReset()">Fit</button>
+            </div>
+          </div>
+          <div class="bp-canvas" id="bp-canvas">
+            <div id="bp-world">
+              <svg id="bp-wires"></svg>
+              <div class="bp-group normal" style="left:255px;top:58px;width:435px;height:282px;">
+                <div class="bp-group-hdr" style="color:var(--node-core-pin);"><span>Navigation Core</span><span class="chip chip-blue">TRAINABLE</span></div>
+              </div>
+              <div class="bp-group frozen" id="bp-wing-grp" style="left:255px;top:366px;width:435px;height:158px;">
+                <div class="bp-group-hdr" style="color:#9CB0C4;">
+                  <span id="bp-wing-title">Wing Stabilizer [FROZEN]</span>
+                  <button class="btn btn-sm" id="btn-wing-freeze" onclick="toggleWingFreeze()">Unfreeze</button>
+                </div>
+              </div>
+
+              <div class="bp-node" style="left:24px;top:92px;width:196px;">
+                <div class="bp-node-hdr" style="background:var(--node-in-hdr);"><span>State &amp; Sensors</span><span>[32]</span></div>
+                <div class="bp-node-body">
+                  <div class="pin-row"><span>Goal_Dir_Local [3]</span><span class="pin-dot" style="background:var(--node-in-pin);"></span></div>
+                  <div class="pin-row"><span>Goal_Dist [1]</span><span class="pin-dot" style="background:var(--node-in-pin);"></span></div>
+                  <div class="pin-row"><span>Velocity_Local [3]</span><span class="pin-dot" style="background:var(--node-in-pin);"></span></div>
+                  <div class="pin-row"><span>RayFan_LiDAR [16]</span><span class="pin-dot" style="background:var(--node-in-pin);"></span></div>
+                  <div class="pin-row"><span>Doppler_Radar [8,2]</span><span class="pin-dot" style="background:var(--node-in-pin);"></span></div>
+                  <div class="pin-row"><span>Altimeter [1]</span><span class="pin-dot" style="background:var(--node-in-pin);"></span></div>
+                </div>
+              </div>
+
+              <div class="bp-node" style="left:275px;top:126px;width:110px;">
+                <div class="bp-node-hdr" style="background:var(--node-act-hdr);"><span>Concat</span><span>[32]</span></div>
+                <div class="bp-node-body"><div class="pin-row"><span class="pin-dot" style="background:var(--node-in-pin);"></span><span>out [32]</span><span class="pin-dot" style="background:var(--node-act-pin);"></span></div></div>
+              </div>
+
+              <div class="bp-node" style="left:410px;top:104px;width:154px;">
+                <div class="bp-node-hdr" style="background:var(--node-core-hdr);"><span>Linear (out=64)</span></div>
+                <div class="bp-node-body">
+                  <div class="pin-row"><span class="pin-dot" style="background:var(--node-core-pin);"></span><span>[32] &rarr; [64]</span><span class="pin-dot" style="background:var(--node-core-pin);"></span></div>
+                  <label style="display:flex;align-items:center;gap:6px;margin-top:6px;color:var(--text-secondary);"><input type="checkbox" checked> bias</label>
+                  <select style="width:100%;margin-top:5px;"><option>xavier_uniform</option><option>kaiming_normal</option></select>
+                </div>
+              </div>
+
+              <div class="bp-node" style="left:590px;top:134px;width:82px;">
+                <div class="bp-node-hdr" style="background:var(--node-act-hdr);"><span>Tanh</span></div>
+                <div class="bp-node-body"><div class="pin-row"><span class="pin-dot" style="background:var(--node-act-pin);"></span><span>[64]</span><span class="pin-dot" style="background:var(--node-act-pin);"></span></div></div>
+              </div>
+
+              <div class="bp-node frozen" id="wing-n1" style="left:285px;top:412px;width:150px;">
+                <div class="bp-node-hdr" style="background:#46596B;"><span>WingPID_Net</span><span class="chip">LOCK</span></div>
+                <div class="bp-node-body"><div class="pin-row"><span>[32] &rarr; [32]</span></div></div>
+              </div>
+              <div class="bp-node frozen" id="wing-n2" style="left:485px;top:412px;width:150px;">
+                <div class="bp-node-hdr" style="background:#46596B;"><span>RollDamp_Layer</span></div>
+                <div class="bp-node-body"><div class="pin-row"><span>[32] &rarr; [32]</span></div></div>
+              </div>
+
+              <div class="bp-node" id="node-custom" style="left:742px;top:134px;width:210px;border-color:var(--node-cust-hdr);" ondblclick="openCodeModal()">
+                <div class="bp-node-hdr" style="background:var(--node-cust-hdr);"><span>Custom: WaveCorrection</span><span class="chip chip-purple" style="background:#13161B;">CUSTOM</span></div>
+                <div class="bp-node-body">
+                  <div class="pin-row"><span class="pin-dot" style="background:var(--node-cust-pin);"></span><span>in [64]</span><span id="custom-out-lbl">out [32]</span><span class="pin-dot" id="custom-out-dot" style="background:var(--danger);"></span></div>
+                  <button class="btn btn-sm" style="width:100%;margin-top:6px;" onclick="openCodeModal()">Edit Code</button>
+                </div>
+              </div>
+
+              <div class="bp-node" style="left:1052px;top:110px;width:176px;">
+                <div class="bp-node-hdr" style="background:var(--node-eng-hdr);"><span>Engine Outputs</span><span>[128]</span></div>
+                <div class="bp-node-body">
+                  <div class="pin-row"><span class="pin-dot" style="background:var(--node-eng-pin);"></span><span>Thruster [1]</span></div>
+                  <div class="pin-row"><span class="pin-dot" style="background:var(--node-eng-pin);"></span><span>Elevator [1]</span></div>
+                  <div class="pin-row"><span class="pin-dot" style="background:var(--node-eng-pin);"></span><span>Aileron_L [1]</span></div>
+                  <div class="pin-row"><span class="pin-dot" style="background:var(--node-eng-pin);"></span><span>Aileron_R [1]</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="panel inspector">
+        <div class="panel-hdr"><span>Inspector</span><span class="chip chip-teal" id="insp-badge">Doppler_Radar</span></div>
+        <div class="panel-body" id="insp-body"></div>
+      </aside>
+    </section>
+
+    <!-- ==================== PREVIEW MODE ==================== -->
+    <section class="screen" id="screen-preview">
+      <aside class="panel hierarchy">
+        <div class="panel-hdr"><span>Hierarchy</span><span class="sub">1 Live Fork</span></div>
+        <div class="panel-body">
+          <div class="tree-row"><span class="t-dot" style="background:#384150;"></span>Terrain</div>
+          <div class="tree-row"><span class="t-dot" style="background:#38B6CC;"></span>Spawn Point A</div>
+          <div class="tree-row"><span class="t-dot" style="background:#2EC486;"></span>Goal Zone B</div>
+          <div class="tree-row"><span class="t-dot" style="background:#E55353;"></span>Kill Zone</div>
+          <div class="tree-row selected"><span class="t-dot" style="background:#E6EAF0;"></span>RC_Plane_v1</div>
+          <div class="tree-row t-i1"><span class="t-dot" style="background:#EB824B;"></span>Thruster</div>
+          <div class="tree-row t-i1"><span class="t-dot" style="background:#38B6CC;"></span>RayFan_LiDAR</div>
+          <div class="tree-row t-i1"><span class="t-dot" style="background:#38B6CC;"></span>Doppler_Radar</div>
+        </div>
+      </aside>
+      <div class="center-col">
+        <div class="vp-wrap">
+          <canvas id="canvas-preview"></canvas>
+          <div class="vp-hud">
+            <div class="hud-pill"><strong style="color:var(--success);">Preview Mode (1 Live Fork)</strong><span>|</span><span>500 Hz</span></div>
+            <div class="hud-pill">
+              <button class="btn btn-sm btn-success" id="btn-prev-play" onclick="togglePrevPlay()">Pause</button>
+              <button class="btn btn-sm" onclick="simTime=0">Reset</button>
+            </div>
+          </div>
+        </div>
+        <div class="mini-bp" onclick="setAppMode('edit'); setCenterTab('blueprint');">
+          <div class="panel-hdr"><span>Blueprint Preview</span><span class="chip chip-blue">flight_controller.json</span></div>
+          <svg viewBox="0 0 740 106" style="width:100%;height:100%;background:#13161B;">
+            <path d="M160 53 L235 53" stroke="#38B6CC" stroke-width="2"/>
+            <path d="M350 53 L410 53" stroke="#5C93E8" stroke-width="2"/>
+            <path d="M495 53 L545 53" stroke="#52C290" stroke-width="2"/>
+            <path d="M645 53 L675 34 M645 53 L675 54 M645 53 L675 74" stroke="#B082F0" stroke-width="1.8"/>
+            <rect x="24" y="24" width="136" height="58" rx="4" fill="#1B1F27" stroke="#323A47"/><rect x="24" y="24" width="136" height="17" rx="3" fill="#1F7A8C"/>
+            <text x="32" y="36" fill="#fff" font-size="9" font-weight="700">Inputs [32]</text>
+            <text x="32" y="56" fill="#8E98A8" font-size="8.5" font-family="monospace">Goal, Vel, Sensors</text>
+            <rect x="235" y="28" width="115" height="50" rx="4" fill="#1B1F27" stroke="#323A47"/><rect x="235" y="28" width="115" height="17" rx="3" fill="#2E5FA8"/>
+            <text x="244" y="40" fill="#fff" font-size="9" font-weight="700">Linear (64)</text>
+            <rect x="410" y="32" width="85" height="42" rx="4" fill="#1B1F27" stroke="#323A47"/><rect x="410" y="32" width="85" height="17" rx="3" fill="#2D7D5B"/>
+            <text x="418" y="44" fill="#fff" font-size="9" font-weight="700">Tanh</text>
+            <rect x="545" y="28" width="100" height="50" rx="4" fill="#1B1F27" stroke="#7A4BB8"/><rect x="545" y="28" width="100" height="17" rx="3" fill="#7A4BB8"/>
+            <text x="553" y="40" fill="#fff" font-size="9" font-weight="700">Custom Wave</text>
+            <rect x="675" y="20" width="52" height="66" rx="4" fill="#1B1F27" stroke="#323A47"/><rect x="675" y="20" width="52" height="15" rx="3" fill="#B85A2B"/>
+            <text x="681" y="31" fill="#fff" font-size="8" font-weight="700">Eng</text>
+          </svg>
+        </div>
+      </div>
+      <aside class="panel inspector">
+        <div class="panel-hdr"><span>Thruster_Engine</span><span class="chip chip-orange">ENGINE</span></div>
+        <div class="panel-body">
+          <div class="card-box">
+            <div class="row"><span class="lbl">Max Thrust</span><input type="range" min="10" max="100" value="45" oninput="this.nextElementSibling.textContent=this.value+' N'"><span class="val">45 N</span></div>
+            <div class="row"><span class="lbl">Response Lag</span><input type="range" min="0.01" max="0.2" step="0.01" value="0.05" oninput="this.nextElementSibling.textContent=this.value+' s'"><span class="val">0.05 s</span></div>
+          </div>
+          <div class="card-box">
+            <div class="card-title"><span>ImPlot Telemetry</span></div>
+            <canvas id="plot-preview" width="256" height="118" style="width:100%;height:118px;background:#13161B;border:1px solid #323A47;border-radius:3px;"></canvas>
+          </div>
+          <div class="card-box" style="display:flex;flex-direction:column;align-items:center;">
+            <div class="card-title" style="width:100%;"><span>2D Polar Radar Scope</span><span class="chip chip-teal">DOPPLER</span></div>
+            <canvas id="radar-preview" width="174" height="174" style="background:#13161B;border:1px solid #323A47;border-radius:50%;"></canvas>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- ==================== TRAIN MODE ==================== -->
+    <section class="screen" id="screen-train">
+      <div class="train-banner">
+        <span>Scene Editing Locked During Training &middot; 16 Forks (15 Headless + 1 Live Watch) | 500 Hz</span>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button class="btn btn-sm btn-warning" id="btn-train-pause" onclick="toggleTrainPause()">Pause</button>
+          <button class="btn btn-sm btn-danger" onclick="setAppMode('edit')">Stop</button>
+          <button class="btn btn-sm btn-success" id="btn-live-watch" onclick="toggleLiveWatch()">Live Watch: ON</button>
+        </div>
+      </div>
+      <div class="train-split">
+        <aside class="panel train-left">
+          <div class="panel-hdr"><span>Reward &amp; RL Settings</span></div>
+          <div class="panel-body">
+            <div class="card-box">
+              <div class="card-title"><span>PPO Hyperparameters</span></div>
+              <div class="row"><span class="lbl">Batch Size</span><input class="input" style="width:72px;" value="2048"></div>
+              <div class="row"><span class="lbl">Mini-Batch</span><input class="input" style="width:72px;" value="64"></div>
+              <div class="row"><span class="lbl">Epochs</span><input class="input" style="width:72px;" value="4"></div>
+              <div class="row"><span class="lbl">LR</span><input class="input" style="width:72px;" value="3e-4"></div>
+              <div class="row"><span class="lbl">Optimizer</span><select style="width:72px;"><option>Adam</option><option>AdamW</option></select></div>
+              <div class="row"><span class="lbl">Gamma</span><input class="input" style="width:72px;" value="0.99"></div>
+            </div>
+            <div class="card-box">
+              <div class="card-title"><span>Reward Tuner</span></div>
+              <div class="row"><span class="lbl">Progress</span><input type="range" min="0" max="5" step="0.1" value="1.5" oninput="this.nextElementSibling.textContent=this.value"><span class="val">1.5</span></div>
+              <div class="row"><span class="lbl">Goal Bonus</span><input type="range" min="10" max="200" value="100" oninput="this.nextElementSibling.textContent='+'+this.value"><span class="val">+100</span></div>
+              <div class="row"><span class="lbl">Obstacle Pen</span><input type="range" min="5" max="100" value="35" oninput="this.nextElementSibling.textContent='-'+this.value"><span class="val">-35</span></div>
+              <div class="row"><span class="lbl">Clearance</span><input type="range" min="0" max="1" step="0.05" value="0.25" oninput="this.nextElementSibling.textContent=this.value"><span class="val">0.25</span></div>
+              <div class="row"><span class="lbl">Smoothness</span><input type="range" min="0" max="0.2" step="0.01" value="0.02" oninput="this.nextElementSibling.textContent=this.value"><span class="val">0.02</span></div>
+              <div class="row"><span class="lbl">Time Pen</span><input type="range" min="0" max="0.1" step="0.01" value="0.01" oninput="this.nextElementSibling.textContent='-'+this.value"><span class="val">-0.01</span></div>
+              <label style="display:flex;align-items:center;gap:6px;margin-top:6px;"><input type="checkbox" checked> Crash on Terrain</label>
+            </div>
+            <button class="btn" style="width:100%;" onclick="openRewardModal()">Open Reward Script</button>
+          </div>
+        </aside>
+        <div class="center-col">
+          <div class="vp-wrap">
+            <canvas id="canvas-train"></canvas>
+            <div class="vp-hud">
+              <div class="hud-pill"><strong style="color:var(--warning);">Live Watch Thread #0</strong><span>|</span><span>15 Headless</span></div>
+            </div>
+            <div class="headless-cover" id="headless-cover">
+              <div style="font-size:15px;font-weight:700;color:var(--warning);">Headless Mode Active (16 Forks)</div>
+              <div class="mono" style="color:var(--text-secondary);">18,640 steps/sec &middot; 3D render paused</div>
+              <button class="btn btn-success" onclick="toggleLiveWatch()">Enable Live Watch</button>
+            </div>
+          </div>
+          <div class="scrubber">
+            <div class="panel-hdr">
+              <span>Trajectory Scrubber</span>
+              <div style="display:flex;gap:4px;">
+                <button class="btn btn-sm btn-success" id="btn-scrub-best" onclick="setScrubTab('best')">Best Episode (+742.5)</button>
+                <button class="btn btn-sm" id="btn-scrub-crash" onclick="setScrubTab('crash')">Worst Crash (-35.0)</button>
+              </div>
+            </div>
+            <div class="scrub-track" id="scrub-track" onclick="scrubAt(event)">
+              <div class="scrub-needle" id="scrub-needle" style="left:36%;"></div>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;padding:0 10px 8px;">
+              <button class="btn btn-sm" onclick="stepScrub(-1)">Step-</button>
+              <button class="btn btn-sm btn-primary" id="btn-scrub-play" onclick="toggleScrubPlay()">Play</button>
+              <button class="btn btn-sm" onclick="stepScrub(1)">Step+</button>
+              <button class="btn btn-sm btn-toggle-on" onclick="this.classList.toggle('btn-toggle-on')">Loop</button>
+              <div class="scrub-readout" id="scrub-readout" style="margin-left:8px;"></div>
+            </div>
+          </div>
+        </div>
+        <aside class="panel train-right">
+          <div class="panel-hdr"><span>Telemetry</span><span class="chip chip-amber">LIVE</span></div>
+          <div class="panel-body">
+            <div class="card-box">
+              <div class="card-title"><span>Mean Reward &amp; Episode Length</span></div>
+              <canvas id="plot-train" width="260" height="114" style="width:100%;height:114px;background:#13161B;border:1px solid #323A47;border-radius:3px;"></canvas>
+            </div>
+            <div class="card-box">
+              <div class="card-title"><span>Action Distribution &amp; Losses</span></div>
+              <canvas id="plot-hist" width="260" height="72" style="width:100%;height:72px;background:#13161B;border:1px solid #323A47;border-radius:3px;"></canvas>
+            </div>
+            <div class="card-box" style="display:flex;flex-direction:column;align-items:center;">
+              <div class="card-title" style="width:100%;"><span>2D Polar Radar Scope</span><span class="chip chip-teal">DOPPLER</span></div>
+              <canvas id="radar-train" width="168" height="168" style="background:#13161B;border:1px solid #323A47;border-radius:50%;"></canvas>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== PROJECT HUB ==================== -->
+    <section class="screen" id="screen-hub">
+      <aside class="hub-sidebar">
+        <div class="hub-nav active">Recent Projects</div>
+        <div class="hub-nav" onclick="document.getElementById('tpl-sec').scrollIntoView({behavior:'smooth'})">Starter Templates</div>
+        <div class="hub-nav" onclick="toast('Settings: CPU threads = auto, OpenGL/Metal backend')">Settings</div>
+        <div class="hub-nav" onclick="toast('Docs: ARCHITECTURE.md // libmujoco 4.2')">Docs</div>
+        <div class="hub-footer-btns">
+          <button class="btn btn-primary" onclick="openProject('New_Project')">+ New Project</button>
+          <button class="btn" onclick="openProject('Forest_RC_Plane')">Open Folder...</button>
+          <button class="btn" onclick="openExportModal()">Import .alab Package</button>
+        </div>
+      </aside>
+      <main class="hub-main">
+        <div class="hub-top">
+          <div>
+            <div style="font-size:16px;font-weight:700;">Recent Projects</div>
+            <div style="font-size:11px;color:var(--text-secondary);">1 Project = 1 Scene &middot; Native C++20 libmujoco 4.2 &middot; PyTorch CPU</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input class="input" id="hub-search" placeholder="Search projects..." style="width:185px;" oninput="filterHub()">
+            <div class="filter-bar">
+              <button class="filter-pill active" onclick="setHubFilter('all', this)">All</button>
+              <button class="filter-pill" onclick="setHubFilter('local', this)">Local</button>
+              <button class="filter-pill" onclick="setHubFilter('imported', this)">Imported</button>
+            </div>
+          </div>
+        </div>
+        <div class="proj-grid" id="hub-grid">
+          <div class="proj-card" data-kind="local" data-name="forest_rc_plane" onclick="openProject('Forest_RC_Plane')">
+            <div class="proj-thumb"><svg viewBox="0 0 280 116"><rect width="280" height="116" fill="#202630"/><path d="M0 82 L55 56 L112 70 L176 46 L242 66 L280 54 L280 116 L0 116Z" fill="#262C36" stroke="#384150"/><rect x="24" y="74" width="20" height="18" fill="rgba(56,182,204,0.18)" stroke="#38B6CC"/><rect x="230" y="40" width="20" height="18" fill="rgba(46,196,134,0.18)" stroke="#2EC486"/><path d="M36 82 C95 80, 130 50, 238 50" stroke="#2EC486" stroke-width="2" fill="none" stroke-dasharray="4 2"/><polygon points="122,56 138,52 128,62" fill="#E6EAF0"/></svg></div>
+            <div class="proj-info">
+              <div class="proj-name"><span>Forest_RC_Plane</span><span class="chip chip-green">+742.5</span></div>
+              <div class="proj-desc">1 Thruster, 3 Hinges &middot; RayFan[16], Doppler[8,2]</div>
+              <div style="display:flex;gap:5px;"><span class="chip">.alab</span><span class="chip chip-blue">16 Forks</span><span class="chip">PPO</span></div>
+            </div>
+          </div>
+          <div class="proj-card" data-kind="local" data-name="quadruped_hills" onclick="openProject('Quadruped_Hills')">
+            <div class="proj-thumb"><svg viewBox="0 0 280 116"><rect width="280" height="116" fill="#202630"/><path d="M0 90 Q78 50 146 74 T280 54 L280 116 L0 116Z" fill="#262C36" stroke="#384150"/><rect x="112" y="54" width="38" height="12" rx="2" fill="#E6EAF0"/><line x1="116" y1="66" x2="110" y2="82" stroke="#EB824B" stroke-width="2.4"/><line x1="142" y1="66" x2="148" y2="82" stroke="#EB824B" stroke-width="2.4"/></svg></div>
+            <div class="proj-info">
+              <div class="proj-name"><span>Quadruped_Hills</span><span class="chip chip-teal">Radar [16,2]</span></div>
+              <div class="proj-desc">8 Hinge Engines &middot; Sonar_Cone, Altimeter</div>
+              <div style="display:flex;gap:5px;"><span class="chip">PPO</span><span class="chip chip-blue">8 Forks</span></div>
+            </div>
+          </div>
+          <div class="proj-card" data-kind="imported" data-name="windy_canyon_drone" onclick="openProject('Windy_Canyon_Drone')">
+            <div class="proj-thumb"><svg viewBox="0 0 280 116"><rect width="280" height="116" fill="#202630"/><polygon points="0,26 68,106 0,116" fill="#262C36" stroke="#384150"/><polygon points="280,20 204,106 280,116" fill="#262C36" stroke="#384150"/><path d="M40 42 Q112 34 184 48" stroke="rgba(138,200,255,0.45)" stroke-width="1.5" fill="none"/><rect x="122" y="46" width="32" height="8" rx="2" fill="#E6EAF0"/></svg></div>
+            <div class="proj-info">
+              <div class="proj-name"><span>Windy_Canyon_Drone</span><span class="chip chip-amber">Wind 12m/s</span></div>
+              <div class="proj-desc">4 Thrusters &middot; Imported .alab archive</div>
+              <div style="display:flex;gap:5px;"><span class="chip chip-blue">8 Forks</span><span class="chip">SAC</span></div>
+            </div>
+          </div>
+          <div class="proj-card" data-kind="local" data-name="empty_terrain_sandbox" onclick="openProject('Empty_Terrain_Sandbox')">
+            <div class="proj-thumb"><svg viewBox="0 0 280 116"><rect width="280" height="116" fill="#202630"/><line x1="0" y1="62" x2="280" y2="62" stroke="#384150"/><circle cx="140" cy="76" r="10" fill="none" stroke="#3B8EEA" stroke-width="1.5" stroke-dasharray="3 2"/></svg></div>
+            <div class="proj-info">
+              <div class="proj-name"><span>Empty_Terrain_Sandbox</span><span class="chip">DRAFT</span></div>
+              <div class="proj-desc">Flat 256&times;256 heightfield &middot; Clean slate</div>
+              <div style="display:flex;gap:5px;"><span class="chip">0 Epochs</span></div>
+            </div>
+          </div>
+          <div class="proj-card proj-dashed" onclick="openProject('New_Project')">
+            <div style="font-size:20px;color:var(--accent);">+</div>
+            <div style="font-weight:600;color:var(--text-primary);">+ Create New Project</div>
+            <div style="font-size:11px;">Initialize 1-scene project folder</div>
+          </div>
+          <div class="proj-card proj-dashed" onclick="openExportModal()">
+            <div style="font-size:18px;color:var(--node-in-pin);">&#8681;</div>
+            <div style="font-weight:600;color:var(--text-primary);">Import .alab Project</div>
+            <div style="font-size:11px;">Unpack archive via miniz</div>
+          </div>
+        </div>
+        <div id="tpl-sec" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:var(--text-secondary);margin-bottom:8px;">Starter Templates</div>
+        <div class="tpl-grid">
+          <div class="tpl-card" onclick="openProject('Forest_RC_Plane')"><h4>Aerial RC Flight</h4><p>Pre-rigged plane .glb with 1 Thruster, 3 Wing Hinges, and aerodynamic drag callback.</p></div>
+          <div class="tpl-card" onclick="openProject('Rover_Maze')"><h4>Ground Rover Maze</h4><p>Differential-drive chassis with RayFan LiDAR and cylinder obstacle course.</p></div>
+          <div class="tpl-card" onclick="openProject('Blank_Scene')"><h4>Blank 1-Scene Project</h4><p>Flat terrain with Spawn A, Goal B, and empty actuator/sensor slots.</p></div>
+        </div>
+      </main>
+    </section>
+
+  </div>
+
+  <!-- BOTTOM STATUS BAR -->
+  <div id="status-bar">
+    <span>Project: <strong id="sb-proj">Forest_RC_Plane</strong></span>
+    <span>Physics: <strong>C++ libmujoco 4.2</strong></span>
+    <span>Trainer: <strong>PyTorch CPU</strong></span>
+    <div class="sb-right">
+      <span>Reward: <strong style="color:var(--success);">+742.5</strong></span>
+      <span>Episode: <strong>4,120</strong></span>
+      <span>Crashes: <strong style="color:var(--danger);">18</strong></span>
+      <span>Success: <strong style="color:var(--success);">84.2%</strong></span>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: NODE CODE EDITOR -->
+<div class="backdrop" id="code-modal">
+  <div class="modal-card" style="width:620px;">
+    <div class="modal-hdr">
+      <span>Node Code Editor &middot; Custom: WaveCorrection</span>
+      <button class="btn btn-sm" onclick="closeModals()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <span class="chip chip-purple">CUSTOM &mdash; Sliders permanently disabled (one-way override)</span>
+        <button class="btn btn-sm btn-success" onclick="quickFixCode()">Quick Fix (32 &rarr; 64)</button>
+      </div>
+      <div class="code-shell">
+        <div class="code-gutter" id="code-gutter"></div>
+        <div class="code-edit-wrap">
+          <pre class="code-highlight" id="code-highlight"></pre>
+          <textarea class="code-input" id="code-input" spellcheck="false" oninput="renderCodeHighlight()"></textarea>
+        </div>
+      </div>
+      <div id="code-status"></div>
+    </div>
+    <div class="modal-ftr">
+      <span class="mono" style="font-size:10.5px;color:var(--text-secondary);">shape_validator.py: torch.zeros(1, 64)</span>
+      <div style="display:flex;gap:6px;">
+        <button class="btn" onclick="closeModals()">Close</button>
+        <button class="btn btn-primary" onclick="applyCode()">Apply &amp; Validate</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: REWARD SCRIPT EDITOR -->
+<div class="backdrop" id="reward-modal">
+  <div class="modal-card" style="width:600px;">
+    <div class="modal-hdr">
+      <span>Reward Script &middot; trainer/reward_runner.py</span>
+      <button class="btn btn-sm" onclick="closeModals()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <pre class="mono" style="background:var(--bg-void);border:1px solid var(--border);border-radius:3px;padding:12px;font-size:11.5px;line-height:1.6;color:var(--text-primary);overflow-x:auto;"><span class="syn-kw">def</span> compute_reward(info: <span class="syn-bi">dict</span>) -&gt; np.ndarray:
+    r_progress = <span class="syn-num">1.5</span> * (info[<span class="syn-str">"prev_dist"</span>] - info[<span class="syn-str">"dist"</span>])
+    proximity  = np.clip((<span class="syn-num">0.25</span> - info[<span class="syn-str">"min_ray"</span>]) / <span class="syn-num">0.25</span>, <span class="syn-num">0</span>, <span class="syn-num">1</span>)
+    r_clear    = -<span class="syn-num">0.3</span> * proximity
+    r_smooth   = -<span class="syn-num">0.02</span> * info[<span class="syn-str">"action_delta_sq"</span>]
+    r_terminal = <span class="syn-num">100.0</span> * info[<span class="syn-str">"reached_goal"</span>] - <span class="syn-num">35.0</span> * info[<span class="syn-str">"crashed"</span>]
+    <span class="syn-kw">return</span> r_progress + r_clear + r_smooth - <span class="syn-num">0.01</span> + r_terminal</pre>
+    </div>
+    <div class="modal-ftr">
+      <span class="chip chip-green">Vectorized over N=16 forks</span>
+      <button class="btn btn-primary" onclick="closeModals(); toast('Saved reward_runner.py')">Apply</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: IMPORT .GLB / .GLTF -->
+<div class="backdrop" id="import-modal">
+  <div class="modal-card" style="width:440px;">
+    <div class="modal-hdr">
+      <span>Import 3D Model (.glb / .gltf)</span>
+      <button class="btn btn-sm" onclick="closeModals()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="row"><span class="lbl">Asset Name</span><input class="input" id="imp-name" value="VTOL_Scout.glb" style="width:240px;"></div>
+      <div class="row"><span class="lbl">Target Folder</span><span class="mono" style="color:var(--accent-hover);">Content/Imported</span></div>
+      <div class="row"><span class="lbl">Collision Proxy</span><select style="width:160px;"><option>Auto Bounding Box</option><option>Cylinder</option><option>Capsule</option></select></div>
+    </div>
+    <div class="modal-ftr">
+      <span class="mono" style="font-size:10px;color:var(--text-secondary);">tinygltf loader</span>
+      <div style="display:flex;gap:6px;">
+        <button class="btn" onclick="closeModals()">Cancel</button>
+        <button class="btn btn-primary" onclick="confirmImport()">Import Asset</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: PACKAGE, EXPORT & REUSE -->
+<div class="backdrop" id="export-modal">
+  <div class="modal-card" style="width:660px;">
+    <div class="modal-hdr">
+      <span>Project Package, Export &amp; Reuse</span>
+      <button class="btn btn-sm" onclick="closeModals()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <span style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--text-secondary);">Self-Contained Project Folder</span>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-sm" onclick="toast('Opened /Users/ozan/AutobotLabProjects/' + currentProject)">Open Folder</button>
+          <button class="btn btn-sm btn-primary" onclick="toast('Saved ' + currentProject + '/project.json')">Save Project</button>
+        </div>
+      </div>
+      <div class="tree-box">
+        <div><strong id="exp-folder-name">Forest_RC_Plane/</strong></div>
+        <div>&nbsp;&nbsp;&boxvr;&boxh; <strong>project.json</strong> &nbsp;<span style="color:var(--text-disabled);">// props, triggers, rigs, sensors, Blueprint</span></div>
+        <div>&nbsp;&nbsp;&boxvr;&boxh; <strong>terrain.bin</strong> &nbsp;&nbsp;<span style="color:var(--text-disabled);">// raw 256&times;256 elevation heightfield</span></div>
+        <div>&nbsp;&nbsp;&boxvr;&boxh; <strong>assets/</strong> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:var(--text-disabled);">// local .glb robot &amp; prop meshes</span></div>
+        <div>&nbsp;&nbsp;&boxur;&boxh; <strong>checkpoints/</strong> &nbsp;<span style="color:var(--text-disabled);">// PyTorch .pt weights &amp; logs</span></div>
+      </div>
+      <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--text-secondary);margin-top:12px;">Export Portable Archives</div>
+      <div class="exp-grid">
+        <div class="exp-card">
+          <strong style="font-size:12px;">Export Studio Package (.alab / .zip)</strong>
+          <span style="font-size:11px;color:var(--text-secondary);">Single-file archive via <span class="mono">miniz</span>.</span>
+          <button class="btn btn-sm btn-primary" style="align-self:flex-start;" onclick="toast('Exported ' + currentProject + '.alab (1.8 MB)')">Export .alab</button>
+        </div>
+        <div class="exp-card">
+          <strong style="font-size:12px;">Export Native MuJoCo (.mjz / .xml)</strong>
+          <span style="font-size:11px;color:var(--text-secondary);">Standalone <span class="mono">mjSpec</span> physics bundle.</span>
+          <button class="btn btn-sm" style="align-self:flex-start;" onclick="toast('Exported ' + currentProject + '.mjz')">Export .mjz</button>
+        </div>
+      </div>
+      <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--text-secondary);margin-top:12px;">Modular Cross-Project Reuse</div>
+      <div class="reuse-item">
+        <div>
+          <div style="font-weight:600;margin-bottom:4px;">Import Environment from Project...</div>
+          <div style="display:flex;gap:4px;"><span class="chip chip-teal">Terrain</span><span class="chip chip-teal">Trees</span><span class="chip chip-teal">Wind</span><span class="chip chip-teal">Triggers</span></div>
+        </div>
+        <button class="btn btn-sm" onclick="toast('Select source .alab for Environment import')">Browse</button>
+      </div>
+      <div class="reuse-item">
+        <div>
+          <div style="font-weight:600;margin-bottom:4px;">Import Robot Rig from Project...</div>
+          <div style="display:flex;gap:4px;"><span class="chip chip-orange">.glb Mesh</span><span class="chip chip-orange">Just Engine</span><span class="chip chip-teal">Just Sensor</span></div>
+        </div>
+        <button class="btn btn-sm" onclick="toast('Select source .alab for Robot Rig import')">Browse</button>
+      </div>
+    </div>
+    <div class="modal-ftr">
+      <span class="chip chip-green">Package Valid</span>
+      <button class="btn btn-primary" onclick="closeModals()">Done</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ===================== APP STATE =====================
+let currentProject = 'Forest_RC_Plane';
+let appMode = 'edit'; // 'edit' | 'preview' | 'train' | 'hub'
+let centerTab = 'viewport'; // 'viewport' | 'blueprint'
+let cbVisible = true;
+let selectedName = 'Doppler_Radar';
+let hubFilter = 'all';
+
+let simTime = 0, prevPlaying = true, trainPaused = false, liveWatch = true;
+let orbitYaw = 0.0, panX = 0, panY = 0, zoom = 1.0;
+let dragMode = null, lastMX = 0, lastMY = 0;
+
+let bpScale = 0.94, bpX = 14, bpY = 10, bpPan = false, bpSX = 0, bpSY = 0;
+let wingFrozen = true, customFixed = false;
+let scrubStep = 48, scrubMode = 'best', scrubPlaying = false;
+
+const BROKEN_CODE = [
+  "import torch",
+  "import torch.nn as nn",
+  "",
+  "class WaveCorrection(nn.Module):",
+  "    def __init__(self):",
+  "        super().__init__()",
+  "        self.gain = nn.Parameter(torch.ones(1))",
+  "",
+  "    def forward(self, x):",
+  "        # Non-linear wave shaping",
+  "        freq = torch.sin(x) * self.gain",
+  "        out = x.view(-1, 32) * freq[:, :32]",
+  "        return out"
+].join("\n");
+
+// ===================== TITLE BAR & MENUS =====================
+function updateTitleBar() {
+  const el = document.getElementById('mac-title-text');
+  if (appMode === 'hub') {
+    el.textContent = 'Autobot Lab — Project Hub [/Users/ozan/AutobotLabProjects]';
+  } else {
+    el.textContent = 'Autobot Lab — ' + currentProject + ' [/Users/ozan/AutobotLabProjects/' + currentProject + ']';
+  }
+  document.getElementById('hier-proj-name').textContent = currentProject;
+  document.getElementById('sb-proj').textContent = currentProject;
+  document.getElementById('exp-folder-name').textContent = currentProject + '/';
+}
+
+function closeMenus() { document.querySelectorAll('.menu-wrap.open').forEach(m => m.classList.remove('open')); }
+document.querySelectorAll('.menu-trigger').forEach(btn => {
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    const wrap = btn.parentElement;
+    const wasOpen = wrap.classList.contains('open');
+    closeMenus();
+    if (!wasOpen) wrap.classList.add('open');
+  });
+});
+document.addEventListener('click', () => closeMenus());
+
+function setAppMode(mode) {
+  closeMenus();
+  appMode = mode;
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-' + mode).classList.add('active');
+
+  const pE = document.getElementById('pill-edit');
+  const pP = document.getElementById('pill-preview');
+  const pT = document.getElementById('pill-train');
+  pE.className = 'mode-pill'; pP.className = 'mode-pill'; pT.className = 'mode-pill';
+  const hw = document.getElementById('hw-readout');
+
+  if (mode === 'edit') {
+    pE.classList.add('active-edit');
+    hw.textContent = 'MuJoCo: Offline | metal | 118 FPS';
+    drawEditCanvas();
+    cbRender();
+  } else if (mode === 'preview') {
+    pP.classList.add('active-preview');
+    hw.textContent = 'Sim: 1 Fork | 500 Hz | 60 FPS';
+    drawPlots();
+  } else if (mode === 'train') {
+    pT.classList.add('active-train');
+    hw.textContent = '16 Forks | 500 Hz | 60 FPS';
+    drawPlots();
+    renderScrub();
+  } else {
+    hw.textContent = 'MuJoCo: Offline | metal | 118 FPS';
+  }
+  updateTitleBar();
+}
+
+function openHub() { setAppMode('hub'); }
+function openProject(name) { currentProject = name; setAppMode('edit'); toast('Opened project ' + name); }
+
+function setCenterTab(tab) {
+  closeMenus();
+  centerTab = tab;
+  document.getElementById('tab-viewport').classList.toggle('active', tab === 'viewport');
+  document.getElementById('tab-blueprint').classList.toggle('active', tab === 'blueprint');
+  document.getElementById('view-viewport').classList.toggle('active', tab === 'viewport');
+  document.getElementById('view-blueprint').classList.toggle('active', tab === 'blueprint');
+  if (tab === 'blueprint') { updateBpTransform(); drawBpWires(); }
+  else drawEditCanvas();
+}
+
+function toggleContentBrowser() {
+  closeMenus();
+  cbVisible = !cbVisible;
+  document.getElementById('cb-dock').classList.toggle('hidden', !cbVisible);
+  document.getElementById('chk-cb').innerHTML = cbVisible ? '&#10003;' : '&nbsp;';
+  drawEditCanvas();
+}
+
+function resetLayout() {
+  cbVisible = true;
+  document.getElementById('cb-dock').classList.remove('hidden');
+  document.getElementById('chk-cb').innerHTML = '&#10003;';
+  orbitYaw = 0; panX = 0; panY = 0; zoom = 1.0;
+  setAppMode('edit');
+  setCenterTab('viewport');
+  toast('Layout reset');
+}
+
+function closeModals() { document.querySelectorAll('.backdrop').forEach(b => b.classList.remove('open')); }
+function openExportModal() { closeMenus(); document.getElementById('export-modal').classList.add('open'); }
+function openImportModal() { closeMenus(); document.getElementById('import-modal').classList.add('open'); }
+function openRewardModal() { document.getElementById('reward-modal').classList.add('open'); }
+
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+// ===================== DYNAMIC INSPECTOR =====================
+function renderInspector(kind, title, badge) {
+  selectedName = title;
+  document.getElementById('insp-badge').textContent = badge || title;
+  const host = document.getElementById('insp-body');
+  if (kind === 'sensor') {
+    host.innerHTML =
+      '<div class="card-box"><div class="card-title"><span>Sensor — ' + title + '</span></div>' +
+      '<div class="row"><span class="lbl">Max Range</span><input type="range" min="5" max="80" value="35" oninput="this.nextElementSibling.textContent=this.value+\' m\'"><span class="val">35 m</span></div>' +
+      '<div class="row"><span class="lbl">Blind Zone</span><input type="range" min="0" max="5" step="0.1" value="0.6" oninput="this.nextElementSibling.textContent=this.value+\' m\'"><span class="val">0.6 m</span></div>' +
+      '<div class="row"><span class="lbl">Noise Std</span><input type="range" min="0" max="0.2" step="0.01" value="0.03" oninput="this.nextElementSibling.textContent=this.value"><span class="val">0.03</span></div>' +
+      '<div class="row"><span class="lbl">Update Hz</span><input type="range" min="5" max="100" value="40" oninput="this.nextElementSibling.textContent=this.value+\' Hz\'"><span class="val">40 Hz</span></div>' +
+      '<div style="margin-top:6px;"><div class="lbl" style="margin-bottom:4px;">GeomGroup Mask</div><div class="mask-row">' +
+      '<button class="mask-btn on" onclick="this.classList.toggle(\'on\')">0</button>' +
+      '<button class="mask-btn on" onclick="this.classList.toggle(\'on\')">1</button>' +
+      '<button class="mask-btn on" onclick="this.classList.toggle(\'on\')">2</button>' +
+      '<button class="mask-btn" onclick="this.classList.toggle(\'on\')">3</button>' +
+      '<button class="mask-btn" onclick="this.classList.toggle(\'on\')">4</button></div></div></div>';
+  } else if (kind === 'engine') {
+    host.innerHTML =
+      '<div class="card-box"><div class="card-title"><span>Just Engine — ' + title + '</span></div>' +
+      '<div class="row"><span class="lbl">Max Force/Torque</span><input type="range" min="10" max="120" value="45" oninput="this.nextElementSibling.textContent=this.value+\' N\'"><span class="val">45 N</span></div>' +
+      '<div class="row"><span class="lbl">Response Lag</span><input type="range" min="0.01" max="0.2" step="0.01" value="0.05" oninput="this.nextElementSibling.textContent=this.value+\' s\'"><span class="val">0.05 s</span></div>' +
+      '<div class="row"><span class="lbl">Saturation</span><input type="range" min="20" max="100" value="100" oninput="this.nextElementSibling.textContent=this.value+\'%\'"><span class="val">100%</span></div></div>';
+  } else if (kind === 'terrain') {
+    host.innerHTML =
+      '<div class="card-box"><div class="card-title"><span>Terrain Brush</span></div>' +
+      '<div style="display:flex;gap:4px;margin-bottom:7px;">' +
+      '<button class="btn btn-sm btn-primary" style="flex:1;" onclick="setBrushBtn(this)">Raise</button>' +
+      '<button class="btn btn-sm" style="flex:1;" onclick="setBrushBtn(this)">Lower</button>' +
+      '<button class="btn btn-sm" style="flex:1;" onclick="setBrushBtn(this)">Smooth</button></div>' +
+      '<div class="row"><span class="lbl">Radius</span><input type="range" min="1" max="20" value="6" oninput="this.nextElementSibling.textContent=this.value+\' m\'"><span class="val">6 m</span></div>' +
+      '<div class="row"><span class="lbl">Strength</span><input type="range" min="0.1" max="2" step="0.1" value="0.8" oninput="this.nextElementSibling.textContent=this.value"><span class="val">0.8</span></div></div>';
+  } else if (kind === 'env') {
+    host.innerHTML =
+      '<div class="card-box"><div class="card-title"><span>Environment Fields</span></div>' +
+      '<div class="row"><span class="lbl">Gravity</span><span class="val">-9.81 m/s&sup2;</span></div>' +
+      '<div class="row"><span class="lbl">Wind</span><input type="range" min="0" max="15" step="0.5" value="3.5" oninput="this.nextElementSibling.textContent=this.value+\' m/s\'"><span class="val">3.5 m/s</span></div>' +
+      '<div class="row"><span class="lbl">Temp</span><input type="range" min="-15" max="45" value="20" oninput="this.nextElementSibling.textContent=this.value+\' °C\'"><span class="val">20 °C</span></div></div>';
+  } else {
+    host.innerHTML =
+      '<div class="card-box"><div class="card-title"><span>Transform — ' + title + '</span></div>' +
+      '<div class="row"><span class="lbl">Position</span><span class="val">0.0, 2.4, 0.0</span></div>' +
+      '<div class="row"><span class="lbl">Rotation</span><span class="val">0.0, 0.0, 0.0</span></div>' +
+      '<div class="row"><span class="lbl">Scale</span><span class="val">1.0, 1.0, 1.0</span></div>' +
+      '<label style="display:flex;align-items:center;gap:6px;margin-top:8px;color:var(--text-primary);"><input type="checkbox" checked> Crash on Terrain</label></div>';
+  }
+}
+
+function selectHierarchy(key) {
+  document.querySelectorAll('#hier-body .tree-row').forEach(r => r.classList.toggle('selected', r.dataset.key === key));
+  if (key === 'doppler') renderInspector('sensor', 'Doppler_Radar', 'SENSOR');
+  else if (key === 'rayfan') renderInspector('sensor', 'RayFan_LiDAR', 'SENSOR');
+  else if (key === 'altimeter') renderInspector('sensor', 'Altimeter', 'SENSOR');
+  else if (key === 'sensors') renderInspector('sensor', 'Doppler_Radar', 'SENSOR');
+  else if (key === 'thruster' || key === 'actuators') renderInspector('engine', 'Thruster', 'ENGINE');
+  else if (key === 'elevator') renderInspector('engine', 'Elevator', 'ENGINE');
+  else if (key === 'aileron_l') renderInspector('engine', 'Aileron_L', 'ENGINE');
+  else if (key === 'aileron_r') renderInspector('engine', 'Aileron_R', 'ENGINE');
+  else if (key === 'terrain') renderInspector('terrain', 'Terrain', 'TERRAIN');
+  else if (key === 'env') renderInspector('env', 'Environment', 'FIELDS');
+  else renderInspector('transform', key.toUpperCase(), 'OBJECT');
+}
+function setBrushBtn(btn) {
+  btn.parentElement.querySelectorAll('.btn').forEach(b => b.classList.remove('btn-primary'));
+  btn.classList.add('btn-primary');
+}
+
+// ===================== CONTENT BROWSER (UNITY / UE4) =====================
+const CB_FOLDERS = [
+  { id: 'Content', name: 'Content', parent: null, color: '#8E98A8', expanded: true },
+  { id: 'Content/Imported', name: 'Imported', parent: 'Content', color: '#3B8EEA', expanded: true },
+  { id: 'Content/Engines', name: 'Engines', parent: 'Content', color: '#EB824B', expanded: false },
+  { id: 'Content/Sensors', name: 'Sensors', parent: 'Content', color: '#38B6CC', expanded: false },
+  { id: 'Content/Triggers', name: 'Triggers', parent: 'Content', color: '#2EC486', expanded: false },
+  { id: 'Content/Environment', name: 'Environment', parent: 'Content', color: '#52C290', expanded: false },
+  { id: 'Content/Blueprints', name: 'Blueprints', parent: 'Content', color: '#B082F0', expanded: false },
+  { id: 'Content/Checkpoints', name: 'Checkpoints', parent: 'Content', color: '#F0A830', expanded: false }
+];
+
+const CB_ASSETS = [
+  { id: 'a1', name: 'RC_Plane_v1.glb', type: 'Mesh', folder: 'Content/Imported', size: '2.4 MB', mod: 'Today', stripe: '#3B8EEA', icon: 'mesh' },
+  { id: 'a2', name: 'Custom_Quad.glb', type: 'Mesh', folder: 'Content/Imported', size: '3.1 MB', mod: 'Yesterday', stripe: '#3B8EEA', icon: 'mesh' },
+  { id: 'a3', name: 'Oak_Tree_HiPoly.glb', type: 'Mesh', folder: 'Content/Imported', size: '1.7 MB', mod: 'Dec 20', stripe: '#3B8EEA', icon: 'tree' },
+  { id: 'a4', name: 'Thruster_Engine', type: 'Engine', folder: 'Content/Engines', size: 'Default', mod: 'Built-in', stripe: '#EB824B', icon: 'thruster' },
+  { id: 'a5', name: 'Hinge_Engine', type: 'Engine', folder: 'Content/Engines', size: 'Default', mod: 'Built-in', stripe: '#EB824B', icon: 'hinge' },
+  { id: 'a6', name: 'Piston_Engine', type: 'Engine', folder: 'Content/Engines', size: 'Default', mod: 'Built-in', stripe: '#EB824B', icon: 'piston' },
+  { id: 'a7', name: 'RayFan_LiDAR', type: 'Sensor', folder: 'Content/Sensors', size: '16 rays', mod: 'Built-in', stripe: '#38B6CC', icon: 'rayfan' },
+  { id: 'a8', name: 'Doppler_Radar', type: 'Sensor', folder: 'Content/Sensors', size: '[8,2]', mod: 'Built-in', stripe: '#38B6CC', icon: 'radar' },
+  { id: 'a9', name: 'Cone_Sonar', type: 'Sensor', folder: 'Content/Sensors', size: '7 rays', mod: 'Built-in', stripe: '#38B6CC', icon: 'sonar' },
+  { id: 'a10', name: 'Altimeter', type: 'Sensor', folder: 'Content/Sensors', size: '1 ray', mod: 'Built-in', stripe: '#38B6CC', icon: 'alt' },
+  { id: 'a11', name: 'Spawn_Point_A', type: 'Trigger', folder: 'Content/Triggers', size: 'Volume', mod: 'Built-in', stripe: '#38B6CC', icon: 'box' },
+  { id: 'a12', name: 'Goal_Zone_B', type: 'Trigger', folder: 'Content/Triggers', size: 'Volume', mod: 'Built-in', stripe: '#2EC486', icon: 'box' },
+  { id: 'a13', name: 'Kill_Zone', type: 'Trigger', folder: 'Content/Triggers', size: 'Volume', mod: 'Built-in', stripe: '#E55353', icon: 'box' },
+  { id: 'a14', name: 'Terrain_Heightfield', type: 'Environment', folder: 'Content/Environment', size: '256 KB', mod: 'Today', stripe: '#2EC486', icon: 'terrain' },
+  { id: 'a15', name: 'Pine_Tree_Prop', type: 'Environment', folder: 'Content/Environment', size: '1.1 MB', mod: 'Dec 18', stripe: '#2EC486', icon: 'tree' },
+  { id: 'a16', name: 'Cylinder_Proxy', type: 'Environment', folder: 'Content/Environment', size: 'Primitive', mod: 'Built-in', stripe: '#2EC486', icon: 'cyl' },
+  { id: 'a17', name: 'Rock_Proxy', type: 'Environment', folder: 'Content/Environment', size: 'Primitive', mod: 'Built-in', stripe: '#2EC486', icon: 'sphere' },
+  { id: 'a18', name: 'flight_controller.json', type: 'Blueprint', folder: 'Content/Blueprints', size: '12 KB', mod: 'Today', stripe: '#B082F0', icon: 'bp' },
+  { id: 'a19', name: 'hover_stabilizer.json', type: 'Blueprint', folder: 'Content/Blueprints', size: '8 KB', mod: 'Dec 19', stripe: '#B082F0', icon: 'bp' },
+  { id: 'a20', name: 'forest_ppo_ep4120.pt', type: 'Checkpoint', folder: 'Content/Checkpoints', size: '184 KB', mod: 'Today', stripe: '#F0A830', icon: 'ckpt' },
+  { id: 'a21', name: 'stage1_nav.pt', type: 'Checkpoint', folder: 'Content/Checkpoints', size: '184 KB', mod: 'Yesterday', stripe: '#F0A830', icon: 'ckpt' }
+];
+
+let cbFolder = 'Content', cbHist = ['Content'], cbHistIdx = 0;
+let cbRecursive = true, cbView = 'grid', cbSelected = 'a8';
+let cbSortKey = 'name', cbSortAsc = true;
+
+function cbFolderCount(fid) {
+  return CB_ASSETS.filter(a => a.folder === fid || a.folder.startsWith(fid + '/')).length;
+}
+function cbIconSvg(kind, color) {
+  const s = color || '#8E98A8';
+  switch (kind) {
+    case 'folder': return '<svg width="30" height="24" viewBox="0 0 34 28"><path d="M2 6a2 2 0 012-2h9l3 3h14a2 2 0 012 2v14a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" fill="#232933" stroke="' + s + '" stroke-width="1.6"/></svg>';
+    case 'thruster': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.6"><rect x="4" y="8" width="11" height="8" rx="1.5"/><path d="M15 9l4-2v10l-4-2M4 12H1"/></svg>';
+    case 'hinge': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M3 12h6M15 12h6M12 3v6"/></svg>';
+    case 'piston': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.6"><rect x="3" y="9" width="10" height="6"/><path d="M13 12h8M21 8v8"/></svg>';
+    case 'rayfan': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.5"><circle cx="5" cy="12" r="2" fill="' + s + '"/><path d="M7 12l13-7M7 12l14-2.5M7 12l14 2.5M7 12l13 7"/></svg>';
+    case 'sonar': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.6"><circle cx="6" cy="12" r="2" fill="' + s + '"/><path d="M11 8a6 6 0 010 8M15 5a10 10 0 010 14"/></svg>';
+    case 'radar': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.5"><circle cx="12" cy="12" r="8"/><path d="M12 12l6-4"/><circle cx="16" cy="9" r="1.4" fill="#E55353" stroke="none"/></svg>';
+    case 'alt': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.6"><path d="M12 4v14M8 14l4 4 4-4M4 20h16"/></svg>';
+    case 'bp': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.5"><rect x="2" y="5" width="7" height="6" rx="1"/><rect x="15" y="13" width="7" height="6" rx="1"/><path d="M9 8h3v8h3"/></svg>';
+    case 'ckpt': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.6"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M9 12l2 2 4-4"/></svg>';
+    case 'tree': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.6"><path d="M12 3l6 9H6l6-9zM12 18v4"/></svg>';
+    case 'terrain': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.6"><path d="M2 18l6-9 5 6 4-5 5 8H2z"/></svg>';
+    case 'cyl': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.6"><ellipse cx="12" cy="6" rx="6" ry="2.5"/><path d="M6 6v12c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V6"/></svg>';
+    case 'sphere': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.5"><circle cx="12" cy="12" r="8"/><ellipse cx="12" cy="12" rx="8" ry="3"/></svg>';
+    case 'mesh': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.5"><path d="M12 3l9 5v8l-9 5-9-5V8l9-5z"/></svg>';
+    default: return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="1.5" stroke-dasharray="3 2"/></svg>';
+  }
+}
+
+function cbNav(fid, push) {
+  if (push !== false && cbHist[cbHistIdx] !== fid) {
+    cbHist = cbHist.slice(0, cbHistIdx + 1);
+    cbHist.push(fid);
+    cbHistIdx = cbHist.length - 1;
+  }
+  cbFolder = fid;
+  if (fid !== 'Content') cbRecursive = false;
+  document.getElementById('cb-rec-btn').classList.toggle('active', cbRecursive);
+  cbRender();
+}
+function cbGoBack() { if (cbHistIdx > 0) { cbHistIdx--; cbNav(cbHist[cbHistIdx], false); } }
+function cbGoForward() { if (cbHistIdx < cbHist.length - 1) { cbHistIdx++; cbNav(cbHist[cbHistIdx], false); } }
+function cbGoUp() { const f = CB_FOLDERS.find(x => x.id === cbFolder); if (f && f.parent) cbNav(f.parent); }
+function cbToggleRecursive() { cbRecursive = !cbRecursive; document.getElementById('cb-rec-btn').classList.toggle('active', cbRecursive); cbRenderContent(); }
+function cbSetView(v) {
+  cbView = v;
+  document.getElementById('cb-view-grid').classList.toggle('active', v === 'grid');
+  document.getElementById('cb-view-list').classList.toggle('active', v === 'list');
+  cbRenderContent();
+}
+function cbSort(key) {
+  if (cbSortKey === key) cbSortAsc = !cbSortAsc;
+  else { cbSortKey = key; cbSortAsc = true; }
+  cbRenderContent();
+}
+function confirmImport() {
+  const name = document.getElementById('imp-name').value.trim() || 'Imported_Mesh.glb';
+  const a = { id: 'a_' + Date.now(), name, type: 'Mesh', folder: 'Content/Imported', size: '1.9 MB', mod: 'Just now', stripe: '#3B8EEA', icon: 'mesh' };
+  CB_ASSETS.push(a);
+  cbSelected = a.id;
+  closeModals();
+  cbNav('Content/Imported');
+  toast('Imported ' + name + ' into Content/Imported');
+}
+function cbSelect(id) {
+  cbSelected = id;
+  const a = CB_ASSETS.find(x => x.id === id);
+  if (a) {
+    if (a.type === 'Sensor') renderInspector('sensor', a.name, 'SENSOR');
+    else if (a.type === 'Engine') renderInspector('engine', a.name, 'ENGINE');
+    else if (a.type === 'Environment' && a.name.includes('Terrain')) renderInspector('terrain', a.name, 'TERRAIN');
+    else renderInspector('transform', a.name, a.type.toUpperCase());
+  }
+  cbRenderContent();
+}
+function cbDblClick(id) {
+  const a = CB_ASSETS.find(x => x.id === id);
+  if (!a) return;
+  if (a.type === 'Blueprint') setCenterTab('blueprint');
+  else toast('Added / selected ' + a.name + ' in scene');
+}
+function cbRender() {
+  const lines = [];
+  function walk(pid, depth) {
+    CB_FOLDERS.filter(f => f.parent === pid).forEach(f => {
+      const kids = CB_FOLDERS.some(k => k.parent === f.id);
+      const chev = kids ? (f.expanded ? '&#9662;' : '&#9656;') : '&nbsp;';
+      lines.push('<div class="cb-tree-item' + (f.id === cbFolder ? ' active' : '') + '" style="padding-left:' + (6 + depth * 12) + 'px;" onclick="cbNav(\'' + f.id + '\')"><span class="cb-chev">' + chev + '</span><span style="width:8px;height:6px;border-radius:1px;background:' + f.color + ';"></span><span>' + f.name + '</span><span class="cb-count">' + cbFolderCount(f.id) + '</span></div>');
+      if (kids && f.expanded) walk(f.id, depth + 1);
+    });
+  }
+  walk(null, 0);
+  document.getElementById('cb-tree').innerHTML = lines.join('');
+  const parts = cbFolder.split('/');
+  let acc = '';
+  document.getElementById('cb-crumbs').innerHTML = parts.map((p, i) => {
+    acc = i === 0 ? p : acc + '/' + p;
+    return (i > 0 ? '<span style="color:var(--text-disabled);">&gt;</span>' : '') +
+      '<span class="cb-crumb' + (i === parts.length - 1 ? ' last' : '') + '" onclick="cbNav(\'' + acc + '\')">' + p + '</span>';
+  }).join('');
+  document.getElementById('cb-back').disabled = cbHistIdx <= 0;
+  document.getElementById('cb-fwd').disabled = cbHistIdx >= cbHist.length - 1;
+  document.getElementById('cb-up').disabled = cbFolder === 'Content';
+  cbRenderContent();
+}
+function cbRenderContent() {
+  const q = document.getElementById('cb-search').value.toLowerCase();
+  const tf = document.getElementById('cb-type-filter').value;
+  const subFolders = CB_FOLDERS.filter(f => f.parent === cbFolder && (!q || f.name.toLowerCase().includes(q)));
+  let assets = CB_ASSETS.filter(a => {
+    const inF = cbRecursive ? (a.folder === cbFolder || a.folder.startsWith(cbFolder + '/')) : (a.folder === cbFolder);
+    return inF && (!q || a.name.toLowerCase().includes(q)) && (tf === 'all' || a.type === tf);
+  });
+  assets.sort((a, b) => (a[cbSortKey] || '').localeCompare(b[cbSortKey] || '') * (cbSortAsc ? 1 : -1));
+
+  const host = document.getElementById('cb-content');
+  if (cbView === 'grid') {
+    const fHtml = subFolders.map(f =>
+      '<div class="cb-tile" ondblclick="cbNav(\'' + f.id + '\')"><div class="cb-tile-thumb">' + cbIconSvg('folder', f.color) + '</div><div class="cb-tile-stripe" style="background:' + f.color + ';"></div><div class="cb-tile-body"><div class="cb-tile-name">' + f.name + '</div><div class="cb-tile-tag">Folder (' + cbFolderCount(f.id) + ')</div></div></div>'
+    ).join('');
+    const aHtml = assets.map(a =>
+      '<div class="cb-tile' + (a.id === cbSelected ? ' selected' : '') + '" onclick="cbSelect(\'' + a.id + '\')" ondblclick="cbDblClick(\'' + a.id + '\')"><div class="cb-tile-thumb">' + cbIconSvg(a.icon, a.stripe) + '</div><div class="cb-tile-stripe" style="background:' + a.stripe + ';"></div><div class="cb-tile-body"><div class="cb-tile-name" title="' + a.name + '">' + a.name + '</div><div class="cb-tile-tag">' + a.type + '</div></div></div>'
+    ).join('');
+    host.innerHTML = '<div class="cb-grid">' + fHtml + aHtml + '</div>';
+  } else {
+    host.innerHTML = '<table class="cb-table"><thead><tr>' +
+      '<th onclick="cbSort(\'name\')">Name</th><th onclick="cbSort(\'type\')">Type</th><th onclick="cbSort(\'folder\')">Folder</th><th onclick="cbSort(\'size\')">Size</th><th onclick="cbSort(\'mod\')">Modified</th>' +
+      '</tr></thead><tbody>' + assets.map(a =>
+        '<tr class="' + (a.id === cbSelected ? 'selected' : '') + '" onclick="cbSelect(\'' + a.id + '\')" ondblclick="cbDblClick(\'' + a.id + '\')">' +
+        '<td style="color:var(--text-primary);"><span style="display:inline-block;width:7px;height:7px;border-radius:1px;background:' + a.stripe + ';margin-right:6px;"></span>' + a.name + '</td>' +
+        '<td>' + a.type + '</td><td>' + a.folder + '</td><td>' + a.size + '</td><td>' + a.mod + '</td></tr>'
+      ).join('') + '</tbody></table>';
+  }
+}
+
+// ===================== 3D VIEWPORT & TELEMETRY CANVASES =====================
+function setEditTool(name, btn) {
+  document.querySelectorAll('.tool-btn').forEach(b => b.classList.toggle('active', b.dataset.tool === name));
+  document.getElementById('edit-tool-lbl').textContent = name;
+  if (name === 'Raise' || name === 'Lower' || name === 'Smooth') drawEditCanvas();
+}
+function prepCanvas(canvas) {
+  if (!canvas) return null;
+  const r = canvas.getBoundingClientRect();
+  if (!r.width || !r.height) return null;
+  const dpr = window.devicePixelRatio || 1;
+  if (canvas.width !== Math.round(r.width * dpr) || canvas.height !== Math.round(r.height * dpr)) {
+    canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w: r.width, h: r.height };
+}
+function drawBox(ctx, x, y, s, fill, stroke, label) {
+  ctx.fillStyle = fill; ctx.strokeStyle = stroke; ctx.lineWidth = 1.3;
+  ctx.fillRect(x - s, y - s, s * 2, s * 1.4); ctx.strokeRect(x - s, y - s, s * 2, s * 1.4);
+  ctx.beginPath(); ctx.moveTo(x - s, y - s); ctx.lineTo(x - s + 9, y - s - 7); ctx.lineTo(x + s + 9, y - s - 7); ctx.lineTo(x + s, y - s); ctx.stroke();
+  ctx.fillStyle = stroke; ctx.font = '600 10px monospace'; ctx.fillText(label, x - s, y - s - 11);
+}
+function drawPlane(ctx, x, y, ang) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+  ctx.fillStyle = '#E6EAF0'; ctx.strokeStyle = '#323A47';
+  ctx.beginPath(); ctx.moveTo(-6, -22); ctx.lineTo(9, -22); ctx.lineTo(5, 22); ctx.lineTo(-6, 22); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-24, -3); ctx.lineTo(20, -4); ctx.lineTo(26, 0); ctx.lineTo(20, 4); ctx.lineTo(-24, 3); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#EB824B'; ctx.fillRect(-24, -8, 6, 16);
+  ctx.restore();
+}
+function drawWorld(ctx, w, h) {
+  ctx.fillStyle = '#202630'; ctx.fillRect(0, 0, w, h);
+  ctx.save();
+  ctx.translate(w * 0.5 + panX, h * 0.5 + panY);
+  ctx.scale(zoom, zoom);
+  ctx.translate(-w * 0.5, -h * 0.5);
+  const sx = orbitYaw * 55;
+  ctx.strokeStyle = '#262C36'; ctx.lineWidth = 1;
+  for (let i = -8; i <= 8; i++) { ctx.beginPath(); ctx.moveTo(w * 0.5 + i * 44 + sx * 0.3, h * 0.28); ctx.lineTo(w * 0.5 + i * 96 + sx, h * 1.08); ctx.stroke(); }
+  for (let j = 0; j <= 8; j++) { const y = h * 0.30 + j * j * 4.8; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+  ctx.fillStyle = '#262C36';
+  ctx.beginPath(); ctx.moveTo(0, h * 0.58); ctx.lineTo(w * 0.22 + sx * 0.4, h * 0.38); ctx.lineTo(w * 0.44 + sx * 0.4, h * 0.48); ctx.lineTo(w * 0.68 + sx * 0.4, h * 0.34); ctx.lineTo(w, h * 0.44); ctx.lineTo(w, h * 0.62); ctx.lineTo(0, h * 0.62); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#384150'; ctx.stroke();
+  const trees = [[w * 0.30 + sx * 0.6, h * 0.46], [w * 0.44 + sx * 0.6, h * 0.40], [w * 0.60 + sx * 0.6, h * 0.45], [w * 0.52 + sx * 0.6, h * 0.62], [w * 0.70 + sx * 0.6, h * 0.54]];
+  trees.forEach(([tx, ty]) => {
+    ctx.fillStyle = '#1B1F27'; ctx.strokeStyle = '#384150'; ctx.fillRect(tx - 6, ty - 28, 12, 34); ctx.strokeRect(tx - 6, ty - 28, 12, 34);
+    ctx.fillStyle = '#232933'; ctx.beginPath(); ctx.ellipse(tx, ty - 28, 6, 2.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  });
+  drawBox(ctx, w * 0.18 + sx * 0.7, h * 0.72, 20, 'rgba(56,182,204,0.16)', '#38B6CC', 'Spawn A');
+  drawBox(ctx, w * 0.78 + sx * 0.5, h * 0.38, 18, 'rgba(46,196,134,0.18)', '#2EC486', 'Goal B');
+  drawBox(ctx, w * 0.72 + sx * 0.7, h * 0.68, 20, 'rgba(229,83,83,0.18)', '#E55353', 'Kill Zone');
+  return trees;
+}
+function drawEditCanvas() {
+  const s = prepCanvas(document.getElementById('canvas-edit')); if (!s) return;
+  const { ctx, w, h } = s;
+  drawWorld(ctx, w, h);
+  const tool = document.getElementById('edit-tool-lbl').textContent;
+  if (tool === 'Raise' || tool === 'Lower' || tool === 'Smooth') {
+    ctx.strokeStyle = 'rgba(56,182,204,0.85)'; ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.ellipse(w * 0.36, h * 0.64, 34, 14, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+  }
+  const px = w * 0.48, py = h * 0.56;
+  ctx.fillStyle = 'rgba(56,182,204,0.12)'; ctx.strokeStyle = 'rgba(56,182,204,0.55)';
+  ctx.beginPath(); ctx.moveTo(px + 18, py - 4); ctx.lineTo(px + 145, py - 62); ctx.lineTo(px + 158, py + 28); ctx.closePath(); ctx.fill(); ctx.stroke();
+  drawPlane(ctx, px, py, -0.22);
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = '#E55353'; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 42, py); ctx.stroke();
+  ctx.strokeStyle = '#2EC486'; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, py - 40); ctx.stroke();
+  ctx.strokeStyle = '#3B8EEA'; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - 24, py + 22); ctx.stroke();
+  ctx.restore();
+}
+const editCv = document.getElementById('canvas-edit');
+editCv.addEventListener('contextmenu', e => e.preventDefault());
+editCv.addEventListener('mousedown', e => {
+  lastMX = e.clientX; lastMY = e.clientY;
+  dragMode = (e.button === 1) ? 'pan' : 'orbit';
+});
+editCv.addEventListener('wheel', e => {
+  e.preventDefault();
+  zoom = Math.max(0.55, Math.min(2.2, zoom * (e.deltaY < 0 ? 1.07 : 0.93)));
+  drawEditCanvas();
+}, { passive: false });
+window.addEventListener('mousemove', e => {
+  if (!dragMode) return;
+  const dx = e.clientX - lastMX, dy = e.clientY - lastMY;
+  lastMX = e.clientX; lastMY = e.clientY;
+  if (dragMode === 'orbit') orbitYaw = Math.max(-1.2, Math.min(1.2, orbitYaw + dx * 0.008));
+  else { panX += dx; panY += dy; }
+  if (appMode === 'edit' && centerTab === 'viewport') drawEditCanvas();
+});
+window.addEventListener('mouseup', () => { dragMode = null; });
+
+function drawFlight(canvasId, t) {
+  const s = prepCanvas(document.getElementById(canvasId)); if (!s) return;
+  const { ctx, w, h } = s;
+  const trees = drawWorld(ctx, w, h);
+  const u = (t * 0.14) % 1;
+  const px = w * 0.20 + u * (w * 0.56), py = h * 0.68 - u * (h * 0.28) + Math.sin(u * Math.PI * 2) * 18;
+  const ang = -0.34 + Math.cos(u * Math.PI * 2) * 0.16;
+  const grad = ctx.createLinearGradient(w * 0.18, h * 0.72, px, py);
+  grad.addColorStop(0, '#E55353'); grad.addColorStop(0.42, '#F0A830'); grad.addColorStop(1, '#2EC486');
+  ctx.strokeStyle = grad; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(w * 0.18, h * 0.70);
+  for (let i = 1; i <= 20; i++) { const k = u * (i / 20); ctx.lineTo(w * 0.20 + k * (w * 0.56), h * 0.68 - k * (h * 0.28) + Math.sin(k * Math.PI * 2) * 18); }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(138,200,255,0.40)'; ctx.lineWidth = 1.2;
+  for (let i = 0; i < 4; i++) { const wx = ((t * 52 + i * 165) % (w + 80)) - 40, wy = h * (0.28 + i * 0.14); ctx.beginPath(); ctx.moveTo(wx, wy); ctx.lineTo(wx + 52, wy - 7); ctx.stroke(); }
+  for (let r = -5; r <= 5; r++) {
+    const ra = ang + r * 0.13; let len = 95, hit = false, hx = px + Math.cos(ra) * len, hy = py + Math.sin(ra) * len;
+    trees.forEach(([tx, ty]) => { const d = Math.hypot(tx - px, (ty - 14) - py); if (d < len && Math.abs(Math.atan2((ty - 14) - py, tx - px) - ra) < 0.14) { len = d; hx = tx; hy = ty - 14; hit = true; } });
+    ctx.strokeStyle = 'rgba(56,182,204,0.35)'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(hx, hy); ctx.stroke();
+    if (hit) { ctx.fillStyle = len < 60 ? '#E55353' : '#F0A830'; ctx.beginPath(); ctx.arc(hx, hy, 3, 0, Math.PI * 2); ctx.fill(); }
+  }
+  ctx.strokeStyle = '#F5B942'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - Math.cos(ang) * 34, py - Math.sin(ang) * 34); ctx.stroke();
+  drawPlane(ctx, px, py, ang);
+  ctx.restore();
+}
+function drawRadar(id, t) {
+  const c = document.getElementById(id); if (!c) return;
+  const ctx = c.getContext('2d'), w = c.width, h = c.height, cx = w / 2, cy = h / 2, R = w / 2 - 8;
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = 'rgba(46,196,134,0.25)'; ctx.lineWidth = 1;
+  [0.33, 0.66, 1].forEach(f => { ctx.beginPath(); ctx.arc(cx, cy, R * f, 0, Math.PI * 2); ctx.stroke(); });
+  ctx.beginPath(); ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy); ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R); ctx.stroke();
+  const sa = (t * 2.1) % (Math.PI * 2);
+  ctx.fillStyle = 'rgba(46,196,134,0.22)'; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, sa - 0.45, sa); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#2EC486'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(sa) * R, cy + Math.sin(sa) * R); ctx.stroke();
+  [[cx - 26, cy - 20, '#E55353'], [cx + 34, cy - 16, '#F0A830'], [cx + 16, cy + 36, '#65B4F0']].forEach(([bx, by, col]) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(bx, by, 4, 0, Math.PI * 2); ctx.fill(); });
+}
+function drawPlotCanvas(id) {
+  const c = document.getElementById(id); if (!c) return;
+  const ctx = c.getContext('2d'), w = c.width, h = c.height;
+  ctx.clearRect(0, 0, w, h); ctx.strokeStyle = '#262C36'; ctx.lineWidth = 1;
+  [0.25, 0.5, 0.75].forEach(f => { ctx.beginPath(); ctx.moveTo(0, h * f); ctx.lineTo(w, h * f); ctx.stroke(); });
+  const ln = (pts, col, lw) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); pts.forEach((v, i) => { const x = (i / (pts.length - 1)) * w, y = h - v * (h - 14) - 7; if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }); ctx.stroke(); };
+  ln([0.1, 0.22, 0.34, 0.42, 0.58, 0.68, 0.78, 0.88], '#2EC486', 2);
+  ln([0.08, 0.20, 0.32, 0.40, 0.48, 0.52, 0.56, 0.60], '#3B8EEA', 1.6);
+  ln([0.78, 0.62, 0.48, 0.36, 0.28, 0.22, 0.18, 0.15], '#F0A830', 1.4);
+  ln([0.68, 0.54, 0.42, 0.34, 0.26, 0.20, 0.15, 0.12], '#A675E8', 1.4);
+}
+function drawPlots() {
+  drawPlotCanvas('plot-preview'); drawPlotCanvas('plot-train');
+  const h = document.getElementById('plot-hist');
+  if (h) { const ctx = h.getContext('2d'); ctx.clearRect(0, 0, h.width, h.height); [14, 24, 38, 52, 48, 34, 22, 12].forEach((v, i) => { ctx.fillStyle = 'rgba(56,182,204,0.72)'; ctx.fillRect(10 + i * 31, h.height - v - 6, 20, v); }); }
+}
+function togglePrevPlay() { prevPlaying = !prevPlaying; document.getElementById('btn-prev-play').textContent = prevPlaying ? 'Pause' : 'Resume'; }
+function toggleTrainPause() { trainPaused = !trainPaused; document.getElementById('btn-train-pause').textContent = trainPaused ? 'Resume' : 'Pause'; }
+function toggleLiveWatch() {
+  liveWatch = !liveWatch;
+  const btn = document.getElementById('btn-live-watch');
+  btn.textContent = 'Live Watch: ' + (liveWatch ? 'ON' : 'OFF');
+  btn.className = liveWatch ? 'btn btn-sm btn-success' : 'btn btn-sm';
+  document.getElementById('headless-cover').classList.toggle('show', !liveWatch);
+}
+
+// ===================== BLUEPRINT & CODE EDITOR =====================
+const bpCv = document.getElementById('bp-canvas'), bpWorld = document.getElementById('bp-world');
+function updateBpTransform() { bpWorld.style.transform = 'translate(' + bpX + 'px,' + bpY + 'px) scale(' + bpScale + ')'; document.getElementById('bp-zoom-lbl').textContent = Math.round(bpScale * 100) + '%'; }
+function bpZoomBy(f) { bpScale = Math.max(0.5, Math.min(1.8, bpScale * f)); updateBpTransform(); }
+function bpReset() { bpScale = 0.94; bpX = 14; bpY = 10; updateBpTransform(); }
+bpCv.addEventListener('mousedown', e => { if (e.target.closest('.bp-node') || e.target.closest('button') || e.target.closest('select')) return; bpPan = true; bpSX = e.clientX - bpX; bpSY = e.clientY - bpY; });
+bpCv.addEventListener('wheel', e => { e.preventDefault(); bpZoomBy(e.deltaY < 0 ? 1.06 : 0.94); }, { passive: false });
+window.addEventListener('mousemove', e => { if (!bpPan) return; bpX = e.clientX - bpSX; bpY = e.clientY - bpSY; updateBpTransform(); });
+window.addEventListener('mouseup', () => { bpPan = false; });
+
+function bez(x1, y1, x2, y2, col, w) { const dx = Math.max(40, Math.abs(x2 - x1) * 0.5); return '<path d="M' + x1 + ',' + y1 + ' C' + (x1 + dx) + ',' + y1 + ' ' + (x2 - dx) + ',' + y2 + ' ' + x2 + ',' + y2 + '" stroke="' + col + '" stroke-width="' + (w || 2.2) + '" fill="none"/>'; }
+function drawBpWires() {
+  const ec = customFixed ? '#B082F0' : '#E55353', ew = customFixed ? 2.4 : 3.2;
+  let html = [bez(220,149,275,149,'#38B6CC',2.2), bez(385,149,410,139,'#52C290',2.2), bez(564,139,590,159,'#5C93E8',2.2), bez(672,159,742,174,'#52C290',2.2), bez(220,189,285,438,wingFrozen?'#5C768D':'#38B6CC',2), bez(435,438,485,438,wingFrozen?'#5C768D':'#5C93E8',2), bez(952,174,1052,154,ec,ew), bez(952,174,1052,176,ec,ew), bez(952,174,1052,198,'#B082F0',2), bez(952,174,1052,218,'#B082F0',2)].join('');
+  if (!customFixed) html += '<rect x="962" y="132" width="84" height="18" rx="3" fill="#E55353"/><text x="968" y="144" fill="#fff" font-size="9" font-family="monospace" font-weight="700">[64] vs [128]</text>';
+  document.getElementById('bp-wires').innerHTML = html;
+}
+function toggleWingFreeze() {
+  wingFrozen = !wingFrozen;
+  document.getElementById('bp-wing-grp').className = 'bp-group ' + (wingFrozen ? 'frozen' : 'normal');
+  document.getElementById('bp-wing-title').textContent = wingFrozen ? 'Wing Stabilizer [FROZEN]' : 'Wing Stabilizer [TRAINABLE]';
+  document.getElementById('btn-wing-freeze').textContent = wingFrozen ? 'Unfreeze' : 'Freeze';
+  document.getElementById('wing-n1').classList.toggle('frozen', wingFrozen);
+  document.getElementById('wing-n2').classList.toggle('frozen', wingFrozen);
+  drawBpWires();
+}
+function bpValidate() { toast(customFixed ? 'Graph Valid: All tensor shapes match' : 'Shape Error: [64] vs [128] in WaveCorrection'); }
+function escHtml(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function highlightPython(code) {
+  return code.split('\n').map((line, idx) => {
+    let h = escHtml(line);
+    if (/^\s*#/.test(line)) h = '<span class="syn-cmt">' + h + '</span>';
+    else h = h.replace(/\b(import|def|class|return|self)\b/g, '<span class="syn-kw">$1</span>').replace(/\b(torch|nn|Parameter|ones|sin|Module|super)\b/g, '<span class="syn-bi">$1</span>').replace(/\b(\d+)\b/g, '<span class="syn-num">$1</span>');
+    return (idx === 11 && line.indexOf('view(-1, 32)') !== -1) ? '<span class="code-line-err">' + h + '</span>' : h;
+  }).join('\n');
+}
+function renderCodeHighlight() {
+  const txt = document.getElementById('code-input').value;
+  document.getElementById('code-highlight').innerHTML = highlightPython(txt) + '\n';
+  document.getElementById('code-gutter').textContent = Array.from({ length: txt.split('\n').length }, (_, i) => i + 1).join('\n');
+}
+function openCodeModal() {
+  document.getElementById('code-input').value = customFixed ? BROKEN_CODE.replace('view(-1, 32)', 'view(-1, 64)').replace('[:, :32]', '') : BROKEN_CODE;
+  renderCodeHighlight(); updateCodeBanner();
+  document.getElementById('code-modal').classList.add('open');
+}
+function quickFixCode() { const inp = document.getElementById('code-input'); inp.value = inp.value.replace('view(-1, 32)', 'view(-1, 64)').replace('[:, :32]', ''); renderCodeHighlight(); applyCode(); }
+function updateCodeBanner() {
+  document.getElementById('code-status').innerHTML = customFixed
+    ? '<div class="banner-ok">OK: Dummy tensor torch.zeros(1, 64) -&gt; [1, 64]</div>'
+    : '<div class="banner-err">Line 12 Shape Error: expected [1, 64], got [1, 32]</div>';
+}
+function applyCode() {
+  customFixed = document.getElementById('code-input').value.indexOf('view(-1, 32)') === -1;
+  updateCodeBanner();
+  const pill = document.getElementById('bp-pill');
+  if (customFixed) {
+    pill.className = 'chip chip-green'; pill.textContent = 'Graph Valid';
+    document.getElementById('custom-out-lbl').textContent = 'out [64]';
+    document.getElementById('custom-out-dot').style.background = '#B082F0';
+    toast('Graph Valid — shape mismatch resolved');
+  } else {
+    pill.className = 'chip chip-red'; pill.textContent = '1 Shape Error';
+    document.getElementById('custom-out-lbl').textContent = 'out [32]';
+    document.getElementById('custom-out-dot').style.background = '#E55353';
+  }
+  drawBpWires();
+}
+
+// ===================== SCRUBBER & HUB =====================
+function renderScrub() {
+  document.getElementById('scrub-needle').style.left = ((scrubStep / 128) * 100) + '%';
+  const rew = scrubMode === 'best' ? (scrubStep * 5.8).toFixed(1) : (-scrubStep * 0.28).toFixed(1);
+  document.getElementById('scrub-readout').innerHTML =
+    '<span>Step <strong>' + scrubStep + '/128</strong></span><span>Pos <strong>(' + (scrubStep * 0.42).toFixed(1) + ', 2.4, 12.1)</strong></span>' +
+    '<span>Vel <strong>14.2 m/s</strong></span><span>Hdg <strong>+12&deg;</strong></span>' +
+    '<span>Reward <strong style="color:' + (scrubMode === 'best' ? '#2EC486' : '#E55353') + ';">' + rew + '</strong></span>';
+}
+function setScrubTab(m) {
+  scrubMode = m;
+  document.getElementById('scrub-track').classList.toggle('crash', m === 'crash');
+  document.getElementById('btn-scrub-best').className = m === 'best' ? 'btn btn-sm btn-success' : 'btn btn-sm';
+  document.getElementById('btn-scrub-crash').className = m === 'crash' ? 'btn btn-sm btn-danger' : 'btn btn-sm';
+  renderScrub();
+}
+function scrubAt(e) { const r = e.currentTarget.getBoundingClientRect(); scrubStep = Math.max(0, Math.min(128, Math.round(((e.clientX - r.left) / r.width) * 128))); renderScrub(); }
+function stepScrub(d) { scrubStep = Math.max(0, Math.min(128, scrubStep + d)); renderScrub(); }
+function toggleScrubPlay() { scrubPlaying = !scrubPlaying; document.getElementById('btn-scrub-play').textContent = scrubPlaying ? 'Pause' : 'Play'; }
+function setHubFilter(k, btn) { hubFilter = k; document.querySelectorAll('.filter-pill').forEach(b => b.classList.remove('active')); btn.classList.add('active'); filterHub(); }
+function filterHub() { const q = document.getElementById('hub-search').value.toLowerCase(); document.querySelectorAll('#hub-grid .proj-card[data-kind]').forEach(c => { c.style.display = ((hubFilter === 'all' || c.dataset.kind === hubFilter) && c.dataset.name.includes(q)) ? 'flex' : 'none'; }); }
+
+// ===================== KEYBOARD SHORTCUTS =====================
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+    if (e.key === 'Escape') closeModals();
+    return;
+  }
+  if (e.key === 'Escape') { closeModals(); closeMenus(); }
+  else if (e.key === 'f' || e.key === 'F') { orbitYaw = 0; panX = 0; panY = 0; zoom = 1.0; if (appMode === 'edit') drawEditCanvas(); toast('Viewport focused'); }
+  else if (e.key === 'w' || e.key === 'W') setEditTool('Move');
+  else if (e.key === 'e' || e.key === 'E') setEditTool('Rotate');
+  else if (e.key === 'r' || e.key === 'R') setEditTool('Scale');
+});
+
+// ===================== LOOP & INIT =====================
+let lastTs = 0;
+function tick(ts) {
+  const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016); lastTs = ts;
+  if (appMode === 'preview') { if (prevPlaying) simTime += dt; drawFlight('canvas-preview', simTime); drawRadar('radar-preview', simTime); }
+  else if (appMode === 'train') {
+    if (!trainPaused) simTime += dt;
+    if (liveWatch) drawFlight('canvas-train', simTime);
+    drawRadar('radar-train', simTime);
+    if (scrubPlaying && Math.random() < 0.25) { scrubStep = (scrubStep + 1) % 129; renderScrub(); }
+  }
+  requestAnimationFrame(tick);
+}
+window.addEventListener('resize', () => {
+  if (appMode === 'edit') { if (centerTab === 'viewport') drawEditCanvas(); else drawBpWires(); }
+});
+
+updateTitleBar();
+selectHierarchy('doppler');
+cbRender();
+drawEditCanvas();
+drawPlots();
+renderScrub();
+updateBpTransform();
+drawBpWires();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
