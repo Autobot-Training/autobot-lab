@@ -1,6 +1,7 @@
 #include "core/scene_data.h"
 #include "studio/app_config.h"
 #include "studio/panels/welcome_panel.h"
+#include "studio/package.h"
 #include "studio/serializer.h"
 #include "studio/ui/components.h"
 #include "tests/ui_test_harness.h"
@@ -183,4 +184,34 @@ TEST_CASE("WelcomePanel renders Frame 1 Project Hub, opens projects, and switche
 
     std::error_code ec;
     std::filesystem::remove_all(temp_root, ec);
+}
+
+TEST_CASE("The hub imports an exported package and lists it as a project") {
+    using namespace autobot;
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const std::filesystem::path root = std::filesystem::temp_directory_path() / ("autobot_hub_import_" + std::to_string(stamp));
+    SetEnvPortable("AUTOBOT_CONFIG_DIR", (root / "config").string());
+    studio::AppConfigManager config;
+    config.SetDefaultProjectsDir((root / "projects").string());
+    studio::WelcomePanel panel(config, core::GetBuildInfo());
+
+    core::ProjectData made;
+    std::string err;
+    REQUIRE(studio::CreateNewProjectOnDisk(root / "made", "Shared Plane", core::ProjectTemplateKind::StarterRcPlane, 2, made, err));
+    REQUIRE_MESSAGE(studio::ExportAlabPackage(made.project_dir, root / "shared.alab", err), err);
+
+    std::optional<core::ProjectData> opened;
+    REQUIRE(panel.ImportPackage((root / "shared.alab").string(), opened));
+    REQUIRE(opened);
+    CHECK(opened->name == "Shared Plane");
+    CHECK(opened->parts.size() == made.parts.size());
+    CHECK(opened->terrain_heights == made.terrain_heights);
+    CHECK(std::filesystem::equivalent(std::filesystem::path(opened->project_dir).parent_path(), root / "projects"));
+    REQUIRE(!config.RecentProjects().empty());
+    CHECK(config.RecentProjects().front().name == "Shared Plane");
+
+    opened.reset();
+    CHECK(!panel.ImportPackage((root / "nothing.alab").string(), opened));
+    CHECK(!opened);
+    std::filesystem::remove_all(root);
 }

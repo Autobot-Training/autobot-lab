@@ -127,6 +127,28 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(glm)
 
 # ------------------------------------------------------------------------------
+# Dependency 6: tinygltf (.glb models) and ImGuizmo (move/rotate/scale handles)
+# ------------------------------------------------------------------------------
+FetchContent_Declare(
+    tinygltf
+    URL https://github.com/syoyo/tinygltf/archive/refs/tags/v2.9.7.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SOURCE_SUBDIR none  # headers only; skip its own CMake targets
+)
+FetchContent_Declare(
+    imguizmo
+    URL https://github.com/CedricGuillemet/ImGuizmo/archive/5b473bc30438dc128520b90b688745bca85c4a91.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SOURCE_SUBDIR none
+)
+FetchContent_MakeAvailable(tinygltf imguizmo)
+add_library(tinygltf_headers INTERFACE)
+target_include_directories(tinygltf_headers SYSTEM INTERFACE ${tinygltf_SOURCE_DIR})
+add_library(imguizmo_lib STATIC ${imguizmo_SOURCE_DIR}/src/ImGuizmo.cpp)
+target_include_directories(imguizmo_lib SYSTEM PUBLIC ${imguizmo_SOURCE_DIR}/src)
+target_link_libraries(imguizmo_lib PUBLIC imgui_core)
+
+# ------------------------------------------------------------------------------
 # Target 1: autobot_core (Pure C++20 — ZERO SDL3, Metal, Vulkan, or ImGui deps)
 # ------------------------------------------------------------------------------
 add_library(autobot_core STATIC
@@ -192,6 +214,9 @@ add_executable(autobot_studio
     studio/file_dialogs.cpp
     studio/editor.cpp
     studio/workspace.cpp
+    studio/glb_model.cpp
+    studio/model_import.cpp
+    studio/panels/model_panel.cpp
     studio/view/mesh.cpp
     studio/view/renderer.cpp
     studio/view/viewport.cpp
@@ -208,6 +233,8 @@ target_link_libraries(autobot_studio
         studio_ui
         miniz_lib
         glm::glm
+        tinygltf_headers
+        imguizmo_lib
         imgui_sdl3_gpu
 )
 
@@ -238,6 +265,7 @@ if(BUILD_TESTING)
         tests/test_workspace.cpp
         tests/test_scene_ops.cpp
         tests/test_view.cpp
+        tests/test_models.cpp
         studio/app_config.cpp
         studio/serializer.cpp
         studio/package.cpp
@@ -248,6 +276,9 @@ if(BUILD_TESTING)
         studio/file_dialogs.cpp
         studio/editor.cpp
         studio/workspace.cpp
+        studio/glb_model.cpp
+        studio/model_import.cpp
+        studio/panels/model_panel.cpp
         studio/view/mesh.cpp
         studio/view/renderer.cpp
         studio/view/viewport.cpp
@@ -264,6 +295,8 @@ if(BUILD_TESTING)
             studio_ui
             miniz_lib
             glm::glm
+            tinygltf_headers
+            imguizmo_lib
             SDL3::SDL3-static
             doctest::doctest
     )

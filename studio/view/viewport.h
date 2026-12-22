@@ -2,6 +2,7 @@
 
 #include "core/scene_ops.h"
 #include "studio/editor.h"
+#include "studio/glb_model.h"
 #include "studio/view/camera.h"
 #include "studio/view/renderer.h"
 
@@ -28,8 +29,10 @@ public:
 
     void RenderGpu(SDL_GPUCommandBuffer* cmd) { renderer_.Render(cmd); }
 
-    // Nearest entity under the ray, or empty.
-    static std::string Pick(const core::ProjectData& p, const ScenePoses& poses, const Ray& ray);
+    // Nearest entity under the ray, or empty. Without `models`, imported meshes are tested as boxes.
+    static std::string Pick(const core::ProjectData& p, const ScenePoses& poses, const Ray& ray, ModelCache* models = nullptr);
+
+    ModelCache& Models() noexcept { return models_; }
 
     OrbitCamera camera;
 
@@ -38,11 +41,23 @@ private:
     void DrawScene(const core::ProjectData& p, const ScenePoses& poses, const std::string& selected);
     void DrawShape(core::ProxyShape shape, const core::Vec3& half, const glm::mat4& model, const glm::vec4& color, bool translucent = false);
     void WireBox(const glm::mat4& model, const core::Vec3& half, const glm::vec4& color, bool on_top);
+    // Draws model `node` (-1 = all). False when the file could not be loaded.
+    bool DrawModel(const core::ProjectData& p, const std::string& relpath, int node, const glm::mat4& model);
+    // Move/rotate/scale handles for the selection. True while the mouse is on or holding one.
+    bool HandleGizmo(Editor& ed);
     void HandleCamera(bool hovered);
     void HandleDrop(Editor& ed, const std::optional<Ray>& ray);
     void Focus(const core::ProjectData& p, const ScenePoses& poses, const std::string& id);
 
+    struct GpuModel {
+        std::shared_ptr<const GlbModel> source;
+        std::vector<std::vector<MeshId>> meshes;  // [node][primitive]
+        std::vector<TextureId> textures;
+    };
+
     SceneRenderer renderer_;
+    ModelCache models_;
+    std::map<std::string, GpuModel> gpu_models_;
     MeshId box_, sphere_, cylinder_, cone_, terrain_ = 0;
     std::vector<float> terrain_cache_;
     uint64_t terrain_revision_ = 0;

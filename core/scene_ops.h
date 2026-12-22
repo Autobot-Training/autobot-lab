@@ -31,6 +31,10 @@ Rigid PartInRoot(const ProjectData& p, const RobotPart& part);
 // Pose the robot is edited and spawned in: the first spawn point, or 1 m above the origin.
 Rigid RobotRootPose(const ProjectData& p);
 
+// World pose of an entity. An engine's local +X is its axis; triggers never rotate.
+std::optional<Rigid> EntityFrame(const ProjectData& p, std::string_view id);
+void SetEntityFrame(ProjectData& p, std::string_view id, const Rigid& world);
+
 // Each returns the new entity's id. Engines and sensors need a part; one is created if there is none.
 std::string AddTrigger(ProjectData& p, TriggerKind kind, const Vec3& pos);
 std::string AddObstacle(ProjectData& p, ProxyShape shape, const Vec3& ground_pos);

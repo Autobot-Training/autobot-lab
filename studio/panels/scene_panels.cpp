@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <thread>
@@ -117,13 +118,17 @@ bool PartSelect(const char* id, const char* label, const core::ProjectData& p, s
     return true;
 }
 
+const char* ExtentsLabel(const core::Transform& t) {
+    return t.scale == core::Vec3{1, 1, 1} ? "Half Extents (m)" : "Half Extents (before scale)";
+}
+
 constexpr std::array<const char*, 4> kShapeNames = {"Box", "Sphere", "Capsule", "Cylinder"};
 
 bool TransformRows(core::Transform& t, bool with_scale = true) {
     bool c = PropertyVec3("pos", "Position (m)", t.pos.data());
     c |= PropertyVec3("rot", "Rotation (deg)", t.rot_deg.data(), 0.5f, "%.1f");
     if (with_scale && PropertyVec3("scl", "Scale", t.scale.data())) {
-        for (float& s : t.scale) s = std::max(s, 0.001f);
+        for (float& s : t.scale) s = std::copysign(std::max(std::abs(s), 0.001f), s);  // negative = mirrored
         c = true;
     }
     return c;
@@ -155,10 +160,11 @@ bool ObstacleDetails(core::Obstacle& o) {
     CardBox("##obs", "Obstacle", [&] {
         c |= PropertyString("name", "Name", &o.name);
         c |= TransformRows(o.transform);
+        if (!o.glb_relpath.empty()) PropertyValue("Mesh", std::filesystem::path(o.glb_relpath).filename().string());
     });
     CardBox("##obsphys", "Collision Proxy", [&] {
         c |= EnumSelect("shape", "Shape", &o.shape, kShapeNames);
-        c |= ExtentRows("Half Extents (m)", o.half_extents);
+        c |= ExtentRows(ExtentsLabel(o.transform), o.half_extents);
         c |= PropertySliderFloat("mass", "Mass", &o.mass, 0, 100, "%.1f kg");
         Text(TextVariant::Label, TextTone::Disabled, o.mass > 0 ? "Moves and falls" : "0 kg = fixed in place");
     });
@@ -189,8 +195,8 @@ bool PartDetails(const core::ProjectData& p, core::RobotPart& part) {
     CardBox("##partphys", "Mass & Collision", [&] {
         c |= PropertySliderFloat("mass", "Mass", &part.mass, 0.001f, 20, "%.3f kg");
         c |= EnumSelect("shape", "Shape", &part.shape, kShapeNames);
-        c |= ExtentRows("Half Extents (m)", part.half_extents);
-        c |= PropertyVec3("pc", "Shape Center (m)", part.proxy_center.data());
+        c |= ExtentRows(ExtentsLabel(part.transform), part.half_extents);
+        c |= PropertyVec3("pc", part.transform.scale == core::Vec3{1, 1, 1} ? "Shape Center (m)" : "Shape Center (before scale)", part.proxy_center.data());
     });
     CardBox("##aero", "Aero Surface", [&] {
         auto& a = part.aero;
@@ -316,14 +322,21 @@ void RenderHierarchyPanel(Editor& ed) {
         TreeRow(ed, o.id, o.name, 1, tokens::TextDisabled, true);
     }
     TreeRow(ed, kSelectRobot, "Robot " + p.robot_name, 0, tokens::TextPrimary, false);
-    const auto depth_of = [&](const core::RobotPart& part) {
-        int d = 1;
-        for (const auto* q = core::FindPart(p, part.parent_id); q && d < 12; q = core::FindPart(p, q->parent_id)) ++d;
-        return d;
+    // Children directly under their parent. Anything unreachable (a broken parent link) goes last.
+    std::vector<std::pair<core::RobotPart, int>> rows;
+    std::vector<bool> placed(p.parts.size());
+    const std::function<void(size_t, int)> place = [&](size_t i, int depth) {
+        if (placed[i]) return;
+        placed[i] = true;
+        rows.emplace_back(p.parts[i], depth);
+        for (size_t k = 0; k < p.parts.size(); ++k) {
+            if (p.parts[k].parent_id == p.parts[i].id) place(k, std::min(depth + 1, 12));
+        }
     };
-    for (size_t i = 0; i < p.parts.size(); ++i) {
-        const auto part = p.parts[i];
-        TreeRow(ed, part.id, WithBadge(part.name, part.symmetry_partner_id), depth_of(part), tokens::TextPrimary, true);
+    for (size_t i = 0; i < p.parts.size(); ++i) if (p.parts[i].parent_id.empty()) place(i, 1);
+    for (size_t i = 0; i < p.parts.size(); ++i) place(i, 1);
+    for (const auto& [part, depth] : rows) {
+        TreeRow(ed, part.id, WithBadge(part.name, part.symmetry_partner_id), depth, tokens::TextPrimary, true);
     }
     for (size_t i = 0; i < p.engines.size(); ++i) {
         const auto e = p.engines[i];
@@ -430,6 +443,11 @@ void RenderSettingsPanel(Editor& ed) {
 
 void PlaceAsset(Editor& ed, const AssetDrop& asset, const core::Vec3& ground_pos) {
     auto& p = ed.project;
+    if (asset.kind == -1) {
+        ed.pending_model = asset.glb;
+        ed.pending_model_pos = ground_pos;
+        return;
+    }
     if (asset.kind < 0 || asset.kind >= static_cast<int>(kAssets.size())) return;
     const BuiltinAsset& a = kAssets[static_cast<size_t>(asset.kind)];
     const std::string part = ContextPart(ed);
@@ -466,7 +484,6 @@ void RenderAssetStrip(Editor& ed, const std::vector<std::string>& glb_assets, co
     };
     if (AssetTile("##import", "IMPORT", tokens::AccentHover, "+ 3D Model", ImVec2(tokens::AssetTileMinWidth, std::min(tokens::AssetTileHeight, ImGui::GetContentRegionAvail().y)))) {
         if (on_import_glb) on_import_glb();
-        else ed.toast.Show("3D model import arrives in Step 11");
     }
     ImGui::SameLine();
     for (const auto& rel : glb_assets) {
@@ -475,13 +492,13 @@ void RenderAssetStrip(Editor& ed, const std::vector<std::string>& glb_assets, co
         if (rel.size() >= sizeof(drop.glb)) continue;
         std::memcpy(drop.glb, rel.c_str(), rel.size() + 1);
         if (tile(drop, ".GLB", tokens::TextSecondary, std::filesystem::path(rel).filename().string())) {
-            ed.pending_drop = drop.glb;
+            PlaceAsset(ed, drop, ed.view_ground);
         }
     }
     for (size_t i = 0; i < kAssets.size(); ++i) {
         AssetDrop drop;
         drop.kind = static_cast<int>(i);
-        if (tile(drop, kAssets[i].tag, kAssets[i].color, kAssets[i].name)) PlaceAsset(ed, drop, {0, 0, 0});
+        if (tile(drop, kAssets[i].tag, kAssets[i].color, kAssets[i].name)) PlaceAsset(ed, drop, ed.view_ground);
     }
     ImGui::EndChild();
     ImGui::PopStyleVar(2);

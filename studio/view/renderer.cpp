@@ -6,6 +6,7 @@
 #include <SDL3/SDL_log.h>
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
 
 namespace autobot::studio {
@@ -20,12 +21,14 @@ struct Uniforms {
     glm::mat4 normal_mat;
     glm::vec4 tint;
     glm::vec4 eye_lit;
+    glm::vec4 params;
 };
 
 SDL_GPUShader* LoadShader(SDL_GPUDevice* dev, bool vertex) {
     SDL_GPUShaderCreateInfo info{};
     info.stage = vertex ? SDL_GPU_SHADERSTAGE_VERTEX : SDL_GPU_SHADERSTAGE_FRAGMENT;
     info.num_uniform_buffers = vertex ? 1 : 0;
+    info.num_samplers = vertex ? 0 : 1;
     const SDL_GPUShaderFormat formats = SDL_GetGPUShaderFormats(dev);
     if (formats & SDL_GPU_SHADERFORMAT_MSL) {
         info.format = SDL_GPU_SHADERFORMAT_MSL;
@@ -65,6 +68,12 @@ SceneRenderer::SceneRenderer(SDL_GPUDevice* device) : device_(device) {
     SDL_GPUSamplerCreateInfo si{};
     si.min_filter = si.mag_filter = SDL_GPU_FILTER_LINEAR;
     sampler_ = SDL_CreateGPUSampler(device_, &si);
+    si.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
+    si.address_mode_u = si.address_mode_v = si.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+    si.max_lod = 32.0f;
+    surface_sampler_ = SDL_CreateGPUSampler(device_, &si);
+    const uint8_t white[4] = {255, 255, 255, 255};
+    white_ = CreateTexture(white, 1, 1);
     CreatePipelines();
 }
 
@@ -72,11 +81,14 @@ SceneRenderer::~SceneRenderer() {
     if (!device_) return;
     SDL_WaitForGPUIdle(device_);
     for (MeshId id = 1; id <= static_cast<MeshId>(meshes_.size()); ++id) Release(id);
+    for (TextureId id = 1; id <= static_cast<TextureId>(textures_.size()); ++id) ReleaseTexture(id);
+    if (white_) SDL_ReleaseGPUTexture(device_, white_);
     ReleaseTargets();
     for (auto* p : {solid_pipe_, translucent_pipe_, line_pipe_, overlay_pipe_}) {
         if (p) SDL_ReleaseGPUGraphicsPipeline(device_, p);
     }
     if (sampler_) SDL_ReleaseGPUSampler(device_, sampler_);
+    if (surface_sampler_) SDL_ReleaseGPUSampler(device_, surface_sampler_);
 }
 
 void SceneRenderer::CreatePipelines() {
@@ -89,6 +101,7 @@ void SceneRenderer::CreatePipelines() {
             {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(Vertex, pos)},
             {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(Vertex, normal)},
             {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(Vertex, rgba)},
+            {3, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, offsetof(Vertex, uv)},
         };
         const auto make = [&](SDL_GPUPrimitiveType prim, bool blend, bool depth_test, bool depth_write) {
             SDL_GPUColorTargetDescription ct{};
@@ -107,7 +120,7 @@ void SceneRenderer::CreatePipelines() {
             pi.vertex_input_state.vertex_buffer_descriptions = &vb;
             pi.vertex_input_state.num_vertex_buffers = 1;
             pi.vertex_input_state.vertex_attributes = attrs;
-            pi.vertex_input_state.num_vertex_attributes = 3;
+            pi.vertex_input_state.num_vertex_attributes = 4;
             pi.primitive_type = prim;
             pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
             pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
@@ -205,6 +218,56 @@ void SceneRenderer::Release(MeshId id) {
     g = {};
 }
 
+SDL_GPUTexture* SceneRenderer::CreateTexture(const uint8_t* rgba, Uint32 w, Uint32 h) {
+    SDL_GPUTextureCreateInfo ti{};
+    ti.type = SDL_GPU_TEXTURETYPE_2D;
+    ti.format = kColorFormat;
+    ti.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;  // a target, to build mipmaps
+    ti.width = w;
+    ti.height = h;
+    ti.layer_count_or_depth = 1;
+    ti.num_levels = static_cast<Uint32>(std::bit_width(std::max(w, h)));
+    ti.sample_count = SDL_GPU_SAMPLECOUNT_1;
+    SDL_GPUTexture* tex = SDL_CreateGPUTexture(device_, &ti);
+    SDL_GPUTransferBufferCreateInfo bi{};
+    bi.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    bi.size = w * h * 4;
+    SDL_GPUTransferBuffer* staging = SDL_CreateGPUTransferBuffer(device_, &bi);
+    void* mapped = staging ? SDL_MapGPUTransferBuffer(device_, staging, false) : nullptr;
+    if (tex && mapped) {
+        std::memcpy(mapped, rgba, bi.size);
+        SDL_UnmapGPUTransferBuffer(device_, staging);
+        SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device_);
+        SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(cmd);
+        SDL_GPUTextureTransferInfo src{};
+        src.transfer_buffer = staging;
+        SDL_GPUTextureRegion dst{};
+        dst.texture = tex;
+        dst.w = w;
+        dst.h = h;
+        dst.d = 1;
+        SDL_UploadToGPUTexture(pass, &src, &dst, false);
+        SDL_EndGPUCopyPass(pass);
+        if (ti.num_levels > 1) SDL_GenerateMipmapsForGPUTexture(cmd, tex);
+        SDL_SubmitGPUCommandBuffer(cmd);
+    }
+    if (staging) SDL_ReleaseGPUTransferBuffer(device_, staging);
+    return tex;
+}
+
+TextureId SceneRenderer::UploadTexture(const uint8_t* rgba, int width, int height) {
+    textures_.push_back(device_ && width > 0 && height > 0
+                            ? CreateTexture(rgba, static_cast<Uint32>(width), static_cast<Uint32>(height)) : nullptr);
+    return static_cast<TextureId>(textures_.size());
+}
+
+void SceneRenderer::ReleaseTexture(TextureId id) {
+    if (id <= 0 || id > static_cast<TextureId>(textures_.size())) return;
+    auto& tex = textures_[static_cast<size_t>(id - 1)];
+    if (tex) SDL_ReleaseGPUTexture(device_, tex);
+    tex = nullptr;
+}
+
 void SceneRenderer::Begin(int width_px, int height_px, const glm::mat4& view_proj, const glm::vec3& eye) {
     solid_.clear();
     translucent_.clear();
@@ -218,8 +281,8 @@ void SceneRenderer::Begin(int width_px, int height_px, const glm::mat4& view_pro
     if (device_ && (w != width_ || h != height_)) CreateTargets(w, h);
 }
 
-void SceneRenderer::Mesh(MeshId mesh, const glm::mat4& model, const glm::vec4& color) {
-    if (mesh > 0) solid_.push_back({mesh, model, color});
+void SceneRenderer::Mesh(MeshId mesh, const glm::mat4& model, const glm::vec4& color, TextureId texture, float alpha_cutoff) {
+    if (mesh > 0) solid_.push_back({mesh, model, color, texture, alpha_cutoff});
 }
 
 void SceneRenderer::Translucent(MeshId mesh, const glm::mat4& model, const glm::vec4& color) {
@@ -237,7 +300,7 @@ void SceneRenderer::Line(const glm::vec3& a, const glm::vec3& b, const glm::vec4
 }
 
 void SceneRenderer::Render(SDL_GPUCommandBuffer* cmd) {
-    if (!device_ || !queued_ || !resolve_ || !depth_ || !solid_pipe_ || !translucent_pipe_ || !line_pipe_ || !overlay_pipe_) return;
+    if (!device_ || !queued_ || !resolve_ || !depth_ || !solid_pipe_ || !translucent_pipe_ || !line_pipe_ || !overlay_pipe_ || !white_ || !surface_sampler_) return;
     queued_ = false;
 
     std::vector<Vertex> all_lines = lines_;
@@ -266,20 +329,24 @@ void SceneRenderer::Render(SDL_GPUCommandBuffer* cmd) {
     dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
 
     SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, &dt);
-    const auto push = [&](const glm::mat4& model, const glm::vec4& tint, bool lit) {
+    const auto push = [&](const glm::mat4& model, const glm::vec4& tint, bool lit, TextureId texture, float alpha_cutoff) {
         Uniforms u;
         u.view_proj = view_proj_;
         u.model = model;
         u.normal_mat = glm::transpose(glm::inverse(model));
         u.tint = tint;
         u.eye_lit = glm::vec4(eye_, lit ? 1.0f : 0.0f);
+        u.params = glm::vec4(alpha_cutoff, 0, 0, 0);
         SDL_PushGPUVertexUniformData(cmd, 0, &u, sizeof(u));
+        SDL_GPUTexture* tex = texture > 0 ? textures_[static_cast<size_t>(texture - 1)] : nullptr;
+        const SDL_GPUTextureSamplerBinding ts{tex ? tex : white_, surface_sampler_};
+        SDL_BindGPUFragmentSamplers(pass, 0, &ts, 1);
     };
     const auto draw = [&](const std::vector<DrawCall>& calls) {
         for (const auto& c : calls) {
             const GpuMesh& g = meshes_[static_cast<size_t>(c.mesh - 1)];
             if (!g.vertices || !g.indices) continue;
-            push(c.model, c.color, true);
+            push(c.model, c.color, true, c.texture, c.alpha_cutoff);
             const SDL_GPUBufferBinding vb{g.vertices, 0}, ib{g.indices, 0};
             SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
             SDL_BindGPUIndexBuffer(pass, &ib, SDL_GPU_INDEXELEMENTSIZE_32BIT);
@@ -289,7 +356,7 @@ void SceneRenderer::Render(SDL_GPUCommandBuffer* cmd) {
     const auto draw_lines = [&](SDL_GPUGraphicsPipeline* pipe, size_t first, size_t count) {
         if (!line_buf || count == 0) return;
         SDL_BindGPUGraphicsPipeline(pass, pipe);
-        push(glm::mat4(1.0f), glm::vec4(1.0f), false);
+        push(glm::mat4(1.0f), glm::vec4(1.0f), false, 0, 0);
         const SDL_GPUBufferBinding vb{line_buf, 0};
         SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
         SDL_DrawGPUPrimitives(pass, static_cast<Uint32>(count), 1, static_cast<Uint32>(first), 0);

@@ -20,19 +20,6 @@ namespace {
 constexpr mz_uint64 kMaxUnpackedBytes = 4ull * 1024 * 1024 * 1024;
 constexpr mz_uint kMaxEntries = 20000;
 
-bool IsSafeEntryName(std::string_view name) {
-    if (name.empty() || name.front() == '/' || name.find('\\') != std::string_view::npos ||
-        name.find(':') != std::string_view::npos) {
-        return false;
-    }
-    for (const auto& piece : fs::path(name)) {
-        if (piece == "..") {
-            return false;
-        }
-    }
-    return true;
-}
-
 struct Reader {
     mz_zip_archive zip{};
     bool open = false;
@@ -62,7 +49,7 @@ bool Unpack(const fs::path& archive, const fs::path& dest, std::string& out_erro
     mz_uint64 total = 0;
     std::vector<mz_zip_archive_file_stat> stats(count);
     for (mz_uint i = 0; i < count; ++i) {
-        if (!mz_zip_reader_file_stat(&r.zip, i, &stats[i]) || !IsSafeEntryName(stats[i].m_filename)) {
+        if (!mz_zip_reader_file_stat(&r.zip, i, &stats[i]) || !IsSafeRelativePath(stats[i].m_filename)) {
             out_error = "Archive contains an unsafe or unreadable entry";
             return false;
         }
@@ -100,10 +87,33 @@ fs::path UniqueChild(const fs::path& parent, const std::string& stem) {
 
 }  // namespace
 
+bool IsSafeRelativePath(std::string_view name) {
+    if (name.empty() || name.front() == '/' || name.find('\\') != std::string_view::npos ||
+        name.find(':') != std::string_view::npos) {
+        return false;
+    }
+    for (const auto& piece : fs::path(name)) {
+        if (piece == "..") {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool ExportAlabPackage(const fs::path& project_dir, const fs::path& out_file, std::string& out_error) {
     std::error_code ec;
     if (!fs::exists(project_dir / "project.json", ec)) {
         out_error = "No project.json found in: " + project_dir.string();
+        return false;
+    }
+
+    // A package that cannot be opened again is worse than no package.
+    core::ProjectData saved;
+    if (!LoadProjectFromDisk(project_dir, saved, out_error)) {
+        return false;
+    }
+    if (const auto missing = MissingModels(saved); !missing.empty()) {
+        out_error = "Model file missing from the project: " + missing.front();
         return false;
     }
 
@@ -144,6 +154,12 @@ bool ExportAlabPackage(const fs::path& project_dir, const fs::path& out_file, st
         out_error = std::string("Could not write archive: ") + mz_zip_get_error_string(mz_zip_get_last_error(&zip));
     }
     ok = mz_zip_writer_end(&zip) && ok;
+
+    mz_zip_error zip_error = MZ_ZIP_NO_ERROR;
+    if (ok && !mz_zip_validate_file_archive(tmp.string().c_str(), 0, &zip_error)) {
+        out_error = std::string("Archive failed its check after writing: ") + mz_zip_get_error_string(zip_error);
+        ok = false;
+    }
 
     if (ok) {
         fs::rename(tmp, out_file, ec);
@@ -188,32 +204,19 @@ bool SameContent(const fs::path& a, const fs::path& b) {
     return std::equal(std::istreambuf_iterator<char>(fa), {}, std::istreambuf_iterator<char>(fb));
 }
 
-// Copies a mesh the source project references and points `relpath` at the copy. A different file
-// with the same name is kept, and the new one gets a suffix.
+// Copies a mesh the source project references and points `relpath` at the copy.
 bool CopyAsset(const fs::path& source_dir, const fs::path& dest_dir, std::string& relpath, std::string& out_error) {
     if (relpath.empty()) return true;
-    if (!IsSafeEntryName(relpath)) {
+    if (!IsSafeRelativePath(relpath)) {
         out_error = "Refusing mesh path outside the source project: " + relpath;
         return false;
     }
-    const fs::path from = source_dir / relpath;
     std::error_code ec;
-    if (!fs::is_regular_file(from, ec)) {
+    if (!fs::is_regular_file(source_dir / relpath, ec)) {
         out_error = "Mesh missing in the source project: " + relpath;
         return false;
     }
-    fs::create_directories(dest_dir / "assets", ec);
-    const fs::path name = from.filename();
-    fs::path to = dest_dir / "assets" / name;
-    for (int n = 2; fs::exists(to, ec) && !SameContent(from, to); ++n) {
-        to = dest_dir / "assets" / (name.stem().string() + "_" + std::to_string(n) + name.extension().string());
-    }
-    if (!fs::exists(to, ec) && !fs::copy_file(from, to, ec)) {
-        out_error = "Could not copy " + relpath + ": " + ec.message();
-        return false;
-    }
-    relpath = "assets/" + to.filename().string();
-    return true;
+    return CopyIntoAssets(source_dir / relpath, dest_dir, relpath, out_error);
 }
 
 bool LoadOther(const fs::path& source_dir, const core::ProjectData& project, core::ProjectData& src, std::string& out_error) {
@@ -227,6 +230,43 @@ bool LoadOther(const fs::path& source_dir, const core::ProjectData& project, cor
 }
 
 }  // namespace
+
+bool CopyIntoAssets(const fs::path& file, const fs::path& project_dir, std::string& out_relpath, std::string& out_error) {
+    std::error_code ec;
+    fs::create_directories(project_dir / "assets", ec);
+    fs::path to = project_dir / "assets" / file.filename();
+    for (int n = 2; fs::exists(to, ec) && !SameContent(file, to); ++n) {
+        to = project_dir / "assets" / (file.stem().string() + "_" + std::to_string(n) + file.extension().string());
+    }
+    if (!fs::exists(to, ec) && !fs::copy_file(file, to, ec)) {
+        out_error = "Could not copy " + file.filename().string() + ": " + ec.message();
+        fs::remove(to, ec);  // a partial copy, e.g. when the disk is full
+        return false;
+    }
+    out_relpath = "assets/" + to.filename().string();
+    return true;
+}
+
+std::vector<std::string> MissingModels(const core::ProjectData& project) {
+    std::vector<std::string> out;
+    const auto check = [&](const std::string& rel) {
+        std::error_code ec;
+        if (rel.empty() || std::find(out.begin(), out.end(), rel) != out.end()) return;
+        if (!IsSafeRelativePath(rel) || !fs::is_regular_file(fs::path(project.project_dir) / rel, ec)) out.push_back(rel);
+    };
+    for (const auto& part : project.parts) check(part.glb_relpath);
+    for (const auto& o : project.obstacles) check(o.glb_relpath);
+    return out;
+}
+
+void ClearRobot(core::ProjectData& project) {
+    const auto clear = [&](auto& items) {
+        while (!items.empty()) core::RemoveEntity(project, std::string(items.front().id));
+    };
+    clear(project.parts);
+    clear(project.engines);
+    clear(project.sensors);
+}
 
 bool ImportEnvironmentFrom(const fs::path& source_dir, core::ProjectData& project, std::string& out_error) {
     core::ProjectData src;
@@ -255,12 +295,7 @@ bool ImportRobotRigFrom(const fs::path& source_dir, core::ProjectData& project, 
     for (auto& part : src.parts) {
         if (!CopyAsset(src.project_dir, project.project_dir, part.glb_relpath, out_error)) return false;
     }
-    const auto clear = [&](auto& items) {
-        while (!items.empty()) core::RemoveEntity(project, std::string(items.front().id));
-    };
-    clear(project.parts);
-    clear(project.engines);
-    clear(project.sensors);
+    ClearRobot(project);
     project.robot_name = src.robot_name;
     project.parts = std::move(src.parts);
     project.engines = std::move(src.engines);

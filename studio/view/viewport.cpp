@@ -2,6 +2,9 @@
 
 #include "studio/panels/scene_panels.h"
 
+#include <ImGuizmo.h>
+#include <glm/gtc/type_ptr.hpp>
+
 #include <algorithm>
 #include <cmath>
 
@@ -16,11 +19,13 @@ glm::vec4 Rgba(const ImVec4& c, float a = 1.0f) { return {c.x, c.y, c.z, a}; }
 
 glm::mat4 ScaleBy(const glm::mat4& m, const glm::vec3& s) { return glm::scale(m, s); }
 
-core::Vec3 ScaledExtents(const core::Vec3& half, const core::Vec3& scale) {
-    return {half[0] * scale[0], half[1] * scale[1], half[2] * scale[2]};
-}
+core::Vec3 Mul(const core::Vec3& a, const core::Vec3& b) { return {a[0] * b[0], a[1] * b[1], a[2] * b[2]}; }
 
-core::Vec3 Mul(const core::Vec3& a, const core::Vec3& b) { return ScaledExtents(a, b); }
+// Scale is negative on mirrored parts; extents never are.
+core::Vec3 ScaledExtents(const core::Vec3& half, const core::Vec3& scale) {
+    const core::Vec3 e = Mul(half, scale);
+    return {std::abs(e[0]), std::abs(e[1]), std::abs(e[2])};
+}
 
 ImVec4 TriggerTint(core::TriggerKind k) {
     return k == core::TriggerKind::SpawnPoint ? tk::NodeInputsPin : k == core::TriggerKind::GoalZone ? tk::Success : tk::Danger;
@@ -29,6 +34,17 @@ ImVec4 TriggerTint(core::TriggerKind k) {
 glm::mat4 PartShapeModel(const core::RobotPart& part, const core::Rigid& pose) {
     return ToGlm(pose) * glm::translate(glm::mat4(1.0f), ToGlm(Mul(part.proxy_center, part.transform.scale)));
 }
+
+glm::mat4 PartMeshModel(const core::RobotPart& part, const core::Rigid& pose) {
+    return ScaleBy(ToGlm(pose), ToGlm(part.transform.scale));
+}
+
+// Obstacle meshes are centred on their proxy shape.
+glm::mat4 ObstacleMeshModel(const core::Obstacle& o, const core::Rigid& pose, const GlbModel& m) {
+    return glm::translate(ScaleBy(ToGlm(pose), ToGlm(o.transform.scale)), -m.Center());
+}
+
+const glm::vec4 kMissingModel(0.85f, 0.25f, 0.25f, 1.0f);
 
 }  // namespace
 
@@ -78,6 +94,37 @@ void Viewport::DrawShape(core::ProxyShape shape, const core::Vec3& half, const g
     }
 }
 
+bool Viewport::DrawModel(const core::ProjectData& p, const std::string& relpath, int node, const glm::mat4& model) {
+    const auto source = models_.Get(p.project_dir, relpath);
+    GpuModel& gpu = gpu_models_[relpath];
+    if (gpu.source != source) {
+        for (const auto& prims : gpu.meshes) for (MeshId id : prims) renderer_.Release(id);
+        for (TextureId id : gpu.textures) renderer_.ReleaseTexture(id);
+        gpu = {source, {}, {}};
+        if (source) {
+            for (const auto& n : source->nodes) {
+                auto& prims = gpu.meshes.emplace_back();
+                for (const auto& prim : n.primitives) prims.push_back(renderer_.Upload(prim.mesh));
+            }
+            for (const auto& image : source->images) {
+                gpu.textures.push_back(image.rgba.empty() ? 0 : renderer_.UploadTexture(image.rgba.data(), image.width, image.height));
+            }
+        }
+    }
+    if (!source || (node >= 0 && !source->FindNode(node))) return false;
+    for (size_t i = 0; i < source->nodes.size(); ++i) {
+        const GlbNode& n = source->nodes[i];
+        if (node >= 0 && n.index != node) continue;
+        const glm::mat4 m = node >= 0 ? model : model * ToGlm(n.pose);
+        for (size_t k = 0; k < n.primitives.size(); ++k) {
+            const auto& prim = n.primitives[k];
+            renderer_.Mesh(gpu.meshes[i][k], m, prim.color,
+                           prim.image >= 0 ? gpu.textures[static_cast<size_t>(prim.image)] : 0, prim.alpha_cutoff);
+        }
+    }
+    return true;
+}
+
 void Viewport::WireBox(const glm::mat4& model, const core::Vec3& half, const glm::vec4& color, bool on_top) {
     glm::vec3 c[8];
     for (int i = 0; i < 8; ++i) {
@@ -116,14 +163,20 @@ void Viewport::DrawScene(const core::ProjectData& p, const ScenePoses& poses, co
         const core::Vec3 half = ScaledExtents(o.half_extents, o.transform.scale);
         const glm::mat4 m = ToGlm(poses.obstacles[i]);
         const glm::vec4 color = o.mass > 0 ? Rgba(tk::NodeActPin) * glm::vec4(0.8f, 0.8f, 0.8f, 1) : Rgba(tk::BorderHover);
-        DrawShape(o.shape, half, m, color);
+        const auto mesh = o.glb_relpath.empty() ? nullptr : models_.Get(p.project_dir, o.glb_relpath);
+        if (mesh) DrawModel(p, o.glb_relpath, -1, ObstacleMeshModel(o, poses.obstacles[i], *mesh));
+        else DrawShape(o.shape, half, m, o.glb_relpath.empty() ? color : kMissingModel);
         if (o.id == selected) WireBox(m, half, highlight, true);
     }
     for (size_t i = 0; i < p.parts.size() && i < poses.parts.size(); ++i) {
         const auto& part = p.parts[i];
         const core::Vec3 half = ScaledExtents(part.half_extents, part.transform.scale);
         const glm::mat4 m = PartShapeModel(part, poses.parts[i]);
-        DrawShape(part.shape, half, m, part.aero.enabled ? glm::vec4(0.72f, 0.80f, 0.92f, 1) : Rgba(tk::TextPrimary));
+        if (part.glb_relpath.empty()) {
+            DrawShape(part.shape, half, m, part.aero.enabled ? glm::vec4(0.72f, 0.80f, 0.92f, 1) : Rgba(tk::TextPrimary));
+        } else if (!DrawModel(p, part.glb_relpath, part.glb_node, PartMeshModel(part, poses.parts[i]))) {
+            DrawShape(part.shape, half, m, kMissingModel);
+        }
         if (part.id == selected) WireBox(m, half, highlight, true);
     }
     for (const auto& t : p.triggers) {
@@ -155,23 +208,36 @@ void Viewport::DrawScene(const core::ProjectData& p, const ScenePoses& poses, co
     }
 }
 
-std::string Viewport::Pick(const core::ProjectData& p, const ScenePoses& poses, const Ray& ray) {
+std::string Viewport::Pick(const core::ProjectData& p, const ScenePoses& poses, const Ray& ray, ModelCache* models) {
     std::string best;
     float best_t = RaycastTerrain(p, ray);
     if (best_t < 0) best_t = 1e9f;
-    const auto test = [&](const std::string& id, core::ProxyShape shape, const core::Vec3& half, const glm::mat4& model) {
-        const float t = RaycastShape(shape, half, glm::inverse(model), ray);
+    const auto keep = [&](const std::string& id, float t) {
         if (t >= 0 && t < best_t) {
             best_t = t;
             best = id;
         }
     };
+    const auto test = [&](const std::string& id, core::ProxyShape shape, const core::Vec3& half, const glm::mat4& model) {
+        keep(id, RaycastShape(shape, half, glm::inverse(model), ray));
+    };
+    const auto mesh_of = [&](const std::string& relpath) {
+        return models && !relpath.empty() ? models->Get(p.project_dir, relpath) : nullptr;
+    };
     for (size_t i = 0; i < p.parts.size(); ++i) {
         const auto& part = p.parts[i];
+        if (const auto mesh = mesh_of(part.glb_relpath)) {
+            keep(part.id, RaycastModel(*mesh, part.glb_node, glm::inverse(PartMeshModel(part, poses.parts[i])), ray));
+            continue;
+        }
         test(part.id, part.shape, ScaledExtents(part.half_extents, part.transform.scale), PartShapeModel(part, poses.parts[i]));
     }
     for (size_t i = 0; i < p.obstacles.size(); ++i) {
         const auto& o = p.obstacles[i];
+        if (const auto mesh = mesh_of(o.glb_relpath)) {
+            keep(o.id, RaycastModel(*mesh, -1, glm::inverse(ObstacleMeshModel(o, poses.obstacles[i], *mesh)), ray));
+            continue;
+        }
         test(o.id, o.shape, ScaledExtents(o.half_extents, o.transform.scale), ToGlm(poses.obstacles[i]));
     }
     if (!best.empty()) return best;
@@ -187,19 +253,88 @@ void Viewport::Focus(const core::ProjectData& p, const ScenePoses& poses, const 
         camera.target = ToGlm(at);
         camera.distance = std::max(0.5f, radius * 4.0f);
     };
+    const auto part_radius = [&](const core::RobotPart& part) { return core::Length(ScaledExtents(part.half_extents, part.transform.scale)); };
+    if (id == kSelectRobot && !p.parts.empty()) {
+        glm::vec3 lo(1e9f), hi(-1e9f);
+        for (size_t i = 0; i < p.parts.size(); ++i) {
+            const glm::vec3 c(PartShapeModel(p.parts[i], poses.parts[i])[3]);
+            const float r = part_radius(p.parts[i]);
+            lo = glm::min(lo, c - r);
+            hi = glm::max(hi, c + r);
+        }
+        return look(FromGlm((lo + hi) * 0.5f), glm::length(hi - lo) * 0.35f);
+    }
     for (size_t i = 0; i < p.parts.size(); ++i) {
-        if (p.parts[i].id == id || (id == kSelectRobot && i == 0)) {
-            look(poses.parts[i].pos, id == kSelectRobot ? 0.8f : core::Length(p.parts[i].half_extents));
-            return;
+        if (p.parts[i].id == id) {
+            return look(FromGlm(glm::vec3(PartShapeModel(p.parts[i], poses.parts[i])[3])), part_radius(p.parts[i]));
         }
     }
     for (size_t i = 0; i < p.obstacles.size(); ++i) {
-        if (p.obstacles[i].id == id) return look(poses.obstacles[i].pos, core::Length(p.obstacles[i].half_extents));
+        if (p.obstacles[i].id == id) return look(poses.obstacles[i].pos, core::Length(ScaledExtents(p.obstacles[i].half_extents, p.obstacles[i].transform.scale)));
     }
     for (const auto& t : p.triggers) {
         if (t.id == id) return look(t.pos, core::Length(t.half_extents));
     }
     camera = OrbitCamera{};
+}
+
+bool Viewport::HandleGizmo(Editor& ed) {
+    auto& p = ed.project;
+    std::string id = ed.selected;
+    if (id == kSelectRobot) {  // the robot starts at the spawn point, so moving it moves that
+        for (const auto& t : p.triggers) {
+            if (t.kind == core::TriggerKind::SpawnPoint) {
+                id = t.id;
+                break;
+            }
+        }
+    }
+    const auto ref = core::FindEntity(p, id);
+    const auto frame = core::EntityFrame(p, id);
+    if (!ref || !frame || ed.tool > EditTool::Scale) return false;
+    if (ImGui::GetIO().KeyAlt && !ImGuizmo::IsUsing()) return false;  // Alt + drag orbits
+
+    core::Vec3* scale = nullptr;
+    if (ref->kind == core::EntityKind::Trigger) scale = &p.triggers[ref->index].half_extents;
+    if (ref->kind == core::EntityKind::Obstacle) scale = &p.obstacles[ref->index].transform.scale;
+    if (ref->kind == core::EntityKind::Part) scale = &p.parts[ref->index].transform.scale;
+    if (ed.tool == EditTool::Scale && !scale) return false;
+    if (ed.tool == EditTool::Rotate && ref->kind == core::EntityKind::Trigger) return false;
+
+    const bool scaling = ed.tool == EditTool::Scale;
+    glm::mat4 m = ToGlm(*frame);
+    if (scaling) m = ScaleBy(m, glm::abs(ToGlm(*scale)));
+    const glm::mat4 view = camera.View(), proj = camera.Projection(size_.x / std::max(1.0f, size_.y));
+    const bool snap = ImGui::GetIO().KeyCtrl;
+    const float step = ed.tool == EditTool::Move ? 0.25f : ed.tool == EditTool::Rotate ? 15.0f : 0.1f;
+    const float steps[3] = {step, step, step};
+
+    ImGuizmo::SetDrawlist(ImGui::GetWindowDrawList());
+    ImGuizmo::SetRect(origin_.x, origin_.y, size_.x, size_.y);
+    ImGuizmo::SetOrthographic(false);
+    ImGuizmo::AllowAxisFlip(false);
+    const auto op = ed.tool == EditTool::Move ? ImGuizmo::TRANSLATE : ed.tool == EditTool::Rotate ? ImGuizmo::ROTATE : ImGuizmo::SCALE;
+    if (ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(proj), op, ed.tool == EditTool::Move ? ImGuizmo::WORLD : ImGuizmo::LOCAL,
+                             glm::value_ptr(m), nullptr, snap ? steps : nullptr)) {
+        if (scaling) {
+            for (int i = 0; i < 3; ++i) {
+                float& s = (*scale)[static_cast<size_t>(i)];
+                s = std::copysign(std::max(glm::length(glm::vec3(m[i])), 1e-4f), s);
+            }
+        } else {
+            core::Rigid world = *frame;
+            world.pos = FromGlm(glm::vec3(m[3]));
+            if (ed.tool == EditTool::Rotate) {
+                for (int c = 0; c < 3; ++c) {
+                    const glm::vec3 axis = glm::normalize(glm::vec3(m[c]));
+                    for (int r = 0; r < 3; ++r) world.rot[static_cast<size_t>(r)][static_cast<size_t>(c)] = axis[r];
+                }
+            }
+            core::SetEntityFrame(p, id, world);
+        }
+        EntityEdited(ed);
+    }
+    return ImGuizmo::IsOver() || ImGuizmo::IsUsing();
 }
 
 void Viewport::HandleCamera(bool hovered) {
@@ -235,25 +370,34 @@ void Viewport::EditFrame(Editor& ed) {
     ScenePoses poses = EditPoses(p);
     if (!framed_) {
         framed_ = true;
-        camera.target = poses.parts.empty() ? glm::vec3(0, 0, 1) : ToGlm(poses.parts.front().pos);
-        camera.distance = poses.parts.empty() ? 40.0f : 6.0f;
+        if (!poses.parts.empty()) Focus(p, poses, kSelectRobot);
     }
     BeginScene(p, ed.Revision());
+    if (const ImTextureID tex = renderer_.ViewTexture()) {  // drawn first, so the handles sit on top
+        ImGui::GetWindowDrawList()->AddImage(tex, origin_, ImVec2(origin_.x + size_.x, origin_.y + size_.y));
+    }
+    // Before the button below: the handles only react while no widget is hovered.
+    const bool on_gizmo = HandleGizmo(ed);
 
-    ImGui::SetCursorScreenPos(origin_);
-    ImGui::SetNextItemAllowOverlap();
-    ImGui::InvisibleButton("##view", ImVec2(std::max(1.0f, size_.x), std::max(1.0f, size_.y)));
-    const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+    bool hovered = false, clicked = false;
+    // Left out while on a handle: ImGuizmo will not grab one if any widget was hovered last frame.
+    if (!on_gizmo) {
+        ImGui::SetCursorScreenPos(origin_);
+        ImGui::SetNextItemAllowOverlap();
+        ImGui::InvisibleButton("##view", ImVec2(std::max(1.0f, size_.x), std::max(1.0f, size_.y)));
+        hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+        clicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+    }
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     const float aspect = size_.x / std::max(1.0f, size_.y);
     std::optional<Ray> ray;
     if (hovered) {
         ray = camera.RayAt({2 * (mouse.x - origin_.x) / size_.x - 1, 1 - 2 * (mouse.y - origin_.y) / size_.y}, aspect);
     }
-    HandleDrop(ed, ray);
-    HandleCamera(hovered);
+    if (!on_gizmo) HandleDrop(ed, ray);
+    HandleCamera(hovered || on_gizmo);
 
-    if (ray && !ImGui::GetIO().KeyAlt && ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
+    if (ray && clicked && !ImGui::GetIO().KeyAlt) {
         const float t = RaycastTerrain(p, *ray);
         const core::Vec3 ground = FromGlm(ray->origin + ray->dir * std::max(t, 0.0f));
         if (ed.tool == EditTool::PlaceTree) {
@@ -267,17 +411,22 @@ void Viewport::EditFrame(Editor& ed) {
                 ed.Changed();
             }
         } else if (ed.tool == EditTool::Move || ed.tool == EditTool::Rotate || ed.tool == EditTool::Scale) {
-            const std::string hit = Pick(p, poses, *ray);
+            const std::string hit = Pick(p, poses, *ray, &models_);
             ed.selected = hit.empty() ? kSelectTerrain : hit;
         }
     }
-    if (hovered && !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F, false)) Focus(p, poses, ed.selected);
-
-    poses = EditPoses(p);  // an edit above may have added entities
-    DrawScene(p, poses, ed.selected);
-    if (const ImTextureID tex = renderer_.TextureId()) {
-        ImGui::GetWindowDrawList()->AddImage(tex, origin_, ImVec2(origin_.x + size_.x, origin_.y + size_.y));
+    poses = EditPoses(p);  // an edit above may have added or moved entities
+    if ((hovered || on_gizmo) && !ImGui::GetIO().WantTextInput && ImGui::GetIO().KeyMods == ImGuiMod_None) {
+        if (ImGui::IsKeyPressed(ImGuiKey_F, false)) Focus(p, poses, ed.selected);
+        if (ImGui::IsKeyPressed(ImGuiKey_W, false)) ed.tool = EditTool::Move;
+        if (ImGui::IsKeyPressed(ImGuiKey_E, false)) ed.tool = EditTool::Rotate;
+        if (ImGui::IsKeyPressed(ImGuiKey_R, false)) ed.tool = EditTool::Scale;
     }
+    const Ray center = camera.RayAt({0, 0}, aspect);
+    const float ground = RaycastTerrain(p, center);
+    ed.view_ground = FromGlm(ground >= 0 ? center.origin + center.dir * ground
+                                         : glm::vec3(camera.target.x, camera.target.y, TerrainHeightAt(p, camera.target.x, camera.target.y)));
+    DrawScene(p, poses, ed.selected);
 }
 
 }  // namespace autobot::studio

@@ -27,11 +27,6 @@ void Disk(MeshData& m, float z, float nz) {
     for (uint32_t i = 1; i <= kSegments; ++i) m.indices.insert(m.indices.end(), {base, base + i, base + i + 1});
 }
 
-uint32_t PackColor(glm::vec3 c) {
-    const auto u8 = [](float v) { return static_cast<uint32_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
-    return u8(c.r) | (u8(c.g) << 8) | (u8(c.b) << 16) | 0xFF000000u;
-}
-
 // Nearest non-negative root of a*t^2 + 2*b*t + c = 0, or -1.
 float NearestRoot(float a, float b, float c) {
     if (a < 1e-12f) return -1;
@@ -48,6 +43,11 @@ float Nearer(float a, float b) {
 }
 
 }  // namespace
+
+uint32_t PackColor(glm::vec3 c) {
+    const auto u8 = [](float v) { return static_cast<uint32_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+    return u8(c.r) | (u8(c.g) << 8) | (u8(c.b) << 16) | 0xFF000000u;
+}
 
 glm::mat4 ToGlm(const core::Rigid& r) {
     glm::mat4 m(1.0f);

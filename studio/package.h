@@ -4,6 +4,8 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace autobot::studio {
 
@@ -21,6 +23,20 @@ bool ImportAlabPackage(
     const std::filesystem::path& dest_parent,
     core::ProjectData& out_project,
     std::string& out_error);
+
+// True for a plain path that stays inside the folder it is joined to.
+bool IsSafeRelativePath(std::string_view path);
+
+// Copies a file into <project>/assets/ and returns its project-relative path. An identical file is
+// reused; a different one with the same name is kept, and the new one gets a suffix.
+bool CopyIntoAssets(const std::filesystem::path& file, const std::filesystem::path& project_dir,
+                    std::string& out_relpath, std::string& out_error);
+
+// Model files the project uses that are not in its folder.
+std::vector<std::string> MissingModels(const core::ProjectData& project);
+
+// Removes every part, engine and sensor, and the blueprint nodes that used them.
+void ClearRobot(core::ProjectData& project);
 
 // Replaces terrain, triggers, obstacles, gravity, wind and temperature with those of another project
 // folder. `project` is unchanged on failure; the caller saves.

@@ -68,7 +68,9 @@ void CopyMirrored(const ProjectData& p, const RobotPart& src, RobotPart& dst, in
     const Rigid pose = MirrorPose(p, RigidFrom(src.transform), src.parent_id, dst.parent_id, axis);
     dst.transform.pos = pose.pos;
     dst.transform.rot_deg = EulerDegFromMat(pose.rot);
-    dst.proxy_center = Reflect(src.proxy_center, axis);
+    // A negative scale mirrors the mesh, and the collision centre with it.
+    if (src.glb_relpath.empty()) dst.proxy_center = Reflect(src.proxy_center, axis);
+    else dst.transform.scale = Reflect(src.transform.scale, axis);
     dst.aero.center = Reflect(src.aero.center, axis);
     dst.aero.chord_dir = Reflect(src.aero.chord_dir, axis);
     dst.aero.normal_dir = Reflect(src.aero.normal_dir, axis);
@@ -200,6 +202,77 @@ Rigid RobotRootPose(const ProjectData& p) {
         if (t.kind == TriggerKind::SpawnPoint) return {{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}}, t.pos};
     }
     return {{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}}, {0, 0, 1}};
+}
+
+namespace {
+
+Rigid Inverse(const Rigid& r) {
+    const Mat3 t = Transposed(r.rot);
+    return {t, t * (r.pos * -1.0f)};
+}
+
+// A rotation whose +X is `x`.
+Mat3 BasisFromX(const Vec3& x) {
+    const Vec3 a = Normalized(x, {1, 0, 0});
+    const Vec3 b = Normalized(Cross(std::abs(a[2]) < 0.9f ? Vec3{0, 0, 1} : Vec3{0, 1, 0}, a));
+    const Vec3 c = Cross(a, b);
+    return {{{a[0], b[0], c[0]}, {a[1], b[1], c[1]}, {a[2], b[2], c[2]}}};
+}
+
+}  // namespace
+
+std::optional<Rigid> EntityFrame(const ProjectData& p, std::string_view id) {
+    const auto ref = FindEntity(p, id);
+    if (!ref) return std::nullopt;
+    const Rigid root = RobotRootPose(p);
+    switch (ref->kind) {
+        case EntityKind::Trigger: return Rigid{Rigid{}.rot, p.triggers[ref->index].pos};
+        case EntityKind::Obstacle: return RigidFrom(p.obstacles[ref->index].transform);
+        case EntityKind::Part: return root * PartInRoot(p, p.parts[ref->index]);
+        case EntityKind::Engine: {
+            const auto& e = p.engines[ref->index];
+            return root * FrameOf(p, e.part_id) * Rigid{BasisFromX(e.axis), e.pos};
+        }
+        case EntityKind::Sensor: break;
+    }
+    const auto& s = p.sensors[ref->index];
+    return root * FrameOf(p, s.part_id) * Rigid{MatFromEulerDeg(s.rot_deg), s.pos};
+}
+
+void SetEntityFrame(ProjectData& p, std::string_view id, const Rigid& world) {
+    const auto ref = FindEntity(p, id);
+    if (!ref) return;
+    const auto in_part = [&](std::string_view part_id) { return Inverse(RobotRootPose(p) * FrameOf(p, part_id)) * world; };
+    switch (ref->kind) {
+        case EntityKind::Trigger: p.triggers[ref->index].pos = world.pos; break;
+        case EntityKind::Obstacle: {
+            auto& t = p.obstacles[ref->index].transform;
+            t.pos = world.pos;
+            t.rot_deg = EulerDegFromMat(world.rot);
+            break;
+        }
+        case EntityKind::Part: {
+            auto& part = p.parts[ref->index];
+            const Rigid local = in_part(part.parent_id);
+            part.transform.pos = local.pos;
+            part.transform.rot_deg = EulerDegFromMat(local.rot);
+            break;
+        }
+        case EntityKind::Engine: {
+            auto& e = p.engines[ref->index];
+            const Rigid local = in_part(e.part_id);
+            e.pos = local.pos;
+            e.axis = local.rot * Vec3{1, 0, 0};
+            break;
+        }
+        case EntityKind::Sensor: {
+            auto& s = p.sensors[ref->index];
+            const Rigid local = in_part(s.part_id);
+            s.pos = local.pos;
+            s.rot_deg = EulerDegFromMat(local.rot);
+            break;
+        }
+    }
 }
 
 std::string AddTrigger(ProjectData& p, TriggerKind kind, const Vec3& pos) {

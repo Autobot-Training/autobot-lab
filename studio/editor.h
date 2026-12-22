@@ -32,7 +32,9 @@ public:
     int mirror_axis = -1;          // -1 = off, else the axis normal to the mirror plane (0=X, 1=Y, 2=Z)
     float brush_radius = 6.0f;     // m
     float brush_strength = 2.0f;   // m/s
-    std::string pending_drop;      // project .glb clicked in the asset strip, waiting to be added
+    std::string pending_model;     // project .glb waiting to be added, relative to the project
+    core::Vec3 pending_model_pos = {0, 0, 0};
+    core::Vec3 view_ground = {0, 0, 0};  // terrain point at the centre of the 3D view
 
     // Call after every edit to `project`.
     void Changed() { ++revision_; }

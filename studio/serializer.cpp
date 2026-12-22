@@ -50,6 +50,7 @@ bool WriteHeightfieldBinary(
             reinterpret_cast<const char*>(heights.data()),
             static_cast<std::streamsize>(heights.size() * sizeof(float)));
     }
+    out.flush();
     if (!out.good()) {
         out_error = "I/O error writing terrain heightfield: " + bin_path.string();
         return false;
@@ -61,15 +62,15 @@ bool ReadHeightfieldBinary(
     const std::filesystem::path& bin_path,
     size_t expected_count,
     std::vector<float>& out_heights) {
-    out_heights.assign(expected_count, 0.0f);
-    std::ifstream in(bin_path, std::ios::binary);
-    if (!in.is_open() || expected_count == 0) {
+    std::error_code ec;
+    const auto bytes = std::filesystem::file_size(bin_path, ec);
+    if (ec || bytes != expected_count * sizeof(float)) {
         return false;
     }
-    in.read(
-        reinterpret_cast<char*>(out_heights.data()),
-        static_cast<std::streamsize>(expected_count * sizeof(float)));
-    return in.gcount() == static_cast<std::streamsize>(expected_count * sizeof(float));
+    out_heights.resize(expected_count);
+    std::ifstream in(bin_path, std::ios::binary);
+    in.read(reinterpret_cast<char*>(out_heights.data()), static_cast<std::streamsize>(bytes));
+    return in.good() && std::all_of(out_heights.begin(), out_heights.end(), [](float h) { return std::isfinite(h); });
 }
 
 core::TriggerVolume MakeTrigger(
@@ -355,6 +356,11 @@ bool SaveProjectToDisk(
         return false;
     }
 
+    if (project.terrain_heights.size() != static_cast<size_t>(project.terrain_width) * project.terrain_height) {
+        out_error = "Terrain size does not match its grid.";
+        return false;
+    }
+
     const std::filesystem::path dir(project.project_dir);
     std::error_code ec;
     std::filesystem::create_directories(dir / "assets", ec);
@@ -435,7 +441,11 @@ bool LoadProjectFromDisk(
 
     const size_t expected_cells =
         static_cast<size_t>(proj.terrain_width) * proj.terrain_height;
-    ReadHeightfieldBinary(project_dir / "terrain.bin", expected_cells, proj.terrain_heights);
+    if (!ReadHeightfieldBinary(project_dir / "terrain.bin", expected_cells, proj.terrain_heights)) {
+        // Opening it with flat ground would let the next save destroy the real terrain.
+        out_error = "terrain.bin is missing or damaged in: " + project_dir.string();
+        return false;
+    }
 
     out_project = std::move(proj);
     return true;

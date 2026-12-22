@@ -1,0 +1,63 @@
+#pragma once
+
+#include "studio/view/mesh.h"
+
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace autobot::studio {
+
+struct GlbImage {
+    int width = 0, height = 0;
+    std::vector<uint8_t> rgba;  // empty when the image could not be read
+};
+
+struct GlbPrimitive {
+    MeshData mesh;
+    glm::vec4 color{1.0f};
+    int image = -1;
+    float alpha_cutoff = 0.0f;
+};
+
+// One mesh-carrying node. Vertices are in the node's own rigid frame, with any node scale baked in.
+struct GlbNode {
+    int index = 0;    // node index in the file, stored as RobotPart::glb_node
+    int parent = -1;  // position in GlbModel::nodes of the nearest ancestor with a mesh
+    std::string name;
+    core::Rigid pose;  // in the model frame
+    std::vector<GlbPrimitive> primitives;
+    glm::vec3 lo{0.0f}, hi{0.0f};  // bounds in the node frame
+};
+
+// A .glb converted from glTF axes (+Y up, +Z forward) to ours (+Z up, +X forward).
+struct GlbModel {
+    std::vector<GlbNode> nodes;
+    std::vector<GlbImage> images;
+    glm::vec3 lo{0.0f}, hi{0.0f};  // bounds in the model frame
+    size_t triangles = 0;
+    bool missing_textures = false;
+
+    glm::vec3 Center() const { return (lo + hi) * 0.5f; }
+    const GlbNode* FindNode(int index) const;
+};
+
+// Reads one self-contained file. Files outside it are never opened.
+bool LoadGlb(const std::filesystem::path& file, GlbModel& out, std::string& out_error);
+
+// Nearest hit along the ray, or negative. `node` = -1 tests the whole model.
+float RaycastModel(const GlbModel& model, int node, const glm::mat4& to_local, const Ray& ray);
+
+// Loads project models on first use. Failures are remembered until Forget().
+class ModelCache {
+public:
+    std::shared_ptr<const GlbModel> Get(const std::string& project_dir, const std::string& relpath);
+    void Forget(const std::string& relpath) { models_.erase(relpath); }
+
+private:
+    std::map<std::string, std::shared_ptr<const GlbModel>> models_;
+};
+
+}  // namespace autobot::studio

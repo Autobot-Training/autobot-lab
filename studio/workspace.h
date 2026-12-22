@@ -3,6 +3,7 @@
 #include "studio/app_config.h"
 #include "studio/editor.h"
 #include "studio/file_dialogs.h"
+#include "studio/panels/model_panel.h"
 #include "studio/view/viewport.h"
 
 #include <string_view>
@@ -28,19 +29,25 @@ public:
     Exit ExitRequested() const noexcept { return exit_; }
     bool AskingToSave() const noexcept { return confirm_open_; }
 
+    // Copies a .glb into the project, then asks how to add it to the scene.
+    void ImportModel(const std::filesystem::path& file);
+    AddModelDialog& ModelDialog() noexcept { return model_dialog_; }
+
     void OpenExportModal() noexcept { export_open_ = true; }
     bool ExportModalOpen() const noexcept { return export_open_; }
 
     Editor& State() noexcept { return editor_; }
 
 private:
-    enum DialogTag : int { kExportAlab, kImportEnvironment, kImportRobot };
+    enum DialogTag : int { kImportModel, kExportAlab, kImportEnvironment, kImportRobot };
 
     void RenderMenuBar(SDL_Window* window, std::string_view gpu_driver);
     void RenderMenus(SDL_Window* window);
     void RenderSceneView(SDL_Window* window);
     void RenderViewport();
     void ExportAlab(SDL_Window* window);
+    void BrowseForModel(SDL_Window* window);
+    void OpenPendingModel();
     void RenderStatusBar();
     void RenderConfirmExit();
     void HandleShortcuts();
@@ -51,6 +58,8 @@ private:
     core::BuildInfo info_;
     Viewport viewport_;
     FileDialogs dialogs_;
+    AddModelDialog model_dialog_;
+    bool asked_for_model_ = false;
     Exit exit_ = Exit::None;
     Exit pending_exit_ = Exit::None;
     bool confirm_open_ = false;

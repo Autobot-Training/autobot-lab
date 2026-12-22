@@ -112,7 +112,7 @@ int main(int argc, char* argv[]) {
     bool smoke_test = false;
     std::string cli_project_path;
     std::string capture_path;  // --capture out.bmp: render a few hidden frames, save the last one, exit
-    std::string capture_view;  // --view edit|preview|train|blueprint|tokens|export
+    std::string capture_view;  // --view edit|model|preview|train|blueprint|tokens|export
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--smoke-test") == 0) {
@@ -206,6 +206,12 @@ int main(int argc, char* argv[]) {
         workspace.emplace(std::move(project), app_config, info, gpu_device);
     };
     const auto close_workspace = [&] {
+        // Refresh the hub's summary, but only with what is actually on disk.
+        if (const auto& ed = workspace->State(); !ed.Dirty()) {
+            const auto& p = ed.project;
+            app_config.TouchRecentProject(p.name, p.project_dir, p.RigSummaryLabel(), p.template_id, p.sim.parallel_instances,
+                                          false, p.trainer.algo);
+        }
         workspace.reset();
         app_config.RefreshDiskStatus();
         welcome_panel.ClearBannerMessage();
@@ -236,6 +242,10 @@ int main(int argc, char* argv[]) {
         if (capture_view == "preview") state.mode = StudioMode::Preview;
         if (capture_view == "train") state.mode = StudioMode::Train;
         if (capture_view == "blueprint") state.view = WorkspaceView::Blueprint;
+        if (capture_view == "edit" && !state.project.parts.empty()) state.selected = state.project.parts.back().id;
+        if (const auto models = autobot::studio::ListModels(state.project.project_dir); capture_view == "model" && !models.empty()) {
+            state.pending_model = models.front();
+        }
         if (capture_view == "export") workspace->OpenExportModal();
         if (capture_view == "tokens") state.view = WorkspaceView::Tokens;
     }
@@ -257,6 +267,15 @@ int main(int argc, char* argv[]) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             ImGui_ImplSDL3_ProcessEvent(&event);
+            if (event.type == SDL_EVENT_DROP_FILE && event.drop.data) {
+                const std::filesystem::path file(event.drop.data);
+                if (workspace) {
+                    workspace->ImportModel(file);
+                } else {
+                    std::optional<autobot::core::ProjectData> opened;
+                    if (welcome_panel.ImportPackage(file.string(), opened) && opened) open_workspace(std::move(*opened));
+                }
+            }
             if (event.type == SDL_EVENT_QUIT ||
                 (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
                  event.window.windowID == SDL_GetWindowID(window))) {

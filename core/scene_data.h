@@ -71,7 +71,7 @@ struct TriggerVolume {
 struct Obstacle {
     std::string id;
     std::string name;
-    std::string glb_relpath;       // optional visual mesh; the proxy shape is what collides
+    std::string glb_relpath;       // optional visual mesh, centred on the proxy shape, which is what collides
     ProxyShape shape = ProxyShape::Cylinder;
     Transform transform;
     Vec3 half_extents = {0.4f, 0.4f, 3.0f};  // Sphere: x = radius. Capsule/Cylinder: x = radius, z = half length

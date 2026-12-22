@@ -6,6 +6,8 @@
 #include "studio/panels/scene_panels.h"
 #include "studio/panels/tokens_panel.h"
 
+#include <ImGuizmo.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -31,7 +33,12 @@ void NotBuiltYet(std::string_view title, std::string_view text) {
 
 StudioWorkspace::StudioWorkspace(
     core::ProjectData project, AppConfigManager& config, const core::BuildInfo& info, SDL_GPUDevice* device)
-    : editor_(std::move(project)), config_(config), info_(info), viewport_(device) {}
+    : editor_(std::move(project)), config_(config), info_(info), viewport_(device) {
+    glb_assets_ = ListModels(editor_.project.project_dir);
+    if (const auto missing = MissingModels(editor_.project); !missing.empty()) {
+        editor_.toast.Show("Model file missing: " + missing.front() + ". Shown as a red shape.", 10.0f);
+    }
+}
 
 void StudioWorkspace::RequestExit(Exit target) {
     if (editor_.Dirty()) {
@@ -43,8 +50,14 @@ void StudioWorkspace::RequestExit(Exit target) {
 }
 
 void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
+    ImGuizmo::BeginFrame();
     HandleDialogs();
     HandleShortcuts();
+    if (window && editor_.project.pending_glb_import && !asked_for_model_) {
+        asked_for_model_ = true;  // the "Import .glb" template opens the picker once
+        BrowseForModel(window);
+    }
+    OpenPendingModel();
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->Pos);
@@ -89,7 +102,10 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
     ImGui::SetCursorScreenPos(ImVec2(vp->Pos.x, vp->Pos.y + tokens::MenuBarHeight + body_h));
     RenderStatusBar();
     // The unsaved-changes prompt takes over from the export window rather than stacking on it.
-    if (confirm_open_) export_open_ = false;
+    if (confirm_open_) {
+        export_open_ = false;
+        model_dialog_.Close();
+    }
     const std::string start = config_.DefaultProjectsDir();
     const auto browse = [&](DialogTag tag) {
         return [this, window, tag, &start] {
@@ -98,6 +114,7 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
     };
     RenderExportModal(editor_, &export_open_,
                       {[&] { ExportAlab(window); }, browse(kImportEnvironment), browse(kImportRobot)});
+    model_dialog_.Render(editor_);
     RenderConfirmExit();
     editor_.toast.Render(ImGui::GetIO().DeltaTime);
     ImGui::End();
@@ -174,6 +191,8 @@ void StudioWorkspace::RenderMenus(SDL_Window* window) {
         if (ImGui::MenuItem("Export .alab Package...", nullptr, false, window != nullptr)) ExportAlab(window);
         if (ImGui::MenuItem("Project Package, Export & Reuse...")) export_open_ = true;
         ImGui::Separator();
+        if (ImGui::MenuItem("Import 3D Model (.glb)...", nullptr, false, window != nullptr)) BrowseForModel(window);
+        ImGui::Separator();
         if (ImGui::MenuItem("Close Project")) RequestExit(Exit::ToHub);
     });
     menu("Edit", [&] {
@@ -223,7 +242,7 @@ void PaddedScroll(const char* id, const std::function<void()>& body) {
 
 }  // namespace
 
-void StudioWorkspace::RenderSceneView(SDL_Window*) {
+void StudioWorkspace::RenderSceneView(SDL_Window* window) {
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(1, 1));
     const ImVec2 area = ImGui::GetContentRegionAvail();
     Dock("##left", ImVec2(tokens::HierarchyWidth, area.y), [&] { RenderHierarchyPanel(editor_); });
@@ -238,7 +257,7 @@ void StudioWorkspace::RenderSceneView(SDL_Window*) {
     ImGui::PopStyleColor();
     RenderViewport();
     ImGui::EndChild();
-    Dock("##strip", ImVec2(center_w, strip_h), [&] { RenderAssetStrip(editor_, glb_assets_, nullptr); });
+    Dock("##strip", ImVec2(center_w, strip_h), [&] { RenderAssetStrip(editor_, glb_assets_, [&] { BrowseForModel(window); }); });
     ImGui::EndGroup();
     ImGui::SameLine();
 
@@ -254,7 +273,7 @@ void StudioWorkspace::RenderSceneView(SDL_Window*) {
     });
     ImGui::PopStyleVar();
 
-    if (!ImGui::GetIO().WantTextInput && !confirm_open_ && !export_open_ &&
+    if (!ImGui::GetIO().WantTextInput && !confirm_open_ && !export_open_ && !model_dialog_.IsOpen() &&
         (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false))) {
         DeleteSelected(editor_);
     }
@@ -274,7 +293,7 @@ void StudioWorkspace::RenderViewport() {
     HudPill("##hud_mode", [&] {
         TextColored(TextVariant::Control, tokens::AccentHover, "Edit Mode");
         ImGui::SameLine();
-        Text(TextVariant::Label, TextTone::Secondary, "Right-drag orbit, middle-drag pan, scroll zoom, F focus");
+        Text(TextVariant::Label, TextTone::Secondary, "Right-drag orbit, middle-drag pan, scroll zoom, F focus, W/E/R move/rotate/scale");
     });
     const std::string tool = std::string("Tool: ") + kToolNames[static_cast<size_t>(editor_.tool)];
     ImGui::SetCursorScreenPos(ImVec2(origin.x + size.x - MeasureText(TextVariant::Control, tool).x - 26, origin.y + 8));
@@ -326,6 +345,35 @@ void StudioWorkspace::ExportAlab(SDL_Window* window) {
     }
 }
 
+void StudioWorkspace::BrowseForModel(SDL_Window* window) {
+    if (window) dialogs_.OpenFile(window, kImportModel, {{"3D model (binary glTF)", "glb"}}, "");
+}
+
+void StudioWorkspace::ImportModel(const std::filesystem::path& file) {
+    std::string rel, err;
+    if (!ImportGlbFile(file, editor_.project.project_dir, rel, err)) {
+        editor_.toast.Show("Import failed: " + err, 8.0f);
+        return;
+    }
+    viewport_.Models().Forget(rel);  // it may have been missing until now
+    glb_assets_ = ListModels(editor_.project.project_dir);
+    editor_.pending_model = rel;
+    editor_.pending_model_pos = editor_.view_ground;
+}
+
+void StudioWorkspace::OpenPendingModel() {
+    if (editor_.pending_model.empty()) return;
+    const std::string rel = std::exchange(editor_.pending_model, {});
+    if (const auto model = viewport_.Models().Get(editor_.project.project_dir, rel)) {
+        export_open_ = false;
+        editor_.mode = StudioMode::Edit;
+        editor_.view = WorkspaceView::Scene;
+        model_dialog_.Open(editor_, rel, model, editor_.pending_model_pos);
+    } else {
+        editor_.toast.Show("Could not read " + rel, 6.0f);
+    }
+}
+
 void StudioWorkspace::RenderConfirmExit() {
     if (!confirm_open_) return;
     const auto leave = [&] {
@@ -348,7 +396,7 @@ void StudioWorkspace::RenderConfirmExit() {
 }
 
 void StudioWorkspace::HandleShortcuts() {
-    if (confirm_open_) return;
+    if (confirm_open_ || model_dialog_.IsOpen()) return;
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_S)) editor_.Save();
     if (ImGui::GetIO().WantTextInput) return;
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z)) editor_.Undo();
@@ -364,6 +412,7 @@ void StudioWorkspace::HandleDialogs() {
         std::string err;
         std::filesystem::path path = r.path;
         switch (r.tag) {
+            case kImportModel: ImportModel(path); break;
             case kExportAlab:
                 if (path.extension() != ".alab") path += ".alab";
                 editor_.toast.Show(ExportAlabPackage(editor_.project.project_dir, path, err)
@@ -376,6 +425,7 @@ void StudioWorkspace::HandleDialogs() {
                 if (env ? ImportEnvironmentFrom(path, editor_.project, err)
                         : ImportRobotRigFrom(path, editor_.project, err)) {
                     editor_.Changed();
+                    glb_assets_ = ListModels(editor_.project.project_dir);
                     editor_.selected = env ? kSelectEnvironment : kSelectRobot;
                     editor_.toast.Show((env ? "Imported environment from " : "Imported robot from ") +
                                        path.filename().string());

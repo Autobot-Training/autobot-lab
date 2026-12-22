@@ -16,12 +16,15 @@ struct Vertex {
     glm::vec3 pos;
     glm::vec3 normal;
     uint32_t rgba = 0xFFFFFFFFu;  // R in the low byte
+    glm::vec2 uv{0.0f};
 };
 
 struct MeshData {
     std::vector<Vertex> vertices;
     std::vector<uint32_t> indices;
 };
+
+uint32_t PackColor(glm::vec3 c);
 
 // Unit primitives: half extents, radius and half height are all 1. Cone points along +Z from z=0 to 1.
 MeshData MakeBox();
