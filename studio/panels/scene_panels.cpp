@@ -30,42 +30,6 @@ ImVec4 TriggerColor(TriggerKind kind) {
     return tokens::Danger;
 }
 
-struct BuiltinAsset {
-    const char* tag;
-    const char* name;
-    ImVec4 color;
-    EntityKind entity;
-    int sub;
-};
-
-const std::array<BuiltinAsset, 14> kAssets = {{
-    {"PROXY", "Cylinder_Tree", tokens::TextSecondary, EntityKind::Obstacle, static_cast<int>(ProxyShape::Cylinder)},
-    {"PROXY", "Box", tokens::TextSecondary, EntityKind::Obstacle, static_cast<int>(ProxyShape::Box)},
-    {"PROXY", "Sphere", tokens::TextSecondary, EntityKind::Obstacle, static_cast<int>(ProxyShape::Sphere)},
-    {"TRIGGER", "Spawn_A", tokens::NodeInputsPin, EntityKind::Trigger, static_cast<int>(TriggerKind::SpawnPoint)},
-    {"TRIGGER", "Goal_B", tokens::Success, EntityKind::Trigger, static_cast<int>(TriggerKind::GoalZone)},
-    {"TRIGGER", "Kill_Zone", tokens::Danger, EntityKind::Trigger, static_cast<int>(TriggerKind::KillZone)},
-    {"PART", "Box_Part", tokens::TextPrimary, EntityKind::Part, 0},
-    {"ENGINE", "Thruster", tokens::NodeEnginePin, EntityKind::Engine, static_cast<int>(EngineKind::Thruster)},
-    {"ENGINE", "Hinge", tokens::NodeEnginePin, EntityKind::Engine, static_cast<int>(EngineKind::Hinge)},
-    {"ENGINE", "Piston", tokens::NodeEnginePin, EntityKind::Engine, static_cast<int>(EngineKind::Piston)},
-    {"SENSOR", "RayFan", tokens::NodeInputsPin, EntityKind::Sensor, static_cast<int>(SensorKind::RayFan)},
-    {"SENSOR", "ConeSonar", tokens::NodeInputsPin, EntityKind::Sensor, static_cast<int>(SensorKind::ConeSonar)},
-    {"SENSOR", "Doppler_Radar", tokens::NodeInputsPin, EntityKind::Sensor, static_cast<int>(SensorKind::DopplerRadar)},
-    {"SENSOR", "Altimeter", tokens::NodeInputsPin, EntityKind::Sensor, static_cast<int>(SensorKind::Altimeter)},
-}};
-
-// The part new mounts go on: the selected part, or the part the selected mount belongs to.
-std::string ContextPart(const Editor& ed) {
-    const auto ref = core::FindEntity(ed.project, ed.selected);
-    if (ref) {
-        if (ref->kind == EntityKind::Part) return ed.selected;
-        if (ref->kind == EntityKind::Engine) return ed.project.engines[ref->index].part_id;
-        if (ref->kind == EntityKind::Sensor) return ed.project.sensors[ref->index].part_id;
-    }
-    return ed.project.parts.empty() ? std::string() : ed.project.parts.front().id;
-}
-
 void TreeRow(Editor& ed, const std::string& id, const std::string& label, int indent, const ImVec4& dot, bool deletable) {
     ImGui::PushID(id.c_str());
     if (HierarchyTreeRow("##row", label, indent, dot, ed.selected == id)) ed.selected = id;
@@ -439,69 +403,6 @@ void RenderSettingsPanel(Editor& ed) {
         c |= PropertyToggle("cot", "Crash on Terrain", &r.crash_on_terrain);
     });
     if (c) ed.Changed();
-}
-
-void PlaceAsset(Editor& ed, const AssetDrop& asset, const core::Vec3& ground_pos) {
-    auto& p = ed.project;
-    if (asset.kind == -1) {
-        ed.pending_model = asset.glb;
-        ed.pending_model_pos = ground_pos;
-        return;
-    }
-    if (asset.kind < 0 || asset.kind >= static_cast<int>(kAssets.size())) return;
-    const BuiltinAsset& a = kAssets[static_cast<size_t>(asset.kind)];
-    const std::string part = ContextPart(ed);
-    switch (a.entity) {
-        case EntityKind::Obstacle: ed.selected = core::AddObstacle(p, static_cast<ProxyShape>(a.sub), ground_pos); break;
-        case EntityKind::Trigger:
-            ed.selected = core::AddTrigger(p, static_cast<TriggerKind>(a.sub), ground_pos + core::Vec3{0, 0, 1});
-            break;
-        case EntityKind::Part: ed.selected = core::AddPart(p, part); break;
-        case EntityKind::Engine: ed.selected = core::AddEngine(p, static_cast<EngineKind>(a.sub), part); break;
-        case EntityKind::Sensor: ed.selected = core::AddSensor(p, static_cast<SensorKind>(a.sub), part); break;
-    }
-    ed.Changed();
-}
-
-void RenderAssetStrip(Editor& ed, const std::vector<std::string>& glb_assets, const std::function<void()>& on_import_glb) {
-    PanelHeader("Asset Browser", "Click to add, or drag into the 3D view");
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 6));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 0));
-    ImGui::BeginChild("##assets", ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_HorizontalScrollbar);
-    const auto tile = [&](const AssetDrop& drop, const char* tag, const ImVec4& color, const std::string& name) {
-        ImGui::PushID(name.c_str());
-        const float w = std::max(tokens::AssetTileMinWidth, MeasureText(TextVariant::MonoChip, name).x + 14);
-        const ImVec2 size(w, std::min(tokens::AssetTileHeight, ImGui::GetContentRegionAvail().y));
-        const bool clicked = AssetTile("##tile", tag, color, name, size);
-        if (ImGui::BeginDragDropSource()) {
-            ImGui::SetDragDropPayload(kAssetPayload, &drop, sizeof(drop));
-            ImGui::TextUnformatted(name.c_str());
-            ImGui::EndDragDropSource();
-        }
-        ImGui::PopID();
-        ImGui::SameLine();
-        return clicked;
-    };
-    if (AssetTile("##import", "IMPORT", tokens::AccentHover, "+ 3D Model", ImVec2(tokens::AssetTileMinWidth, std::min(tokens::AssetTileHeight, ImGui::GetContentRegionAvail().y)))) {
-        if (on_import_glb) on_import_glb();
-    }
-    ImGui::SameLine();
-    for (const auto& rel : glb_assets) {
-        AssetDrop drop;
-        drop.kind = -1;
-        if (rel.size() >= sizeof(drop.glb)) continue;
-        std::memcpy(drop.glb, rel.c_str(), rel.size() + 1);
-        if (tile(drop, ".GLB", tokens::TextSecondary, std::filesystem::path(rel).filename().string())) {
-            PlaceAsset(ed, drop, ed.view_ground);
-        }
-    }
-    for (size_t i = 0; i < kAssets.size(); ++i) {
-        AssetDrop drop;
-        drop.kind = static_cast<int>(i);
-        if (tile(drop, kAssets[i].tag, kAssets[i].color, kAssets[i].name)) PlaceAsset(ed, drop, ed.view_ground);
-    }
-    ImGui::EndChild();
-    ImGui::PopStyleVar(2);
 }
 
 }  // namespace autobot::studio

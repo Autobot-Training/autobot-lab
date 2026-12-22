@@ -12,7 +12,7 @@ namespace autobot::studio {
 // the project. A different file with the same name is kept, and the new one gets a suffix.
 bool ImportGlbFile(const std::filesystem::path& source, const std::string& project_dir, std::string& out_relpath, std::string& out_error);
 
-// Every .glb in <project>/assets/, as project-relative paths.
+// Every .glb in <project>/assets/ and its subfolders, as project-relative paths.
 std::vector<std::string> ListModels(const std::string& project_dir);
 
 enum class ModelRole : uint8_t { Robot, Part, Scenery };

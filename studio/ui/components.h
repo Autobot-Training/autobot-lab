@@ -204,12 +204,38 @@ bool HierarchyTreeRow(
     const ImVec4& dot_color,
     bool selected);
 
+// Line icons for the Content Browser (cbIconSvg in autobot_lab_product_ui.html).
+enum class AssetIcon : uint8_t {
+    Folder, Mesh, Thruster, Hinge, Piston, RayFan, Sonar, Radar, Altimeter,
+    Volume, Terrain, Cylinder, Sphere, Box, Blueprint, Checkpoint,
+};
+void DrawAssetIcon(ImDrawList* dl, AssetIcon icon, ImVec2 center, float size, const ImVec4& color);
+
+// Thumbnail, colour stripe, name and type. Long names are shortened with "...".
 bool AssetTile(
     const char* id,
-    std::string_view category_tag,
-    const ImVec4& category_color,
-    std::string_view asset_name,
+    AssetIcon icon,
+    const ImVec4& color,
+    std::string_view name,
+    std::string_view type,
+    bool selected = false,
     ImVec2 size = ImVec2(tokens::AssetTileMinWidth, tokens::AssetTileHeight));
+
+enum class FolderArrow : uint8_t { None, Closed, Open };
+
+// One row of the folder tree. A click on the arrow sets `*arrow_clicked` instead of returning true.
+bool FolderTreeRow(
+    const char* id,
+    std::string_view label,
+    int depth,
+    const ImVec4& color,
+    int count,
+    FolderArrow arrow,
+    bool selected,
+    bool* arrow_clicked = nullptr);
+
+// Path pill. Returns the index of the clicked part, or -1.
+int Breadcrumbs(const char* id, std::span<const std::string> parts, float height);
 
 void BlueprintPinDot(const ImVec4& pin_color, bool is_error = false);
 void ValidationBanner(bool is_valid, std::string_view message);

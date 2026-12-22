@@ -197,7 +197,7 @@ TEST_CASE("Cards, Panels, Inspector Sliders, Scrubber, Modals, and Toasts work e
             HierarchyTreeRow("tree_0", "Environment", 0, tokens::GroupFrozenBorder, false);
             HierarchyTreeRow("tree_2", "Doppler_Radar", 2, tokens::NodeInputsPin, true);
 
-            AssetTile("tile_plane", ".GLB", tokens::TextSecondary, "RC_Plane.glb");
+            AssetTile("tile_plane", AssetIcon::Mesh, tokens::Accent, "RC_Plane_With_A_Very_Long_Name.glb", "Mesh", true);
             tile_sz = ImGui::GetItemRectSize();
 
             BlueprintPinDot(tokens::NodeInputsPin, false);

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 namespace autobot::studio::ui {
 
@@ -1554,44 +1555,252 @@ bool HierarchyTreeRow(
     return clicked;
 }
 
+namespace {
+
+std::string FitText(TextVariant variant, std::string_view text, float max_w) {
+    if (MeasureText(variant, text).x <= max_w) return std::string(text);
+    std::string out(text);
+    while (!out.empty()) {
+        // Drop one whole UTF-8 character.
+        while (!out.empty() && (static_cast<unsigned char>(out.back()) & 0xC0) == 0x80) out.pop_back();
+        if (!out.empty()) out.pop_back();
+        if (MeasureText(variant, out + "...").x <= max_w) break;
+    }
+    return out + "...";
+}
+
+}  // namespace
+
+void DrawAssetIcon(ImDrawList* dl, AssetIcon icon, ImVec2 center, float size, const ImVec4& color) {
+    // Coordinates below are in the 24 x 24 box of the SVG icons.
+    const float k = size / 24.0f;
+    const float w = 1.6f * k;
+    const ImU32 c = ToImU32(color);
+    const auto at = [&](float x, float y) { return ImVec2(center.x + (x - 12) * k, center.y + (y - 12) * k); };
+    const auto line = [&](std::initializer_list<ImVec2> pts, bool closed = false) {
+        for (const ImVec2& p : pts) dl->PathLineTo(at(p.x, p.y));
+        dl->PathStroke(c, closed ? ImDrawFlags_Closed : ImDrawFlags_None, w);
+    };
+    const auto rect = [&](float x, float y, float rw, float rh, float r = 0) {
+        dl->AddRect(at(x, y), at(x + rw, y + rh), c, r * k, 0, w);
+    };
+    const auto ring = [&](float x, float y, float r) { dl->AddCircle(at(x, y), r * k, c, 0, w); };
+    const auto dot = [&](float x, float y, float r, ImU32 col) { dl->AddCircleFilled(at(x, y), r * k, col); };
+    const auto oval = [&](float x, float y, float rx, float ry) { dl->AddEllipse(at(x, y), ImVec2(rx * k, ry * k), c, 0, 0, w); };
+
+    switch (icon) {
+        case AssetIcon::Folder:
+            for (const ImVec2 p : {ImVec2(2, 5), ImVec2(9.5f, 5), ImVec2(12, 7.5f), ImVec2(22, 7.5f), ImVec2(22, 19.5f), ImVec2(2, 19.5f)}) {
+                dl->PathLineTo(at(p.x, p.y));
+            }
+            dl->PathFillConcave(ToImU32(tokens::BgElevated));
+            line({{2, 5}, {9.5f, 5}, {12, 7.5f}, {22, 7.5f}, {22, 19.5f}, {2, 19.5f}}, true);
+            break;
+        case AssetIcon::Mesh:
+            line({{12, 3}, {21, 8}, {21, 16}, {12, 21}, {3, 16}, {3, 8}}, true);
+            break;
+        case AssetIcon::Thruster:
+            rect(4, 8, 11, 8, 1.5f);
+            line({{15, 9}, {19, 7}, {19, 17}, {15, 15}});
+            line({{4, 12}, {1, 12}});
+            break;
+        case AssetIcon::Hinge:
+            ring(12, 12, 3);
+            line({{3, 12}, {9, 12}});
+            line({{15, 12}, {21, 12}});
+            line({{12, 3}, {12, 9}});
+            break;
+        case AssetIcon::Piston:
+            rect(3, 9, 10, 6);
+            line({{13, 12}, {21, 12}});
+            line({{21, 8}, {21, 16}});
+            break;
+        case AssetIcon::RayFan:
+            dot(5, 12, 2, c);
+            line({{7, 12}, {20, 5}});
+            line({{7, 12}, {21, 9.5f}});
+            line({{7, 12}, {21, 14.5f}});
+            line({{7, 12}, {20, 19}});
+            break;
+        case AssetIcon::Sonar:
+            dot(6, 12, 2, c);
+            for (const float r : {6.5f, 11.5f}) {
+                dl->PathArcTo(at(6, 12), r * k, -0.7f, 0.7f);
+                dl->PathStroke(c, ImDrawFlags_None, w);
+            }
+            break;
+        case AssetIcon::Radar:
+            ring(12, 12, 8);
+            line({{12, 12}, {18, 8}});
+            dot(16, 9, 1.4f, ToImU32(tokens::Danger));
+            break;
+        case AssetIcon::Altimeter:
+            line({{12, 4}, {12, 18}});
+            line({{8, 14}, {12, 18}, {16, 14}});
+            line({{4, 20}, {20, 20}});
+            break;
+        case AssetIcon::Volume:
+            for (const float v : {4.0f, 10.0f, 16.0f}) {
+                line({{v, 4}, {v + 4, 4}});
+                line({{v, 20}, {v + 4, 20}});
+                line({{4, v}, {4, v + 4}});
+                line({{20, v}, {20, v + 4}});
+            }
+            break;
+        case AssetIcon::Terrain:
+            line({{2, 18}, {8, 9}, {13, 15}, {17, 10}, {22, 18}}, true);
+            break;
+        case AssetIcon::Cylinder:
+            oval(12, 6, 6, 2.5f);
+            line({{6, 6}, {6, 18}});
+            line({{18, 6}, {18, 18}});
+            dl->PathEllipticalArcTo(at(12, 18), ImVec2(6 * k, 2.5f * k), 0, 0, IM_PI);
+            dl->PathStroke(c, ImDrawFlags_None, w);
+            break;
+        case AssetIcon::Sphere:
+            ring(12, 12, 8);
+            oval(12, 12, 8, 3);
+            break;
+        case AssetIcon::Box:
+            line({{12, 3}, {20, 7.5f}, {20, 16.5f}, {12, 21}, {4, 16.5f}, {4, 7.5f}}, true);
+            line({{4, 7.5f}, {12, 12}, {20, 7.5f}});
+            line({{12, 12}, {12, 21}});
+            break;
+        case AssetIcon::Blueprint:
+            rect(2, 5, 7, 6, 1);
+            rect(15, 13, 7, 6, 1);
+            line({{9, 8}, {12, 8}, {12, 16}, {15, 16}});
+            break;
+        case AssetIcon::Checkpoint:
+            line({{12, 3}, {20, 7.5f}, {20, 16.5f}, {12, 21}, {4, 16.5f}, {4, 7.5f}}, true);
+            line({{9, 12}, {11, 14}, {15, 10}});
+            break;
+    }
+}
+
 bool AssetTile(
     const char* id,
-    std::string_view category_tag,
-    const ImVec4& category_color,
-    std::string_view asset_name,
+    AssetIcon icon,
+    const ImVec4& color,
+    std::string_view name,
+    std::string_view type,
+    bool selected,
     ImVec2 size) {
-    const ImVec2 box_sz(std::max(60.0f, size.x), std::max(40.0f, size.y));
-    const bool clicked = ImGui::InvisibleButton(id, box_sz);
+    const bool clicked = ImGui::InvisibleButton(id, ImVec2(std::max(60.0f, size.x), std::max(70.0f, size.y)));
     const bool hovered = ImGui::IsItemHovered();
-    if (hovered) {
-        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float thumb_y = a.y + tokens::AssetThumbHeight;
+    dl->AddRectFilled(a, b, ToImU32(hovered ? tokens::BgElevated : tokens::BgPanel), tokens::RadiusSm);
+    dl->AddRectFilled(a, ImVec2(b.x, thumb_y), ToImU32(tokens::BgInset), tokens::RadiusSm, ImDrawFlags_RoundCornersTop);
+    dl->AddRectFilled(ImVec2(a.x, thumb_y), ImVec2(b.x, thumb_y + 3), ToImU32(color));
+    DrawAssetIcon(dl, icon, ImVec2((a.x + b.x) * 0.5f, (a.y + thumb_y) * 0.5f), 26.0f, color);
+    if (selected) {
+        dl->AddRect(ImVec2(a.x - 1, a.y - 1), ImVec2(b.x + 1, b.y + 1), ToImU32(tokens::Accent, 0.45f), tokens::RadiusSm);
+    }
+    dl->AddRect(a, b, ToImU32(selected ? tokens::Accent : hovered ? tokens::TileBorderHover : tokens::Border), tokens::RadiusSm);
+
+    const float text_w = b.x - a.x - 12;
+    const float name_y = thumb_y + 7;
+    DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(a.x + 6, name_y), tokens::TextPrimary,
+                     FitText(TextVariant::MonoChip, name, text_w), false);
+    DrawTextShadowed(dl, TextVariant::Label, ImVec2(a.x + 6, name_y + MeasureText(TextVariant::MonoChip, "A").y + 2),
+                     tokens::TextSecondary, FitText(TextVariant::Label, type, text_w), false);
+    return clicked;
+}
+
+bool FolderTreeRow(
+    const char* id,
+    std::string_view label,
+    int depth,
+    const ImVec4& color,
+    int count,
+    FolderArrow arrow,
+    bool selected,
+    bool* arrow_clicked) {
+    constexpr float kRowH = 24.0f;
+    const bool pressed = ImGui::InvisibleButton(id, ImVec2(std::max(80.0f, ImGui::GetContentRegionAvail().x), kRowH));
+    const bool hovered = ImGui::IsItemHovered();
+    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    const float mid = std::floor((a.y + b.y) * 0.5f);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (selected) {
+        dl->AddRectFilled(a, b, ToImU32(tokens::TreeSelectedBg), tokens::RadiusSm);
+        dl->AddRectFilled(a, ImVec2(a.x + 2, b.y), ToImU32(tokens::Accent));
+    } else if (hovered) {
+        dl->AddRectFilled(a, b, ToImU32(tokens::BgHover), tokens::RadiusSm);
     }
 
-    const ImVec2 p_min = ImGui::GetItemRectMin();
-    const ImVec2 p_max = ImGui::GetItemRectMax();
+    float x = a.x + 6 + 12.0f * static_cast<float>(depth);
+    const ImU32 arrow_col = ToImU32(tokens::TextSecondary);
+    if (arrow == FolderArrow::Open) {
+        dl->AddTriangleFilled(ImVec2(x + 1, mid - 2), ImVec2(x + 8, mid - 2), ImVec2(x + 4.5f, mid + 3), arrow_col);
+    } else if (arrow == FolderArrow::Closed) {
+        dl->AddTriangleFilled(ImVec2(x + 2, mid - 4), ImVec2(x + 7, mid), ImVec2(x + 2, mid + 4), arrow_col);
+    }
+    const bool on_arrow = arrow != FolderArrow::None && ImGui::GetIO().MousePos.x < x + 12;
+    x += 15;
+    dl->AddRectFilled(ImVec2(x, mid - 3), ImVec2(x + 8, mid + 3), ToImU32(color), 1.0f);
+    x += 14;
+
+    const std::string number = std::to_string(count);
+    const ImVec2 n = MeasureText(TextVariant::MonoChip, number);
+    const ImVec2 box_a(b.x - n.x - 12, mid - 8), box_b(b.x - 4, mid + 8);
+    dl->AddRectFilled(box_a, box_b, ToImU32(tokens::BgVoid), tokens::RadiusXs);
+    dl->AddRect(box_a, box_b, ToImU32(tokens::Border), tokens::RadiusXs);
+    DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(box_a.x + 4, std::floor(mid - n.y * 0.5f)), tokens::TextSecondary, number, false);
+
+    const std::string text = FitText(TextVariant::Label, label, box_a.x - x - 4);
+    DrawTextShadowed(dl, TextVariant::Label, ImVec2(x, std::floor(mid - MeasureText(TextVariant::Label, text).y * 0.5f)),
+                     selected || hovered ? tokens::TextPrimary : tokens::TextSecondary, text, false);
+
+    if (pressed && on_arrow && arrow_clicked) {
+        *arrow_clicked = true;
+        return false;
+    }
+    return pressed;
+}
+
+int Breadcrumbs(const char* id, std::span<const std::string> parts, float height) {
+    constexpr float kPad = 7.0f, kGap = 4.0f;
+    const float sep_w = MeasureText(TextVariant::MonoValue, ">").x;
+    float w = kPad * 2;
+    for (size_t i = 0; i < parts.size(); ++i) {
+        w += MeasureText(TextVariant::MonoValue, parts[i]).x + (i ? sep_w + kGap * 2 : 0);
+    }
+    ImGui::PushID(id);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + height), ToImU32(tokens::BgVoid), tokens::RadiusSm);
+    dl->AddRect(p, ImVec2(p.x + w, p.y + height), ToImU32(tokens::Border), tokens::RadiusSm);
 
-    dl->AddRectFilled(p_min, p_max, ToImU32(tokens::BgElevated), tokens::RadiusSm);
-    dl->AddRect(p_min, p_max, ToImU32(hovered ? tokens::Accent : tokens::Border), tokens::RadiusSm);
-
-    const std::string upper_tag = ToUppercaseAscii(category_tag);
-    DrawTextShadowed(
-        dl,
-        TextVariant::CardTitle,
-        ImVec2(p_min.x + 6.0f, p_min.y + 6.0f),
-        category_color,
-        upper_tag,
-        false);
-
-    const ImVec2 name_sz = MeasureText(TextVariant::MonoChip, asset_name);
-    DrawTextShadowed(
-        dl,
-        TextVariant::MonoChip,
-        ImVec2(p_min.x + 6.0f, p_max.y - name_sz.y - 6.0f),
-        tokens::TextPrimary,
-        asset_name,
-        false);
-
+    int clicked = -1;
+    float x = p.x + kPad;
+    for (size_t i = 0; i < parts.size(); ++i) {
+        const ImVec2 sz = MeasureText(TextVariant::MonoValue, parts[i]);
+        const float y = std::floor(p.y + (height - sz.y) * 0.5f);
+        if (i) {
+            DrawTextShadowed(dl, TextVariant::MonoValue, ImVec2(x + kGap, y), tokens::TextDisabled, ">", false);
+            x += sep_w + kGap * 2;
+        }
+        ImGui::SetCursorScreenPos(ImVec2(x, p.y));
+        ImGui::PushID(static_cast<int>(i));
+        if (ImGui::InvisibleButton("##crumb", ImVec2(std::max(1.0f, sz.x), height))) clicked = static_cast<int>(i);
+        const bool hovered = ImGui::IsItemHovered();
+        ImGui::PopID();
+        if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        DrawTextShadowed(dl, TextVariant::MonoValue, ImVec2(x, y),
+                         hovered ? tokens::AccentHover : i + 1 == parts.size() ? tokens::TextPrimary : tokens::TextSecondary,
+                         parts[i], false);
+        x += sz.x;
+    }
+    ImGui::SetCursorScreenPos(p);
+    ImGui::Dummy(ImVec2(w, height));
+    ImGui::PopID();
     return clicked;
 }
 

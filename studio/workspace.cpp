@@ -34,7 +34,7 @@ void NotBuiltYet(std::string_view title, std::string_view text) {
 StudioWorkspace::StudioWorkspace(
     core::ProjectData project, AppConfigManager& config, const core::BuildInfo& info, SDL_GPUDevice* device)
     : editor_(std::move(project)), config_(config), info_(info), viewport_(device) {
-    glb_assets_ = ListModels(editor_.project.project_dir);
+    browser_.Refresh(editor_.project);
     if (const auto missing = MissingModels(editor_.project); !missing.empty()) {
         editor_.toast.Show("Model file missing: " + missing.front() + ". Shown as a red shape.", 10.0f);
     }
@@ -203,6 +203,8 @@ void StudioWorkspace::RenderMenus(SDL_Window* window) {
         if (ImGui::MenuItem("Scene", nullptr, editor_.view == WorkspaceView::Scene)) editor_.view = WorkspaceView::Scene;
         if (ImGui::MenuItem("Blueprint", nullptr, editor_.view == WorkspaceView::Blueprint)) editor_.view = WorkspaceView::Blueprint;
         if (ImGui::MenuItem("Design Tokens", nullptr, editor_.view == WorkspaceView::Tokens)) editor_.view = WorkspaceView::Tokens;
+        ImGui::Separator();
+        ImGui::MenuItem("Content Browser", nullptr, &show_browser_);
     });
     menu("Simulation", [&] {
         if (ImGui::MenuItem("Edit Mode")) show(StudioMode::Edit, WorkspaceView::Scene);
@@ -250,14 +252,16 @@ void StudioWorkspace::RenderSceneView(SDL_Window* window) {
 
     const float center_w = std::max(160.0f, area.x - tokens::HierarchyWidth - tokens::InspectorWidth - 2);
     ImGui::BeginGroup();
-    const float strip_h = tokens::AssetStripHeight;
+    const float browser_h = show_browser_ ? std::min(tokens::ContentBrowserHeight, area.y * 0.5f) : 0.0f;
     ImGui::PushStyleColor(ImGuiCol_ChildBg, tokens::BgViewport);
-    ImGui::BeginChild("##viewport", ImVec2(center_w, area.y - strip_h - 1), ImGuiChildFlags_None,
+    ImGui::BeginChild("##viewport", ImVec2(center_w, area.y - (show_browser_ ? browser_h + 1 : 0)), ImGuiChildFlags_None,
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopStyleColor();
     RenderViewport();
     ImGui::EndChild();
-    Dock("##strip", ImVec2(center_w, strip_h), [&] { RenderAssetStrip(editor_, glb_assets_, [&] { BrowseForModel(window); }); });
+    if (show_browser_) {
+        Dock("##content_browser", ImVec2(center_w, browser_h), [&] { browser_.Render(editor_, [&] { BrowseForModel(window); }); });
+    }
     ImGui::EndGroup();
     ImGui::SameLine();
 
@@ -274,6 +278,7 @@ void StudioWorkspace::RenderSceneView(SDL_Window* window) {
     ImGui::PopStyleVar();
 
     if (!ImGui::GetIO().WantTextInput && !confirm_open_ && !export_open_ && !model_dialog_.IsOpen() &&
+        !(show_browser_ && browser_.HasKeyFocus()) &&
         (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false))) {
         DeleteSelected(editor_);
     }
@@ -356,7 +361,8 @@ void StudioWorkspace::ImportModel(const std::filesystem::path& file) {
         return;
     }
     viewport_.Models().Forget(rel);  // it may have been missing until now
-    glb_assets_ = ListModels(editor_.project.project_dir);
+    browser_.Refresh(editor_.project);
+    browser_.Reveal(rel);
     editor_.pending_model = rel;
     editor_.pending_model_pos = editor_.view_ground;
 }
@@ -425,7 +431,7 @@ void StudioWorkspace::HandleDialogs() {
                 if (env ? ImportEnvironmentFrom(path, editor_.project, err)
                         : ImportRobotRigFrom(path, editor_.project, err)) {
                     editor_.Changed();
-                    glb_assets_ = ListModels(editor_.project.project_dir);
+                    browser_.Refresh(editor_.project);
                     editor_.selected = env ? kSelectEnvironment : kSelectRobot;
                     editor_.toast.Show((env ? "Imported environment from " : "Imported robot from ") +
                                        path.filename().string());

@@ -51,9 +51,11 @@ bool ImportGlbFile(const fs::path& source, const std::string& project_dir, std::
 std::vector<std::string> ListModels(const std::string& project_dir) {
     std::vector<std::string> out;
     std::error_code ec;
-    for (fs::directory_iterator it(fs::path(project_dir) / "assets", ec), end; !ec && it != end; it.increment(ec)) {
+    const fs::path root(project_dir);
+    for (fs::recursive_directory_iterator it(root / "assets", fs::directory_options::skip_permission_denied, ec), end;
+         !ec && it != end; it.increment(ec)) {
         std::error_code fec;
-        if (it->is_regular_file(fec) && IsGlb(it->path())) out.push_back("assets/" + it->path().filename().string());
+        if (it->is_regular_file(fec) && IsGlb(it->path())) out.push_back(it->path().lexically_relative(root).generic_string());
     }
     std::sort(out.begin(), out.end());
     return out;

@@ -84,11 +84,13 @@ namespace tokens {
 inline constexpr ImVec4 BgProto       = ColorFromHex("#0D1014");
 inline constexpr ImVec4 BgVoid        = ColorFromHex("#13161B");  // Void / Base
 inline constexpr ImVec4 BgPanel       = ColorFromHex("#1B1F27");  // Panel Surface
+inline constexpr ImVec4 BgInset       = ColorFromHex("#171B22");  // Folder tree, asset thumbnails
 inline constexpr ImVec4 BgViewport    = ColorFromHex("#202630");  // Viewport Clear
 inline constexpr ImVec4 BgElevated    = ColorFromHex("#232933");  // Elevated Frame
 inline constexpr ImVec4 BgHover       = ColorFromHex("#2F3744");  // Hover Fill
 inline constexpr ImVec4 Border        = ColorFromHex("#323A47");  // Border / Hairline
 inline constexpr ImVec4 BorderHover   = ColorFromHex("#465062");  // .btn:hover border
+inline constexpr ImVec4 TileBorderHover = ColorFromHex("#4D596E");  // .cb-tile:hover border
 inline constexpr ImVec4 GridMinor     = ColorFromHex("#262C36");  // Grid Minor
 inline constexpr ImVec4 GridMajor     = ColorFromHex("#384150");  // Grid Major
 inline constexpr ImVec4 TextPrimary   = ColorFromHex("#E6EAF0");  // Text Primary
@@ -209,15 +211,18 @@ inline constexpr float InspectorWidth      = 290.0f;
 inline constexpr float TrainLeftWidth      = 258.0f;
 inline constexpr float TrainRightWidth     = 292.0f;
 
-inline constexpr float AssetStripHeight    = 108.0f;
+inline constexpr float ContentBrowserHeight = 220.0f;
+inline constexpr float ContentTreeWidth    = 168.0f;
+inline constexpr float ContentToolbarHeight = 34.0f;
 inline constexpr float MiniBlueprintHeight = 148.0f;
 inline constexpr float ScrubberHeight      = 142.0f;
 inline constexpr float ScrubberTrackHeight = 24.0f;
 
 inline constexpr float ToolBtnWidth        = 28.0f;
 inline constexpr float ToolBtnHeight       = 26.0f;
-inline constexpr float AssetTileMinWidth   = 104.0f;
-inline constexpr float AssetTileHeight     = 64.0f;
+inline constexpr float AssetTileMinWidth   = 112.0f;
+inline constexpr float AssetTileHeight     = 90.0f;
+inline constexpr float AssetThumbHeight    = 48.0f;
 inline constexpr float TreeDotSize         = 8.0f;
 inline constexpr float PinDotDiameter      = 9.0f;
 inline constexpr float DisabledAlpha       = 0.45f;

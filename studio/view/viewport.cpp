@@ -1,5 +1,6 @@
 #include "studio/view/viewport.h"
 
+#include "studio/panels/content_browser.h"
 #include "studio/panels/scene_panels.h"
 
 #include <ImGuizmo.h>

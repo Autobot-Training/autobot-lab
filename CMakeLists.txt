@@ -211,6 +211,7 @@ add_executable(autobot_studio
     studio/panels/tokens_panel.cpp
     studio/panels/export_panel.cpp
     studio/panels/scene_panels.cpp
+    studio/panels/content_browser.cpp
     studio/file_dialogs.cpp
     studio/editor.cpp
     studio/workspace.cpp
@@ -266,6 +267,7 @@ if(BUILD_TESTING)
         tests/test_scene_ops.cpp
         tests/test_view.cpp
         tests/test_models.cpp
+        tests/test_content_browser.cpp
         studio/app_config.cpp
         studio/serializer.cpp
         studio/package.cpp
@@ -273,6 +275,7 @@ if(BUILD_TESTING)
         studio/panels/tokens_panel.cpp
         studio/panels/export_panel.cpp
         studio/panels/scene_panels.cpp
+        studio/panels/content_browser.cpp
         studio/file_dialogs.cpp
         studio/editor.cpp
         studio/workspace.cpp

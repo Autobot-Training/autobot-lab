@@ -3,6 +3,7 @@
 #include "studio/app_config.h"
 #include "studio/editor.h"
 #include "studio/file_dialogs.h"
+#include "studio/panels/content_browser.h"
 #include "studio/panels/model_panel.h"
 #include "studio/view/viewport.h"
 
@@ -32,6 +33,8 @@ public:
     // Copies a .glb into the project, then asks how to add it to the scene.
     void ImportModel(const std::filesystem::path& file);
     AddModelDialog& ModelDialog() noexcept { return model_dialog_; }
+
+    ContentBrowser& Browser() noexcept { return browser_; }
 
     void OpenExportModal() noexcept { export_open_ = true; }
     bool ExportModalOpen() const noexcept { return export_open_; }
@@ -65,7 +68,8 @@ private:
     bool confirm_open_ = false;
     bool export_open_ = false;
     int right_tab_ = 0;  // 0 = Details, 1 = Settings
-    std::vector<std::string> glb_assets_;
+    ContentBrowser browser_;
+    bool show_browser_ = true;
 };
 
 }  // namespace autobot::studio

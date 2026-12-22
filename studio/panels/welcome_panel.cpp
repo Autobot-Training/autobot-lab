@@ -785,7 +785,7 @@ void WelcomePanel::RenderDocsMain() {
         const char* desc;
         const char* rel_path;
     };
-    static constexpr std::array<DocItem, 4> kDocs = {{
+    static constexpr std::array<DocItem, 5> kDocs = {{
         {"doc_arch", "ai/ARCHITECTURE.md",
          "Master system specification: C++20 libmujoco core, SDL3 Metal/Vulkan RHI, Shared Memory IPC, and milestones.",
          "ai/ARCHITECTURE.md"},
@@ -795,9 +795,12 @@ void WelcomePanel::RenderDocsMain() {
         {"doc_ui", "ai/UI_UX_SPEC.md",
          "Authoritative mapping of design tokens, UE4 Slate components, precision rigging, and Blueprint feature pins.",
          "ai/UI_UX_SPEC.md"},
-        {"doc_html", "docs/design/studio-ui-project.html",
-         "Interactive 7-frame HTML visual prototype & Design Tokens gallery.",
-         "docs/design/studio-ui-project.html"},
+        {"doc_product", "docs/design/autobot_lab_product_ui.html",
+         "Interactive prototype of the whole product: every screen and mode.",
+         "docs/design/autobot_lab_product_ui.html"},
+        {"doc_library", "docs/design/autobot_lab_component_library_design_system.html",
+         "Component library: design tokens and every reusable UI element.",
+         "docs/design/autobot_lab_component_library_design_system.html"},
     }};
 
     for (const auto& d : kDocs) {

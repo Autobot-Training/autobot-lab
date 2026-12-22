@@ -1,4 +1,5 @@
 #include "studio/serializer.h"
+#include "studio/panels/content_browser.h"
 #include "studio/panels/scene_panels.h"
 #include "studio/workspace.h"
 #include "tests/ui_test_harness.h"
