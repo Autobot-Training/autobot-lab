@@ -451,7 +451,7 @@ void PlaceAsset(Editor& ed, const AssetDrop& asset, const core::Vec3& ground_pos
 }
 
 void RenderAssetStrip(Editor& ed, const std::vector<std::string>& glb_assets, const std::function<void()>& on_import_glb) {
-    PanelHeader("Asset Browser", "Click to add, or drag onto the viewport");
+    PanelHeader("Asset Browser", "Click to add");
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 6));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 0));
     ImGui::BeginChild("##assets", ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_HorizontalScrollbar);
@@ -469,8 +469,9 @@ void RenderAssetStrip(Editor& ed, const std::vector<std::string>& glb_assets, co
         ImGui::SameLine();
         return clicked;
     };
-    if (AssetTile("##import", "IMPORT", tokens::AccentHover, "+ 3D Model", ImVec2(tokens::AssetTileMinWidth, std::min(tokens::AssetTileHeight, ImGui::GetContentRegionAvail().y))) && on_import_glb) {
-        on_import_glb();
+    if (AssetTile("##import", "IMPORT", tokens::AccentHover, "+ 3D Model", ImVec2(tokens::AssetTileMinWidth, std::min(tokens::AssetTileHeight, ImGui::GetContentRegionAvail().y)))) {
+        if (on_import_glb) on_import_glb();
+        else ed.toast.Show("3D model import arrives in Step 11");
     }
     ImGui::SameLine();
     for (const auto& rel : glb_assets) {

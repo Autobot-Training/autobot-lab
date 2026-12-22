@@ -112,7 +112,7 @@ int main(int argc, char* argv[]) {
     bool smoke_test = false;
     std::string cli_project_path;
     std::string capture_path;  // --capture out.bmp: render a few hidden frames, save the last one, exit
-    std::string capture_view;  // --view edit|preview|train|blueprint|tokens
+    std::string capture_view;  // --view edit|preview|train|blueprint|tokens|export
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--smoke-test") == 0) {
@@ -236,6 +236,7 @@ int main(int argc, char* argv[]) {
         if (capture_view == "preview") state.mode = StudioMode::Preview;
         if (capture_view == "train") state.mode = StudioMode::Train;
         if (capture_view == "blueprint") state.view = WorkspaceView::Blueprint;
+        if (capture_view == "export") workspace->OpenExportModal();
         if (capture_view == "tokens") state.view = WorkspaceView::Tokens;
     }
 

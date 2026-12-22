@@ -120,3 +120,42 @@ TEST_CASE(".alab import rejects path traversal and non-archives") {
     std::ofstream(tmp.path / "junk.alab") << "not a zip";
     CHECK(!studio::ImportAlabPackage(tmp.path / "junk.alab", dest, p, err));
 }
+
+TEST_CASE("Environment and robot rig import from another project") {
+    TempDir tmp;
+    std::string err;
+    core::ProjectData plane, rover;
+    REQUIRE(studio::CreateNewProjectOnDisk(tmp.path / "plane", "Plane", core::ProjectTemplateKind::StarterRcPlane, 4, plane, err));
+    REQUIRE(studio::CreateNewProjectOnDisk(tmp.path / "rover", "Rover", core::ProjectTemplateKind::GroundRoverMaze, 4, rover, err));
+    std::ofstream(tmp.path / "plane/assets/bot.glb") << "plane mesh";
+    std::ofstream(tmp.path / "rover/assets/bot.glb") << "rover mesh";
+    plane.parts[0].glb_relpath = "assets/bot.glb";
+    REQUIRE(studio::SaveProjectToDisk(plane, err));
+
+    core::GraphNode node;
+    node.id = 1;
+    node.type = core::NodeType::EngineOutput;
+    node.source_entity_id = rover.engines[0].id;
+    rover.blueprint.nodes = {node};
+
+    REQUIRE_MESSAGE(studio::ImportRobotRigFrom(plane.project_dir, rover, err), err);
+    CHECK(rover.parts.size() == plane.parts.size());
+    CHECK(rover.engines.size() == 4);
+    CHECK(rover.parts[0].glb_relpath == "assets/bot_2.glb");  // the rover's own bot.glb is kept
+    CHECK(fs::exists(tmp.path / "rover/assets/bot_2.glb"));
+    CHECK(rover.blueprint.nodes.empty());
+    CHECK(rover.obstacles.size() == 25);  // environment untouched
+
+    REQUIRE_MESSAGE(studio::ImportEnvironmentFrom(plane.project_dir, rover, err), err);
+    CHECK(rover.obstacles.size() == plane.obstacles.size());
+    CHECK(rover.terrain_heights == plane.terrain_heights);
+    CHECK(rover.sim.base_wind == plane.sim.base_wind);
+
+    CHECK(!studio::ImportRobotRigFrom(rover.project_dir, rover, err));
+    CHECK(!studio::ImportEnvironmentFrom(tmp.path / "missing", rover, err));
+    plane.parts[0].glb_relpath = "../secret.glb";
+    REQUIRE(studio::SaveProjectToDisk(plane, err));
+    const size_t before = rover.parts.size();
+    CHECK(!studio::ImportRobotRigFrom(plane.project_dir, rover, err));
+    CHECK(rover.parts.size() == before);
+}

@@ -1,4 +1,5 @@
 #include "studio/serializer.h"
+#include "studio/panels/scene_panels.h"
 #include "studio/workspace.h"
 #include "tests/ui_test_harness.h"
 
@@ -62,14 +63,49 @@ TEST_CASE("Workspace renders every view and guards unsaved changes on exit") {
     }
     CHECK(ui.TotalRenderedVertices() > 500);
 
+    ws.State().view = studio::WorkspaceView::Scene;
+    ws.OpenExportModal();
+    ui.RunRootFrame(draw);
+    ui.RunRootFrame(draw);
+    CHECK(ws.ExportModalOpen());
+    CHECK(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel));
+
     using Exit = studio::StudioWorkspace::Exit;
     ws.State().Changed();
     ws.RequestExit(Exit::ToHub);
     CHECK(ws.AskingToSave());
     CHECK(ws.ExitRequested() == Exit::None);
     ui.RunRootFrame(draw);
+    ui.RunRootFrame(draw);
+    CHECK(!ws.ExportModalOpen());  // the prompt replaces the export window
     ws.State().Save();
     ws.RequestExit(Exit::ToHub);
     CHECK(ws.ExitRequested() == Exit::ToHub);
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Every asset can be added, inspected, deleted and undone") {
+    tests::HeadlessUiHarness ui(ImVec2(400, 2000));
+    const auto dir = TempPath();
+    studio::Editor ed(MakeProject(dir));
+    for (int kind = 0; kind < 14; ++kind) {
+        const std::string before = ed.selected;
+        studio::PlaceAsset(ed, {kind, {}}, {1, 2, 0});
+        CHECK(ed.selected != before);
+        ui.RunFrame([&] { studio::RenderDetailsPanel(ed); });
+        ui.RunFrame([&] { studio::RenderHierarchyPanel(ed); });
+        ed.TickHistory(false);
+    }
+    CHECK(ed.project.obstacles.size() == 8);
+    CHECK(ed.project.engines.size() == 7);
+    CHECK(ed.project.sensors.size() == 6);
+    const uint64_t rev = ed.Revision();
+    ui.RunFrame([&] { studio::RenderSettingsPanel(ed); });
+    CHECK(ed.Revision() == rev);  // drawing alone must not mark the project changed
+    studio::DeleteSelected(ed);
+    CHECK(ed.project.sensors.size() == 5);
+    ed.TickHistory(false);
+    ed.Undo();
+    CHECK(ed.project.sensors.size() == 6);
     std::filesystem::remove_all(dir);
 }

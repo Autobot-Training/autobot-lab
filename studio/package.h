@@ -22,4 +22,18 @@ bool ImportAlabPackage(
     core::ProjectData& out_project,
     std::string& out_error);
 
+// Replaces terrain, triggers, obstacles, gravity, wind and temperature with those of another project
+// folder. `project` is unchanged on failure; the caller saves.
+bool ImportEnvironmentFrom(
+    const std::filesystem::path& source_dir,
+    core::ProjectData& project,
+    std::string& out_error);
+
+// Replaces robot parts, engines and sensors with those of another project folder and drops blueprint
+// nodes that pointed at the old robot. `project` is unchanged on failure; the caller saves.
+bool ImportRobotRigFrom(
+    const std::filesystem::path& source_dir,
+    core::ProjectData& project,
+    std::string& out_error);
+
 }  // namespace autobot::studio

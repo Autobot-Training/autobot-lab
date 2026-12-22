@@ -22,7 +22,7 @@ inline constexpr const char* kAssetPayload = "AUTOBOT_ASSET";
 // `glb_assets` are paths relative to the project folder.
 void RenderAssetStrip(Editor& ed, const std::vector<std::string>& glb_assets, const std::function<void()>& on_import_glb);
 
-// Creates the dropped or clicked asset at `ground_pos`, selects it and mirrors it when mirroring is on.
+// Creates the dropped or clicked asset at `ground_pos` and selects it.
 void PlaceAsset(Editor& ed, const AssetDrop& asset, const core::Vec3& ground_pos);
 
 // Runs after any edit to the selected entity: mirrors it to its partner and records the change.

@@ -1,9 +1,13 @@
 #include "studio/package.h"
 
+#include "core/scene_ops.h"
 #include "studio/serializer.h"
 
 #include <miniz.h>
 
+#include <algorithm>
+#include <fstream>
+#include <iterator>
 #include <string_view>
 #include <vector>
 
@@ -173,6 +177,95 @@ bool ImportAlabPackage(
     }
     fs::remove_all(dest, ec);  // only ever the folder created above
     return false;
+}
+
+namespace {
+
+bool SameContent(const fs::path& a, const fs::path& b) {
+    std::error_code ec;
+    if (fs::file_size(a, ec) != fs::file_size(b, ec) || ec) return false;
+    std::ifstream fa(a, std::ios::binary), fb(b, std::ios::binary);
+    return std::equal(std::istreambuf_iterator<char>(fa), {}, std::istreambuf_iterator<char>(fb));
+}
+
+// Copies a mesh the source project references and points `relpath` at the copy. A different file
+// with the same name is kept, and the new one gets a suffix.
+bool CopyAsset(const fs::path& source_dir, const fs::path& dest_dir, std::string& relpath, std::string& out_error) {
+    if (relpath.empty()) return true;
+    if (!IsSafeEntryName(relpath)) {
+        out_error = "Refusing mesh path outside the source project: " + relpath;
+        return false;
+    }
+    const fs::path from = source_dir / relpath;
+    std::error_code ec;
+    if (!fs::is_regular_file(from, ec)) {
+        out_error = "Mesh missing in the source project: " + relpath;
+        return false;
+    }
+    fs::create_directories(dest_dir / "assets", ec);
+    const fs::path name = from.filename();
+    fs::path to = dest_dir / "assets" / name;
+    for (int n = 2; fs::exists(to, ec) && !SameContent(from, to); ++n) {
+        to = dest_dir / "assets" / (name.stem().string() + "_" + std::to_string(n) + name.extension().string());
+    }
+    if (!fs::exists(to, ec) && !fs::copy_file(from, to, ec)) {
+        out_error = "Could not copy " + relpath + ": " + ec.message();
+        return false;
+    }
+    relpath = "assets/" + to.filename().string();
+    return true;
+}
+
+bool LoadOther(const fs::path& source_dir, const core::ProjectData& project, core::ProjectData& src, std::string& out_error) {
+    if (!LoadProjectFromDisk(source_dir, src, out_error)) return false;
+    std::error_code ec;
+    if (fs::equivalent(src.project_dir, project.project_dir, ec)) {
+        out_error = "That is the project you have open";
+        return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+bool ImportEnvironmentFrom(const fs::path& source_dir, core::ProjectData& project, std::string& out_error) {
+    core::ProjectData src;
+    if (!LoadOther(source_dir, project, src, out_error)) return false;
+    for (auto& o : src.obstacles) {
+        if (!CopyAsset(src.project_dir, project.project_dir, o.glb_relpath, out_error)) return false;
+    }
+    project.terrain_width = src.terrain_width;
+    project.terrain_height = src.terrain_height;
+    project.terrain_cell_size = src.terrain_cell_size;
+    project.terrain_heights = std::move(src.terrain_heights);
+    // Remove first, so blueprint nodes reading the old triggers go with them.
+    while (!project.triggers.empty()) core::RemoveEntity(project, std::string(project.triggers.front().id));
+    project.triggers = std::move(src.triggers);
+    project.obstacles = std::move(src.obstacles);
+    project.sim.gravity = src.sim.gravity;
+    project.sim.base_wind = src.sim.base_wind;
+    project.sim.wind_gust_amplitude = src.sim.wind_gust_amplitude;
+    project.sim.ambient_temp_celsius = src.sim.ambient_temp_celsius;
+    return true;
+}
+
+bool ImportRobotRigFrom(const fs::path& source_dir, core::ProjectData& project, std::string& out_error) {
+    core::ProjectData src;
+    if (!LoadOther(source_dir, project, src, out_error)) return false;
+    for (auto& part : src.parts) {
+        if (!CopyAsset(src.project_dir, project.project_dir, part.glb_relpath, out_error)) return false;
+    }
+    const auto clear = [&](auto& items) {
+        while (!items.empty()) core::RemoveEntity(project, std::string(items.front().id));
+    };
+    clear(project.parts);
+    clear(project.engines);
+    clear(project.sensors);
+    project.robot_name = src.robot_name;
+    project.parts = std::move(src.parts);
+    project.engines = std::move(src.engines);
+    project.sensors = std::move(src.sensors);
+    return true;
 }
 
 }  // namespace autobot::studio

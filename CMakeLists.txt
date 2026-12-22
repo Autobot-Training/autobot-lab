@@ -177,6 +177,7 @@ add_executable(autobot_studio
     studio/package.cpp
     studio/panels/welcome_panel.cpp
     studio/panels/tokens_panel.cpp
+    studio/panels/export_panel.cpp
     studio/panels/scene_panels.cpp
     studio/file_dialogs.cpp
     studio/editor.cpp
@@ -227,6 +228,7 @@ if(BUILD_TESTING)
         studio/package.cpp
         studio/panels/welcome_panel.cpp
         studio/panels/tokens_panel.cpp
+        studio/panels/export_panel.cpp
         studio/panels/scene_panels.cpp
         studio/file_dialogs.cpp
         studio/editor.cpp

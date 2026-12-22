@@ -2,6 +2,7 @@
 
 #include "studio/package.h"
 #include "core/scene_ops.h"
+#include "studio/panels/export_panel.h"
 #include "studio/panels/scene_panels.h"
 #include "studio/panels/tokens_panel.h"
 
@@ -14,6 +15,19 @@
 namespace autobot::studio {
 
 using namespace ui;
+
+namespace {
+
+void NotBuiltYet(std::string_view title, std::string_view text) {
+    const ImVec2 area = ImGui::GetWindowSize();
+    const ImVec2 a = MeasureText(TextVariant::HeadingLg, title), b = MeasureText(TextVariant::Body, text);
+    ImGui::SetCursorPos(ImVec2((area.x - a.x) * 0.5f, area.y * 0.5f - a.y));
+    Text(TextVariant::HeadingLg, title);
+    ImGui::SetCursorPos(ImVec2((area.x - b.x) * 0.5f, area.y * 0.5f + 8));
+    Text(TextVariant::Body, TextTone::Secondary, text);
+}
+
+}  // namespace
 
 StudioWorkspace::StudioWorkspace(
     core::ProjectData project, AppConfigManager& config, const core::BuildInfo& info)
@@ -61,13 +75,29 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
     ImGui::PopStyleVar();
     if (editor_.view == WorkspaceView::Tokens) {
         RenderTokensPanel(editor_.toast);
-    } else if (editor_.view == WorkspaceView::Scene) {
+    } else if (editor_.view == WorkspaceView::Blueprint) {
+        NotBuiltYet("Blueprint", "The node editor arrives in Step 15.");
+    } else if (editor_.mode == StudioMode::Preview) {
+        NotBuiltYet("Preview Mode", "Live physics arrives in Step 14.");
+    } else if (editor_.mode == StudioMode::Train) {
+        NotBuiltYet("Train Mode", "Training arrives in Step 18.");
+    } else {
         RenderSceneView(window);
     }
     ImGui::EndChild();
 
     ImGui::SetCursorScreenPos(ImVec2(vp->Pos.x, vp->Pos.y + tokens::MenuBarHeight + body_h));
     RenderStatusBar();
+    // The unsaved-changes prompt takes over from the export window rather than stacking on it.
+    if (confirm_open_) export_open_ = false;
+    const std::string start = config_.DefaultProjectsDir();
+    const auto browse = [&](DialogTag tag) {
+        return [this, window, tag, &start] {
+            if (window) dialogs_.OpenFolder(window, tag, start);
+        };
+    };
+    RenderExportModal(editor_, &export_open_,
+                      {[&] { ExportAlab(window); }, browse(kImportEnvironment), browse(kImportRobot)});
     RenderConfirmExit();
     editor_.toast.Render(ImGui::GetIO().DeltaTime);
     ImGui::End();
@@ -141,10 +171,8 @@ void StudioWorkspace::RenderMenus(SDL_Window* window) {
 
     menu("File", [&] {
         if (ImGui::MenuItem("Save Project", "Cmd/Ctrl+S")) editor_.Save();
-        if (ImGui::MenuItem("Export .alab Package...", nullptr, false, window != nullptr) && editor_.Save()) {
-            dialogs_.SaveFile(window, kExportAlab, {{"Autobot Lab Package", "alab"}},
-                              editor_.project.project_dir + ".alab");
-        }
+        if (ImGui::MenuItem("Export .alab Package...", nullptr, false, window != nullptr)) ExportAlab(window);
+        if (ImGui::MenuItem("Project Package, Export & Reuse...")) export_open_ = true;
         ImGui::Separator();
         if (ImGui::MenuItem("Close Project")) RequestExit(Exit::ToHub);
     });
@@ -226,7 +254,7 @@ void StudioWorkspace::RenderSceneView(SDL_Window*) {
     });
     ImGui::PopStyleVar();
 
-    if (!ImGui::GetIO().WantTextInput && !confirm_open_ &&
+    if (!ImGui::GetIO().WantTextInput && !confirm_open_ && !export_open_ &&
         (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false))) {
         DeleteSelected(editor_);
     }
@@ -244,7 +272,7 @@ void StudioWorkspace::RenderViewport() {
     HudPill("##hud_mode", [&] {
         TextColored(TextVariant::Control, tokens::AccentHover, "Edit Mode");
         ImGui::SameLine();
-        Text(TextVariant::Label, TextTone::Secondary, "Right-drag orbit, middle-drag pan, scroll zoom");
+        Text(TextVariant::Label, TextTone::Secondary, "3D view arrives in Step 10");
     });
     const std::string tool = std::string("Tool: ") + kToolNames[static_cast<size_t>(editor_.tool)];
     ImGui::SetCursorScreenPos(ImVec2(origin.x + size.x - MeasureText(TextVariant::Control, tool).x - 26, origin.y + 8));
@@ -261,7 +289,7 @@ void StudioWorkspace::RenderViewport() {
     ImGui::Dummy(ImVec2(0, 4));
     static constexpr const char* kMirror[] = {"|", "X", "Y", "Z"};
     if (ToolButton("mirror", kMirror[editor_.mirror_axis + 1], editor_.mirror_axis >= 0,
-                   "Mirror new parts, engines and sensors: off, X, Y, Z")) {
+                   "Mirror plane used by right-click > Mirror (default Y)")) {
         editor_.mirror_axis = editor_.mirror_axis == 2 ? -1 : editor_.mirror_axis + 1;
     }
     ImGui::EndChild();
@@ -284,6 +312,13 @@ void StudioWorkspace::RenderStatusBar() {
         {"Physics/Brain", rates, tokens::TextPrimary},
         {"File", editor_.Dirty() ? "Unsaved changes" : "Saved", editor_.Dirty() ? tokens::Warning : tokens::Success}}};
     StatusBar(left, right);
+}
+
+void StudioWorkspace::ExportAlab(SDL_Window* window) {
+    if (window && editor_.Save()) {
+        dialogs_.SaveFile(window, kExportAlab, {{"Autobot Lab Package", "alab"}},
+                          editor_.project.project_dir + ".alab");
+    }
 }
 
 void StudioWorkspace::RenderConfirmExit() {
@@ -330,6 +365,20 @@ void StudioWorkspace::HandleDialogs() {
                                        ? "Exported " + path.filename().string()
                                        : "Export failed: " + err, 4.0f);
                 break;
+            case kImportEnvironment:
+            case kImportRobot: {
+                const bool env = r.tag == kImportEnvironment;
+                if (env ? ImportEnvironmentFrom(path, editor_.project, err)
+                        : ImportRobotRigFrom(path, editor_.project, err)) {
+                    editor_.Changed();
+                    editor_.selected = env ? kSelectEnvironment : kSelectRobot;
+                    editor_.toast.Show((env ? "Imported environment from " : "Imported robot from ") +
+                                       path.filename().string());
+                } else {
+                    editor_.toast.Show("Import failed: " + err, 6.0f);
+                }
+                break;
+            }
         }
     }
 }

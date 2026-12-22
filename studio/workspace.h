@@ -23,15 +23,19 @@ public:
     Exit ExitRequested() const noexcept { return exit_; }
     bool AskingToSave() const noexcept { return confirm_open_; }
 
+    void OpenExportModal() noexcept { export_open_ = true; }
+    bool ExportModalOpen() const noexcept { return export_open_; }
+
     Editor& State() noexcept { return editor_; }
 
 private:
-    enum DialogTag : int { kExportAlab };
+    enum DialogTag : int { kExportAlab, kImportEnvironment, kImportRobot };
 
     void RenderMenuBar(SDL_Window* window, std::string_view gpu_driver);
     void RenderMenus(SDL_Window* window);
     void RenderSceneView(SDL_Window* window);
     void RenderViewport();
+    void ExportAlab(SDL_Window* window);
     void RenderStatusBar();
     void RenderConfirmExit();
     void HandleShortcuts();
@@ -44,6 +48,7 @@ private:
     Exit exit_ = Exit::None;
     Exit pending_exit_ = Exit::None;
     bool confirm_open_ = false;
+    bool export_open_ = false;
     int right_tab_ = 0;  // 0 = Details, 1 = Settings
     std::vector<std::string> glb_assets_;
 };
