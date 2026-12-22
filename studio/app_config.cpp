@@ -402,6 +402,14 @@ void AppConfigManager::TouchRecentProject(
     Save();
 }
 
+void AppConfigManager::RenameRecentProject(const std::string& project_dir, const std::string& name) {
+    const std::string norm_dir = NormalizePathString(std::filesystem::path(project_dir));
+    for (auto& e : recent_projects_) {
+        if (NormalizePathString(std::filesystem::path(e.project_dir)) == norm_dir) e.name = name;
+    }
+    Save();
+}
+
 void AppConfigManager::RemoveRecentProject(const std::string& project_dir) {
     const std::string norm_dir = NormalizePathString(std::filesystem::path(project_dir));
     recent_projects_.erase(

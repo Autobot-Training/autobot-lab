@@ -29,6 +29,9 @@ public:
 
     void ClearBannerMessage() { banner_error_.clear(); }
     int ActiveFilterIndex() const noexcept { return hub_filter_idx_; }
+    // Asks for a new name for a recent project.
+    void OpenRenameModal(const RecentProjectEntry& entry);
+    bool IsRenameModalOpen() const noexcept { return rename_open_; }
     bool IsNewProjectModalOpen() const noexcept { return new_modal_open_; }
 
     bool ImportPackage(const std::string& archive_path, std::optional<core::ProjectData>& out_opened);
@@ -71,6 +74,7 @@ private:
     void RenderSettingsMain(SDL_Window* window, std::string_view gpu_driver);
     void RenderDocsMain();
     void RenderNewProjectModal(SDL_Window* window, std::optional<core::ProjectData>& out_opened);
+    void RenderRenameModal();
     void RenderBottomStatusBar(std::string_view gpu_driver);
 
     bool TryOpenProjectDirectory(
@@ -97,6 +101,13 @@ private:
     std::array<char, 512> new_project_parent_{};
     int new_template_idx_ = 0;  // 0 = Aerial RC Flight, 1 = Ground Rover Maze, 2 = Blank 1-Scene
     std::string modal_error_;
+
+    // "Rename" on a project card
+    bool rename_open_ = false;
+    bool rename_focus_ = false;
+    std::string rename_dir_;
+    std::string rename_text_;
+    std::string rename_error_;
 
     // Hub Settings view state (packages, software & workspace paths)
     std::array<char, 512> custom_python_buf_{};

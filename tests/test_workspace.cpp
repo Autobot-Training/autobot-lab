@@ -193,3 +193,71 @@ TEST_CASE("Hierarchy rows can be dragged, collapsed and added to") {
     CHECK(core::ChildrenOf(p, part).back() == p.engines.back().id);
     std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("Right-click > Rename edits a hierarchy name in place") {
+    tests::HeadlessUiHarness ui(ImVec2(300, 2000));
+    const auto dir = TempPath();
+    studio::Editor ed(MakeProject(dir));
+    auto& p = ed.project;
+    const auto draw = [&] { studio::RenderHierarchyPanel(ed); };
+    auto& io = ImGui::GetIO();
+    p.triggers.clear();
+    p.obstacles.clear();
+    const auto box = core::AddObstacle(p, core::ProxyShape::Box, {1, 0, 0});
+    const auto other = core::AddObstacle(p, core::ProxyShape::Box, {2, 0, 0});
+    const std::string other_name = p.obstacles[1].name;
+    ed.Changed();
+    ed.TickHistory(false);
+    ui.RunFrame(draw);
+
+    // Rows: 0 Environment, 1 Terrain, 2 box, 3 other, 4 robot.
+    const float top = 8 + studio::ui::tokens::PanelHeaderHeight + 8;
+    const auto start = [&](int row) {
+        io.AddMousePosEvent(150, top + static_cast<float>(row) * 28 + 13);
+        ui.RunFrame(draw);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
+        ui.RunFrame(draw);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
+        for (int i = 0; i < 3; ++i) ui.RunFrame(draw);
+        REQUIRE(!ImGui::GetCurrentContext()->OpenPopupStack.empty());
+        const ImGuiWindow* menu = ImGui::GetCurrentContext()->OpenPopupStack.back().Window;
+        const float line = ImGui::GetTextLineHeight();
+        ui.ClickAt({menu->Pos.x + 20, menu->Pos.y + ImGui::GetStyle().WindowPadding.y + line * 0.5f}, draw);
+        for (int i = 0; i < 3; ++i) ui.RunFrame(draw);
+        REQUIRE(io.WantTextInput);
+    };
+    const auto press = [&](ImGuiKey key) {
+        io.AddKeyEvent(key, true);
+        ui.RunFrame(draw);
+        io.AddKeyEvent(key, false);
+        for (int i = 0; i < 3; ++i) ui.RunFrame(draw);
+    };
+
+    start(2);
+    CHECK(ed.renaming == box);
+    io.AddInputCharactersUTF8("  Gate A ");
+    ui.RunFrame(draw);
+    press(ImGuiKey_Enter);
+    CHECK(p.obstacles[0].name == "Gate A");
+    CHECK(ed.renaming.empty());
+    CHECK(ed.Dirty());
+    ed.TickHistory(false);
+    ed.Undo();
+    CHECK(p.obstacles[0].name != "Gate A");
+
+    start(3);
+    io.AddInputCharactersUTF8("nope");
+    ui.RunFrame(draw);
+    press(ImGuiKey_Escape);
+    CHECK(p.obstacles[1].name == other_name);
+    CHECK(ed.renaming.empty());
+
+    start(4);  // clicking elsewhere keeps what was typed
+    io.AddInputCharactersUTF8("Rover Two");
+    ui.RunFrame(draw);
+    ui.ClickAt({150, top + 13}, draw);
+    ui.RunFrame(draw);
+    CHECK(p.robot_name == "Rover Two");
+    CHECK(!core::RenameEntity(p, other, "   "));
+    std::filesystem::remove_all(dir);
+}

@@ -23,6 +23,9 @@ ImFont* TryLoadFontCandidates(
             ImFontConfig cfg;
             cfg.OversampleH = 2;
             cfg.OversampleV = 2;
+            // Latin with accents used across Europe and Turkey, plus dashes, quotes, bullet and ellipsis.
+            static constexpr ImWchar kGlyphs[] = {0x20, 0xFF, 0x100, 0x17F, 0x2010, 0x2026, 0};
+            cfg.GlyphRanges = kGlyphs;
             if (ImFont* f = io.Fonts->AddFontFromFileTTF(path, size_px, &cfg)) {
                 return f;
             }

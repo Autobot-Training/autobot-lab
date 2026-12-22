@@ -338,6 +338,25 @@ void SetEntityFrame(ProjectData& p, std::string_view id, const Rigid& world) {
     }
 }
 
+std::string TrimName(std::string_view name) {
+    const auto first = name.find_first_not_of(" \t\r\n");
+    if (first == std::string_view::npos) return {};
+    return std::string(name.substr(first, name.find_last_not_of(" \t\r\n") - first + 1));
+}
+
+bool RenameEntity(ProjectData& p, std::string_view id, std::string_view name) {
+    const std::string clean = TrimName(name);
+    bool changed = false;
+    if (clean.empty()) return false;
+    ForEachList(p, [&](EntityKind, auto& items) {
+        if (const auto it = FindIn(items, id); it != items.end() && it->name != clean) {
+            it->name = clean;
+            changed = true;
+        }
+    });
+    return changed;
+}
+
 std::string ParentOf(const ProjectData& p, std::string_view id) {
     std::string parent;
     if (id.empty()) return parent;

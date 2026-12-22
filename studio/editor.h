@@ -32,6 +32,10 @@ public:
     std::set<std::string> collapsed;  // hierarchy rows whose children are hidden
     std::string revealed;             // the selection the hierarchy last scrolled to
 
+    std::string renaming;             // hierarchy row whose name is being typed
+    std::string rename_text;
+    bool rename_focus = false;
+
     int mirror_axis = -1;          // -1 = off, else the axis normal to the mirror plane (0=X, 1=Y, 2=Z)
     float brush_radius = 6.0f;     // m
     float brush_strength = 2.0f;   // m/s

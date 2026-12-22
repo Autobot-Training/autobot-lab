@@ -1,6 +1,7 @@
 #include "studio/serializer.h"
 
 #include "core/scene_json.h"
+#include "core/scene_ops.h"
 
 #include <nlohmann/json.hpp>
 
@@ -449,6 +450,23 @@ bool LoadProjectFromDisk(
 
     out_project = std::move(proj);
     return true;
+}
+
+bool RenameProjectOnDisk(
+    const std::filesystem::path& project_dir,
+    std::string_view new_name,
+    std::string& out_error) {
+    const std::string name = core::TrimName(new_name);
+    if (name.empty()) {
+        out_error = "Please enter a project name.";
+        return false;
+    }
+    core::ProjectData project;
+    if (!LoadProjectFromDisk(project_dir, project, out_error)) {
+        return false;
+    }
+    project.name = name;
+    return SaveProjectToDisk(project, out_error);
 }
 
 }  // namespace autobot::studio

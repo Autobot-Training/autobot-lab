@@ -33,10 +33,6 @@ ImVec4 TriggerColor(TriggerKind kind) {
     return tokens::Danger;
 }
 
-std::string WithBadge(const std::string& name, const std::string& partner) {
-    return partner.empty() ? name : name + "  <>";
-}
-
 template <typename E, size_t N>
 bool EnumSelect(const char* id, const char* label, E* value, const std::array<const char*, N>& names, float width = 130) {
     int idx = static_cast<int>(*value);
@@ -285,18 +281,9 @@ HierarchyRow EntityRow(const core::ProjectData& p, const std::string& id) {
         case EntityKind::Container: row.dot = tokens::Warning; break;
         case EntityKind::Trigger: row.dot = TriggerColor(p.triggers[ref.index].kind); break;
         case EntityKind::Obstacle: row.dot = tokens::TextDisabled; break;
-        case EntityKind::Part:
-            row.dot = tokens::TextPrimary;
-            row.label = WithBadge(row.label, p.parts[ref.index].symmetry_partner_id);
-            break;
-        case EntityKind::Engine:
-            row.dot = tokens::NodeEnginePin;
-            row.label = WithBadge(row.label, p.engines[ref.index].symmetry_partner_id);
-            break;
-        case EntityKind::Sensor:
-            row.dot = tokens::NodeInputsPin;
-            row.label = WithBadge(row.label, p.sensors[ref.index].symmetry_partner_id);
-            break;
+        case EntityKind::Part: row.dot = tokens::TextPrimary; break;
+        case EntityKind::Engine: row.dot = tokens::NodeEnginePin; break;
+        case EntityKind::Sensor: row.dot = tokens::NodeInputsPin; break;
     }
     return row;
 }
@@ -419,10 +406,13 @@ void RenderHierarchyPanel(Editor& ed) {
 
     // Changes wait until every row is drawn.
     std::function<void()> action;
+    bool rename_shown = false;
     for (const HierarchyRow& row : BuildRows(ed)) {
         ImGui::PushID(row.id.c_str());
+        const bool renaming = ed.renaming == row.id;
+        if (renaming) ImGui::SetNextItemAllowOverlap();
         bool toggled = false;
-        if (HierarchyTreeRow("##row", row.label, row.depth, row.dot, ed.selected == row.id, row.arrow, &toggled)) {
+        if (HierarchyTreeRow("##row", renaming ? "" : row.label, row.depth, row.dot, ed.selected == row.id, row.arrow, &toggled)) {
             ed.selected = ed.revealed = row.id;
         }
         if (toggled && !ed.collapsed.erase(row.id)) ed.collapsed.insert(row.id);
@@ -430,7 +420,7 @@ void RenderHierarchyPanel(Editor& ed) {
         const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
         const auto ref = core::FindEntity(p, row.id);
 
-        if (ref && ImGui::BeginDragDropSource()) {
+        if (ref && !renaming && ImGui::BeginDragDropSource()) {
             ImGui::SetDragDropPayload(kEntityPayload, row.id.c_str(), row.id.size() + 1);
             ImGui::TextUnformatted(row.label.c_str());
             ImGui::EndDragDropSource();
@@ -460,9 +450,17 @@ void RenderHierarchyPanel(Editor& ed) {
             }
             ImGui::EndDragDropTarget();
         }
-        if (ref && ImGui::BeginPopupContextItem("##ctx")) {
+        const bool is_robot = row.id == kSelectRobot;
+        if ((ref || is_robot) && ImGui::BeginPopupContextItem("##ctx")) {
             ed.selected = ed.revealed = row.id;
-            if (ref->kind >= EntityKind::Part && ImGui::MenuItem("Mirror")) {
+            if (ImGui::MenuItem("Rename")) {
+                action = [&ed, id = row.id, is_robot, name = row.label] {
+                    ed.renaming = id;
+                    ed.rename_text = is_robot ? ed.project.robot_name : name;
+                    ed.rename_focus = true;
+                };
+            }
+            if (ref && ref->kind >= EntityKind::Part && ImGui::MenuItem("Mirror")) {
                 action = [&ed, id = row.id] {
                     const std::string twin = core::MirrorEntity(ed.project, id, ed.mirror_axis < 0 ? 1 : ed.mirror_axis);
                     if (twin.empty()) {
@@ -473,11 +471,31 @@ void RenderHierarchyPanel(Editor& ed) {
                     }
                 };
             }
-            if (ImGui::MenuItem("Delete")) action = [&ed] { DeleteSelected(ed); };
+            if (ref && ImGui::MenuItem("Delete")) action = [&ed] { DeleteSelected(ed); };
             ImGui::EndPopup();
+        }
+        if (renaming) {
+            rename_shown = true;
+            const ImVec2 next = ImGui::GetCursorScreenPos();
+            const float x = a.x + HierarchyLabelOffset(row.depth) - 4;  // clear of the dot
+            ImGui::SetCursorScreenPos(ImVec2(x, std::floor((a.y + b.y - ImGui::GetFrameHeight()) * 0.5f)));
+            if (InlineRename("##rename", &ed.rename_text, &ed.rename_focus, std::max(60.0f, b.x - x))) {
+                action = [&ed, id = row.id, is_robot] {
+                    ed.renaming.clear();
+                    if (!is_robot) {
+                        if (core::RenameEntity(ed.project, id, ed.rename_text)) ed.Changed();
+                    } else if (const auto name = core::TrimName(ed.rename_text); !name.empty() && name != ed.project.robot_name) {
+                        ed.project.robot_name = name;
+                        ed.Changed();
+                    }
+                };
+            }
+            ImGui::SetCursorScreenPos(next);
         }
         ImGui::PopID();
     }
+    if (!rename_shown) ed.renaming.clear();  // its row is gone or hidden
+    ImGui::Dummy(ImVec2(0, 0));
     ImGui::EndChild();
     ImGui::PopStyleVar(2);
     if (action) action();

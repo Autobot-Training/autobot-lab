@@ -197,6 +197,10 @@ bool SearchInput(
 // ============================================================================
 bool HubNavItem(const char* id, std::string_view label, bool active);
 
+// Text field for renaming something in place. Set `*focus` to start typing with everything selected.
+// Returns true once editing ends; Esc puts the original text back first.
+bool InlineRename(const char* id, std::string* value, bool* focus, float width);
+
 enum class FolderArrow : uint8_t { None, Closed, Open };
 
 // A click on the arrow sets `*arrow_clicked` instead of returning true.
@@ -208,6 +212,7 @@ bool HierarchyTreeRow(
     bool selected,
     FolderArrow arrow = FolderArrow::None,
     bool* arrow_clicked = nullptr);
+float HierarchyLabelOffset(int indent_level);  // from the left edge of the row
 
 // Line icons for the Content Browser (cbIconSvg in autobot_lab_product_ui.html).
 enum class AssetIcon : uint8_t {

@@ -1521,6 +1521,33 @@ void DrawTreeArrow(ImDrawList* dl, FolderArrow arrow, ImVec2 left_middle) {
 
 }  // namespace
 
+bool InlineRename(const char* id, std::string* value, bool* focus, float width) {
+    char buf[256];
+    std::snprintf(buf, sizeof(buf), "%s", value->c_str());
+    if (*focus) {
+        ImGui::SetKeyboardFocusHere();
+        *focus = false;
+    }
+    ImGui::SetNextItemWidth(width);
+    if (ImGui::InputText(id, buf, sizeof(buf), ImGuiInputTextFlags_AutoSelectAll)) *value = buf;
+    return ImGui::IsItemDeactivated();
+}
+
+namespace {
+
+// Matches .tree-row (8px), .t-i1 (20px), .t-i2 (34px).
+float HierarchyIndent(int level) {
+    return level <= 0 ? 8.0f : 20.0f + 14.0f * static_cast<float>(level - 1);
+}
+constexpr float kHierarchyArrowWidth = 11.0f;
+constexpr float kHierarchyDotGap = 6.0f;
+
+}  // namespace
+
+float HierarchyLabelOffset(int indent_level) {
+    return HierarchyIndent(indent_level) + kHierarchyArrowWidth + tokens::TreeDotSize + kHierarchyDotGap;
+}
+
 bool HierarchyTreeRow(
     const char* id,
     std::string_view label,
@@ -1549,14 +1576,11 @@ bool HierarchyTreeRow(
         dl->AddRectFilled(p_min, p_max, ToImU32(tokens::BgHover), tokens::RadiusSm);
     }
 
-    // Matches .tree-row (8px), .t-i1 (20px), .t-i2 (34px), plus room for the arrow.
-    float pad_left = 8.0f;
-    if (indent_level == 1) pad_left = 20.0f;
-    else if (indent_level >= 2) pad_left = 20.0f + 14.0f * static_cast<float>(indent_level - 1);
+    float pad_left = HierarchyIndent(indent_level);
 
     const bool on_arrow = arrow != FolderArrow::None && ImGui::GetIO().MousePos.x < p_min.x + pad_left + 12;
     DrawTreeArrow(dl, arrow, ImVec2(p_min.x + pad_left - 3, std::floor((p_min.y + p_max.y) * 0.5f)));
-    pad_left += 11.0f;
+    pad_left += kHierarchyArrowWidth;
 
     const ImVec2 dot_min(p_min.x + pad_left, std::floor(p_min.y + (kRowH - tokens::TreeDotSize) * 0.5f));
     const ImVec2 dot_max(dot_min.x + tokens::TreeDotSize, dot_min.y + tokens::TreeDotSize);
@@ -1567,7 +1591,7 @@ bool HierarchyTreeRow(
     DrawTextShadowed(
         dl,
         TextVariant::TreeItem,
-        ImVec2(dot_max.x + 6.0f, std::floor(p_min.y + (kRowH - lbl_sz.y) * 0.5f)),
+        ImVec2(p_min.x + HierarchyLabelOffset(indent_level), std::floor(p_min.y + (kRowH - lbl_sz.y) * 0.5f)),
         lbl_col,
         label,
         false);

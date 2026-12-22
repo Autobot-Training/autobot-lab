@@ -26,4 +26,10 @@ bool LoadProjectFromDisk(
     core::ProjectData& out_project,
     std::string& out_error);
 
+// Changes the name stored in a saved project. The folder keeps its name.
+bool RenameProjectOnDisk(
+    const std::filesystem::path& project_dir,
+    std::string_view new_name,
+    std::string& out_error);
+
 }  // namespace autobot::studio

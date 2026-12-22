@@ -52,6 +52,7 @@ public:
         bool is_imported = false,
         const std::string& rl_algo = "PPO");
 
+    void RenameRecentProject(const std::string& project_dir, const std::string& name);
     void RemoveRecentProject(const std::string& project_dir);
     size_t PruneMissingRecentProjects();
 

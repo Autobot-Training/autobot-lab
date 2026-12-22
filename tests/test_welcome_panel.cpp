@@ -215,3 +215,51 @@ TEST_CASE("The hub imports an exported package and lists it as a project") {
     CHECK(!opened);
     std::filesystem::remove_all(root);
 }
+
+TEST_CASE("A project can be renamed from its card without moving its folder") {
+    using namespace autobot;
+    tests::HeadlessUiHarness ui(ImVec2(1240.0f, 760.0f));
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const std::filesystem::path root = std::filesystem::temp_directory_path() / ("autobot_hub_rename_" + std::to_string(stamp));
+    SetEnvPortable("AUTOBOT_CONFIG_DIR", (root / "config").string());
+    core::ProjectData made, loaded;
+    std::string err;
+    REQUIRE(studio::CreateNewProjectOnDisk(root / "rover", "Rover", core::ProjectTemplateKind::GroundRoverMaze, 2, made, err));
+    studio::AppConfigManager config;
+    config.TouchRecentProject(made.name, made.project_dir, made.RigSummaryLabel(), made.template_id);
+    studio::WelcomePanel hub(config, core::GetBuildInfo());
+    const auto draw = [&] { CHECK(!hub.Render(nullptr, "headless").has_value()); };
+    auto& io = ImGui::GetIO();
+
+    // Right-click the card, then the second entry of the menu.
+    ui.RunRootFrame(draw);
+    io.AddMousePosEvent(340, 180);
+    ui.RunRootFrame(draw);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
+    ui.RunRootFrame(draw);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
+    for (int i = 0; i < 3; ++i) ui.RunRootFrame(draw);
+    REQUIRE(!ImGui::GetCurrentContext()->OpenPopupStack.empty());
+    const ImGuiWindow* menu = ImGui::GetCurrentContext()->OpenPopupStack.back().Window;
+    const float row = menu->Size.y / 4.4f;
+    ui.ClickAtRoot(ImVec2(menu->Pos.x + 30, menu->Pos.y + row * 1.6f), draw);
+    for (int i = 0; i < 4; ++i) ui.RunRootFrame(draw);
+    REQUIRE(hub.IsRenameModalOpen());
+    REQUIRE(io.WantTextInput);
+    io.AddInputCharactersUTF8("Maze Runner");
+    ui.RunRootFrame(draw);
+    io.AddKeyEvent(ImGuiKey_Enter, true);
+    ui.RunRootFrame(draw);
+    ui.RunRootFrame(draw);
+
+    CHECK(!hub.IsRenameModalOpen());
+    CHECK(config.RecentProjects().front().name == "Maze Runner");
+    REQUIRE_MESSAGE(studio::LoadProjectFromDisk(root / "rover", loaded, err), err);
+    CHECK(loaded.name == "Maze Runner");
+    CHECK(loaded.parts.size() == made.parts.size());
+    CHECK(loaded.terrain_heights == made.terrain_heights);
+
+    CHECK(!studio::RenameProjectOnDisk(root / "rover", "  ", err));
+    CHECK(!studio::RenameProjectOnDisk(root / "missing", "X", err));
+    std::filesystem::remove_all(root);
+}

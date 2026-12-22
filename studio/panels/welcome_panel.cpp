@@ -1,5 +1,6 @@
 #include "studio/panels/welcome_panel.h"
 
+#include "core/scene_ops.h"
 #include "studio/package.h"
 #include "studio/serializer.h"
 #include "studio/ui/theme.h"
@@ -351,6 +352,7 @@ std::optional<core::ProjectData> WelcomePanel::Render(
 
         // 4. Modals & Bottom-Right Toast
         RenderNewProjectModal(window, opened_project);
+        RenderRenameModal();
         toast_.Render(ImGui::GetIO().DeltaTime);
     } else {
         ImGui::PopStyleColor();
@@ -570,6 +572,9 @@ void WelcomePanel::RenderProjectsAndTemplatesMain(
         if (ImGui::BeginPopup(popup_id.c_str())) {
             if (entry.exists_on_disk && ImGui::MenuItem("Open Project")) {
                 TryOpenProjectDirectory(entry.project_dir, entry.is_imported, out_opened);
+            }
+            if (entry.exists_on_disk && ImGui::MenuItem("Rename")) {
+                OpenRenameModal(entry);
             }
             if (ImGui::MenuItem("Reveal in Finder / Explorer")) {
                 const std::string url = "file://" + entry.project_dir;
@@ -919,6 +924,44 @@ void WelcomePanel::RenderNewProjectModal(
                         modal_error_ = err;
                     }
                 }
+            }
+        });
+}
+
+void WelcomePanel::OpenRenameModal(const RecentProjectEntry& entry) {
+    rename_dir_ = entry.project_dir;
+    rename_text_ = entry.name;
+    rename_error_.clear();
+    rename_open_ = rename_focus_ = true;
+}
+
+void WelcomePanel::RenderRenameModal() {
+    if (!rename_open_) {
+        return;
+    }
+    bool apply = false;
+    ui::ModalCard(
+        "Rename Project", "Rename Project", &rename_open_, 380.0f,
+        [&] {
+            if (ui::InlineRename("##rename_project", &rename_text_, &rename_focus_, -1.0f)) {
+                apply = ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
+            }
+            if (!rename_error_.empty()) {
+                ImGui::Dummy(ImVec2(0.0f, 8.0f));
+                ui::ValidationBanner(false, rename_error_);
+            }
+        },
+        [&] {
+            apply |= ui::Button("Rename", {.variant = ui::ButtonVariant::Primary, .width = 84.0f});
+            ImGui::SameLine(0.0f, 8.0f);
+            if (ui::Button("Cancel", {.width = 84.0f})) {
+                rename_open_ = false;
+                ImGui::CloseCurrentPopup();
+            }
+            if (apply && RenameProjectOnDisk(rename_dir_, rename_text_, rename_error_)) {
+                config_.RenameRecentProject(rename_dir_, core::TrimName(rename_text_));
+                rename_open_ = false;
+                ImGui::CloseCurrentPopup();
             }
         });
 }

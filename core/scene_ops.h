@@ -19,6 +19,9 @@ struct EntityRef {
 
 std::optional<EntityRef> FindEntity(const ProjectData& p, std::string_view id);
 const std::string& EntityName(const ProjectData& p, EntityRef ref);
+// Surrounding spaces are dropped. False when nothing is left or the name is unchanged.
+bool RenameEntity(ProjectData& p, std::string_view id, std::string_view name);
+std::string TrimName(std::string_view name);
 RobotPart* FindPart(ProjectData& p, std::string_view id);
 const RobotPart* FindPart(const ProjectData& p, std::string_view id);
 
