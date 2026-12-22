@@ -3,6 +3,7 @@
 #include "studio/app_config.h"
 #include "studio/editor.h"
 #include "studio/file_dialogs.h"
+#include "studio/view/viewport.h"
 
 #include <string_view>
 
@@ -13,10 +14,14 @@ class StudioWorkspace {
 public:
     enum class Exit : uint8_t { None, ToHub, Quit };
 
-    StudioWorkspace(core::ProjectData project, AppConfigManager& config, const core::BuildInfo& info);
+    StudioWorkspace(core::ProjectData project, AppConfigManager& config, const core::BuildInfo& info,
+                    SDL_GPUDevice* device = nullptr);
 
     // `window` may be null in headless tests; native dialogs are then unavailable.
     void Render(SDL_Window* window, std::string_view gpu_driver);
+
+    // Draws the 3D view queued by Render(). Call before the UI render pass.
+    void RenderGpu(SDL_GPUCommandBuffer* cmd) { viewport_.RenderGpu(cmd); }
 
     // Leaves at once when there is nothing to save, otherwise asks first.
     void RequestExit(Exit target);
@@ -44,6 +49,7 @@ private:
     Editor editor_;
     AppConfigManager& config_;
     core::BuildInfo info_;
+    Viewport viewport_;
     FileDialogs dialogs_;
     Exit exit_ = Exit::None;
     Exit pending_exit_ = Exit::None;

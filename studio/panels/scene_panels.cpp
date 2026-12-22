@@ -265,16 +265,11 @@ bool SensorDetails(const core::ProjectData& p, core::SensorMount& s) {
     return c;
 }
 
-void TerrainCard(Editor& ed) {
-    CardBox("##brush", "Terrain Brush", [&] {
-        const float w = (ImGui::GetContentRegionAvail().x - 8) / 3;
-        for (const auto& [label, tool] : {std::pair{"Raise", EditTool::Raise}, {"Lower", EditTool::Lower}, {"Smooth", EditTool::Smooth}}) {
-            if (tool != EditTool::Raise) ImGui::SameLine(0, 4);
-            if (Button(label, {.variant = ed.tool == tool ? ButtonVariant::Primary : ButtonVariant::Secondary,
-                               .size = ButtonSize::Sm, .width = w})) ed.tool = tool;
-        }
-        PropertySliderFloat("rad", "Radius", &ed.brush_radius, 1, 20, "%.1f m");
-        PropertySliderFloat("str", "Strength", &ed.brush_strength, 0.1f, 5, "%.1f m/s");
+void TerrainCard(const Editor& ed) {
+    CardBox("##terrain", "Terrain", [&] {
+        const auto& p = ed.project;
+        PropertyValue("Grid", std::to_string(p.terrain_width) + " x " + std::to_string(p.terrain_height));
+        Text(TextVariant::Label, TextTone::Disabled, "Sculpting arrives in Step 12");
     });
 }
 
@@ -451,7 +446,7 @@ void PlaceAsset(Editor& ed, const AssetDrop& asset, const core::Vec3& ground_pos
 }
 
 void RenderAssetStrip(Editor& ed, const std::vector<std::string>& glb_assets, const std::function<void()>& on_import_glb) {
-    PanelHeader("Asset Browser", "Click to add");
+    PanelHeader("Asset Browser", "Click to add, or drag into the 3D view");
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 6));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 0));
     ImGui::BeginChild("##assets", ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_HorizontalScrollbar);

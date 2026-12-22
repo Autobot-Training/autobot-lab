@@ -203,7 +203,7 @@ int main(int argc, char* argv[]) {
     std::optional<autobot::studio::StudioWorkspace> workspace;
     const auto open_workspace = [&](autobot::core::ProjectData project) {
         TransitionToStudioWindow(window, project, smoke_test);
-        workspace.emplace(std::move(project), app_config, info);
+        workspace.emplace(std::move(project), app_config, info, gpu_device);
     };
     const auto close_workspace = [&] {
         workspace.reset();
@@ -310,12 +310,6 @@ int main(int argc, char* argv[]) {
             }
         } else {
             workspace->Render(window, gpu_driver);
-            using Exit = autobot::studio::StudioWorkspace::Exit;
-            if (workspace->ExitRequested() == Exit::Quit) {
-                running = false;
-            } else if (workspace->ExitRequested() == Exit::ToHub) {
-                close_workspace();
-            }
         }
 
         ImGui::Render();
@@ -325,6 +319,10 @@ int main(int argc, char* argv[]) {
         if (!cmd_buf) {
             std::cerr << "SDL_AcquireGPUCommandBuffer failed: " << SDL_GetError() << "\n";
             break;
+        }
+
+        if (workspace) {
+            workspace->RenderGpu(cmd_buf);
         }
 
         SDL_GPUTexture* swapchain_tex = nullptr;
@@ -382,6 +380,16 @@ int main(int argc, char* argv[]) {
         }
         if (smoke_test && rendered_frames >= target_frames) {
             running = false;
+        }
+
+        // Only once the frame is submitted: its draw data points at the workspace's 3D texture.
+        if (workspace) {
+            using Exit = autobot::studio::StudioWorkspace::Exit;
+            if (workspace->ExitRequested() == Exit::Quit) {
+                running = false;
+            } else if (workspace->ExitRequested() == Exit::ToHub) {
+                close_workspace();
+            }
         }
     }
 

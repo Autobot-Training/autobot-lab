@@ -117,6 +117,16 @@ add_library(miniz_lib STATIC ${miniz_SOURCE_DIR}/miniz.c)
 target_include_directories(miniz_lib SYSTEM PUBLIC ${miniz_SOURCE_DIR})
 
 # ------------------------------------------------------------------------------
+# Dependency 5: GLM (3D view math)
+# ------------------------------------------------------------------------------
+FetchContent_Declare(
+    glm
+    URL https://github.com/g-truc/glm/archive/refs/tags/1.0.1.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+FetchContent_MakeAvailable(glm)
+
+# ------------------------------------------------------------------------------
 # Target 1: autobot_core (Pure C++20 — ZERO SDL3, Metal, Vulkan, or ImGui deps)
 # ------------------------------------------------------------------------------
 add_library(autobot_core STATIC
@@ -182,6 +192,9 @@ add_executable(autobot_studio
     studio/file_dialogs.cpp
     studio/editor.cpp
     studio/workspace.cpp
+    studio/view/mesh.cpp
+    studio/view/renderer.cpp
+    studio/view/viewport.cpp
 )
 
 target_include_directories(autobot_studio
@@ -194,6 +207,7 @@ target_link_libraries(autobot_studio
         autobot_core
         studio_ui
         miniz_lib
+        glm::glm
         imgui_sdl3_gpu
 )
 
@@ -223,6 +237,7 @@ if(BUILD_TESTING)
         tests/test_welcome_panel.cpp
         tests/test_workspace.cpp
         tests/test_scene_ops.cpp
+        tests/test_view.cpp
         studio/app_config.cpp
         studio/serializer.cpp
         studio/package.cpp
@@ -233,6 +248,9 @@ if(BUILD_TESTING)
         studio/file_dialogs.cpp
         studio/editor.cpp
         studio/workspace.cpp
+        studio/view/mesh.cpp
+        studio/view/renderer.cpp
+        studio/view/viewport.cpp
     )
 
     target_include_directories(autobot_tests
@@ -244,7 +262,8 @@ if(BUILD_TESTING)
         PRIVATE
             autobot_core
             studio_ui
-        miniz_lib
+            miniz_lib
+            glm::glm
             SDL3::SDL3-static
             doctest::doctest
     )

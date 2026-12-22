@@ -30,8 +30,8 @@ void NotBuiltYet(std::string_view title, std::string_view text) {
 }  // namespace
 
 StudioWorkspace::StudioWorkspace(
-    core::ProjectData project, AppConfigManager& config, const core::BuildInfo& info)
-    : editor_(std::move(project)), config_(config), info_(info) {}
+    core::ProjectData project, AppConfigManager& config, const core::BuildInfo& info, SDL_GPUDevice* device)
+    : editor_(std::move(project)), config_(config), info_(info), viewport_(device) {}
 
 void StudioWorkspace::RequestExit(Exit target) {
     if (editor_.Dirty()) {
@@ -264,6 +264,8 @@ void StudioWorkspace::RenderViewport() {
     const ImVec2 origin = ImGui::GetWindowPos();
     const ImVec2 size = ImGui::GetWindowSize();
 
+    viewport_.EditFrame(editor_);
+
     static constexpr const char* kToolNames[] = {"Move", "Rotate", "Scale", "Raise", "Lower", "Smooth", "Place Tree", "Trigger Volume"};
     static constexpr const char* kGlyphs[] = {"M", "R", "S", "+", "-", "~", "T", "V"};
 
@@ -272,7 +274,7 @@ void StudioWorkspace::RenderViewport() {
     HudPill("##hud_mode", [&] {
         TextColored(TextVariant::Control, tokens::AccentHover, "Edit Mode");
         ImGui::SameLine();
-        Text(TextVariant::Label, TextTone::Secondary, "3D view arrives in Step 10");
+        Text(TextVariant::Label, TextTone::Secondary, "Right-drag orbit, middle-drag pan, scroll zoom, F focus");
     });
     const std::string tool = std::string("Tool: ") + kToolNames[static_cast<size_t>(editor_.tool)];
     ImGui::SetCursorScreenPos(ImVec2(origin.x + size.x - MeasureText(TextVariant::Control, tool).x - 26, origin.y + 8));
@@ -284,7 +286,10 @@ void StudioWorkspace::RenderViewport() {
     ImGui::BeginChild("##tools", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY);
     for (int i = 0; i < 8; ++i) {
         const auto t = static_cast<EditTool>(i);
+        const bool sculpt = t == EditTool::Raise || t == EditTool::Lower || t == EditTool::Smooth;
+        ImGui::BeginDisabled(sculpt);  // sculpting arrives in Step 12
         if (ToolButton(kToolNames[i], kGlyphs[i], editor_.tool == t, kToolNames[i])) editor_.tool = t;
+        ImGui::EndDisabled();
     }
     ImGui::Dummy(ImVec2(0, 4));
     static constexpr const char* kMirror[] = {"|", "X", "Y", "Z"};
