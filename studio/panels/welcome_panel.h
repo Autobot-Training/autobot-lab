@@ -31,6 +31,8 @@ public:
     int ActiveFilterIndex() const noexcept { return hub_filter_idx_; }
     bool IsNewProjectModalOpen() const noexcept { return new_modal_open_; }
 
+    bool ImportPackage(const std::string& archive_path, std::optional<core::ProjectData>& out_opened);
+
 private:
     enum class SidebarSection : uint8_t {
         RecentProjects = 0,

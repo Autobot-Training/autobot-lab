@@ -105,10 +105,23 @@ target_link_libraries(imgui_sdl3_gpu
 )
 
 # ------------------------------------------------------------------------------
+# Dependency 4: miniz (.alab packages)
+# ------------------------------------------------------------------------------
+FetchContent_Declare(
+    miniz
+    URL https://github.com/richgel999/miniz/releases/download/3.0.2/miniz-3.0.2.zip
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+FetchContent_MakeAvailable(miniz)
+add_library(miniz_lib STATIC ${miniz_SOURCE_DIR}/miniz.c)
+target_include_directories(miniz_lib SYSTEM PUBLIC ${miniz_SOURCE_DIR})
+
+# ------------------------------------------------------------------------------
 # Target 1: autobot_core (Pure C++20 — ZERO SDL3, Metal, Vulkan, or ImGui deps)
 # ------------------------------------------------------------------------------
 add_library(autobot_core STATIC
     core/core_version.cpp
+    core/scene_json.cpp
 )
 
 target_include_directories(autobot_core
@@ -160,6 +173,7 @@ add_executable(autobot_studio
     studio/main.cpp
     studio/app_config.cpp
     studio/serializer.cpp
+    studio/package.cpp
     studio/panels/welcome_panel.cpp
 )
 
@@ -172,6 +186,7 @@ target_link_libraries(autobot_studio
     PRIVATE
         autobot_core
         studio_ui
+        miniz_lib
         imgui_sdl3_gpu
 )
 
@@ -197,9 +212,11 @@ if(BUILD_TESTING)
         tests/test_tokens.cpp
         tests/test_ui_components.cpp
         tests/test_core_serializer.cpp
+        tests/test_scene_package.cpp
         tests/test_welcome_panel.cpp
         studio/app_config.cpp
         studio/serializer.cpp
+        studio/package.cpp
         studio/panels/welcome_panel.cpp
     )
 
@@ -212,6 +229,7 @@ if(BUILD_TESTING)
         PRIVATE
             autobot_core
             studio_ui
+        miniz_lib
             SDL3::SDL3-static
             doctest::doctest
     )

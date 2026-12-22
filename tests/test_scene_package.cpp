@@ -1,0 +1,122 @@
+#include "core/scene_json.h"
+#include "studio/package.h"
+#include "studio/serializer.h"
+
+#include <doctest/doctest.h>
+#include <miniz.h>
+#include <nlohmann/json.hpp>
+
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+
+namespace fs = std::filesystem;
+using namespace autobot;
+
+namespace {
+
+struct TempDir {
+    fs::path path = fs::temp_directory_path() /
+        ("autobot_pkg_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    TempDir() { fs::create_directories(path); }
+    ~TempDir() {
+        std::error_code ec;
+        fs::remove_all(path, ec);
+    }
+};
+
+}  // namespace
+
+TEST_CASE("Every scene section survives save and load") {
+    TempDir tmp;
+    std::string err;
+    core::ProjectData p;
+    REQUIRE(studio::CreateNewProjectOnDisk(
+        tmp.path / "plane", "Plane", core::ProjectTemplateKind::StarterRcPlane, 4, p, err));
+
+    p.triggers.push_back({"kill_1", "Kill Zone", core::TriggerKind::KillZone, {1, 2, 3}, {4, 5, 6}, 0, 0});
+    p.obstacles[0].mass = 2.5f;
+    p.parts[1].aero.stall_deg = 17.0f;
+    p.sensors[0].geomgroup_mask = 0b10010;
+    p.terrain_heights[7] = 3.25f;
+    core::GraphNode node;
+    node.id = 1;
+    node.type = core::NodeType::CustomCode;
+    node.code_body = "return x\n";
+    node.params["out_features"] = 64;
+    p.blueprint.nodes = {node};
+    p.blueprint.pins = {{2, 1, "out", core::PinKind::Output, {64}, 0}};
+    p.blueprint.links = {{3, 2, 9}};
+    p.blueprint.groups = {{4, "Core", {1, 2, 3, 4}, {0, 0, 1}, true}};
+    p.rewards.custom_python = "def custom_reward(s, a, r): return r";
+    p.trainer.algo = "SAC";
+    REQUIRE_MESSAGE(studio::SaveProjectToDisk(p, err), err);
+
+    core::ProjectData q;
+    REQUIRE_MESSAGE(studio::LoadProjectFromDisk(p.project_dir, q, err), err);
+    CHECK(core::ProjectToJson(p) == core::ProjectToJson(q));
+    CHECK(q.terrain_heights == p.terrain_heights);
+    CHECK(!fs::exists(tmp.path / "plane" / "project.json.tmp"));
+}
+
+TEST_CASE("Schema v1 projects migrate; newer or malformed ones are rejected") {
+    const auto v1 = nlohmann::json::parse(R"({
+        "schema_version": 1, "metadata": {"name": "Old"},
+        "environment": {"triggers": [{"id": "goal_b", "kind": "GoalZone", "pos": [45, 0, 12], "radius": 6}]},
+        "robot_rig": {"engines": [{"id": "e", "name": "E", "kind": "Hinge", "max_force": 4.5}]},
+        "blueprint": {"nodes": [], "links": [], "groups": []},
+        "rewards": {"tier1_crash_penalty": 25}})");
+    core::ProjectData p;
+    std::string err;
+    REQUIRE_MESSAGE(core::ProjectFromJson(v1, p, err), err);
+    CHECK(p.triggers.at(0).half_extents[0] == 6.0f);
+    CHECK(p.engines.at(0).kind == core::EngineKind::Hinge);
+    CHECK(p.engines.at(0).part_id == p.parts.at(0).id);
+    CHECK(p.rewards.crash_penalty == 25.0f);
+
+    CHECK(!core::ProjectFromJson({{"schema_version", 99}}, p, err));
+    CHECK(!core::ProjectFromJson({{"metadata", {{"name", 5}}}}, p, err));
+}
+
+TEST_CASE(".alab export and import round-trips a project") {
+    TempDir tmp;
+    std::string err;
+    core::ProjectData p;
+    REQUIRE(studio::CreateNewProjectOnDisk(
+        tmp.path / "rover", "Rover", core::ProjectTemplateKind::GroundRoverMaze, 4, p, err));
+    std::ofstream(tmp.path / "rover/assets/bot.glb", std::ios::binary) << "glTFdata";
+    fs::create_directories(tmp.path / "rover/exports");
+    std::ofstream(tmp.path / "rover/exports/skip.txt") << "x";
+
+    const fs::path pkg = tmp.path / "rover.alab";
+    REQUIRE_MESSAGE(studio::ExportAlabPackage(p.project_dir, pkg, err), err);
+
+    core::ProjectData q;
+    REQUIRE_MESSAGE(studio::ImportAlabPackage(pkg, tmp.path, q, err), err);
+    CHECK(fs::path(q.project_dir).filename() == "rover_2");  // never overwrites the original
+    CHECK(core::ProjectToJson(p) == core::ProjectToJson(q));
+    CHECK(q.terrain_heights == p.terrain_heights);
+    CHECK(fs::file_size(fs::path(q.project_dir) / "assets/bot.glb") == 8);
+    CHECK(!fs::exists(fs::path(q.project_dir) / "exports"));
+}
+
+TEST_CASE(".alab import rejects path traversal and non-archives") {
+    TempDir tmp;
+    const fs::path evil = tmp.path / "evil.alab";
+    mz_zip_archive zip{};
+    REQUIRE(mz_zip_writer_init_file(&zip, evil.string().c_str(), 0));
+    mz_zip_writer_add_mem(&zip, "project.json", "{}", 2, MZ_DEFAULT_LEVEL);
+    mz_zip_writer_add_mem(&zip, "../escaped.txt", "x", 1, MZ_DEFAULT_LEVEL);
+    mz_zip_writer_finalize_archive(&zip);
+    mz_zip_writer_end(&zip);
+
+    core::ProjectData p;
+    std::string err;
+    const fs::path dest = tmp.path / "out";
+    CHECK(!studio::ImportAlabPackage(evil, dest, p, err));
+    CHECK(!fs::exists(tmp.path / "escaped.txt"));
+    CHECK(fs::is_empty(dest));
+
+    std::ofstream(tmp.path / "junk.alab") << "not a zip";
+    CHECK(!studio::ImportAlabPackage(tmp.path / "junk.alab", dest, p, err));
+}

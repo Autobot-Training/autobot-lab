@@ -1,5 +1,7 @@
 #include "studio/serializer.h"
 
+#include "core/scene_json.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -70,6 +72,207 @@ bool ReadHeightfieldBinary(
     return in.gcount() == static_cast<std::streamsize>(expected_count * sizeof(float));
 }
 
+core::TriggerVolume MakeTrigger(
+    const char* id, const char* name, core::TriggerKind kind, core::Vec3 pos, core::Vec3 half) {
+    core::TriggerVolume t;
+    t.id = id;
+    t.name = name;
+    t.kind = kind;
+    t.pos = pos;
+    t.half_extents = half;
+    return t;
+}
+
+core::RobotPart MakePart(
+    const char* id, const char* name, const char* parent, core::Vec3 pos, core::Vec3 half, float mass) {
+    core::RobotPart p;
+    p.id = id;
+    p.name = name;
+    p.parent_id = parent;
+    p.transform.pos = pos;
+    p.half_extents = half;
+    p.mass = mass;
+    return p;
+}
+
+core::EngineMount MakeEngine(
+    const char* id, const char* name, core::EngineKind kind, const char* part,
+    core::Vec3 pos, core::Vec3 axis, float max_force, float lag, float range) {
+    core::EngineMount e;
+    e.id = id;
+    e.name = name;
+    e.kind = kind;
+    e.part_id = part;
+    e.pos = pos;
+    e.axis = axis;
+    e.max_force = max_force;
+    e.lag_alpha = lag;
+    e.range_min = -range;
+    e.range_max = range;
+    return e;
+}
+
+void AddTree(core::ProjectData& p, float x, float y, float ground_z) {
+    core::Obstacle o;
+    const std::string n = std::to_string(p.obstacles.size() + 1);
+    o.id = "obs_" + n;
+    o.name = "Tree_" + n;
+    o.half_extents = {0.4f, 0.4f, 3.0f};
+    o.transform.pos = {x, y, ground_z + 3.0f};
+    p.obstacles.push_back(std::move(o));
+}
+
+void SetAero(core::RobotPart& p, float area, core::Vec3 normal) {
+    p.aero.enabled = true;
+    p.aero.area = area;
+    p.aero.normal_dir = normal;
+}
+
+// Starter rigs use primitive shapes; the repository ships no .glb models.
+void ApplyTemplate(core::ProjectTemplateKind kind, core::ProjectData& p) {
+    using core::EngineKind;
+    using core::TriggerKind;
+
+    if (kind == core::ProjectTemplateKind::StarterRcPlane) {
+        p.template_id = "starter_rc_plane";
+        p.robot_name = "RC_Plane_v1";
+        p.sim.base_wind = {-2.5f, 0.4f, 0.0f};
+        p.sim.wind_gust_amplitude = 1.2f;
+
+        p.triggers = {
+            MakeTrigger("spawn_a", "Spawn Point A", TriggerKind::SpawnPoint, {-40, 0, 12}, {2, 2, 1}),
+            MakeTrigger("goal_b", "Goal Zone B", TriggerKind::GoalZone, {45, 0, 12}, {6, 6, 6}),
+        };
+        p.triggers[0].initial_speed = 14.0f;
+        p.triggers[0].yaw_jitter_deg = 5.0f;
+
+        const core::Vec3 up = {0, 0, 1};
+        p.parts = {
+            MakePart("part_fuselage", "Fuselage", "", {0, 0, 0}, {0.55f, 0.06f, 0.07f}, 0.9f),
+            MakePart("part_wing_l", "Wing_L", "part_fuselage", {0.06f, 0.42f, 0.05f}, {0.12f, 0.36f, 0.01f}, 0.15f),
+            MakePart("part_wing_r", "Wing_R", "part_fuselage", {0.06f, -0.42f, 0.05f}, {0.12f, 0.36f, 0.01f}, 0.15f),
+            MakePart("part_aileron_l", "Aileron_L_Flap", "part_wing_l", {-0.15f, 0.12f, 0}, {0.03f, 0.2f, 0.006f}, 0.02f),
+            MakePart("part_aileron_r", "Aileron_R_Flap", "part_wing_r", {-0.15f, -0.12f, 0}, {0.03f, 0.2f, 0.006f}, 0.02f),
+            MakePart("part_elevator", "Elevator_Flap", "part_fuselage", {-0.6f, 0, 0.02f}, {0.06f, 0.24f, 0.006f}, 0.05f),
+            MakePart("part_fin", "Fin", "part_fuselage", {-0.5f, 0, 0.16f}, {0.07f, 0.006f, 0.1f}, 0.03f),
+        };
+        SetAero(p.parts[1], 0.17f, up);
+        SetAero(p.parts[2], 0.17f, up);
+        p.parts[1].aero.cl0 = p.parts[2].aero.cl0 = 0.25f;
+        SetAero(p.parts[3], 0.024f, up);
+        SetAero(p.parts[4], 0.024f, up);
+        SetAero(p.parts[5], 0.058f, up);
+        SetAero(p.parts[6], 0.028f, {0, 1, 0});
+        p.parts[1].symmetry_partner_id = "part_wing_r";
+        p.parts[2].symmetry_partner_id = "part_wing_l";
+        p.parts[3].symmetry_partner_id = "part_aileron_r";
+        p.parts[4].symmetry_partner_id = "part_aileron_l";
+
+        p.engines = {
+            MakeEngine("eng_nose_thruster", "Nose_Thruster", EngineKind::Thruster, "part_fuselage",
+                       {0.55f, 0, 0}, {1, 0, 0}, 28.0f, 0.06f, 0),
+            MakeEngine("eng_aileron_l", "Aileron_L", EngineKind::Hinge, "part_aileron_l",
+                       {0.03f, 0, 0}, {0, 1, 0}, 4.5f, 0.03f, 25),
+            MakeEngine("eng_aileron_r", "Aileron_R", EngineKind::Hinge, "part_aileron_r",
+                       {0.03f, 0, 0}, {0, 1, 0}, 4.5f, 0.03f, 25),
+            MakeEngine("eng_elevator", "Elevator", EngineKind::Hinge, "part_elevator",
+                       {0.06f, 0, 0}, {0, 1, 0}, 5.0f, 0.03f, 25),
+        };
+        p.engines[1].symmetry_partner_id = "eng_aileron_r";
+        p.engines[2].symmetry_partner_id = "eng_aileron_l";
+
+        core::SensorMount fan;
+        fan.id = "sens_nose_rayfan";
+        fan.name = "Nose_RayFan";
+        fan.part_id = "part_fuselage";
+        fan.pos = {0.56f, 0, 0};
+        fan.num_rays = 21;
+        fan.max_range = 50.0f;
+        core::SensorMount alt;
+        alt.id = "sens_belly_alt";
+        alt.name = "Belly_Altimeter";
+        alt.kind = core::SensorKind::Altimeter;
+        alt.part_id = "part_fuselage";
+        alt.pos = {0, 0, -0.08f};
+        alt.rot_deg = {0, 90, 0};
+        alt.num_rays = 1;
+        alt.max_range = 30.0f;
+        p.sensors = {fan, alt};
+
+        for (const auto& [x, y] : {std::pair{-15.f, 6.f}, {-4.f, -7.f}, {8.f, 4.f}, {18.f, -5.f}, {28.f, 8.f}}) {
+            AddTree(p, x, y, 0.0f);
+        }
+        return;
+    }
+
+    p.triggers = {
+        MakeTrigger("spawn_a", "Spawn Point A", TriggerKind::SpawnPoint, {-20, 0, 1}, {1, 1, 0.1f}),
+        MakeTrigger("goal_b", "Goal Zone B", TriggerKind::GoalZone, {20, 0, 1}, {2, 2, 2}),
+    };
+
+    if (kind == core::ProjectTemplateKind::GroundRoverMaze) {
+        p.template_id = "ground_rover_maze";
+        p.robot_name = "Rover_v1";
+        p.triggers[0].pos[2] = 0.3f;
+        p.parts = {
+            MakePart("part_chassis", "Chassis", "", {0, 0, 0}, {0.3f, 0.2f, 0.07f}, 4.0f),
+            MakePart("part_wheel_l", "Wheel_L", "part_chassis", {0.12f, 0.25f, -0.05f}, {0.12f, 0.12f, 0.03f}, 0.4f),
+            MakePart("part_wheel_r", "Wheel_R", "part_chassis", {0.12f, -0.25f, -0.05f}, {0.12f, 0.12f, 0.03f}, 0.4f),
+            MakePart("part_caster", "Caster", "part_chassis", {-0.22f, 0, -0.11f}, {0.06f, 0.06f, 0.06f}, 0.2f),
+        };
+        for (int i : {1, 2}) {
+            p.parts[i].shape = core::ProxyShape::Cylinder;
+            p.parts[i].transform.rot_deg = {90, 0, 0};
+        }
+        p.parts[3].shape = core::ProxyShape::Sphere;
+        p.parts[1].symmetry_partner_id = "part_wheel_r";
+        p.parts[2].symmetry_partner_id = "part_wheel_l";
+        // Wheels are rolled 90 degrees about X, so local -Z is the chassis +Y axle direction.
+        p.engines = {
+            MakeEngine("eng_wheel_l", "DriveWheel_L", EngineKind::Hinge, "part_wheel_l",
+                       {0, 0, 0}, {0, 0, -1}, 12.0f, 0.04f, 0),
+            MakeEngine("eng_wheel_r", "DriveWheel_R", EngineKind::Hinge, "part_wheel_r",
+                       {0, 0, 0}, {0, 0, -1}, 12.0f, 0.04f, 0),
+        };
+        p.engines[0].symmetry_partner_id = "eng_wheel_r";
+        p.engines[1].symmetry_partner_id = "eng_wheel_l";
+
+        core::SensorMount fan;
+        fan.id = "sens_front_rayfan";
+        fan.name = "RayFan_LiDAR";
+        fan.part_id = "part_chassis";
+        fan.pos = {0.3f, 0, 0.08f};
+        fan.max_range = 35.0f;
+        fan.update_hz = 40;
+        core::SensorMount alt;
+        alt.id = "sens_chassis_alt";
+        alt.name = "Altimeter";
+        alt.kind = core::SensorKind::Altimeter;
+        alt.part_id = "part_chassis";
+        alt.pos = {0, 0, -0.07f};
+        alt.rot_deg = {0, 90, 0};
+        alt.num_rays = 1;
+        alt.max_range = 10.0f;
+        alt.update_hz = 40;
+        p.sensors = {fan, alt};
+
+        for (int row = 0; row < 5; ++row) {
+            for (int col = -2; col <= 2; ++col) {
+                AddTree(p, -12.0f + 6.0f * static_cast<float>(row),
+                        4.0f * static_cast<float>(col) + (row % 2 ? 2.0f : 0.0f), 0.0f);
+            }
+        }
+        return;
+    }
+
+    if (kind == core::ProjectTemplateKind::BlankImportGlb) {
+        p.template_id = "blank_import_glb";
+        p.pending_glb_import = true;
+    } else {
+        p.template_id = "empty_arena";
+    }
+}
+
 }  // namespace
 
 std::string SanitizeProjectFolderSlug(std::string_view raw_name) {
@@ -134,43 +337,7 @@ bool CreateNewProjectOnDisk(
     proj.terrain_heights = GenerateInitialHeightfield(
         proj.terrain_width, proj.terrain_height, template_kind);
 
-    switch (template_kind) {
-        case core::ProjectTemplateKind::EmptyArena:
-            proj.template_id = "empty_arena";
-            break;
-        case core::ProjectTemplateKind::BlankImportGlb:
-            proj.template_id = "blank_import_glb";
-            proj.pending_glb_import = true;
-            break;
-        case core::ProjectTemplateKind::StarterRcPlane:
-            proj.template_id = "starter_rc_plane";
-            proj.robot_glb_relpath = "starter_rc_plane.glb";
-            proj.sim.base_wind = {-2.5f, 0.4f, 0.0f};
-            proj.sim.wind_gust_amplitude = 1.2f;
-            proj.engines = {
-                {"eng_nose_thruster", "Nose_Thruster", "Thruster", 28.0f, 0.06f},
-                {"eng_aileron_l", "Aileron_L", "Hinge", 4.5f, 0.03f},
-                {"eng_aileron_r", "Aileron_R", "Hinge", 4.5f, 0.03f},
-                {"eng_elevator", "Elevator", "Hinge", 5.0f, 0.03f},
-            };
-            proj.sensors = {
-                {"sens_nose_rayfan", "Nose_RayFan", "RayFan", 21, 50.0f, 50},
-                {"sens_belly_alt", "Belly_Altimeter", "Altimeter", 1, 30.0f, 50},
-            };
-            break;
-        case core::ProjectTemplateKind::GroundRoverMaze:
-            proj.template_id = "ground_rover_maze";
-            proj.robot_glb_relpath = "ground_rover.glb";
-            proj.engines = {
-                {"eng_wheel_l", "DriveWheel_L", "Hinge", 12.0f, 0.04f},
-                {"eng_wheel_r", "DriveWheel_R", "Hinge", 12.0f, 0.04f},
-            };
-            proj.sensors = {
-                {"sens_front_rayfan", "RayFan_LiDAR", "RayFan", 16, 35.0f, 40},
-                {"sens_chassis_alt", "Altimeter", "Altimeter", 1, 10.0f, 40},
-            };
-            break;
-    }
+    ApplyTemplate(template_kind, proj);
 
     if (!SaveProjectToDisk(proj, out_error)) {
         return false;
@@ -193,98 +360,34 @@ bool SaveProjectToDisk(
     std::filesystem::create_directories(dir / "assets", ec);
     std::filesystem::create_directories(dir / "checkpoints", ec);
 
-    if (!WriteHeightfieldBinary(dir / "terrain.bin", project.terrain_heights, out_error)) {
+    // Write to temporary files first so a failed save never truncates the previous one.
+    const std::filesystem::path terrain_tmp = dir / "terrain.bin.tmp";
+    if (!WriteHeightfieldBinary(terrain_tmp, project.terrain_heights, out_error)) {
         return false;
     }
 
-    nlohmann::json j;
-    j["schema_version"] = 1;
-    j["metadata"] = {
-        {"name", project.name},
-        {"template_id", project.template_id},
-        {"pending_glb_import", project.pending_glb_import},
-    };
-
-    j["simulation_settings"] = {
-        {"parallel_instances", project.sim.parallel_instances},
-        {"ui_friendly_priority", project.sim.ui_friendly_priority},
-        {"physics_hz", project.sim.physics_hz},
-        {"brain_hz", project.sim.brain_hz},
-        {"max_episode_sec", project.sim.max_episode_sec},
-    };
-
-    // Clean separation between Environment and Robot Rig blocks for cross-project import
-    j["environment"] = {
-        {"terrain", {
-            {"file", "terrain.bin"},
-            {"width", project.terrain_width},
-            {"height", project.terrain_height},
-            {"cell_size", project.terrain_cell_size},
-        }},
-        {"gravity", project.sim.gravity},
-        {"base_wind", project.sim.base_wind},
-        {"wind_gust_amplitude", project.sim.wind_gust_amplitude},
-        {"ambient_temp_celsius", project.sim.ambient_temp_celsius},
-        {"triggers", nlohmann::json::array({
-            {{"id", "spawn_a"}, {"kind", "SpawnPoint"}, {"pos", {-40.0f, 0.0f, 12.0f}}},
-            {{"id", "goal_b"}, {"kind", "GoalZone"}, {"pos", {45.0f, 0.0f, 12.0f}}, {"radius", 6.0f}},
-        })},
-    };
-
-    nlohmann::json engines_json = nlohmann::json::array();
-    for (const auto& e : project.engines) {
-        engines_json.push_back({
-            {"id", e.id},
-            {"name", e.name},
-            {"kind", e.kind},
-            {"max_force", e.max_force},
-            {"lag_alpha", e.lag_alpha},
-        });
+    const std::filesystem::path json_tmp = dir / "project.json.tmp";
+    {
+        std::ofstream out(json_tmp, std::ios::trunc);
+        try {
+            out << core::ProjectToJson(project).dump(2) << "\n";
+        } catch (const std::exception& ex) {
+            out_error = std::string("Could not encode project: ") + ex.what();
+            return false;
+        }
+        out.flush();
+        if (!out.good()) {
+            out_error = "Failed to write project file: " + json_tmp.string();
+            return false;
+        }
     }
 
-    nlohmann::json sensors_json = nlohmann::json::array();
-    for (const auto& s : project.sensors) {
-        sensors_json.push_back({
-            {"id", s.id},
-            {"name", s.name},
-            {"kind", s.kind},
-            {"num_rays", s.num_rays},
-            {"max_range", s.max_range},
-            {"update_hz", s.update_hz},
-        });
+    std::filesystem::rename(terrain_tmp, dir / "terrain.bin", ec);
+    if (!ec) {
+        std::filesystem::rename(json_tmp, dir / "project.json", ec);
     }
-
-    j["robot_rig"] = {
-        {"glb_relpath", project.robot_glb_relpath},
-        {"engines", std::move(engines_json)},
-        {"sensors", std::move(sensors_json)},
-    };
-
-    j["blueprint"] = {
-        {"nodes", nlohmann::json::array()},
-        {"links", nlohmann::json::array()},
-        {"groups", nlohmann::json::array()},
-    };
-
-    j["rewards"] = {
-        {"tier1_goal_progress_weight", 1.0f},
-        {"tier1_goal_reached_bonus", 50.0f},
-        {"tier1_alive_weight", 0.05f},
-        {"tier1_effort_penalty", 0.01f},
-        {"tier1_crash_penalty", 25.0f},
-        {"tier2_custom_enabled", false},
-        {"tier2_custom_python", ""},
-    };
-
-    const std::filesystem::path json_path = dir / "project.json";
-    std::ofstream out(json_path, std::ios::trunc);
-    if (!out.is_open()) {
-        out_error = "Failed to write project file: " + json_path.string();
-        return false;
-    }
-    out << j.dump(2) << "\n";
-    if (!out.good()) {
-        out_error = "I/O error writing project file: " + json_path.string();
+    if (ec) {
+        out_error = "Could not replace project files: " + ec.message();
         return false;
     }
     return true;
@@ -324,82 +427,15 @@ bool LoadProjectFromDisk(
     }
 
     core::ProjectData proj;
+    if (!core::ProjectFromJson(j, proj, out_error)) {
+        return false;
+    }
     const auto canon = std::filesystem::weakly_canonical(project_dir, ec);
     proj.project_dir = (!ec && !canon.empty()) ? canon.string() : project_dir.string();
 
-    if (j.contains("metadata") && j["metadata"].is_object()) {
-        const auto& meta = j["metadata"];
-        proj.name = meta.value("name", project_dir.filename().string());
-        proj.template_id = meta.value("template_id", "empty_arena");
-        proj.pending_glb_import = meta.value("pending_glb_import", false);
-    } else {
-        proj.name = project_dir.filename().string();
-    }
-
-    if (j.contains("simulation_settings") && j["simulation_settings"].is_object()) {
-        const auto& s = j["simulation_settings"];
-        proj.sim.parallel_instances = std::max(1u, s.value("parallel_instances", 4u));
-        proj.sim.ui_friendly_priority = s.value("ui_friendly_priority", true);
-        proj.sim.physics_hz = std::max(10u, s.value("physics_hz", 500u));
-        proj.sim.brain_hz = std::clamp(s.value("brain_hz", 50u), 1u, proj.sim.physics_hz);
-        proj.sim.max_episode_sec = std::max(1.0f, s.value("max_episode_sec", 30.0f));
-    }
-
-    std::string terrain_filename = "terrain.bin";
-    if (j.contains("environment") && j["environment"].is_object()) {
-        const auto& env = j["environment"];
-        if (env.contains("terrain") && env["terrain"].is_object()) {
-            const auto& t = env["terrain"];
-            terrain_filename = t.value("file", "terrain.bin");
-            proj.terrain_width = std::max(2u, t.value("width", 128u));
-            proj.terrain_height = std::max(2u, t.value("height", 128u));
-            proj.terrain_cell_size = std::max(0.05f, t.value("cell_size", 1.0f));
-        }
-        if (env.contains("gravity") && env["gravity"].is_array() && env["gravity"].size() == 3) {
-            proj.sim.gravity = {env["gravity"][0], env["gravity"][1], env["gravity"][2]};
-        }
-        if (env.contains("base_wind") && env["base_wind"].is_array() && env["base_wind"].size() == 3) {
-            proj.sim.base_wind = {env["base_wind"][0], env["base_wind"][1], env["base_wind"][2]};
-        }
-        proj.sim.wind_gust_amplitude = env.value("wind_gust_amplitude", 0.0f);
-        proj.sim.ambient_temp_celsius = env.value("ambient_temp_celsius", 20.0f);
-    }
-
     const size_t expected_cells =
         static_cast<size_t>(proj.terrain_width) * proj.terrain_height;
-    ReadHeightfieldBinary(project_dir / terrain_filename, expected_cells, proj.terrain_heights);
-
-    if (j.contains("robot_rig") && j["robot_rig"].is_object()) {
-        const auto& rig = j["robot_rig"];
-        proj.robot_glb_relpath = rig.value("glb_relpath", "");
-
-        if (rig.contains("engines") && rig["engines"].is_array()) {
-            for (const auto& item : rig["engines"]) {
-                if (!item.is_object()) continue;
-                core::EngineSpecSummary e;
-                e.id = item.value("id", "");
-                e.name = item.value("name", "Engine");
-                e.kind = item.value("kind", "Thruster");
-                e.max_force = item.value("max_force", 20.0f);
-                e.lag_alpha = item.value("lag_alpha", 0.05f);
-                proj.engines.push_back(std::move(e));
-            }
-        }
-
-        if (rig.contains("sensors") && rig["sensors"].is_array()) {
-            for (const auto& item : rig["sensors"]) {
-                if (!item.is_object()) continue;
-                core::SensorSpecSummary s;
-                s.id = item.value("id", "");
-                s.name = item.value("name", "Sensor");
-                s.kind = item.value("kind", "RayFan");
-                s.num_rays = item.value("num_rays", 16u);
-                s.max_range = item.value("max_range", 40.0f);
-                s.update_hz = item.value("update_hz", 50u);
-                proj.sensors.push_back(std::move(s));
-            }
-        }
-    }
+    ReadHeightfieldBinary(project_dir / "terrain.bin", expected_cells, proj.terrain_heights);
 
     out_project = std::move(proj);
     return true;

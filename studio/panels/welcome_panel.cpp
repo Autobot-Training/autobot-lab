@@ -1,5 +1,6 @@
 #include "studio/panels/welcome_panel.h"
 
+#include "studio/package.h"
 #include "studio/serializer.h"
 #include "studio/ui/theme.h"
 #include "studio/ui/tokens.h"
@@ -169,7 +170,7 @@ void WelcomePanel::ProcessPendingDialogResults(std::optional<core::ProjectData>&
                 if (std::filesystem::is_directory(chosen, ec) && !ec) {
                     TryOpenProjectDirectory(res.chosen_path, true, out_opened);
                 } else {
-                    toast_.Show("Selected " + chosen.filename().string() + " (.alab miniz unpacker lands in Step 9)");
+                    ImportPackage(res.chosen_path, out_opened);
                 }
                 break;
             }
@@ -231,9 +232,21 @@ bool WelcomePanel::TryOpenProjectDirectory(
         loaded.template_id,
         loaded.sim.parallel_instances,
         mark_imported,
-        "PPO");
+        loaded.trainer.algo);
     out_opened = std::move(loaded);
     return true;
+}
+
+bool WelcomePanel::ImportPackage(
+    const std::string& archive_path,
+    std::optional<core::ProjectData>& out_opened) {
+    core::ProjectData unpacked;
+    std::string err;
+    if (!ImportAlabPackage(archive_path, config_.DefaultProjectsDir(), unpacked, err)) {
+        banner_error_ = err;
+        return false;
+    }
+    return TryOpenProjectDirectory(unpacked.project_dir, true, out_opened);
 }
 
 std::optional<core::ProjectData> WelcomePanel::Render(

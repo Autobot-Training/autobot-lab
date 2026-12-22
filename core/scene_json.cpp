@@ -1,0 +1,219 @@
+#include "core/scene_json.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+
+namespace autobot::core {
+
+using nlohmann::json;
+
+NLOHMANN_JSON_SERIALIZE_ENUM(ProxyShape, {
+    {ProxyShape::Box, "Box"}, {ProxyShape::Sphere, "Sphere"},
+    {ProxyShape::Capsule, "Capsule"}, {ProxyShape::Cylinder, "Cylinder"}})
+NLOHMANN_JSON_SERIALIZE_ENUM(TriggerKind, {
+    {TriggerKind::SpawnPoint, "SpawnPoint"}, {TriggerKind::GoalZone, "GoalZone"},
+    {TriggerKind::KillZone, "KillZone"}})
+NLOHMANN_JSON_SERIALIZE_ENUM(EngineKind, {
+    {EngineKind::Thruster, "Thruster"}, {EngineKind::Hinge, "Hinge"}, {EngineKind::Piston, "Piston"}})
+NLOHMANN_JSON_SERIALIZE_ENUM(SensorKind, {
+    {SensorKind::RayFan, "RayFan"}, {SensorKind::ConeSonar, "ConeSonar"},
+    {SensorKind::DopplerRadar, "DopplerRadar"}, {SensorKind::Altimeter, "Altimeter"}})
+NLOHMANN_JSON_SERIALIZE_ENUM(NodeType, {
+    {NodeType::PartInput, "PartInput"}, {NodeType::RunningNorm, "RunningNorm"},
+    {NodeType::HistoryStack, "HistoryStack"}, {NodeType::Linear, "Linear"},
+    {NodeType::LayerNorm, "LayerNorm"}, {NodeType::Dropout, "Dropout"},
+    {NodeType::GRU, "GRU"}, {NodeType::LSTM, "LSTM"}, {NodeType::Activation, "Activation"},
+    {NodeType::MathOp, "MathOp"}, {NodeType::Concat, "Concat"}, {NodeType::Split, "Split"},
+    {NodeType::CustomCode, "CustomCode"}, {NodeType::EngineOutput, "EngineOutput"}})
+NLOHMANN_JSON_SERIALIZE_ENUM(PinKind, {{PinKind::Input, "Input"}, {PinKind::Output, "Output"}})
+
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Transform, pos, rot_deg, scale)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
+    TriggerVolume, id, name, kind, pos, half_extents, yaw_jitter_deg, initial_speed)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
+    Obstacle, id, name, glb_relpath, shape, transform, half_extents, mass, geomgroup)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
+    AeroSurface, enabled, area, center, chord_dir, normal_dir, cl0, cl_alpha, cd0, stall_deg)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
+    RobotPart, id, name, parent_id, glb_relpath, glb_node, transform, shape, half_extents,
+    proxy_center, mass, aero, symmetry_partner_id)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
+    EngineMount, id, name, kind, part_id, pos, axis, max_force, lag_alpha, range_min, range_max,
+    damping, symmetry_partner_id)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
+    SensorMount, id, name, kind, part_id, pos, rot_deg, num_rays, fov_deg, min_range, max_range,
+    noise_std, dropout, update_hz, geomgroup_mask, symmetry_partner_id)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
+    GraphNode, id, type, title, source_entity_id, exposed_features, params, op, editor_pos,
+    code_body, is_custom_override)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
+    GraphPin, id, node_id, name, kind, shape, split_parent_id)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GraphLink, id, start_pin_id, end_pin_id)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GraphGroup, id, label, bounds, color, frozen)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(BlueprintGraph, nodes, pins, links, groups, next_id)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
+    RewardSettings, progress, goal_bonus, alive, time_penalty, attitude_penalty, effort_penalty,
+    smoothness_penalty, clearance, crash_penalty, crash_on_terrain, custom_enabled, custom_python)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
+    TrainerSettings, algo, optimizer, batch_size, mini_batch, epochs, learning_rate, gamma,
+    gae_lambda, clip_eps, value_coef, entropy_coef, checkpoint_every)
+
+json ProjectToJson(const ProjectData& p) {
+    json j;
+    j["schema_version"] = kProjectSchemaVersion;
+    j["metadata"] = {
+        {"name", p.name},
+        {"template_id", p.template_id},
+        {"pending_glb_import", p.pending_glb_import},
+    };
+    j["simulation_settings"] = {
+        {"parallel_instances", p.sim.parallel_instances},
+        {"ui_friendly_priority", p.sim.ui_friendly_priority},
+        {"physics_hz", p.sim.physics_hz},
+        {"brain_hz", p.sim.brain_hz},
+        {"max_episode_sec", p.sim.max_episode_sec},
+    };
+    // Environment and robot_rig stay separate so either can be imported into another project.
+    j["environment"] = {
+        {"terrain", {
+            {"file", "terrain.bin"},
+            {"width", p.terrain_width},
+            {"height", p.terrain_height},
+            {"cell_size", p.terrain_cell_size},
+        }},
+        {"gravity", p.sim.gravity},
+        {"base_wind", p.sim.base_wind},
+        {"wind_gust_amplitude", p.sim.wind_gust_amplitude},
+        {"ambient_temp_celsius", p.sim.ambient_temp_celsius},
+        {"triggers", p.triggers},
+        {"obstacles", p.obstacles},
+    };
+    j["robot_rig"] = {
+        {"name", p.robot_name},
+        {"parts", p.parts},
+        {"engines", p.engines},
+        {"sensors", p.sensors},
+    };
+    j["blueprint"] = p.blueprint;
+    j["rewards"] = p.rewards;
+    j["trainer"] = p.trainer;
+    return j;
+}
+
+namespace {
+
+const json& Section(const json& doc, const char* key) {
+    static const json kEmpty = json::object();
+    const auto it = doc.find(key);
+    return it == doc.end() || it->is_null() ? kEmpty : *it;
+}
+
+template <typename T>
+void Read(const json& obj, const char* key, T& out) {
+    if (const auto it = obj.find(key); it != obj.end()) {
+        it->get_to(out);
+    }
+}
+
+// v1 stored summaries only: trigger radius, reward keys with a tier prefix, mounts without a part.
+void MigrateV1(const json& doc, ProjectData& p) {
+    const json& env = Section(doc, "environment");
+    if (const auto it = env.find("triggers"); it != env.end()) {
+        for (size_t i = 0; i < p.triggers.size(); ++i) {
+            if (const auto r = (*it)[i].find("radius"); r != (*it)[i].end()) {
+                p.triggers[i].half_extents.fill(r->get<float>());
+            }
+            if (p.triggers[i].name.empty()) {
+                p.triggers[i].name = p.triggers[i].id;
+            }
+        }
+    }
+    const json& r = Section(doc, "rewards");
+    Read(r, "tier1_goal_progress_weight", p.rewards.progress);
+    Read(r, "tier1_goal_reached_bonus", p.rewards.goal_bonus);
+    Read(r, "tier1_alive_weight", p.rewards.alive);
+    Read(r, "tier1_effort_penalty", p.rewards.effort_penalty);
+    Read(r, "tier1_crash_penalty", p.rewards.crash_penalty);
+    Read(r, "tier2_custom_enabled", p.rewards.custom_enabled);
+    Read(r, "tier2_custom_python", p.rewards.custom_python);
+
+    if (p.parts.empty() && (!p.engines.empty() || !p.sensors.empty())) {
+        RobotPart root;
+        root.id = "part_root";
+        root.name = "Chassis";
+        p.parts.push_back(root);
+        for (auto& e : p.engines) e.part_id = root.id;
+        for (auto& s : p.sensors) s.part_id = root.id;
+    }
+}
+
+}  // namespace
+
+bool ProjectFromJson(const json& doc, ProjectData& out_project, std::string& out_error) {
+    if (!doc.is_object()) {
+        out_error = "Invalid project.json: expected an object";
+        return false;
+    }
+    try {
+        const int version = doc.value("schema_version", 1);
+        if (version > kProjectSchemaVersion) {
+            out_error = "project.json uses schema v" + std::to_string(version) +
+                        "; this build supports up to v" + std::to_string(kProjectSchemaVersion);
+            return false;
+        }
+
+        ProjectData p;
+        const json& meta = Section(doc, "metadata");
+        Read(meta, "name", p.name);
+        Read(meta, "template_id", p.template_id);
+        Read(meta, "pending_glb_import", p.pending_glb_import);
+
+        const json& s = Section(doc, "simulation_settings");
+        Read(s, "parallel_instances", p.sim.parallel_instances);
+        Read(s, "ui_friendly_priority", p.sim.ui_friendly_priority);
+        Read(s, "physics_hz", p.sim.physics_hz);
+        Read(s, "brain_hz", p.sim.brain_hz);
+        Read(s, "max_episode_sec", p.sim.max_episode_sec);
+        p.sim.parallel_instances = std::clamp(p.sim.parallel_instances, 1u, 256u);
+        p.sim.physics_hz = std::clamp(p.sim.physics_hz, 10u, 10000u);
+        p.sim.brain_hz = std::clamp(p.sim.brain_hz, 1u, p.sim.physics_hz);
+        p.sim.max_episode_sec = std::max(1.0f, p.sim.max_episode_sec);
+
+        const json& env = Section(doc, "environment");
+        const json& t = Section(env, "terrain");
+        Read(t, "width", p.terrain_width);
+        Read(t, "height", p.terrain_height);
+        Read(t, "cell_size", p.terrain_cell_size);
+        p.terrain_width = std::clamp(p.terrain_width, 2u, 4096u);
+        p.terrain_height = std::clamp(p.terrain_height, 2u, 4096u);
+        p.terrain_cell_size = std::max(0.05f, p.terrain_cell_size);
+        Read(env, "gravity", p.sim.gravity);
+        Read(env, "base_wind", p.sim.base_wind);
+        Read(env, "wind_gust_amplitude", p.sim.wind_gust_amplitude);
+        Read(env, "ambient_temp_celsius", p.sim.ambient_temp_celsius);
+        Read(env, "triggers", p.triggers);
+        Read(env, "obstacles", p.obstacles);
+
+        const json& rig = Section(doc, "robot_rig");
+        Read(rig, "name", p.robot_name);
+        Read(rig, "parts", p.parts);
+        Read(rig, "engines", p.engines);
+        Read(rig, "sensors", p.sensors);
+
+        if (version >= 2) {
+            Read(doc, "blueprint", p.blueprint);
+            Read(doc, "rewards", p.rewards);
+            Read(doc, "trainer", p.trainer);
+        } else {
+            MigrateV1(doc, p);
+        }
+        out_project = std::move(p);
+        return true;
+    } catch (const json::exception& ex) {
+        out_error = std::string("Invalid project.json: ") + ex.what();
+        return false;
+    }
+}
+
+}  // namespace autobot::core

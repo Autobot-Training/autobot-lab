@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -36,47 +37,217 @@ struct SimulationSettings {
     float ambient_temp_celsius = 20.0f;
 };
 
-struct EngineSpecSummary {
-    std::string id;
-    std::string name;
-    std::string kind;  // "Thruster", "Hinge", "Piston"
-    float max_force = 20.0f;
-    float lag_alpha = 0.05f;
+using Vec3 = std::array<float, 3>;
+
+// World frame: +X forward, +Y left, +Z up (MuJoCo convention). Terrain is centred on the origin.
+// Rotations are XYZ Euler angles in degrees applied as R = Rz * Ry * Rx.
+struct Transform {
+    Vec3 pos = {0.0f, 0.0f, 0.0f};
+    Vec3 rot_deg = {0.0f, 0.0f, 0.0f};
+    Vec3 scale = {1.0f, 1.0f, 1.0f};
 };
 
-struct SensorSpecSummary {
+enum class ProxyShape : uint8_t { Box, Sphere, Capsule, Cylinder };
+enum class TriggerKind : uint8_t { SpawnPoint, GoalZone, KillZone };
+enum class EngineKind : uint8_t { Thruster, Hinge, Piston };
+enum class SensorKind : uint8_t { RayFan, ConeSonar, DopplerRadar, Altimeter };
+
+// Geom groups. Sensors choose which groups they see through SensorMount::geomgroup_mask.
+inline constexpr int kGeomGroupTerrain = 0;
+inline constexpr int kGeomGroupObstacle = 1;
+inline constexpr int kGeomGroupRobot = 2;
+inline constexpr int kGeomGroupTrigger = 4;
+
+struct TriggerVolume {
     std::string id;
     std::string name;
-    std::string kind;  // "RayFan", "ConeSonar", "DopplerRadar", "Altimeter"
+    TriggerKind kind = TriggerKind::SpawnPoint;
+    Vec3 pos = {0.0f, 0.0f, 1.0f};
+    Vec3 half_extents = {1.0f, 1.0f, 1.0f};
+    float yaw_jitter_deg = 0.0f;   // SpawnPoint only
+    float initial_speed = 0.0f;    // SpawnPoint only: forward speed at reset (m/s)
+};
+
+struct Obstacle {
+    std::string id;
+    std::string name;
+    std::string glb_relpath;       // optional visual mesh; the proxy shape is what collides
+    ProxyShape shape = ProxyShape::Cylinder;
+    Transform transform;
+    Vec3 half_extents = {0.4f, 0.4f, 3.0f};  // Sphere: x = radius. Capsule/Cylinder: x = radius, z = half length
+    float mass = 0.0f;             // 0 = static scenery, > 0 = free rigid body
+    int geomgroup = kGeomGroupObstacle;
+};
+
+struct AeroSurface {
+    bool enabled = false;
+    float area = 0.1f;                         // m^2
+    Vec3 center = {0.0f, 0.0f, 0.0f};          // aerodynamic centre in part space
+    Vec3 chord_dir = {1.0f, 0.0f, 0.0f};       // towards the leading edge
+    Vec3 normal_dir = {0.0f, 0.0f, 1.0f};
+    float cl0 = 0.0f;
+    float cl_alpha = 5.0f;                     // per radian
+    float cd0 = 0.02f;
+    float stall_deg = 15.0f;
+};
+
+struct RobotPart {
+    std::string id;
+    std::string name;
+    std::string parent_id;         // empty = root part
+    std::string glb_relpath;       // e.g. "assets/robot.glb"; empty = draw the proxy shape
+    int glb_node = -1;             // -1 = whole file, otherwise a node index
+    Transform transform;           // relative to the parent part
+    ProxyShape shape = ProxyShape::Box;
+    Vec3 half_extents = {0.25f, 0.25f, 0.25f};
+    Vec3 proxy_center = {0.0f, 0.0f, 0.0f};
+    float mass = 1.0f;
+    AeroSurface aero;
+    std::string symmetry_partner_id;
+};
+
+struct EngineMount {
+    std::string id;
+    std::string name;
+    EngineKind kind = EngineKind::Thruster;
+    std::string part_id;           // Thruster: part it pushes. Hinge/Piston: child part it moves
+    Vec3 pos = {0.0f, 0.0f, 0.0f}; // in part space
+    Vec3 axis = {1.0f, 0.0f, 0.0f};
+    float max_force = 20.0f;       // N, or N*m for hinges
+    float lag_alpha = 0.05f;       // first-order time constant (s)
+    float range_min = -30.0f;      // Hinge: degrees. Piston: metres. min == max means unlimited
+    float range_max = 30.0f;
+    float damping = 0.05f;
+    std::string symmetry_partner_id;
+};
+
+struct SensorMount {
+    std::string id;
+    std::string name;
+    SensorKind kind = SensorKind::RayFan;
+    std::string part_id;
+    Vec3 pos = {0.0f, 0.0f, 0.0f};
+    Vec3 rot_deg = {0.0f, 0.0f, 0.0f};  // looks along local +X
     uint32_t num_rays = 16;
+    float fov_deg = 120.0f;
+    float min_range = 0.0f;
     float max_range = 40.0f;
+    float noise_std = 0.0f;
+    float dropout = 0.0f;
     uint32_t update_hz = 50;
+    uint32_t geomgroup_mask = (1u << kGeomGroupTerrain) | (1u << kGeomGroupObstacle);
+    std::string symmetry_partner_id;
+};
+
+// ---- Blueprint graph (independent of any editor library) ----
+enum class NodeType : uint8_t {
+    PartInput, RunningNorm, HistoryStack, Linear, LayerNorm, Dropout, GRU, LSTM,
+    Activation, MathOp, Concat, Split, CustomCode, EngineOutput,
+};
+enum class PinKind : uint8_t { Input, Output };
+
+struct GraphNode {
+    int id = 0;
+    NodeType type = NodeType::Linear;
+    std::string title;
+    std::string source_entity_id;                // PartInput / EngineOutput
+    std::vector<std::string> exposed_features;   // PartInput
+    std::map<std::string, float> params;         // e.g. out_features, bias, k, p
+    std::string op;                              // Activation / MathOp variant, or init scheme
+    std::array<float, 2> editor_pos = {0.0f, 0.0f};
+    std::string code_body;
+    bool is_custom_override = false;
+};
+
+struct GraphPin {
+    int id = 0;
+    int node_id = 0;
+    std::string name;
+    PinKind kind = PinKind::Input;
+    std::vector<int> shape;
+    int split_parent_id = 0;
+};
+
+struct GraphLink {
+    int id = 0;
+    int start_pin_id = 0;
+    int end_pin_id = 0;
+};
+
+struct GraphGroup {
+    int id = 0;
+    std::string label;
+    std::array<float, 4> bounds = {0.0f, 0.0f, 300.0f, 200.0f};  // x, y, w, h
+    std::array<float, 3> color = {0.231f, 0.557f, 0.918f};
+    bool frozen = false;
+};
+
+struct BlueprintGraph {
+    std::vector<GraphNode> nodes;
+    std::vector<GraphPin> pins;
+    std::vector<GraphLink> links;
+    std::vector<GraphGroup> groups;
+    int next_id = 1;
+};
+
+struct RewardSettings {
+    float progress = 1.5f;
+    float goal_bonus = 100.0f;
+    float alive = 0.0f;
+    float time_penalty = 0.01f;
+    float attitude_penalty = 0.0f;
+    float effort_penalty = 0.0f;
+    float smoothness_penalty = 0.02f;
+    float clearance = 0.25f;
+    float crash_penalty = 35.0f;
+    bool crash_on_terrain = true;
+    bool custom_enabled = false;
+    std::string custom_python;
+};
+
+struct TrainerSettings {
+    std::string algo = "PPO";        // "PPO" or "SAC"
+    std::string optimizer = "Adam";  // "Adam" or "AdamW"
+    uint32_t batch_size = 2048;
+    uint32_t mini_batch = 64;
+    uint32_t epochs = 4;
+    float learning_rate = 3e-4f;
+    float gamma = 0.99f;
+    float gae_lambda = 0.95f;
+    float clip_eps = 0.2f;
+    float value_coef = 0.5f;
+    float entropy_coef = 0.0f;
+    uint32_t checkpoint_every = 20;  // updates
 };
 
 struct ProjectData {
     std::string name = "Untitled_Bot";
     std::string project_dir;
     std::string template_id = "empty_arena";
-    std::string robot_glb_relpath;
     bool pending_glb_import = false;
 
     uint32_t terrain_width = 128;
     uint32_t terrain_height = 128;
     float terrain_cell_size = 1.0f;
-    std::vector<float> terrain_heights;
+    std::vector<float> terrain_heights;  // row-major, rows along +Y
 
     SimulationSettings sim;
-    std::vector<EngineSpecSummary> engines;
-    std::vector<SensorSpecSummary> sensors;
+    std::vector<TriggerVolume> triggers;
+    std::vector<Obstacle> obstacles;
+    std::string robot_name = "Robot";
+    std::vector<RobotPart> parts;
+    std::vector<EngineMount> engines;
+    std::vector<SensorMount> sensors;
+    BlueprintGraph blueprint;
+    RewardSettings rewards;
+    TrainerSettings trainer;
 
     std::string RigSummaryLabel() const {
-        const std::string model_tag =
-            robot_glb_relpath.empty() ? "No Mesh" : robot_glb_relpath;
-        return model_tag + " • " +
-               std::to_string(engines.size()) +
-               (engines.size() == 1 ? " Engine • " : " Engines • ") +
-               std::to_string(sensors.size()) +
-               (sensors.size() == 1 ? " Sensor" : " Sensors");
+        const auto count = [](size_t n, const char* noun) {
+            return std::to_string(n) + " " + noun + (n == 1 ? "" : "s");
+        };
+        return (parts.empty() ? std::string("No Robot") : count(parts.size(), "Part")) + " • " +
+               count(engines.size(), "Engine") + " • " + count(sensors.size(), "Sensor");
     }
 };
 
