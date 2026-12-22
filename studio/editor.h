@@ -29,6 +29,11 @@ public:
     std::string selected = kSelectEnvironment;
     ui::ToastManager toast;
 
+    int mirror_axis = -1;          // -1 = off, else the axis normal to the mirror plane (0=X, 1=Y, 2=Z)
+    float brush_radius = 6.0f;     // m
+    float brush_strength = 2.0f;   // m/s
+    std::string pending_drop;      // project .glb clicked in the asset strip, waiting to be added
+
     // Call after every edit to `project`.
     void Changed() { ++revision_; }
     uint64_t Revision() const noexcept { return revision_; }

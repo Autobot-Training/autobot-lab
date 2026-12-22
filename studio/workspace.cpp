@@ -1,12 +1,15 @@
 #include "studio/workspace.h"
 
 #include "studio/package.h"
+#include "core/scene_ops.h"
+#include "studio/panels/scene_panels.h"
 #include "studio/panels/tokens_panel.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <filesystem>
+#include <functional>
 
 namespace autobot::studio {
 
@@ -58,6 +61,8 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
     ImGui::PopStyleVar();
     if (editor_.view == WorkspaceView::Tokens) {
         RenderTokensPanel(editor_.toast);
+    } else if (editor_.view == WorkspaceView::Scene) {
+        RenderSceneView(window);
     }
     ImGui::EndChild();
 
@@ -164,6 +169,105 @@ void StudioWorkspace::RenderMenus(SDL_Window* window) {
     ImGui::PopStyleVar(2);
     ImGui::SameLine(0, 0);
     ImGui::Dummy(ImVec2(1, 1));
+}
+
+namespace {
+
+// A side or bottom dock: BgPanel fill, no padding, no scrolling of its own.
+void Dock(const char* id, ImVec2 size, const std::function<void()>& body) {
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, tokens::BgPanel);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+    ImGui::BeginChild(id, size, ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    body();
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
+}
+
+void PaddedScroll(const char* id, const std::function<void()>& body) {
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 8));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, 6));
+    ImGui::BeginChild(id, ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding);
+    body();
+    ImGui::EndChild();
+    ImGui::PopStyleVar(2);
+}
+
+}  // namespace
+
+void StudioWorkspace::RenderSceneView(SDL_Window*) {
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(1, 1));
+    const ImVec2 area = ImGui::GetContentRegionAvail();
+    Dock("##left", ImVec2(tokens::HierarchyWidth, area.y), [&] { RenderHierarchyPanel(editor_); });
+    ImGui::SameLine();
+
+    const float center_w = std::max(160.0f, area.x - tokens::HierarchyWidth - tokens::InspectorWidth - 2);
+    ImGui::BeginGroup();
+    const float strip_h = tokens::AssetStripHeight;
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, tokens::BgViewport);
+    ImGui::BeginChild("##viewport", ImVec2(center_w, area.y - strip_h - 1), ImGuiChildFlags_None,
+                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleColor();
+    RenderViewport();
+    ImGui::EndChild();
+    Dock("##strip", ImVec2(center_w, strip_h), [&] { RenderAssetStrip(editor_, glb_assets_, nullptr); });
+    ImGui::EndGroup();
+    ImGui::SameLine();
+
+    Dock("##right", ImVec2(tokens::InspectorWidth, area.y), [&] {
+        const auto ref = core::FindEntity(editor_.project, editor_.selected);
+        PanelHeader("Inspector", ref ? core::EntityName(editor_.project, *ref) : "");
+        PaddedScroll(right_tab_ == 0 ? "##details" : "##settings", [&] {
+            static constexpr std::array<std::string_view, 2> kTabs = {"Details", "Settings"};
+            FilterPills("##tabs", kTabs, &right_tab_);
+            if (right_tab_ == 0) RenderDetailsPanel(editor_);
+            else RenderSettingsPanel(editor_);
+        });
+    });
+    ImGui::PopStyleVar();
+
+    if (!ImGui::GetIO().WantTextInput && !confirm_open_ &&
+        (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false))) {
+        DeleteSelected(editor_);
+    }
+}
+
+void StudioWorkspace::RenderViewport() {
+    const ImVec2 origin = ImGui::GetWindowPos();
+    const ImVec2 size = ImGui::GetWindowSize();
+
+    static constexpr const char* kToolNames[] = {"Move", "Rotate", "Scale", "Raise", "Lower", "Smooth", "Place Tree", "Trigger Volume"};
+    static constexpr const char* kGlyphs[] = {"M", "R", "S", "+", "-", "~", "T", "V"};
+
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, 3));
+    ImGui::SetCursorScreenPos(ImVec2(origin.x + 8, origin.y + 8));
+    HudPill("##hud_mode", [&] {
+        TextColored(TextVariant::Control, tokens::AccentHover, "Edit Mode");
+        ImGui::SameLine();
+        Text(TextVariant::Label, TextTone::Secondary, "Right-drag orbit, middle-drag pan, scroll zoom");
+    });
+    const std::string tool = std::string("Tool: ") + kToolNames[static_cast<size_t>(editor_.tool)];
+    ImGui::SetCursorScreenPos(ImVec2(origin.x + size.x - MeasureText(TextVariant::Control, tool).x - 26, origin.y + 8));
+    HudPill("##hud_tool", [&] { Text(TextVariant::Control, tool); });
+
+    ImGui::SetCursorScreenPos(ImVec2(origin.x + 8, origin.y + 48));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, tokens::FloatOverlayBg);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(4, 4));
+    ImGui::BeginChild("##tools", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY);
+    for (int i = 0; i < 8; ++i) {
+        const auto t = static_cast<EditTool>(i);
+        if (ToolButton(kToolNames[i], kGlyphs[i], editor_.tool == t, kToolNames[i])) editor_.tool = t;
+    }
+    ImGui::Dummy(ImVec2(0, 4));
+    static constexpr const char* kMirror[] = {"|", "X", "Y", "Z"};
+    if (ToolButton("mirror", kMirror[editor_.mirror_axis + 1], editor_.mirror_axis >= 0,
+                   "Mirror new parts, engines and sensors: off, X, Y, Z")) {
+        editor_.mirror_axis = editor_.mirror_axis == 2 ? -1 : editor_.mirror_axis + 1;
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
 }
 
 void StudioWorkspace::RenderStatusBar() {

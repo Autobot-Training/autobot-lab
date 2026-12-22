@@ -178,6 +178,13 @@ void PropertyValue(
     std::string_view mono_value,
     const ImVec4& value_color = tokens::TextPrimary);
 
+// Three drag fields under the label; double-click a field to type an exact value.
+bool PropertyVec3(const char* id, std::string_view label, float* xyz, float speed = 0.01f, const char* fmt = "%.3f");
+
+bool PropertyString(const char* id, std::string_view label, std::string* value, float input_width = 150.0f);
+
+bool PropertyToggle(const char* id, std::string_view label, bool* value);
+
 bool SearchInput(
     const char* id,
     const char* placeholder,

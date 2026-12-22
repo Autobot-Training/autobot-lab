@@ -1420,6 +1420,38 @@ void PropertyValue(
     TextColored(TextVariant::MonoValue, value_color, mono_value);
 }
 
+bool PropertyVec3(const char* id, std::string_view label, float* xyz, float speed, const char* fmt) {
+    ImGui::PushID(id);
+    Text(TextVariant::Label, TextTone::Secondary, label);
+    ImFont* mono = ResolveFont(TextVariant::MonoValue);
+    if (mono) ImGui::PushFont(mono);
+    ImGui::SetNextItemWidth(-1.0f);
+    const bool changed = ImGui::DragFloat3("##v3", xyz, speed, 0.0f, 0.0f, fmt);
+    if (mono) ImGui::PopFont();
+    ImGui::PopID();
+    return changed;
+}
+
+bool PropertyString(const char* id, std::string_view label, std::string* value, float input_width) {
+    char buf[256];
+    std::snprintf(buf, sizeof(buf), "%s", value->c_str());
+    if (!PropertyInputText(id, label, buf, sizeof(buf), input_width)) {
+        return false;
+    }
+    *value = buf;
+    return true;
+}
+
+bool PropertyToggle(const char* id, std::string_view label, bool* value) {
+    ImGui::PushID(id);
+    const float avail_w = ImGui::GetContentRegionAvail().x;
+    Text(TextVariant::Label, TextTone::Secondary, label);
+    ImGui::SameLine(std::max(80.0f, avail_w - ImGui::GetFrameHeight()));
+    const bool changed = ImGui::Checkbox("##tg", value);
+    ImGui::PopID();
+    return changed;
+}
+
 bool SearchInput(
     const char* id,
     const char* placeholder,

@@ -122,6 +122,7 @@ target_include_directories(miniz_lib SYSTEM PUBLIC ${miniz_SOURCE_DIR})
 add_library(autobot_core STATIC
     core/core_version.cpp
     core/scene_json.cpp
+    core/scene_ops.cpp
 )
 
 target_include_directories(autobot_core
@@ -176,6 +177,7 @@ add_executable(autobot_studio
     studio/package.cpp
     studio/panels/welcome_panel.cpp
     studio/panels/tokens_panel.cpp
+    studio/panels/scene_panels.cpp
     studio/file_dialogs.cpp
     studio/editor.cpp
     studio/workspace.cpp
@@ -219,11 +221,13 @@ if(BUILD_TESTING)
         tests/test_scene_package.cpp
         tests/test_welcome_panel.cpp
         tests/test_workspace.cpp
+        tests/test_scene_ops.cpp
         studio/app_config.cpp
         studio/serializer.cpp
         studio/package.cpp
         studio/panels/welcome_panel.cpp
         studio/panels/tokens_panel.cpp
+        studio/panels/scene_panels.cpp
         studio/file_dialogs.cpp
         studio/editor.cpp
         studio/workspace.cpp
