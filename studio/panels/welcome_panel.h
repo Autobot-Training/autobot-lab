@@ -2,7 +2,7 @@
 
 #include "core/scene_data.h"
 #include "studio/app_config.h"
-#include "studio/theme.h"
+#include "studio/ui/components.h"
 
 #include <SDL3/SDL.h>
 
@@ -10,34 +10,41 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace autobot::studio {
 
+// Frame 1: Project Hub (`#frame-hub` in docs/design/studio-ui-project.html, lines 445-531, 1073-1198)
+// Built 100% from `studio/ui/` design-system tokens, typography, and reusable components.
 class WelcomePanel {
 public:
     WelcomePanel(AppConfigManager& config, const core::BuildInfo& build_info);
 
-    // Renders the full Android Studio-style Welcome Hub.
-    // Returns a loaded/created ProjectData when the user opens or creates a bot project.
+    // Renders Frame 1 (`#menu-bar` + `#frame-hub` + `#status-bar` + modals + toast).
+    // `window` may be nullptr when mounted inside headless `doctest` UI component tests.
     std::optional<core::ProjectData> Render(
-        SDL_Window* window,
-        const StudioFonts& fonts,
-        std::string_view gpu_driver);
+        SDL_Window* window = nullptr,
+        std::string_view gpu_driver = "headless");
 
     void ClearBannerMessage() { banner_error_.clear(); }
+    int ActiveFilterIndex() const noexcept { return hub_filter_idx_; }
+    bool IsNewProjectModalOpen() const noexcept { return new_modal_open_; }
 
 private:
-    enum class SidebarTab : uint8_t {
-        Projects = 0,
-        Templates = 1,
-        PythonEnv = 2,
+    enum class SidebarSection : uint8_t {
+        RecentProjects = 0,
+        StarterTemplates = 1,
+        Settings = 2,
+        Docs = 3,
     };
 
     enum class DialogKind : uint8_t {
         OpenExistingProjectDir = 0,
-        ChooseNewProjectParentDir = 1,
-        ChooseDefaultProjectsDir = 2,
-        ChoosePythonExecutable = 3,
+        ImportAlabPackage = 1,
+        ChooseNewProjectParentDir = 2,
+        ChooseDefaultProjectsDir = 3,
+        ChoosePythonExecutable = 4,
     };
 
     struct PendingDialogResult {
@@ -46,48 +53,56 @@ private:
         std::string error_msg;
     };
 
-    void OpenNewProjectModal(core::ProjectTemplateKind preset_template);
-    void TriggerNativeFolderDialog(SDL_Window* window, DialogKind kind, const std::string& start_dir);
-    void TriggerNativePythonFileDialog(SDL_Window* window);
-    void ProcessPendingDialogResults( std::optional<core::ProjectData>& out_opened );
-
-    void RenderSidebar(const StudioFonts& fonts);
-    void RenderProjectsTab(SDL_Window* window, const StudioFonts& fonts, std::optional<core::ProjectData>& out_opened);
-    void RenderTemplatesTab(const StudioFonts& fonts);
-    void RenderPythonEnvTab(SDL_Window* window, const StudioFonts& fonts);
-    void RenderNewProjectModal(SDL_Window* window, const StudioFonts& fonts, std::optional<core::ProjectData>& out_opened);
-    void RenderFooter(const StudioFonts& fonts, std::string_view gpu_driver);
-
-    bool TryOpenProjectDirectory(const std::string& dir_path, std::optional<core::ProjectData>& out_opened);
-
-    static void SDLCALL OnNativeDialogFinished(void* userdata, const char* const* filelist, int filter);
-
     struct DialogCallbackContext {
         WelcomePanel* panel = nullptr;
         DialogKind kind = DialogKind::OpenExistingProjectDir;
     };
 
+    void OpenNewProjectModal(core::ProjectTemplateKind preset_template);
+    void TriggerNativeFolderDialog(SDL_Window* window, DialogKind kind, const std::string& start_dir);
+    void TriggerNativeFileDialog(SDL_Window* window, DialogKind kind, bool alab_filter);
+    void ProcessPendingDialogResults(std::optional<core::ProjectData>& out_opened);
+
+    void RenderTopBar(std::string_view gpu_driver);
+    void RenderSidebar(SDL_Window* window);
+    void RenderProjectsAndTemplatesMain(SDL_Window* window, std::optional<core::ProjectData>& out_opened);
+    void RenderSettingsMain(SDL_Window* window, std::string_view gpu_driver);
+    void RenderDocsMain();
+    void RenderNewProjectModal(SDL_Window* window, std::optional<core::ProjectData>& out_opened);
+    void RenderBottomStatusBar(std::string_view gpu_driver);
+
+    bool TryOpenProjectDirectory(
+        const std::string& dir_path,
+        bool mark_imported,
+        std::optional<core::ProjectData>& out_opened);
+
+    static void SDLCALL OnNativeDialogFinished(void* userdata, const char* const* filelist, int filter);
+
     AppConfigManager& config_;
     core::BuildInfo build_info_;
-    SidebarTab active_tab_ = SidebarTab::Projects;
+
+    SidebarSection active_section_ = SidebarSection::RecentProjects;
+    bool scroll_to_templates_ = false;
+    int hub_filter_idx_ = 0;  // 0 = All, 1 = Local, 2 = Imported
 
     std::array<char, 128> search_buf_{};
     std::string banner_error_;
+    ui::ToastManager toast_;
 
-    // "+ New Bot Project" modal state
-    bool request_open_new_modal_ = false;
+    // "+ New Project" modal state
+    bool new_modal_open_ = false;
     std::array<char, 128> new_project_name_{};
     std::array<char, 512> new_project_parent_{};
-    core::ProjectTemplateKind new_project_template_ = core::ProjectTemplateKind::StarterRcPlane;
+    int new_template_idx_ = 0;  // 0 = Aerial RC Flight, 1 = Ground Rover Maze, 2 = Blank 1-Scene
     std::string modal_error_;
 
-    // "Python & Env" tab inputs
+    // Hub Settings view state (packages, software & workspace paths)
     std::array<char, 512> custom_python_buf_{};
     std::array<char, 512> default_projects_buf_{};
 
     std::mutex dialog_mutex_;
     std::vector<PendingDialogResult> pending_dialogs_;
-    std::array<DialogCallbackContext, 4> dialog_contexts_{};
+    std::array<DialogCallbackContext, 5> dialog_contexts_{};
 };
 
 }  // namespace autobot::studio

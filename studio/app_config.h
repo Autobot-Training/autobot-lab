@@ -11,6 +11,10 @@ struct RecentProjectEntry {
     std::string name;
     std::string project_dir;
     std::string bot_summary;
+    std::string template_id = "empty_arena";
+    std::string rl_algo = "PPO";
+    uint32_t parallel_forks = 8;
+    bool is_imported = false;
     int64_t last_opened_unix = 0;
     bool exists_on_disk = true;
 
@@ -21,6 +25,7 @@ struct PythonEnvStatus {
     bool probed = false;
     bool python_found = false;
     bool torch_found = false;
+    bool numpy_found = false;
     bool onnx_found = false;
     std::string executable_path;
     std::string version_string;
@@ -41,9 +46,14 @@ public:
     void TouchRecentProject(
         const std::string& name,
         const std::string& project_dir,
-        const std::string& bot_summary);
+        const std::string& bot_summary,
+        const std::string& template_id = "empty_arena",
+        uint32_t parallel_forks = 8,
+        bool is_imported = false,
+        const std::string& rl_algo = "PPO");
 
     void RemoveRecentProject(const std::string& project_dir);
+    size_t PruneMissingRecentProjects();
 
     const std::filesystem::path& ConfigFilePath() const noexcept { return config_file_path_; }
     const std::string& DefaultProjectsDir() const noexcept { return default_projects_dir_; }

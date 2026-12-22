@@ -82,6 +82,40 @@ public:
         ImGui::Render();
     }
 
+    // Runs a frame for root-level panels (e.g. WelcomePanel) that manage their own top-level ImGui::Begin/End
+    template <typename Fn>
+    void RunRootFrame(Fn&& render_fn) {
+        ImGui::SetCurrentContext(ctx_);
+        ImGui::NewFrame();
+
+        const int colors_before = ctx_->ColorStack.Size;
+        const int vars_before   = ctx_->StyleVarStack.Size;
+        const int fonts_before  = ctx_->FontStack.Size;
+
+        render_fn();
+
+        CHECK_MESSAGE(ctx_->ColorStack.Size == colors_before, "Leaked ImGui::PushStyleColor!");
+        CHECK_MESSAGE(ctx_->StyleVarStack.Size == vars_before, "Leaked ImGui::PushStyleVar!");
+        CHECK_MESSAGE(ctx_->FontStack.Size == fonts_before, "Leaked ImGui::PushFont!");
+
+        ImGui::Render();
+    }
+
+    template <typename Fn>
+    void ClickAtRoot(ImVec2 pos, Fn&& render_fn) {
+        ImGuiIO& io = ImGui::GetIO();
+
+        io.AddMousePosEvent(pos.x, pos.y);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        RunRootFrame(render_fn);
+
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        RunRootFrame(render_fn);
+
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        RunRootFrame(render_fn);
+    }
+
     // Simulates hovering, pressing, and releasing the primary mouse button at `pos` across 3 frames
     template <typename Fn>
     void ClickAt(ImVec2 pos, Fn&& render_fn) {

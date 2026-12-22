@@ -24,10 +24,10 @@ enum class AppMode : uint8_t {
     Studio = 1,
 };
 
-constexpr int kLauncherWidth = 980;
-constexpr int kLauncherHeight = 620;
-constexpr int kStudioWidth = 1420;
-constexpr int kStudioHeight = 860;
+constexpr int kLauncherWidth = 1260;
+constexpr int kLauncherHeight = 780;
+constexpr int kStudioWidth = 1440;
+constexpr int kStudioHeight = 880;
 
 SDL_GPUDevice* CreatePreferredGPUDevice() {
     constexpr SDL_GPUShaderFormat kFormats =
@@ -50,6 +50,10 @@ SDL_GPUDevice* CreatePreferredGPUDevice() {
 void TransitionToStudioWindow(SDL_Window* window, const autobot::core::ProjectData& proj, bool hidden) {
     const std::string title = "Autobot Lab — " + proj.name + " [" + proj.project_dir + "]";
     SDL_SetWindowTitle(window, title.c_str());
+    SDL_SetWindowMinimumSize(
+        window,
+        autobot::studio::ui::tokens::MinStudioWindowWidth,
+        autobot::studio::ui::tokens::MinStudioWindowHeight);
     if (!hidden) {
         SDL_SetWindowSize(window, kStudioWidth, kStudioHeight);
         SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
@@ -59,6 +63,10 @@ void TransitionToStudioWindow(SDL_Window* window, const autobot::core::ProjectDa
 void TransitionToLauncherWindow(SDL_Window* window, std::string_view version, bool hidden) {
     const std::string title = "Autobot Lab v" + std::string(version);
     SDL_SetWindowTitle(window, title.c_str());
+    SDL_SetWindowMinimumSize(
+        window,
+        autobot::studio::ui::tokens::MinLauncherWindowWidth,
+        autobot::studio::ui::tokens::MinLauncherWindowHeight);
     if (!hidden) {
         SDL_SetWindowSize(window, kLauncherWidth, kLauncherHeight);
         SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
@@ -98,6 +106,10 @@ int main(int argc, char* argv[]) {
         SDL_Quit();
         return 1;
     }
+    SDL_SetWindowMinimumSize(
+        window,
+        autobot::studio::ui::tokens::MinLauncherWindowWidth,
+        autobot::studio::ui::tokens::MinLauncherWindowHeight);
 
     SDL_GPUDevice* gpu_device = CreatePreferredGPUDevice();
     if (!gpu_device) {
@@ -132,7 +144,7 @@ int main(int argc, char* argv[]) {
     io.IniFilename = nullptr;
 
     const float pixel_density = SDL_GetWindowPixelDensity(window);
-    const auto fonts = autobot::studio::ConfigureStudioFonts(pixel_density);
+    (void)autobot::studio::ConfigureStudioFonts(pixel_density);
     autobot::studio::ApplyStudioTheme();
 
     ImGui_ImplSDL3_InitForSDLGPU(window);
@@ -156,7 +168,12 @@ int main(int argc, char* argv[]) {
         autobot::core::ProjectData loaded;
         std::string err;
         if (autobot::studio::LoadProjectFromDisk(cli_project_path, loaded, err)) {
-            app_config.TouchRecentProject(loaded.name, loaded.project_dir, loaded.RigSummaryLabel());
+            app_config.TouchRecentProject(
+                loaded.name,
+                loaded.project_dir,
+                loaded.RigSummaryLabel(),
+                loaded.template_id,
+                loaded.sim.parallel_instances);
             active_project = std::move(loaded);
             app_mode = AppMode::Studio;
             TransitionToStudioWindow(window, *active_project, smoke_test);
@@ -210,7 +227,12 @@ int main(int argc, char* argv[]) {
                     std::cerr << "Smoke-test project creation failed: " << err << "\n";
                     return 2;
                 }
-                app_config.TouchRecentProject(created.name, created.project_dir, created.RigSummaryLabel());
+                app_config.TouchRecentProject(
+                    created.name,
+                    created.project_dir,
+                    created.RigSummaryLabel(),
+                    created.template_id,
+                    created.sim.parallel_instances);
                 active_project = std::move(created);
                 app_mode = AppMode::Studio;
                 TransitionToStudioWindow(window, *active_project, smoke_test);
@@ -227,7 +249,7 @@ int main(int argc, char* argv[]) {
         ImGui::NewFrame();
 
         if (app_mode == AppMode::Launcher) {
-            if (auto chosen = welcome_panel.Render(window, fonts, gpu_driver)) {
+            if (auto chosen = welcome_panel.Render(window, gpu_driver)) {
                 active_project = std::move(*chosen);
                 app_mode = AppMode::Studio;
                 TransitionToStudioWindow(window, *active_project, smoke_test);

@@ -111,19 +111,19 @@ const FontSet& ConfigureTypography(float pixel_density) {
     };
 
     g_fonts = FontSet{};
-    // Default font (12px Sans Regular — matches html, body font-size: 12px)
-    g_fonts.sans_regular_12  = LoadOrFallbackDefault(io, kSansRegularCandidates, 12.0f * density);
-    g_fonts.sans_regular_11  = LoadOrFallbackDefault(io, kSansRegularCandidates, 11.0f * density);
-    g_fonts.sans_medium_11   = LoadOrFallbackDefault(io, kSansSemiBoldCandidates, 11.0f * density);
-    g_fonts.sans_semibold_10 = LoadOrFallbackDefault(io, kSansBoldCandidates, 10.0f * density);
-    g_fonts.sans_semibold_11 = LoadOrFallbackDefault(io, kSansSemiBoldCandidates, 11.0f * density);
-    g_fonts.sans_bold_11     = LoadOrFallbackDefault(io, kSansBoldCandidates, 11.0f * density);
-    g_fonts.sans_semibold_13 = LoadOrFallbackDefault(io, kSansSemiBoldCandidates, 12.5f * density);
-    g_fonts.sans_bold_16     = LoadOrFallbackDefault(io, kSansBoldCandidates, 16.0f * density);
+    // Scaled up for comfortable desktop legibility (stb_truetype em-size != CSS cap height)
+    g_fonts.sans_regular_12  = LoadOrFallbackDefault(io, kSansRegularCandidates, 15.0f * density);
+    g_fonts.sans_regular_11  = LoadOrFallbackDefault(io, kSansRegularCandidates, 13.5f * density);
+    g_fonts.sans_medium_11   = LoadOrFallbackDefault(io, kSansSemiBoldCandidates, 13.5f * density);
+    g_fonts.sans_semibold_10 = LoadOrFallbackDefault(io, kSansBoldCandidates, 12.0f * density);
+    g_fonts.sans_semibold_11 = LoadOrFallbackDefault(io, kSansSemiBoldCandidates, 13.5f * density);
+    g_fonts.sans_bold_11     = LoadOrFallbackDefault(io, kSansBoldCandidates, 13.5f * density);
+    g_fonts.sans_semibold_13 = LoadOrFallbackDefault(io, kSansSemiBoldCandidates, 15.5f * density);
+    g_fonts.sans_bold_16     = LoadOrFallbackDefault(io, kSansBoldCandidates, 19.5f * density);
 
-    g_fonts.mono_semibold_10 = LoadOrFallbackDefault(io, kMonoCandidates, 10.0f * density);
-    g_fonts.mono_regular_11  = LoadOrFallbackDefault(io, kMonoCandidates, 11.0f * density);
-    g_fonts.mono_regular_12  = LoadOrFallbackDefault(io, kMonoCandidates, 12.0f * density);
+    g_fonts.mono_semibold_10 = LoadOrFallbackDefault(io, kMonoCandidates, 12.0f * density);
+    g_fonts.mono_regular_11  = LoadOrFallbackDefault(io, kMonoCandidates, 13.0f * density);
+    g_fonts.mono_regular_12  = LoadOrFallbackDefault(io, kMonoCandidates, 14.5f * density);
 
     io.FontDefault = g_fonts.sans_regular_12;
     io.FontGlobalScale = 1.0f / density;

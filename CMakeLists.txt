@@ -197,7 +197,10 @@ if(BUILD_TESTING)
         tests/test_tokens.cpp
         tests/test_ui_components.cpp
         tests/test_core_serializer.cpp
+        tests/test_welcome_panel.cpp
+        studio/app_config.cpp
         studio/serializer.cpp
+        studio/panels/welcome_panel.cpp
     )
 
     target_include_directories(autobot_tests
@@ -209,6 +212,7 @@ if(BUILD_TESTING)
         PRIVATE
             autobot_core
             studio_ui
+            SDL3::SDL3-static
             doctest::doctest
     )
 

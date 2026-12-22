@@ -195,15 +195,15 @@ inline constexpr float SpaceLg             = 12.0f;
 inline constexpr float SpaceXl             = 18.0f;
 inline constexpr float Space2Xl            = 24.0f;
 
-inline constexpr float MenuBarHeight       = 36.0f;
-inline constexpr float StatusBarHeight     = 24.0f;
-inline constexpr float PanelHeaderHeight   = 27.0f;
-inline constexpr float ModalHeaderHeight   = 35.0f;
-inline constexpr float TrainBannerHeight   = 30.0f;
-inline constexpr float BlueprintBarHeight  = 36.0f;
+inline constexpr float MenuBarHeight       = 40.0f;
+inline constexpr float StatusBarHeight     = 28.0f;
+inline constexpr float PanelHeaderHeight   = 31.0f;
+inline constexpr float ModalHeaderHeight   = 38.0f;
+inline constexpr float TrainBannerHeight   = 32.0f;
+inline constexpr float BlueprintBarHeight  = 38.0f;
 inline constexpr float ScrollbarWidth      = 8.0f;
 
-inline constexpr float HubSidebarWidth     = 220.0f;
+inline constexpr float HubSidebarWidth     = 236.0f;
 inline constexpr float HierarchyWidth      = 225.0f;
 inline constexpr float InspectorWidth      = 290.0f;
 inline constexpr float TrainLeftWidth      = 258.0f;
@@ -224,6 +224,11 @@ inline constexpr float DisabledAlpha       = 0.45f;
 
 inline constexpr float GridMinorStep       = 24.0f;
 inline constexpr float GridMajorStep       = 120.0f;
+
+inline constexpr int MinLauncherWindowWidth  = 1020;
+inline constexpr int MinLauncherWindowHeight = 620;
+inline constexpr int MinStudioWindowWidth    = 1080;
+inline constexpr int MinStudioWindowHeight   = 660;
 
 }  // namespace tokens
 

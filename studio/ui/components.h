@@ -15,8 +15,44 @@
 #include <string_view>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 namespace autobot::studio::ui {
+
+// ============================================================================
+// 0. Brand Icon & Project Hub Cards (studio-ui-project.html lines 484-531, 1042-1047, 1102-1196)
+// ============================================================================
+void AppLogoIcon(float size = 16.0f);
+
+enum class ProjectThumbKind : uint8_t {
+    AerialFlight = 0,  // Terrain ridge, trees, Spawn A, Goal B, green dashed flight path & plane
+    GroundRobot  = 1,  // Rolling hills, chassis + orange hinge legs/wheels, Goal B
+    WindyCanyon  = 2,  // Canyon walls, translucent wind streaks, drone frame
+    EmptySandbox = 3,  // Horizon perspective grid & dashed blue spawn circle
+};
+
+struct ProjectCardChip {
+    std::string label;
+    ChipTone tone = ChipTone::Neutral;
+};
+
+struct ProjectCardProps {
+    std::string_view title;
+    std::string_view description;
+    std::string_view status_chip_text;
+    ChipTone status_chip_tone = ChipTone::Neutral;
+    ProjectThumbKind thumb_kind = ProjectThumbKind::EmptySandbox;
+    std::span<const ProjectCardChip> meta_chips{};
+    float width = 0.0f;  // 0 = fill available column width
+};
+
+bool ProjectCard(const char* id, const ProjectCardProps& props);
+
+bool TemplateCard(
+    const char* id,
+    std::string_view title,
+    std::string_view description,
+    float width = 0.0f);
 
 // ============================================================================
 // 1. Buttons & Viewport Tool Buttons (studio-ui-project.html lines 82-154, 588-601)

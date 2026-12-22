@@ -1,6 +1,9 @@
 #include "studio/panels/welcome_panel.h"
 
 #include "studio/serializer.h"
+#include "studio/ui/theme.h"
+#include "studio/ui/tokens.h"
+#include "studio/ui/typography.h"
 
 #include <SDL3/SDL_dialog.h>
 #include <SDL3/SDL_misc.h>
@@ -29,49 +32,48 @@ bool ContainsCaseInsensitive(std::string_view haystack, std::string_view needle)
     return it != haystack.end();
 }
 
-std::string MakeInitials(std::string_view name) {
-    std::string res;
-    bool take_next = true;
-    for (unsigned char ch : name) {
-        if (std::isalnum(ch)) {
-            if (take_next) {
-                res.push_back(static_cast<char>(std::toupper(ch)));
-                if (res.size() == 2) {
-                    return res;
-                }
-                take_next = false;
-            }
-        } else {
-            take_next = true;
-        }
-    }
-    if (res.size() < 2 && name.size() >= 2) {
-        res = std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])))) +
-              std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(name[1]))));
-    }
-    return res.empty() ? "AB" : res;
-}
-
 template <size_t N>
 void CopyStringToBuffer(const std::string& src, std::array<char, N>& dst) {
     std::snprintf(dst.data(), dst.size(), "%s", src.c_str());
 }
 
-void PushPrimaryButtonColors() {
-    ImGui::PushStyleColor(ImGuiCol_Button, ThemeTokens::AccentBlue);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ThemeTokens::AccentBlueHov);
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ThemeTokens::AccentBlueAct);
+ui::ProjectThumbKind ResolveThumbKind(const RecentProjectEntry& entry) noexcept {
+    if (entry.is_imported) {
+        return ui::ProjectThumbKind::WindyCanyon;
+    }
+    if (entry.template_id == "starter_rc_plane" || entry.template_id == "aerial_rc_flight") {
+        return ui::ProjectThumbKind::AerialFlight;
+    }
+    if (entry.template_id == "ground_rover_maze") {
+        return ui::ProjectThumbKind::GroundRobot;
+    }
+    return ui::ProjectThumbKind::EmptySandbox;
 }
 
-void PopPrimaryButtonColors() {
-    ImGui::PopStyleColor(3);
+core::ProjectTemplateKind TemplateKindFromIndex(int idx) noexcept {
+    switch (idx) {
+        case 0: return core::ProjectTemplateKind::StarterRcPlane;
+        case 1: return core::ProjectTemplateKind::GroundRoverMaze;
+        case 2:
+        default: return core::ProjectTemplateKind::EmptyArena;
+    }
+}
+
+int IndexFromTemplateKind(core::ProjectTemplateKind kind) noexcept {
+    switch (kind) {
+        case core::ProjectTemplateKind::StarterRcPlane:  return 0;
+        case core::ProjectTemplateKind::GroundRoverMaze: return 1;
+        case core::ProjectTemplateKind::EmptyArena:
+        case core::ProjectTemplateKind::BlankImportGlb:
+        default: return 2;
+    }
 }
 
 }  // namespace
 
 WelcomePanel::WelcomePanel(AppConfigManager& config, const core::BuildInfo& build_info)
     : config_(config), build_info_(build_info) {
-    CopyStringToBuffer("My_First_Bot", new_project_name_);
+    CopyStringToBuffer("RC_Plane_Forest_A_to_B", new_project_name_);
     CopyStringToBuffer(config_.DefaultProjectsDir(), new_project_parent_);
     CopyStringToBuffer(config_.CustomPythonPath(), custom_python_buf_);
     CopyStringToBuffer(config_.DefaultProjectsDir(), default_projects_buf_);
@@ -100,8 +102,7 @@ void SDLCALL WelcomePanel::OnNativeDialogFinished(
     } else if (filelist[0] != nullptr) {
         result.chosen_path = filelist[0];
     } else {
-        // User canceled dialog cleanly
-        return;
+        return;  // Clean user cancel
     }
 
     std::lock_guard<std::mutex> lock(ctx->panel->dialog_mutex_);
@@ -112,14 +113,34 @@ void WelcomePanel::TriggerNativeFolderDialog(
     SDL_Window* window,
     DialogKind kind,
     const std::string& start_dir) {
+    if (!window) {
+        toast_.Show("Folder picker unavailable in headless mode");
+        return;
+    }
     auto& ctx = dialog_contexts_[static_cast<size_t>(kind)];
     const char* default_loc = start_dir.empty() ? nullptr : start_dir.c_str();
     SDL_ShowOpenFolderDialog(&WelcomePanel::OnNativeDialogFinished, &ctx, window, default_loc, false);
 }
 
-void WelcomePanel::TriggerNativePythonFileDialog(SDL_Window* window) {
-    auto& ctx = dialog_contexts_[static_cast<size_t>(DialogKind::ChoosePythonExecutable)];
-    SDL_ShowOpenFileDialog(&WelcomePanel::OnNativeDialogFinished, &ctx, window, nullptr, 0, nullptr, false);
+void WelcomePanel::TriggerNativeFileDialog(
+    SDL_Window* window,
+    DialogKind kind,
+    bool alab_filter) {
+    if (!window) {
+        toast_.Show("File picker unavailable in headless mode");
+        return;
+    }
+    static constexpr SDL_DialogFileFilter kAlabFilters[] = {
+        {"Autobot Lab Package (.alab)", "alab;zip"},
+        {"All Files", "*"},
+    };
+    auto& ctx = dialog_contexts_[static_cast<size_t>(kind)];
+    if (alab_filter) {
+        const char* start = config_.DefaultProjectsDir().empty() ? nullptr : config_.DefaultProjectsDir().c_str();
+        SDL_ShowOpenFileDialog(&WelcomePanel::OnNativeDialogFinished, &ctx, window, kAlabFilters, 2, start, false);
+    } else {
+        SDL_ShowOpenFileDialog(&WelcomePanel::OnNativeDialogFinished, &ctx, window, nullptr, 0, nullptr, false);
+    }
 }
 
 void WelcomePanel::ProcessPendingDialogResults(std::optional<core::ProjectData>& out_opened) {
@@ -131,7 +152,7 @@ void WelcomePanel::ProcessPendingDialogResults(std::optional<core::ProjectData>&
 
     for (const auto& res : results) {
         if (!res.error_msg.empty()) {
-            banner_error_ = "File dialog error: " + res.error_msg;
+            banner_error_ = "Dialog error: " + res.error_msg;
             continue;
         }
         if (res.chosen_path.empty()) {
@@ -140,39 +161,59 @@ void WelcomePanel::ProcessPendingDialogResults(std::optional<core::ProjectData>&
 
         switch (res.kind) {
             case DialogKind::OpenExistingProjectDir:
-                TryOpenProjectDirectory(res.chosen_path, out_opened);
+                TryOpenProjectDirectory(res.chosen_path, false, out_opened);
                 break;
+            case DialogKind::ImportAlabPackage: {
+                std::error_code ec;
+                const std::filesystem::path chosen(res.chosen_path);
+                if (std::filesystem::is_directory(chosen, ec) && !ec) {
+                    TryOpenProjectDirectory(res.chosen_path, true, out_opened);
+                } else {
+                    toast_.Show("Selected " + chosen.filename().string() + " (.alab miniz unpacker lands in Step 9)");
+                }
+                break;
+            }
             case DialogKind::ChooseNewProjectParentDir:
                 CopyStringToBuffer(res.chosen_path, new_project_parent_);
                 break;
             case DialogKind::ChooseDefaultProjectsDir:
                 CopyStringToBuffer(res.chosen_path, default_projects_buf_);
                 config_.SetDefaultProjectsDir(res.chosen_path);
+                toast_.Show("Updated default projects folder");
                 break;
             case DialogKind::ChoosePythonExecutable:
                 CopyStringToBuffer(res.chosen_path, custom_python_buf_);
                 config_.SetCustomPythonPath(res.chosen_path);
+                toast_.Show("Updated Python interpreter");
                 break;
         }
     }
 }
 
 void WelcomePanel::OpenNewProjectModal(core::ProjectTemplateKind preset_template) {
-    new_project_template_ = preset_template;
+    new_template_idx_ = IndexFromTemplateKind(preset_template);
     if (std::strlen(new_project_parent_.data()) == 0) {
         CopyStringToBuffer(config_.DefaultProjectsDir(), new_project_parent_);
     }
-    if (preset_template == core::ProjectTemplateKind::StarterRcPlane) {
-        CopyStringToBuffer("Forest_RC_Plane", new_project_name_);
-    } else if (std::strlen(new_project_name_.data()) == 0) {
-        CopyStringToBuffer("My_First_Bot", new_project_name_);
+    switch (preset_template) {
+        case core::ProjectTemplateKind::StarterRcPlane:
+            CopyStringToBuffer("RC_Plane_Forest_A_to_B", new_project_name_);
+            break;
+        case core::ProjectTemplateKind::GroundRoverMaze:
+            CopyStringToBuffer("Ground_Rover_Maze", new_project_name_);
+            break;
+        case core::ProjectTemplateKind::EmptyArena:
+        case core::ProjectTemplateKind::BlankImportGlb:
+            CopyStringToBuffer("Empty_Terrain_Sandbox", new_project_name_);
+            break;
     }
     modal_error_.clear();
-    request_open_new_modal_ = true;
+    new_modal_open_ = true;
 }
 
 bool WelcomePanel::TryOpenProjectDirectory(
     const std::string& dir_path,
+    bool mark_imported,
     std::optional<core::ProjectData>& out_opened) {
     core::ProjectData loaded;
     std::string err;
@@ -183,14 +224,20 @@ bool WelcomePanel::TryOpenProjectDirectory(
     }
 
     banner_error_.clear();
-    config_.TouchRecentProject(loaded.name, loaded.project_dir, loaded.RigSummaryLabel());
+    config_.TouchRecentProject(
+        loaded.name,
+        loaded.project_dir,
+        loaded.RigSummaryLabel(),
+        loaded.template_id,
+        loaded.sim.parallel_instances,
+        mark_imported,
+        "PPO");
     out_opened = std::move(loaded);
     return true;
 }
 
 std::optional<core::ProjectData> WelcomePanel::Render(
     SDL_Window* window,
-    const StudioFonts& fonts,
     std::string_view gpu_driver) {
     std::optional<core::ProjectData> opened_project;
     ProcessPendingDialogResults(opened_project);
@@ -202,587 +249,691 @@ std::optional<core::ProjectData> WelcomePanel::Render(
     ImGui::SetNextWindowPos(vp->Pos);
     ImGui::SetNextWindowSize(vp->Size);
 
-    constexpr ImGuiWindowFlags kHostFlags =
+    constexpr ImGuiWindowFlags kShellFlags =
         ImGuiWindowFlags_NoTitleBar |
         ImGuiWindowFlags_NoResize |
         ImGuiWindowFlags_NoMove |
         ImGuiWindowFlags_NoCollapse |
         ImGuiWindowFlags_NoDocking |
         ImGuiWindowFlags_NoBringToFrontOnFocus |
-        ImGuiWindowFlags_NoSavedSettings;
+        ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_NoScrollbar |
+        ImGuiWindowFlags_NoScrollWithMouse;
 
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::tokens::BgVoid);
 
-    if (ImGui::Begin("##AutobotWelcomeHub", nullptr, kHostFlags)) {
-        ImGui::PopStyleVar(3);
+    if (ImGui::Begin("##AutobotProjectHubShell", nullptr, kShellFlags)) {
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(4);
 
-        constexpr float kFooterHeight = 36.0f;
-        constexpr float kSidebarWidth = 220.0f;
-        const float body_height = std::max(100.0f, vp->Size.y - kFooterHeight);
+        // 1. Top App Shell Bar (#menu-bar, 36px — lines 242-307, 1040-1068)
+        RenderTopBar(gpu_driver);
 
-        // Left Sidebar
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, ThemeTokens::BgCanvas);
-        if (ImGui::BeginChild("##WelcomeSidebar", ImVec2(kSidebarWidth, body_height), ImGuiChildFlags_Borders)) {
-            RenderSidebar(fonts);
+        // 2. Center Workspace (#frame-hub — lines 445-531, 1074-1198)
+        const float workspace_h = std::max(
+            120.0f,
+            vp->Size.y - ui::tokens::MenuBarHeight - ui::tokens::StatusBarHeight);
+
+        // Left Sidebar (.hub-sidebar, 220px, BgPanel #1B1F27 — fixed non-scrollable)
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ui::tokens::BgPanel);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 12.0f));
+        if (ImGui::BeginChild("##HubSidebar",
+                              ImVec2(ui::tokens::HubSidebarWidth, workspace_h),
+                              ImGuiChildFlags_AlwaysUseWindowPadding,
+                              ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+            ImGui::SetScrollY(0.0f);
+            RenderSidebar(window);
         }
         ImGui::EndChild();
+        ImGui::PopStyleVar();
         ImGui::PopStyleColor();
 
-        ImGui::SameLine(0.0f, 0.0f);
+        // 1px vertical hairline border between sidebar & main
+        ImDrawList* shell_dl = ImGui::GetWindowDrawList();
+        const float border_x = vp->Pos.x + ui::tokens::HubSidebarWidth;
+        const float ws_top   = vp->Pos.y + ui::tokens::MenuBarHeight;
+        shell_dl->AddLine(
+            ImVec2(border_x - 1.0f, ws_top),
+            ImVec2(border_x - 1.0f, ws_top + workspace_h),
+            ui::ToImU32(ui::tokens::Border),
+            1.0f);
 
-        // Main Content Pane
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, ThemeTokens::BgPanel);
-        if (ImGui::BeginChild("##WelcomeContent", ImVec2(0.0f, body_height), ImGuiChildFlags_None)) {
-            ImGui::SetCursorPos(ImVec2(24.0f, 20.0f));
-            ImGui::BeginGroup();
+        ImGui::SetCursorScreenPos(ImVec2(border_x, ws_top));
 
+        // Right Main Hub Area (.hub-main, BgVoid #13161B, padding 18px 24px)
+        const float main_w = std::max(120.0f, vp->Size.x - ui::tokens::HubSidebarWidth);
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ui::tokens::BgVoid);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24.0f, 18.0f));
+        if (ImGui::BeginChild("##HubMain", ImVec2(main_w, workspace_h),
+                              ImGuiChildFlags_AlwaysUseWindowPadding)) {
             if (!banner_error_.empty()) {
-                ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.32f, 0.11f, 0.13f, 0.90f));
-                if (ImGui::BeginChild("##WelcomeErrorBanner", ImVec2(-24.0f, 38.0f), ImGuiChildFlags_Borders)) {
-                    ImGui::SetCursorPos(ImVec2(12.0f, 9.0f));
-                    ImGui::TextColored(ImVec4(1.0f, 0.72f, 0.74f, 1.0f), "%s", banner_error_.c_str());
-                    ImGui::SameLine(ImGui::GetWindowWidth() - 72.0f);
-                    if (ImGui::SmallButton("Dismiss")) {
-                        banner_error_.clear();
-                    }
-                }
-                ImGui::EndChild();
-                ImGui::PopStyleColor();
-                ImGui::Spacing();
+                ui::ValidationBanner(false, banner_error_);
+                ImGui::Dummy(ImVec2(0.0f, 8.0f));
             }
 
-            switch (active_tab_) {
-                case SidebarTab::Projects:
-                    RenderProjectsTab(window, fonts, opened_project);
+            switch (active_section_) {
+                case SidebarSection::RecentProjects:
+                case SidebarSection::StarterTemplates:
+                    RenderProjectsAndTemplatesMain(window, opened_project);
                     break;
-                case SidebarTab::Templates:
-                    RenderTemplatesTab(fonts);
+                case SidebarSection::Settings:
+                    RenderSettingsMain(window, gpu_driver);
                     break;
-                case SidebarTab::PythonEnv:
-                    RenderPythonEnvTab(window, fonts);
+                case SidebarSection::Docs:
+                    RenderDocsMain();
                     break;
             }
-
-            ImGui::EndGroup();
         }
         ImGui::EndChild();
+        ImGui::PopStyleVar();
         ImGui::PopStyleColor();
 
-        // Bottom Health & Hardware Footer
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, ThemeTokens::BgCanvas);
-        if (ImGui::BeginChild("##WelcomeFooter", ImVec2(0.0f, kFooterHeight), ImGuiChildFlags_Borders)) {
-            RenderFooter(fonts, gpu_driver);
-        }
-        ImGui::EndChild();
-        ImGui::PopStyleColor();
+        // 3. Bottom Status Bar (#status-bar, 24px — lines 323-338, 1660-1670)
+        ImGui::SetCursorScreenPos(ImVec2(vp->Pos.x, ws_top + workspace_h));
+        RenderBottomStatusBar(gpu_driver);
 
-        RenderNewProjectModal(window, fonts, opened_project);
+        // 4. Modals & Bottom-Right Toast
+        RenderNewProjectModal(window, opened_project);
+        toast_.Render(ImGui::GetIO().DeltaTime);
     } else {
-        ImGui::PopStyleVar(3);
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(4);
     }
     ImGui::End();
 
     return opened_project;
 }
 
-void WelcomePanel::RenderSidebar(const StudioFonts& fonts) {
-    ImGui::SetCursorPos(ImVec2(18.0f, 20.0f));
-    ImGui::BeginGroup();
+void WelcomePanel::RenderTopBar(std::string_view gpu_driver) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 p_min = ImGui::GetCursorScreenPos();
+    const float w = ImGui::GetContentRegionAvail().x;
+    const ImVec2 p_max(p_min.x + w, p_min.y + ui::tokens::MenuBarHeight);
 
-    ImGui::PushFont(fonts.ui_heading);
-    ImGui::TextColored(ThemeTokens::AccentBlue, "AUTOBOT LAB");
-    ImGui::PopFont();
+    dl->AddRectFilled(p_min, p_max, ui::ToImU32(ui::tokens::BgVoid));
+    dl->AddLine(ImVec2(p_min.x, p_max.y - 1.0f), ImVec2(p_max.x, p_max.y - 1.0f),
+                ui::ToImU32(ui::tokens::Border), 1.0f);
 
-    ImGui::TextDisabled("Robotics & Brain Studio");
-    ImGui::Spacing();
-    ImGui::Separator();
-    ImGui::Spacing();
+    // Brand icon + title + // version (vertically centered inside MenuBarHeight)
+    const float logo_sz = 18.0f;
+    const float title_h = ui::MeasureText(ui::TextVariant::HeadingSm, "AUTOBOT LAB").y;
+    const float ver_h   = ui::MeasureText(ui::TextVariant::MonoValue, "//").y;
 
-    auto nav_item = [&](const char* label, SidebarTab tab) {
-        const bool selected = (active_tab_ == tab);
-        if (selected) {
-            ImGui::PushStyleColor(ImGuiCol_Header, ThemeTokens::AccentBlueAct);
-            ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ThemeTokens::AccentBlue);
-        }
-        if (ImGui::Selectable(label, selected, ImGuiSelectableFlags_None, ImVec2(184.0f, 32.0f))) {
-            active_tab_ = tab;
-        }
-        if (selected) {
-            ImGui::PopStyleColor(2);
-        }
-    };
+    ImGui::SetCursorScreenPos(ImVec2(p_min.x + 12.0f, std::floor(p_min.y + (ui::tokens::MenuBarHeight - logo_sz) * 0.5f)));
+    ui::AppLogoIcon(logo_sz);
 
-    nav_item("  Projects", SidebarTab::Projects);
-    nav_item("  Starter Templates", SidebarTab::Templates);
-    nav_item("  Python & Env", SidebarTab::PythonEnv);
+    ImGui::SetCursorScreenPos(ImVec2(p_min.x + 12.0f + logo_sz + 8.0f,
+                                     std::floor(p_min.y + (ui::tokens::MenuBarHeight - title_h) * 0.5f)));
+    ui::Text(ui::TextVariant::HeadingSm, "AUTOBOT LAB");
 
-    ImGui::EndGroup();
+    ImGui::SameLine(0.0f, 8.0f);
+    ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x,
+                                     std::floor(p_min.y + (ui::tokens::MenuBarHeight - ver_h) * 0.5f)));
+    const std::string ver_tag = "// motor_agnostic_rl_v" + std::string(build_info_.version);
+    ui::Text(ui::TextVariant::MonoValue, ui::TextTone::Secondary, ver_tag);
 
-    // Bottom version tag in sidebar
-    const float bottom_y = ImGui::GetWindowHeight() - 34.0f;
-    if (bottom_y > ImGui::GetCursorPosY()) {
-        ImGui::SetCursorPos(ImVec2(18.0f, bottom_y));
-        ImGui::TextDisabled("Motor-Agnostic RL  v%.*s",
-                            static_cast<int>(build_info_.version.size()),
-                            build_info_.version.data());
+    // Right Hardware Readout Pill (line 1067)
+    const int fps = static_cast<int>(ImGui::GetIO().Framerate + 0.5f);
+    const std::string readout =
+        "MuJoCo: Offline | GPU: " + std::string(gpu_driver) + " | " + std::to_string(fps) + " FPS";
+    const ImVec2 r_sz = ui::MeasureText(ui::TextVariant::MonoValue, readout);
+    const float pill_w = r_sz.x + 18.0f;
+    const float pill_h = r_sz.y + 6.0f;
+    if (w > pill_w + 260.0f) {
+        ImGui::SetCursorScreenPos(ImVec2(p_max.x - pill_w - 10.0f,
+                                         std::floor(p_min.y + (ui::tokens::MenuBarHeight - pill_h) * 0.5f)));
+        ui::HwReadoutPill(readout);
     }
+
+    ImGui::SetCursorScreenPos(ImVec2(p_min.x, p_max.y));
 }
 
-void WelcomePanel::RenderProjectsTab(
-    SDL_Window* window,
-    const StudioFonts& fonts,
-    std::optional<core::ProjectData>& out_opened) {
-    const float avail_w = ImGui::GetContentRegionAvail().x - 24.0f;
-
-    // Header Row: Title + Primary Actions (Android Studio style)
-    ImGui::PushFont(fonts.ui_heading);
-    ImGui::TextUnformatted("Projects");
-    ImGui::PopFont();
-
-    const float actions_w = 300.0f;
-    if (avail_w > actions_w + 130.0f) {
-        ImGui::SameLine(24.0f + avail_w - actions_w);
+void WelcomePanel::RenderSidebar(SDL_Window* window) {
+    // Top Navigation Items (.hub-nav { margin-bottom: 2px } — lines 455-473, 1076-1079)
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 2.0f));
+    if (ui::HubNavItem("##nav_recent", "Recent Projects", active_section_ == SidebarSection::RecentProjects)) {
+        active_section_ = SidebarSection::RecentProjects;
     }
-
-    PushPrimaryButtonColors();
-    if (ImGui::Button("+ New Bot Project", ImVec2(154.0f, 32.0f))) {
-        OpenNewProjectModal(core::ProjectTemplateKind::EmptyArena);
+    if (ui::HubNavItem("##nav_templates", "Starter Templates", active_section_ == SidebarSection::StarterTemplates)) {
+        active_section_ = SidebarSection::StarterTemplates;
+        scroll_to_templates_ = true;
     }
-    PopPrimaryButtonColors();
+    if (ui::HubNavItem("##nav_settings", "Settings", active_section_ == SidebarSection::Settings)) {
+        active_section_ = SidebarSection::Settings;
+    }
+    if (ui::HubNavItem("##nav_docs", "Docs & Tutorials", active_section_ == SidebarSection::Docs)) {
+        active_section_ = SidebarSection::Docs;
+    }
+    ImGui::PopStyleVar();
 
-    ImGui::SameLine();
-    if (ImGui::Button("Open Folder...", ImVec2(138.0f, 32.0f))) {
+    // Bottom Action Buttons (.hub-footer-btns { gap: 6px; padding-top: 10px } — lines 474, 1080-1084)
+    const float btn_h = ui::MeasureText(ui::TextVariant::Control, "+ New Project").y + 10.0f;
+    constexpr float kBtnGap = 6.0f;
+    constexpr float kTopPad = 10.0f;
+    constexpr float kBottomPad = 12.0f;
+    const float footer_total_h = kTopPad + 3.0f * btn_h + 2.0f * kBtnGap + kBottomPad;
+
+    const float sep_local_y = std::max(ImGui::GetCursorPosY() + 10.0f,
+                                       ImGui::GetWindowHeight() - footer_total_h);
+    ImGui::SetCursorPosY(sep_local_y);
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 sep_pos = ImGui::GetCursorScreenPos();
+    const float inner_w = ImGui::GetContentRegionAvail().x;
+    dl->AddLine(sep_pos, ImVec2(sep_pos.x + inner_w, sep_pos.y), ui::ToImU32(ui::tokens::Border), 1.0f);
+
+    ImGui::SetCursorPosY(sep_local_y + kTopPad);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, kBtnGap));
+
+    if (ui::Button("+ New Project", {.variant = ui::ButtonVariant::Primary, .width = -1.0f})) {
+        OpenNewProjectModal(core::ProjectTemplateKind::StarterRcPlane);
+    }
+    if (ui::Button("Open Folder...", {.variant = ui::ButtonVariant::Secondary, .width = -1.0f})) {
         TriggerNativeFolderDialog(window, DialogKind::OpenExistingProjectDir, config_.DefaultProjectsDir());
     }
-
-    ImGui::Spacing();
-
-    const auto& recents = config_.RecentProjects();
-    if (recents.empty()) {
-        // First-launch empty state cards
-        ImGui::Spacing();
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, ThemeTokens::BgCanvas);
-        if (ImGui::BeginChild("##EmptyWelcomeState", ImVec2(avail_w, 330.0f), ImGuiChildFlags_Borders)) {
-            ImGui::SetCursorPos(ImVec2(28.0f, 28.0f));
-            ImGui::BeginGroup();
-
-            ImGui::PushFont(fonts.ui_heading);
-            ImGui::TextUnformatted("Welcome to Autobot Lab");
-            ImGui::PopFont();
-            ImGui::TextColored(
-                ThemeTokens::TextMuted,
-                "Import a 3D .glb robot, attach motor-agnostic forces & sensors with symmetry,\n"
-                "wire a UE4-style neural network Blueprint, and train across CPU threads.");
-
-            ImGui::Dummy(ImVec2(0.0f, 16.0f));
-
-            const float card_w = std::max(180.0f, (avail_w - 84.0f) * 0.5f);
-            ImGui::PushStyleColor(ImGuiCol_ChildBg, ThemeTokens::BgPanel);
-
-            if (ImGui::BeginChild("##CardCreateFirst", ImVec2(card_w, 155.0f), ImGuiChildFlags_Borders)) {
-                ImGui::SetCursorPos(ImVec2(16.0f, 14.0f));
-                ImGui::BeginGroup();
-                ImGui::TextColored(ThemeTokens::AccentBlue, "NEW ROBOT SCENE");
-                ImGui::TextUnformatted("Create a Blank Bot Project");
-                ImGui::Spacing();
-                ImGui::TextDisabled("Start with a clean 3D terrain arena and\nimport your own .glb model.");
-                ImGui::Dummy(ImVec2(0.0f, 10.0f));
-                PushPrimaryButtonColors();
-                if (ImGui::Button("Create New Bot", ImVec2(card_w - 32.0f, 30.0f))) {
-                    OpenNewProjectModal(core::ProjectTemplateKind::BlankImportGlb);
-                }
-                PopPrimaryButtonColors();
-                ImGui::EndGroup();
-            }
-            ImGui::EndChild();
-
-            ImGui::SameLine(0.0f, 16.0f);
-
-            if (ImGui::BeginChild("##CardStarterPlane", ImVec2(card_w, 155.0f), ImGuiChildFlags_Borders)) {
-                ImGui::SetCursorPos(ImVec2(16.0f, 14.0f));
-                ImGui::BeginGroup();
-                ImGui::TextColored(ThemeTokens::AccentGreen, "STARTER TEMPLATE");
-                ImGui::TextUnformatted("RC Plane Valley Course");
-                ImGui::Spacing();
-                ImGui::TextDisabled("Pre-rigged RC plane with 1 Thruster,\n3 Wing Hinges, RayFan & wind corridor.");
-                ImGui::Dummy(ImVec2(0.0f, 10.0f));
-                if (ImGui::Button("Try Starter Course", ImVec2(card_w - 32.0f, 30.0f))) {
-                    OpenNewProjectModal(core::ProjectTemplateKind::StarterRcPlane);
-                }
-                ImGui::EndGroup();
-            }
-            ImGui::EndChild();
-
-            ImGui::PopStyleColor();
-            ImGui::EndGroup();
-        }
-        ImGui::EndChild();
-        ImGui::PopStyleColor();
-        return;
+    if (ui::Button("Import .alab Package", {.variant = ui::ButtonVariant::Secondary, .width = -1.0f})) {
+        TriggerNativeFileDialog(window, DialogKind::ImportAlabPackage, true);
     }
 
-    // Search Filter Bar
-    ImGui::SetNextItemWidth(avail_w);
-    ImGui::InputTextWithHint("##RecentSearch", "Search recent bot projects by name, summary, or path...",
-                             search_buf_.data(), search_buf_.size());
-    ImGui::Spacing();
+    ImGui::PopStyleVar();
+}
 
-    // Scrollable Recent Projects List
+void WelcomePanel::RenderProjectsAndTemplatesMain(
+    SDL_Window* window,
+    std::optional<core::ProjectData>& out_opened) {
+    const float avail_w = ImGui::GetContentRegionAvail().x;
+
+    // 1. .hub-top Header Row (lines 1087-1100)
+    const ImVec2 top_start = ImGui::GetCursorScreenPos();
+    ImGui::BeginGroup();
+    ui::Text(ui::TextVariant::HeadingLg, "Recent Projects (1 Project = 1 Scene)");
+    ImGui::Dummy(ImVec2(0.0f, 2.0f));
+    ui::Text(ui::TextVariant::Label, ui::TextTone::Secondary,
+             "Native C++20 libmujoco · CPU-First PyTorch PPO/SAC");
+    ImGui::EndGroup();
+
+    static constexpr std::array<std::string_view, 3> kFilters = {"All", "Local", "Imported"};
+    float filter_bar_w = 8.0f;
+    for (const auto& f : kFilters) {
+        filter_bar_w += ui::MeasureText(ui::TextVariant::Control, f).x + 18.0f;
+    }
+    constexpr float kSearchW = 195.0f;
+    const float right_controls_w = kSearchW + 8.0f + filter_bar_w;
+    const float left_title_w = ui::MeasureText(ui::TextVariant::HeadingLg, "Recent Projects (1 Project = 1 Scene)").x;
+
+    if (avail_w > left_title_w + right_controls_w + 24.0f) {
+        ImGui::SetCursorScreenPos(ImVec2(top_start.x + avail_w - right_controls_w, top_start.y + 4.0f));
+    } else {
+        ImGui::Dummy(ImVec2(0.0f, 8.0f));
+    }
+
+    ui::SearchInput("##hub_search", "Search projects...", search_buf_.data(), search_buf_.size(), kSearchW);
+    ImGui::SameLine(0.0f, 8.0f);
+    ui::FilterPills("hub_filter_pills", kFilters, &hub_filter_idx_);
+
+    ImGui::Dummy(ImVec2(0.0f, 14.0f));
+
+    // 2. 3-Column .proj-grid (lines 484-519, 1102-1189)
+    constexpr float kGridGap = 12.0f;
+    const int cols = (avail_w >= 660.0f) ? 3 : ((avail_w >= 430.0f) ? 2 : 1);
+    const float card_w = std::floor((avail_w - kGridGap * static_cast<float>(cols - 1)) / static_cast<float>(cols));
+
+    const auto& recents = config_.RecentProjects();
     const std::string_view query(search_buf_.data());
     std::string pending_remove_dir;
 
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, ThemeTokens::BgCanvas);
-    if (ImGui::BeginChild("##RecentProjectsList", ImVec2(avail_w, -16.0f), ImGuiChildFlags_Borders)) {
-        ImGui::SetCursorPos(ImVec2(10.0f, 10.0f));
-        ImGui::BeginGroup();
+    int grid_slot = 0;
+    auto advance_grid_slot = [&]() {
+        ++grid_slot;
+        if (grid_slot % cols != 0) {
+            ImGui::SameLine(0.0f, kGridGap);
+        } else {
+            ImGui::Dummy(ImVec2(0.0f, kGridGap));
+        }
+    };
 
-        const float row_w = avail_w - 24.0f;
-        int shown_count = 0;
-
-        for (size_t idx = 0; idx < recents.size(); ++idx) {
-            const auto& entry = recents[idx];
-            if (!ContainsCaseInsensitive(entry.name, query) &&
-                !ContainsCaseInsensitive(entry.project_dir, query) &&
-                !ContainsCaseInsensitive(entry.bot_summary, query)) {
-                continue;
-            }
-            ++shown_count;
-
-            ImGui::PushID(static_cast<int>(idx));
-            ImGui::PushStyleColor(ImGuiCol_ChildBg, ThemeTokens::BgPanel);
-
-            if (ImGui::BeginChild("##RecentCard", ImVec2(row_w, 66.0f), ImGuiChildFlags_Borders)) {
-                ImDrawList* dl = ImGui::GetWindowDrawList();
-                const ImVec2 win_pos = ImGui::GetWindowPos();
-
-                // Left Thumbnail / Initials Tile (52 x 44)
-                const ImVec2 tile_min(win_pos.x + 12.0f, win_pos.y + 11.0f);
-                const ImVec2 tile_max(tile_min.x + 52.0f, tile_min.y + 44.0f);
-                const ImU32 tile_col = entry.exists_on_disk
-                    ? ImGui::ColorConvertFloat4ToU32(ImVec4(0.16f, 0.28f, 0.48f, 1.0f))
-                    : ImGui::ColorConvertFloat4ToU32(ImVec4(0.24f, 0.22f, 0.24f, 1.0f));
-                dl->AddRectFilled(tile_min, tile_max, tile_col, 5.0f);
-
-                const std::string initials = MakeInitials(entry.name);
-                const ImVec2 init_sz = ImGui::CalcTextSize(initials.c_str());
-                dl->AddText(
-                    ImVec2(tile_min.x + (52.0f - init_sz.x) * 0.5f,
-                           tile_min.y + (44.0f - init_sz.y) * 0.5f),
-                    ImGui::ColorConvertFloat4ToU32(ThemeTokens::TextPrimary),
-                    initials.c_str());
-
-                // Project Name + Rig Summary
-                ImGui::SetCursorPos(ImVec2(76.0f, 11.0f));
-                ImGui::TextUnformatted(entry.name.c_str());
-                ImGui::SameLine();
-                if (entry.exists_on_disk) {
-                    ImGui::TextColored(ThemeTokens::AccentCyan, "  %s", entry.bot_summary.c_str());
-                } else {
-                    ImGui::TextColored(ThemeTokens::AccentDanger, "  [Missing on disk]");
-                }
-
-                // Path + Relative Time
-                ImGui::SetCursorPos(ImVec2(76.0f, 35.0f));
-                ImGui::PushFont(fonts.mono);
-                ImGui::TextDisabled("%s", entry.project_dir.c_str());
-                ImGui::PopFont();
-
-                // Right-side Quick Actions
-                const std::string rel_time = entry.RelativeTimeLabel();
-                const float right_block_w = 215.0f;
-                ImGui::SetCursorPos(ImVec2(std::max(320.0f, row_w - right_block_w), 19.0f));
-
-                ImGui::TextDisabled("%s", rel_time.c_str());
-                ImGui::SameLine();
-
-                ImGui::BeginDisabled(!entry.exists_on_disk);
-                if (ImGui::SmallButton("Open")) {
-                    TryOpenProjectDirectory(entry.project_dir, out_opened);
-                }
-                ImGui::EndDisabled();
-
-                ImGui::SameLine();
-                if (ImGui::SmallButton("Reveal")) {
-                    const std::string url = "file://" + entry.project_dir;
-                    SDL_OpenURL(url.c_str());
-                }
-
-                ImGui::SameLine();
-                if (ImGui::SmallButton("X")) {
-                    pending_remove_dir = entry.project_dir;
-                }
-            }
-            ImGui::EndChild();
-            ImGui::PopStyleColor();
-            ImGui::PopID();
+    for (size_t i = 0; i < recents.size(); ++i) {
+        const auto& entry = recents[i];
+        if (hub_filter_idx_ == 1 && entry.is_imported) continue;
+        if (hub_filter_idx_ == 2 && !entry.is_imported) continue;
+        if (!ContainsCaseInsensitive(entry.name, query) &&
+            !ContainsCaseInsensitive(entry.bot_summary, query) &&
+            !ContainsCaseInsensitive(entry.project_dir, query)) {
+            continue;
         }
 
-        if (shown_count == 0) {
-            ImGui::Spacing();
-            ImGui::TextDisabled("No recent projects match \"%s\".", search_buf_.data());
+        std::string status_txt = "READY";
+        ui::ChipTone status_tone = ui::ChipTone::Green;
+        if (!entry.exists_on_disk) {
+            status_txt = "MISSING";
+            status_tone = ui::ChipTone::Red;
+        } else if (entry.template_id == "empty_arena" || entry.template_id == "blank_import_glb") {
+            status_txt = "DRAFT";
+            status_tone = ui::ChipTone::Neutral;
+        } else if (entry.template_id == "ground_rover_maze") {
+            status_txt = "LiDAR [16]";
+            status_tone = ui::ChipTone::Teal;
+        } else if (entry.is_imported) {
+            status_txt = ".alab";
+            status_tone = ui::ChipTone::Amber;
         }
 
-        ImGui::EndGroup();
+        std::vector<ui::ProjectCardChip> chips;
+        if (entry.is_imported) {
+            chips.push_back({".alab", ui::ChipTone::Neutral});
+        }
+        chips.push_back({std::to_string(entry.parallel_forks) + " Forks", ui::ChipTone::Blue});
+        chips.push_back({entry.rl_algo, ui::ChipTone::Neutral});
+        chips.push_back({entry.RelativeTimeLabel(), ui::ChipTone::Neutral});
+
+        const std::string card_id = "recent_card_" + std::to_string(i);
+        const bool clicked = ui::ProjectCard(card_id.c_str(), ui::ProjectCardProps{
+            .title = entry.name,
+            .description = entry.bot_summary,
+            .status_chip_text = status_txt,
+            .status_chip_tone = status_tone,
+            .thumb_kind = ResolveThumbKind(entry),
+            .meta_chips = chips,
+            .width = card_w,
+        });
+
+        if (clicked) {
+            if (entry.exists_on_disk) {
+                TryOpenProjectDirectory(entry.project_dir, entry.is_imported, out_opened);
+            } else {
+                banner_error_ = "Project folder missing on disk: " + entry.project_dir;
+            }
+        }
+
+        // Right-click context menu on each card (Open, Reveal in OS File Manager, Remove)
+        const std::string popup_id = "recent_ctx_" + std::to_string(i);
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+            ImGui::OpenPopup(popup_id.c_str());
+        }
+        if (ImGui::BeginPopup(popup_id.c_str())) {
+            if (entry.exists_on_disk && ImGui::MenuItem("Open Project")) {
+                TryOpenProjectDirectory(entry.project_dir, entry.is_imported, out_opened);
+            }
+            if (ImGui::MenuItem("Reveal in Finder / Explorer")) {
+                const std::string url = "file://" + entry.project_dir;
+                SDL_OpenURL(url.c_str());
+            }
+            ImGui::Separator();
+            if (ImGui::MenuItem("Remove from Recent")) {
+                pending_remove_dir = entry.project_dir;
+            }
+            ImGui::EndPopup();
+        }
+
+        advance_grid_slot();
     }
-    ImGui::EndChild();
-    ImGui::PopStyleColor();
+
+    // Two dashed action cards inside .proj-grid (lines 1178-1188, matching 210px ProjectCard height)
+    if (ui::DashedActionCard(
+            "##dashed_create_new",
+            ImVec2(card_w, 210.0f),
+            "+",
+            ui::tokens::Accent,
+            "+ Create New Project from Template",
+            "Initialize 1-scene project folder")) {
+        OpenNewProjectModal(core::ProjectTemplateKind::StarterRcPlane);
+    }
+    advance_grid_slot();
+
+    if (ui::DashedActionCard(
+            "##dashed_import_alab",
+            ImVec2(card_w, 210.0f),
+            "v",
+            ui::tokens::NodeInputsPin,
+            "Import .alab Project",
+            "Unpack portable archive via miniz")) {
+        TriggerNativeFileDialog(window, DialogKind::ImportAlabPackage, true);
+    }
+    if (grid_slot % cols != 0) {
+        ImGui::NewLine();
+    }
 
     if (!pending_remove_dir.empty()) {
         config_.RemoveRecentProject(pending_remove_dir);
     }
-}
 
-void WelcomePanel::RenderTemplatesTab(const StudioFonts& fonts) {
-    const float avail_w = ImGui::GetContentRegionAvail().x - 24.0f;
+    ImGui::Dummy(ImVec2(0.0f, 20.0f));
 
-    ImGui::PushFont(fonts.ui_heading);
-    ImGui::TextUnformatted("Starter Templates");
-    ImGui::PopFont();
-    ImGui::TextDisabled("Each template creates a self-contained 1-scene project folder on disk.");
-    ImGui::Spacing();
+    // 3. Starter Templates Section (.tpl-grid — lines 1191-1196)
+    if (scroll_to_templates_) {
+        ImGui::SetScrollHereY(0.15f);
+        scroll_to_templates_ = false;
+    }
 
-    auto draw_template_row = [&](const char* title,
-                                 const char* tag,
-                                 ImVec4 tag_col,
-                                 const char* desc,
-                                 core::ProjectTemplateKind kind) {
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, ThemeTokens::BgCanvas);
-        if (ImGui::BeginChild(title, ImVec2(avail_w, 96.0f), ImGuiChildFlags_Borders)) {
-            ImGui::SetCursorPos(ImVec2(16.0f, 14.0f));
-            ImGui::BeginGroup();
-            ImGui::TextColored(tag_col, "[%s]", tag);
-            ImGui::SameLine();
-            ImGui::TextUnformatted(title);
-            ImGui::Spacing();
-            ImGui::TextDisabled("%s", desc);
-            ImGui::EndGroup();
+    ui::Text(ui::TextVariant::CardTitle, "Starter Templates");
+    ImGui::Dummy(ImVec2(0.0f, 8.0f));
 
-            ImGui::SetCursorPos(ImVec2(avail_w - 154.0f, 32.0f));
-            PushPrimaryButtonColors();
-            const std::string btn = std::string("Use Template##") + title;
-            if (ImGui::Button(btn.c_str(), ImVec2(134.0f, 32.0f))) {
-                OpenNewProjectModal(kind);
-            }
-            PopPrimaryButtonColors();
-        }
-        ImGui::EndChild();
-        ImGui::PopStyleColor();
-        ImGui::Spacing();
+    struct StarterTplSpec {
+        const char* id;
+        const char* title;
+        const char* desc;
+        core::ProjectTemplateKind kind;
     };
+    static constexpr std::array<StarterTplSpec, 3> kStarterTemplates = {{
+        {"tpl_aerial_rc",
+         "Aerial RC Flight",
+         "Pre-rigged plane .glb with 1 Thruster, 3 Wing Hinges, and aerodynamic drag callback.",
+         core::ProjectTemplateKind::StarterRcPlane},
+        {"tpl_ground_rover",
+         "Ground Rover Maze",
+         "Differential-drive chassis with RayFan LiDAR and cylinder obstacle course.",
+         core::ProjectTemplateKind::GroundRoverMaze},
+        {"tpl_blank_scene",
+         "Blank 1-Scene Project",
+         "Flat terrain with Spawn A, Goal B, and empty actuator/sensor slots.",
+         core::ProjectTemplateKind::EmptyArena},
+    }};
 
-    draw_template_row(
-        "Starter RC Plane Valley Course",
-        "RECOMMENDED DEMO",
-        ThemeTokens::AccentGreen,
-        "Sculpted canyon heightfield, crosswind gusts, A-to-B Trigger Zones, 1 Thruster, 3 Wing Hinges & Nose RayFan.",
-        core::ProjectTemplateKind::StarterRcPlane);
+    for (size_t t = 0; t < kStarterTemplates.size(); ++t) {
+        if (t > 0 && static_cast<int>(t) % cols != 0) {
+            ImGui::SameLine(0.0f, kGridGap);
+        } else if (t > 0) {
+            ImGui::Dummy(ImVec2(0.0f, kGridGap));
+        }
 
-    draw_template_row(
-        "Blank Terrain + Import .glb Model",
-        "CUSTOM ROBOT",
-        ThemeTokens::AccentBlue,
-        "Flat 128x128 heightfield ready to import your own single-mesh or hierarchical .glb robot.",
-        core::ProjectTemplateKind::BlankImportGlb);
+        if (ui::TemplateCard(
+                kStarterTemplates[t].id,
+                kStarterTemplates[t].title,
+                kStarterTemplates[t].desc,
+                card_w)) {
+            OpenNewProjectModal(kStarterTemplates[t].kind);
+        }
+    }
 
-    draw_template_row(
-        "Empty Physics Arena",
-        "MINIMAL",
-        ThemeTokens::AccentCyan,
-        "Clean flat arena with Spawn Point A and Goal Zone B for building test courses from scratch.",
-        core::ProjectTemplateKind::EmptyArena);
+    ImGui::Dummy(ImVec2(0.0f, 16.0f));
 }
 
-void WelcomePanel::RenderPythonEnvTab(SDL_Window* window, const StudioFonts& fonts) {
-    const float avail_w = ImGui::GetContentRegionAvail().x - 24.0f;
+void WelcomePanel::RenderSettingsMain(SDL_Window* window, std::string_view gpu_driver) {
+    ui::Text(ui::TextVariant::HeadingLg, "Global Software, Packages & Workspace");
+    ImGui::Dummy(ImVec2(0.0f, 3.0f));
+    ui::Text(ui::TextVariant::Label, ui::TextTone::Secondary,
+             "Manage Python RL dependencies, native physics/GPU runtime status, and default project directories.");
+    ImGui::Dummy(ImVec2(0.0f, 14.0f));
 
-    ImGui::PushFont(fonts.ui_heading);
-    ImGui::TextUnformatted("Python Trainer & Hardware Environment");
-    ImGui::PopFont();
-    ImGui::TextDisabled("Autobot Lab runs physics natively in C++ and RL training in a crash-isolated Python worker.");
-    ImGui::Spacing();
-
+    // Card 1: Python & RL Packages
     const auto& py = config_.PythonStatus();
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, ThemeTokens::BgCanvas);
-    if (ImGui::BeginChild("##EnvStatusCard", ImVec2(avail_w, 138.0f), ImGuiChildFlags_Borders)) {
-        ImGui::SetCursorPos(ImVec2(16.0f, 14.0f));
-        ImGui::BeginGroup();
-
-        const ImVec4 status_col = (py.python_found && py.torch_found)
-            ? ThemeTokens::AccentGreen
-            : (py.python_found ? ThemeTokens::AccentAmber : ThemeTokens::AccentDanger);
-
-        ImGui::TextColored(status_col, "%s", py.SummaryLabel().c_str());
-        ImGui::PushFont(fonts.mono);
-        ImGui::TextDisabled("Interpreter: %s",
-                            py.executable_path.empty() ? "(none detected)" : py.executable_path.c_str());
-        ImGui::PopFont();
-        ImGui::Spacing();
-        ImGui::Text("CPU Hardware: %u Logical Cores  ->  Default Parallel Instances: %u (reserves 2 cores for 60 FPS UI)",
-                    build_info_.logical_cpu_cores,
-                    build_info_.recommended_instances);
-
-        ImGui::Spacing();
-        if (ImGui::Button("Re-Check Python Environment")) {
-            config_.ProbePythonEnvironment();
+    ui::CardBox("hub_python_card", "Python & RL Packages", [&] {
+        // Package status chips
+        if (py.python_found) {
+            ui::Chip("Python " + py.version_string, ui::ChipTone::Green);
+        } else {
+            ui::Chip("Python 3: Missing", ui::ChipTone::Red);
         }
-        ImGui::EndGroup();
-    }
-    ImGui::EndChild();
-    ImGui::PopStyleColor();
+        ImGui::SameLine(0.0f, 6.0f);
+        ui::Chip(py.torch_found ? "torch: Ready" : "torch: Missing",
+                 py.torch_found ? ui::ChipTone::Green : ui::ChipTone::Amber);
+        ImGui::SameLine(0.0f, 6.0f);
+        ui::Chip(py.numpy_found ? "numpy: Ready" : "numpy: Missing",
+                 py.numpy_found ? ui::ChipTone::Green : ui::ChipTone::Amber);
+        ImGui::SameLine(0.0f, 6.0f);
+        ui::Chip(py.onnx_found ? "onnx: Ready" : "onnx: Optional",
+                 py.onnx_found ? ui::ChipTone::Teal : ui::ChipTone::Neutral);
 
-    ImGui::Spacing();
-    ImGui::TextUnformatted("Custom Python Executable (optional .venv / Conda override):");
-    ImGui::SetNextItemWidth(avail_w - 190.0f);
-    ImGui::InputTextWithHint("##CustomPyInput", "/path/to/.venv/bin/python3",
-                             custom_python_buf_.data(), custom_python_buf_.size());
-    ImGui::SameLine();
-    if (ImGui::Button("Browse...##Py", ImVec2(88.0f, 0.0f))) {
-        TriggerNativePythonFileDialog(window);
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Apply##Py", ImVec2(86.0f, 0.0f))) {
-        config_.SetCustomPythonPath(custom_python_buf_.data());
-    }
+        ImGui::Dummy(ImVec2(0.0f, 8.0f));
+        ui::PropertyValue(
+            "Active Interpreter",
+            py.executable_path.empty() ? "(not detected)" : py.executable_path);
 
-    ImGui::Spacing();
-    ImGui::TextUnformatted("Default Projects Directory:");
-    ImGui::SetNextItemWidth(avail_w - 190.0f);
-    ImGui::InputText("##DefaultProjDir", default_projects_buf_.data(), default_projects_buf_.size());
-    ImGui::SameLine();
-    if (ImGui::Button("Browse...##Dir", ImVec2(88.0f, 0.0f))) {
-        TriggerNativeFolderDialog(window, DialogKind::ChooseDefaultProjectsDir, default_projects_buf_.data());
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Save##Dir", ImVec2(86.0f, 0.0f))) {
-        config_.SetDefaultProjectsDir(default_projects_buf_.data());
+        if (!py.torch_found || !py.numpy_found) {
+            ImGui::Dummy(ImVec2(0.0f, 4.0f));
+            ui::PropertyValue(
+                "Install Required Packages",
+                "pip install torch numpy onnx",
+                ui::tokens::Warning);
+        }
+
+        ImGui::Dummy(ImVec2(0.0f, 8.0f));
+        ui::Text(ui::TextVariant::Label, "Custom Python / Virtualenv Executable (optional)");
+        ImGui::Dummy(ImVec2(0.0f, 4.0f));
+        ui::SearchInput("##custom_py_path", "/path/to/.venv/bin/python3",
+                        custom_python_buf_.data(), custom_python_buf_.size(), 360.0f);
+        ImGui::SameLine(0.0f, 6.0f);
+        if (ui::Button("Browse...##py", {.size = ui::ButtonSize::Sm})) {
+            TriggerNativeFileDialog(window, DialogKind::ChoosePythonExecutable, false);
+        }
+        ImGui::SameLine(0.0f, 6.0f);
+        if (ui::Button("Apply & Scan", {.variant = ui::ButtonVariant::Primary, .size = ui::ButtonSize::Sm})) {
+            config_.SetCustomPythonPath(custom_python_buf_.data());
+            toast_.Show("Scanned Python packages");
+        }
+        ImGui::SameLine(0.0f, 6.0f);
+        if (ui::Button("Auto-Detect", {.size = ui::ButtonSize::Sm})) {
+            CopyStringToBuffer("", custom_python_buf_);
+            config_.SetCustomPythonPath("");
+            toast_.Show("Reset to automatic Python discovery");
+        }
+    });
+
+    ImGui::Dummy(ImVec2(0.0f, 10.0f));
+
+    // Card 2: Native Physics & Graphics Runtime
+    ui::CardBox("hub_toolchain_card", "Native Engine & Compute Toolchain", [&] {
+        ui::PropertyValue("Physics Core", "Native C++20 libmujoco (Headless Multi-Threaded)", ui::tokens::TextPrimary);
+        ImGui::Dummy(ImVec2(0.0f, 4.0f));
+        ui::PropertyValue("Graphics RHI (SDL3 GPU)", std::string(gpu_driver), ui::tokens::Success);
+        ImGui::Dummy(ImVec2(0.0f, 4.0f));
+        ui::PropertyValue(
+            "Host CPU Parallelism",
+            std::to_string(build_info_.logical_cpu_cores) + " Logical Cores (" +
+                std::to_string(build_info_.recommended_instances) + " Default Training Forks)",
+            ui::tokens::AccentHover);
+        ImGui::Dummy(ImVec2(0.0f, 4.0f));
+        ui::PropertyValue("Portable Archive Format", ".alab (miniz single-file package)");
+    });
+
+    ImGui::Dummy(ImVec2(0.0f, 10.0f));
+
+    // Card 3: Workspace & Storage Paths
+    ui::CardBox("hub_workspace_card", "Workspace & Storage Paths", [&] {
+        ui::Text(ui::TextVariant::Label, "Default Projects Directory");
+        ImGui::Dummy(ImVec2(0.0f, 4.0f));
+        ui::SearchInput("##default_proj_dir", "~/AutobotLabProjects",
+                        default_projects_buf_.data(), default_projects_buf_.size(), 360.0f);
+        ImGui::SameLine(0.0f, 6.0f);
+        if (ui::Button("Browse...##projdir", {.size = ui::ButtonSize::Sm})) {
+            TriggerNativeFolderDialog(window, DialogKind::ChooseDefaultProjectsDir, default_projects_buf_.data());
+        }
+        ImGui::SameLine(0.0f, 6.0f);
+        if (ui::Button("Save Path", {.variant = ui::ButtonVariant::Primary, .size = ui::ButtonSize::Sm})) {
+            config_.SetDefaultProjectsDir(default_projects_buf_.data());
+            toast_.Show("Saved default projects directory");
+        }
+
+        ImGui::Dummy(ImVec2(0.0f, 8.0f));
+        ui::PropertyValue("Recent Projects Index", config_.ConfigFilePath().string());
+        ImGui::Dummy(ImVec2(0.0f, 6.0f));
+        if (ui::Button("Prune Missing Recent Projects", {.size = ui::ButtonSize::Sm})) {
+            const size_t removed = config_.PruneMissingRecentProjects();
+            toast_.Show("Removed " + std::to_string(removed) + " missing project entries");
+        }
+    });
+}
+
+void WelcomePanel::RenderDocsMain() {
+    ui::Text(ui::TextVariant::HeadingLg, "Architecture & Design Specifications");
+    ImGui::Dummy(ImVec2(0.0f, 2.0f));
+    ui::Text(ui::TextVariant::Label, ui::TextTone::Secondary,
+             "Local specification files governing the native C++20 physics core, UI design system, and PyTorch RL trainer.");
+    ImGui::Dummy(ImVec2(0.0f, 14.0f));
+
+    const float avail_w = ImGui::GetContentRegionAvail().x;
+    struct DocItem {
+        const char* id;
+        const char* title;
+        const char* desc;
+        const char* rel_path;
+    };
+    static constexpr std::array<DocItem, 4> kDocs = {{
+        {"doc_arch", "ai/ARCHITECTURE.md",
+         "Master system specification: C++20 libmujoco core, SDL3 Metal/Vulkan RHI, Shared Memory IPC, and milestones.",
+         "ai/ARCHITECTURE.md"},
+        {"doc_ctx", "ai/CONTEXT.md",
+         "Settled architectural decisions, mjsSite off-center wrench math, aerodynamics, and batched PPO loss.",
+         "ai/CONTEXT.md"},
+        {"doc_ui", "ai/UI_UX_SPEC.md",
+         "Authoritative mapping of design tokens, UE4 Slate components, precision rigging, and Blueprint feature pins.",
+         "ai/UI_UX_SPEC.md"},
+        {"doc_html", "docs/design/studio-ui-project.html",
+         "Interactive 7-frame HTML visual prototype & Design Tokens gallery.",
+         "docs/design/studio-ui-project.html"},
+    }};
+
+    for (const auto& d : kDocs) {
+        if (ui::TemplateCard(d.id, d.title, d.desc, avail_w)) {
+            std::error_code ec;
+            const auto abs_path = std::filesystem::weakly_canonical(d.rel_path, ec);
+            if (!ec && std::filesystem::exists(abs_path, ec)) {
+                const std::string url = "file://" + abs_path.string();
+                SDL_OpenURL(url.c_str());
+            }
+            toast_.Show(std::string("Opened ") + d.rel_path);
+        }
+        ImGui::Dummy(ImVec2(0.0f, 10.0f));
     }
 }
 
 void WelcomePanel::RenderNewProjectModal(
     SDL_Window* window,
-    const StudioFonts& fonts,
     std::optional<core::ProjectData>& out_opened) {
-    if (request_open_new_modal_) {
-        ImGui::OpenPopup("Create New Bot Project");
-        request_open_new_modal_ = false;
+    if (!new_modal_open_) {
+        return;
     }
 
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(580.0f, 415.0f), ImGuiCond_Appearing);
+    ui::ModalCard(
+        "Create New Project",
+        "Create New 1-Scene Project",
+        &new_modal_open_,
+        540.0f,
+        [&] {
+            ui::Text(ui::TextVariant::CardTitle, "1. Project Identity & Folder");
+            ImGui::Dummy(ImVec2(0.0f, 6.0f));
 
-    if (ImGui::BeginPopupModal("Create New Bot Project", nullptr, ImGuiWindowFlags_NoResize)) {
-        ImGui::TextUnformatted("Project Name:");
-        ImGui::SetNextItemWidth(-1.0f);
-        ImGui::InputText("##NewProjName", new_project_name_.data(), new_project_name_.size());
+            ui::Text(ui::TextVariant::Label, "Project Name");
+            ImGui::Dummy(ImVec2(0.0f, 3.0f));
+            ui::SearchInput("##new_proj_name", "RC_Plane_Forest_A_to_B",
+                            new_project_name_.data(), new_project_name_.size(), -1.0f);
 
-        ImGui::Spacing();
-        ImGui::TextUnformatted("Save Location (Parent Folder):");
-        ImGui::SetNextItemWidth(-102.0f);
-        ImGui::InputText("##NewProjParent", new_project_parent_.data(), new_project_parent_.size());
-        ImGui::SameLine();
-        if (ImGui::Button("Browse...", ImVec2(94.0f, 0.0f))) {
-            TriggerNativeFolderDialog(window, DialogKind::ChooseNewProjectParentDir, new_project_parent_.data());
-        }
-
-        const std::string slug = SanitizeProjectFolderSlug(new_project_name_.data());
-        const std::filesystem::path full_target =
-            std::filesystem::path(new_project_parent_.data()) / (slug.empty() ? "Untitled_Bot" : slug);
-
-        ImGui::PushFont(fonts.mono);
-        ImGui::TextDisabled("Folder: %s", full_target.string().c_str());
-        ImGui::PopFont();
-
-        ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
-        ImGui::TextUnformatted("Starting Setup:");
-
-        auto radio_option = [&](const char* label, core::ProjectTemplateKind kind) {
-            if (ImGui::RadioButton(label, new_project_template_ == kind)) {
-                new_project_template_ = kind;
+            ImGui::Dummy(ImVec2(0.0f, 8.0f));
+            ui::Text(ui::TextVariant::Label, "Parent Directory");
+            ImGui::Dummy(ImVec2(0.0f, 3.0f));
+            ui::SearchInput("##new_proj_parent", "~/AutobotLabProjects",
+                            new_project_parent_.data(), new_project_parent_.size(), 412.0f);
+            ImGui::SameLine(0.0f, 6.0f);
+            if (ui::Button("Browse...##modal_dir", {.size = ui::ButtonSize::Sm, .width = 88.0f})) {
+                TriggerNativeFolderDialog(window, DialogKind::ChooseNewProjectParentDir, new_project_parent_.data());
             }
-        };
 
-        radio_option("Starter RC Plane Course (1 Thruster, 3 Wing Hinges, RayFan, valley wind)",
-                     core::ProjectTemplateKind::StarterRcPlane);
-        radio_option("Blank Terrain + Import .glb Robot",
-                     core::ProjectTemplateKind::BlankImportGlb);
-        radio_option("Empty Physics Arena (Spawn A + Goal B)",
-                     core::ProjectTemplateKind::EmptyArena);
+            const std::string slug = SanitizeProjectFolderSlug(new_project_name_.data());
+            const std::filesystem::path target_dir =
+                std::filesystem::path(new_project_parent_.data()) / (slug.empty() ? "Untitled_Bot" : slug);
+            ImGui::Dummy(ImVec2(0.0f, 4.0f));
+            ui::KeyValueReadout("Target:", target_dir.string(), ui::tokens::NodeInputsPin);
 
-        if (!modal_error_.empty()) {
-            ImGui::Spacing();
-            ImGui::TextColored(ThemeTokens::AccentDanger, "%s", modal_error_.c_str());
-        }
+            ImGui::Dummy(ImVec2(0.0f, 12.0f));
+            ui::Text(ui::TextVariant::CardTitle, "2. Starter Template");
+            ImGui::Dummy(ImVec2(0.0f, 6.0f));
 
-        ImGui::SetCursorPosY(ImGui::GetWindowHeight() - 48.0f);
-        ImGui::Separator();
-        ImGui::Spacing();
+            static constexpr std::array<std::string_view, 3> kTplTabs = {
+                "Aerial RC Flight",
+                "Ground Rover Maze",
+                "Blank 1-Scene Project",
+            };
+            ui::FilterPills("modal_tpl_pills", kTplTabs, &new_template_idx_);
 
-        const float right_x = ImGui::GetWindowWidth() - 236.0f;
-        ImGui::SetCursorPosX(right_x);
-
-        if (ImGui::Button("Cancel", ImVec2(104.0f, 30.0f))) {
-            modal_error_.clear();
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::SameLine();
-
-        PushPrimaryButtonColors();
-        if (ImGui::Button("Create Project", ImVec2(114.0f, 30.0f))) {
-            if (slug.empty()) {
-                modal_error_ = "Please enter a valid project name.";
+            if (!modal_error_.empty()) {
+                ImGui::Dummy(ImVec2(0.0f, 8.0f));
+                ui::ValidationBanner(false, modal_error_);
+            }
+        },
+        [&] {
+            ui::Chip("1 Project = 1 Scene", ui::ChipTone::Blue);
+            const float right_x = ImGui::GetWindowWidth() - 224.0f;
+            if (right_x > ImGui::GetCursorPosX() + 12.0f) {
+                ImGui::SameLine(right_x);
             } else {
-                core::ProjectData created;
-                std::string err;
-                if (CreateNewProjectOnDisk(
-                        full_target,
-                        new_project_name_.data(),
-                        new_project_template_,
-                        build_info_.recommended_instances,
-                        created,
-                        err)) {
-                    config_.SetDefaultProjectsDir(new_project_parent_.data());
-                    config_.TouchRecentProject(created.name, created.project_dir, created.RigSummaryLabel());
-                    out_opened = std::move(created);
-                    modal_error_.clear();
-                    ImGui::CloseCurrentPopup();
+                ImGui::SameLine();
+            }
+
+            if (ui::Button("Cancel", {.width = 84.0f})) {
+                new_modal_open_ = false;
+                modal_error_.clear();
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine(0.0f, 8.0f);
+
+            if (ui::Button("Create Project", {.variant = ui::ButtonVariant::Primary, .width = 116.0f})) {
+                const std::string slug = SanitizeProjectFolderSlug(new_project_name_.data());
+                if (slug.empty()) {
+                    modal_error_ = "Please enter a valid project name.";
                 } else {
-                    modal_error_ = err;
+                    const std::filesystem::path target_dir =
+                        std::filesystem::path(new_project_parent_.data()) / slug;
+                    core::ProjectData created;
+                    std::string err;
+                    if (CreateNewProjectOnDisk(
+                            target_dir,
+                            new_project_name_.data(),
+                            TemplateKindFromIndex(new_template_idx_),
+                            build_info_.recommended_instances,
+                            created,
+                            err)) {
+                        config_.SetDefaultProjectsDir(new_project_parent_.data());
+                        config_.TouchRecentProject(
+                            created.name,
+                            created.project_dir,
+                            created.RigSummaryLabel(),
+                            created.template_id,
+                            created.sim.parallel_instances,
+                            false,
+                            "PPO");
+                        out_opened = std::move(created);
+                        new_modal_open_ = false;
+                        modal_error_.clear();
+                        ImGui::CloseCurrentPopup();
+                    } else {
+                        modal_error_ = err;
+                    }
                 }
             }
-        }
-        PopPrimaryButtonColors();
-
-        ImGui::EndPopup();
-    }
+        });
 }
 
-void WelcomePanel::RenderFooter(const StudioFonts& fonts, std::string_view gpu_driver) {
-    (void)fonts;
+void WelcomePanel::RenderBottomStatusBar(std::string_view gpu_driver) {
     const auto& py = config_.PythonStatus();
-    const ImVec4 dot_col = (py.python_found && py.torch_found)
-        ? ThemeTokens::AccentGreen
-        : (py.python_found ? ThemeTokens::AccentAmber : ThemeTokens::AccentDanger);
+    const std::string py_short = py.python_found
+        ? (py.torch_found ? ("PyTorch CPU (" + py.version_string + ")") : ("Python " + py.version_string + " (no torch)"))
+        : "Python Missing";
+    const ImVec4 py_col = (py.python_found && py.torch_found)
+        ? ui::tokens::Success
+        : (py.python_found ? ui::tokens::Warning : ui::tokens::Danger);
 
-    ImGui::SetCursorPos(ImVec2(16.0f, 9.0f));
-    ImGui::TextColored(dot_col, "●");
-    ImGui::SameLine();
-    ImGui::TextDisabled("%s", py.SummaryLabel().c_str());
+    const std::array<std::pair<std::string_view, std::string_view>, 2> left_items = {{
+        {"Workspace", "Project Hub"},
+        {"Physics", "C++ libmujoco"},
+    }};
 
-    const std::string hw_badge =
-        "GPU: " + std::string(gpu_driver) + "  •  " +
-        std::to_string(build_info_.logical_cpu_cores) + " Cores (" +
-        std::to_string(build_info_.recommended_instances) + " Default Instances)";
-    const float badge_w = ImGui::CalcTextSize(hw_badge.c_str()).x;
-    const float right_x = ImGui::GetWindowWidth() - badge_w - 18.0f;
-    if (right_x > ImGui::GetCursorPosX() + 16.0f) {
-        ImGui::SameLine(right_x);
-        ImGui::TextColored(ThemeTokens::AccentCyan, "%s", hw_badge.c_str());
-    }
+    const std::string cores_str = std::to_string(build_info_.logical_cpu_cores);
+    const std::string forks_str = std::to_string(build_info_.recommended_instances);
+    const std::string forks_ratio = forks_str + "/" + cores_str;
+    const std::string recents_str = std::to_string(config_.RecentProjects().size());
+
+    const std::array<ui::StatusBarRightItem, 4> right_items = {{
+        {"Trainer", py_short, py_col},
+        {"Projects", recents_str, ui::tokens::TextPrimary},
+        {"Default Forks", forks_ratio, ui::tokens::AccentHover},
+        {"GPU", gpu_driver, ui::tokens::Success},
+    }};
+
+    ui::StatusBar(left_items, right_items);
 }
 
 }  // namespace autobot::studio

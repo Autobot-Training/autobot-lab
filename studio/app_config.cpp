@@ -36,8 +36,9 @@ bool ProbeSinglePythonExecutable(const std::string& candidate, PythonEnvStatus& 
     const std::string py_code =
         "import sys, importlib.util; "
         "t = int(importlib.util.find_spec('torch') is not None); "
+        "n = int(importlib.util.find_spec('numpy') is not None); "
         "o = int(importlib.util.find_spec('onnx') is not None); "
-        "print(f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}|{t}|{o}|' + sys.executable)";
+        "print(f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}|{t}|{n}|{o}|' + sys.executable)";
 
 #if defined(AUTOBOT_PLATFORM_WINDOWS)
     const std::string full_cmd = "\"" + candidate + "\" -c \"" + py_code + "\" 2>NUL";
@@ -67,7 +68,9 @@ bool ProbeSinglePythonExecutable(const std::string& candidate, PythonEnvStatus& 
     const size_t p1 = output.find('|');
     const size_t p2 = (p1 == std::string::npos) ? std::string::npos : output.find('|', p1 + 1);
     const size_t p3 = (p2 == std::string::npos) ? std::string::npos : output.find('|', p2 + 1);
-    if (p1 == std::string::npos || p2 == std::string::npos || p3 == std::string::npos) {
+    const size_t p4 = (p3 == std::string::npos) ? std::string::npos : output.find('|', p3 + 1);
+    if (p1 == std::string::npos || p2 == std::string::npos ||
+        p3 == std::string::npos || p4 == std::string::npos) {
         return false;
     }
 
@@ -75,8 +78,9 @@ bool ProbeSinglePythonExecutable(const std::string& candidate, PythonEnvStatus& 
     out_status.python_found = true;
     out_status.version_string = output.substr(0, p1);
     out_status.torch_found = (output.substr(p1 + 1, p2 - p1 - 1) == "1");
-    out_status.onnx_found = (output.substr(p2 + 1, p3 - p2 - 1) == "1");
-    out_status.executable_path = output.substr(p3 + 1);
+    out_status.numpy_found = (output.substr(p2 + 1, p3 - p2 - 1) == "1");
+    out_status.onnx_found = (output.substr(p3 + 1, p4 - p3 - 1) == "1");
+    out_status.executable_path = output.substr(p4 + 1);
     return true;
 }
 
@@ -223,6 +227,10 @@ bool AppConfigManager::Load() {
             entry.name = item.value("name", "Untitled Bot");
             entry.project_dir = item.value("project_dir", "");
             entry.bot_summary = item.value("bot_summary", "1 Scene • Motor-Agnostic Rig");
+            entry.template_id = item.value("template_id", "empty_arena");
+            entry.rl_algo = item.value("rl_algo", "PPO");
+            entry.parallel_forks = item.value("parallel_forks", 8u);
+            entry.is_imported = item.value("is_imported", false);
             entry.last_opened_unix = item.value("last_opened_unix", int64_t{0});
             if (!entry.project_dir.empty()) {
                 recent_projects_.push_back(std::move(entry));
@@ -249,6 +257,10 @@ bool AppConfigManager::Save() const {
             {"name", item.name},
             {"project_dir", item.project_dir},
             {"bot_summary", item.bot_summary},
+            {"template_id", item.template_id},
+            {"rl_algo", item.rl_algo},
+            {"parallel_forks", item.parallel_forks},
+            {"is_imported", item.is_imported},
             {"last_opened_unix", item.last_opened_unix},
         });
     }
@@ -342,8 +354,19 @@ void AppConfigManager::ProbePythonEnvironment() {
 void AppConfigManager::TouchRecentProject(
     const std::string& name,
     const std::string& project_dir,
-    const std::string& bot_summary) {
+    const std::string& bot_summary,
+    const std::string& template_id,
+    uint32_t parallel_forks,
+    bool is_imported,
+    const std::string& rl_algo) {
     const std::string norm_dir = NormalizePathString(std::filesystem::path(project_dir));
+
+    bool preserved_imported = is_imported;
+    for (const auto& existing : recent_projects_) {
+        if (NormalizePathString(std::filesystem::path(existing.project_dir)) == norm_dir) {
+            preserved_imported = preserved_imported || existing.is_imported;
+        }
+    }
 
     recent_projects_.erase(
         std::remove_if(
@@ -358,6 +381,10 @@ void AppConfigManager::TouchRecentProject(
     entry.name = name;
     entry.project_dir = norm_dir;
     entry.bot_summary = bot_summary;
+    entry.template_id = template_id;
+    entry.rl_algo = rl_algo;
+    entry.parallel_forks = std::max(1u, parallel_forks);
+    entry.is_imported = preserved_imported;
     entry.last_opened_unix = CurrentUnixSeconds();
     entry.exists_on_disk = true;
 
@@ -382,6 +409,22 @@ void AppConfigManager::RemoveRecentProject(const std::string& project_dir) {
             }),
         recent_projects_.end());
     Save();
+}
+
+size_t AppConfigManager::PruneMissingRecentProjects() {
+    RefreshDiskStatus();
+    const size_t before = recent_projects_.size();
+    recent_projects_.erase(
+        std::remove_if(
+            recent_projects_.begin(),
+            recent_projects_.end(),
+            [](const RecentProjectEntry& e) { return !e.exists_on_disk; }),
+        recent_projects_.end());
+    const size_t removed = before - recent_projects_.size();
+    if (removed > 0) {
+        Save();
+    }
+    return removed;
 }
 
 void AppConfigManager::SetDefaultProjectsDir(std::string dir) {

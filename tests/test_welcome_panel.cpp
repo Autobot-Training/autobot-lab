@@ -1,0 +1,186 @@
+#include "core/scene_data.h"
+#include "studio/app_config.h"
+#include "studio/panels/welcome_panel.h"
+#include "studio/serializer.h"
+#include "studio/ui/components.h"
+#include "tests/ui_test_harness.h"
+
+#include <doctest/doctest.h>
+
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace {
+
+void SetEnvPortable(const char* name, const std::string& val) {
+#if defined(AUTOBOT_PLATFORM_WINDOWS)
+    _putenv_s(name, val.c_str());
+#else
+    setenv(name, val.c_str(), 1);
+#endif
+}
+
+}  // namespace
+
+TEST_CASE("ProjectCard, TemplateCard, and AppLogoIcon render and respond to clicks") {
+    using namespace autobot::studio::ui;
+    autobot::tests::HeadlessUiHarness ui;
+
+    int project_clicks = 0;
+    int template_clicks = 0;
+    ImVec2 proj_center{};
+    ImVec2 tpl_center{};
+
+    const std::vector<ProjectCardChip> chips = {
+        {".alab", ChipTone::Neutral},
+        {"16 Forks", ChipTone::Blue},
+        {"PPO", ChipTone::Neutral},
+    };
+
+    auto render = [&] {
+        AppLogoIcon(16.0f);
+
+        int card_idx = 0;
+        for (auto kind : {ProjectThumbKind::AerialFlight, ProjectThumbKind::GroundRobot,
+                          ProjectThumbKind::WindyCanyon, ProjectThumbKind::EmptySandbox}) {
+            if (card_idx > 0) {
+                ImGui::SameLine(0.0f, 8.0f);
+            }
+            const std::string cid = "card_" + std::to_string(static_cast<int>(kind));
+            if (ProjectCard(cid.c_str(), ProjectCardProps{
+                    .title = "RC Plane Forest A-to-B",
+                    .description = "1 Thruster, 3 Hinges • RayFan[16]",
+                    .status_chip_text = "+742.5",
+                    .status_chip_tone = ChipTone::Green,
+                    .thumb_kind = kind,
+                    .meta_chips = chips,
+                    .width = 240.0f,
+                })) {
+                ++project_clicks;
+            }
+            if (kind == ProjectThumbKind::AerialFlight) {
+                proj_center = ImVec2(
+                    (ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f,
+                    (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f);
+            }
+            ++card_idx;
+        }
+
+        if (TemplateCard("tpl_aerial", "Aerial RC Flight",
+                         "Pre-rigged plane .glb with 1 Thruster and 3 Wing Hinges.", 260.0f)) {
+            ++template_clicks;
+        }
+        tpl_center = ImVec2(
+            (ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f,
+            (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f);
+    };
+
+    ui.RunFrame(render);
+    CHECK(ui.TotalRenderedVertices() > 150);
+
+    ui.ClickAt(proj_center, render);
+    CHECK(project_clicks == 1);
+
+    ui.ClickAt(tpl_center, render);
+    CHECK(template_clicks == 1);
+}
+
+TEST_CASE("WelcomePanel renders Frame 1 Project Hub, opens projects, and switches sidebar views headlessly") {
+    using namespace autobot;
+    tests::HeadlessUiHarness ui(ImVec2(1240.0f, 760.0f));
+
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const std::filesystem::path temp_root =
+        std::filesystem::temp_directory_path() / ("autobot_hub_test_" + std::to_string(stamp));
+    const std::filesystem::path cfg_dir = temp_root / "config";
+    const std::filesystem::path proj1_dir = temp_root / "rc_plane_proj";
+    const std::filesystem::path proj2_dir = temp_root / "imported_rover_proj";
+
+    SetEnvPortable("AUTOBOT_CONFIG_DIR", cfg_dir.string());
+
+    core::ProjectData p1, p2;
+    std::string err;
+    REQUIRE(studio::CreateNewProjectOnDisk(
+        proj1_dir, "RC Plane Forest A-to-B", core::ProjectTemplateKind::StarterRcPlane, 10u, p1, err));
+    REQUIRE(studio::CreateNewProjectOnDisk(
+        proj2_dir, "Ground Rover Maze", core::ProjectTemplateKind::GroundRoverMaze, 8u, p2, err));
+
+    studio::AppConfigManager config;
+    config.SetDefaultProjectsDir(temp_root.string());
+    config.TouchRecentProject(p2.name, p2.project_dir, p2.RigSummaryLabel(), p2.template_id, 8u, true, "SAC");
+    config.TouchRecentProject(p1.name, p1.project_dir, p1.RigSummaryLabel(), p1.template_id, 10u, false, "PPO");
+    REQUIRE(config.RecentProjects().size() == 2);
+
+    const auto build_info = core::GetBuildInfo();
+    studio::WelcomePanel hub(config, build_info);
+
+    std::optional<core::ProjectData> opened;
+    auto render_hub = [&] {
+        if (auto res = hub.Render(nullptr, "headless")) {
+            opened = std::move(res);
+        }
+    };
+
+    // 1. Initial Frame 1 render with 2 recent project cards + 2 dashed cards + 3 starter template cards
+    ui.RunRootFrame(render_hub);
+    CHECK(ui.TotalRenderedVertices() > 300);
+    CHECK(!opened.has_value());
+    CHECK(!hub.IsNewProjectModalOpen());
+
+    // Verify sidebar child window never overflows or becomes scrollable (even at minimum 960x600 window size)
+    for (ImGuiWindow* w : ImGui::GetCurrentContext()->Windows) {
+        if (w && std::string_view(w->Name).find("##HubSidebar") != std::string_view::npos) {
+            CHECK(w->ScrollMax.y == doctest::Approx(0.0f));
+            CHECK((w->Flags & ImGuiWindowFlags_NoScrollbar) != 0);
+        }
+    }
+
+    ImGui::GetIO().DisplaySize = ImVec2(
+        static_cast<float>(studio::ui::tokens::MinLauncherWindowWidth),
+        static_cast<float>(studio::ui::tokens::MinLauncherWindowHeight));
+    ui.RunRootFrame(render_hub);
+    ui.RunRootFrame(render_hub);
+    for (ImGuiWindow* w : ImGui::GetCurrentContext()->Windows) {
+        if (w && std::string_view(w->Name).find("##HubSidebar") != std::string_view::npos) {
+            CHECK(w->ScrollMax.y == doctest::Approx(0.0f));
+        }
+    }
+    ImGui::GetIO().DisplaySize = ImVec2(1240.0f, 760.0f);
+    ui.RunRootFrame(render_hub);
+
+    // 2. Click sidebar "+ New Project" button near bottom-left of 220px sidebar -> opens Create New Project modal
+    ui.ClickAtRoot(ImVec2(110.0f, 650.0f), render_hub);
+    CHECK(hub.IsNewProjectModalOpen());
+
+    // Switch sidebar sections on a fresh hub instance
+    studio::WelcomePanel hub2(config, build_info);
+    std::optional<core::ProjectData> opened2;
+    auto render_hub2 = [&] {
+        if (auto res = hub2.Render(nullptr, "headless")) {
+            opened2 = std::move(res);
+        }
+    };
+
+    ui.RunRootFrame(render_hub2);
+    // Click "Settings" nav item in left sidebar
+    ui.ClickAtRoot(ImVec2(90.0f, 120.0f), render_hub2);
+    CHECK(ui.TotalRenderedVertices() > 150);
+
+    // Click "Docs & Tutorials" nav item in left sidebar
+    ui.ClickAtRoot(ImVec2(90.0f, 152.0f), render_hub2);
+    CHECK(ui.TotalRenderedVertices() > 150);
+
+    // Click "Recent Projects" nav item to return to Project Grid
+    ui.ClickAtRoot(ImVec2(90.0f, 56.0f), render_hub2);
+
+    // Click first ProjectCard in the 3-column grid (top-left of .proj-grid is around x=340, y=180) -> opens project!
+    ui.ClickAtRoot(ImVec2(340.0f, 180.0f), render_hub2);
+    REQUIRE(opened2.has_value());
+    CHECK(opened2->name == "RC Plane Forest A-to-B");
+
+    std::error_code ec;
+    std::filesystem::remove_all(temp_root, ec);
+}

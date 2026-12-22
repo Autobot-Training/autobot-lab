@@ -158,6 +158,18 @@ bool CreateNewProjectOnDisk(
                 {"sens_belly_alt", "Belly_Altimeter", "Altimeter", 1, 30.0f, 50},
             };
             break;
+        case core::ProjectTemplateKind::GroundRoverMaze:
+            proj.template_id = "ground_rover_maze";
+            proj.robot_glb_relpath = "ground_rover.glb";
+            proj.engines = {
+                {"eng_wheel_l", "DriveWheel_L", "Hinge", 12.0f, 0.04f},
+                {"eng_wheel_r", "DriveWheel_R", "Hinge", 12.0f, 0.04f},
+            };
+            proj.sensors = {
+                {"sens_front_rayfan", "RayFan_LiDAR", "RayFan", 16, 35.0f, 40},
+                {"sens_chassis_alt", "Altimeter", "Altimeter", 1, 10.0f, 40},
+            };
+            break;
     }
 
     if (!SaveProjectToDisk(proj, out_error)) {

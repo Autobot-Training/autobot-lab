@@ -230,6 +230,284 @@ void DrawDashedRect(
 }  // namespace
 
 // ============================================================================
+// 0. Brand Icon & Project Hub Cards
+// ============================================================================
+void AppLogoIcon(float size) {
+    const float s = std::max(12.0f, size);
+    const ImVec2 p_min = ImGui::GetCursorScreenPos();
+    const ImVec2 p_max(p_min.x + s, p_min.y + s);
+    ImGui::Dummy(ImVec2(s, s));
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float scale = s / 16.0f;
+    const auto pt = [&](float x, float y) -> ImVec2 {
+        return ImVec2(p_min.x + x * scale, p_min.y + y * scale);
+    };
+
+    // Matches #menu-bar SVG (lines 1042-1046)
+    dl->AddRectFilled(pt(1.0f, 1.0f), pt(15.0f, 15.0f), ToImU32(tokens::BgElevated), 2.5f * scale);
+    dl->AddRect(pt(1.0f, 1.0f), pt(15.0f, 15.0f), ToImU32(tokens::Accent), 2.5f * scale, 0, 1.2f * scale);
+
+    const ImVec2 tri_a = pt(8.0f, 3.2f);
+    const ImVec2 tri_b = pt(12.2f, 11.8f);
+    const ImVec2 tri_c = pt(3.8f, 11.8f);
+    dl->AddTriangleFilled(tri_a, tri_b, tri_c, ToImU32(ColorFromRGBA(56, 182, 204, 0.22f)));
+    dl->AddTriangle(tri_a, tri_b, tri_c, ToImU32(tokens::NodeInputsPin), 1.2f * scale);
+    dl->AddCircleFilled(pt(8.0f, 9.2f), 1.3f * scale, ToImU32(tokens::Warning), 12);
+}
+
+namespace {
+
+void DrawProjectThumbnailVectorArt(
+    ImDrawList* dl,
+    ImVec2 p_min,
+    ImVec2 p_max,
+    ProjectThumbKind kind) {
+    const float w = p_max.x - p_min.x;
+    const float h = p_max.y - p_min.y;
+    if (w <= 8.0f || h <= 8.0f) {
+        return;
+    }
+
+    const auto map_pt = [&](float svg_x, float svg_y) -> ImVec2 {
+        return ImVec2(p_min.x + (svg_x / 280.0f) * w, p_min.y + (svg_y / 118.0f) * h);
+    };
+
+    dl->PushClipRect(p_min, p_max, true);
+    dl->AddRectFilled(p_min, p_max, ToImU32(tokens::BgViewport));
+
+    switch (kind) {
+        case ProjectThumbKind::AerialFlight: {
+            // Ridge silhouette (lines 1107-1114)
+            const ImVec2 terrain_top[] = {
+                map_pt(0, 84), map_pt(55, 58), map_pt(112, 72),
+                map_pt(176, 48), map_pt(242, 68), map_pt(280, 56),
+            };
+            for (int i = 0; i < 5; ++i) {
+                const ImVec2 quad[4] = {
+                    terrain_top[i],
+                    terrain_top[i + 1],
+                    ImVec2(terrain_top[i + 1].x, p_max.y),
+                    ImVec2(terrain_top[i].x, p_max.y),
+                };
+                dl->AddConvexPolyFilled(quad, 4, ToImU32(tokens::GridMinor));
+            }
+            dl->AddPolyline(terrain_top, 6, ToImU32(tokens::GridMajor), ImDrawFlags_None, 1.2f);
+
+            // Tree proxies
+            dl->AddRectFilled(map_pt(44, 54), map_pt(52, 78), ToImU32(tokens::BgPanel));
+            dl->AddRect(map_pt(44, 54), map_pt(52, 78), ToImU32(tokens::GridMajor));
+            dl->AddRectFilled(map_pt(150, 42), map_pt(159, 74), ToImU32(tokens::BgPanel));
+            dl->AddRect(map_pt(150, 42), map_pt(159, 74), ToImU32(tokens::GridMajor));
+
+            // Spawn A (cyan) & Goal B (green)
+            dl->AddRectFilled(map_pt(24, 76), map_pt(44, 94), ToImU32(ColorFromRGBA(56, 182, 204, 0.18f)));
+            dl->AddRect(map_pt(24, 76), map_pt(44, 94), ToImU32(tokens::NodeInputsPin));
+            dl->AddRectFilled(map_pt(230, 42), map_pt(250, 60), ToImU32(ColorFromRGBA(46, 196, 134, 0.18f)));
+            dl->AddRect(map_pt(230, 42), map_pt(250, 60), ToImU32(tokens::Success));
+
+            // Flight trajectory bezier & aircraft delta
+            dl->AddBezierCubic(
+                map_pt(36, 84), map_pt(95, 82), map_pt(130, 52), map_pt(238, 52),
+                ToImU32(tokens::Success), 1.8f, 24);
+            dl->AddTriangleFilled(
+                map_pt(122, 58), map_pt(138, 54), map_pt(128, 64),
+                ToImU32(tokens::TextPrimary));
+            break;
+        }
+
+        case ProjectThumbKind::GroundRobot: {
+            // Smooth hills + quadruped/rover chassis + orange actuators (lines 1126-1132)
+            const ImVec2 hill_pts[] = {
+                map_pt(0, 92), map_pt(56, 66), map_pt(112, 68),
+                map_pt(164, 78), map_pt(224, 66), map_pt(280, 56),
+            };
+            for (int i = 0; i < 5; ++i) {
+                const ImVec2 quad[4] = {
+                    hill_pts[i],
+                    hill_pts[i + 1],
+                    ImVec2(hill_pts[i + 1].x, p_max.y),
+                    ImVec2(hill_pts[i].x, p_max.y),
+                };
+                dl->AddConvexPolyFilled(quad, 4, ToImU32(tokens::GridMinor));
+            }
+            dl->AddPolyline(hill_pts, 6, ToImU32(tokens::GridMajor), ImDrawFlags_None, 1.2f);
+
+            dl->AddRectFilled(map_pt(112, 56), map_pt(150, 68), ToImU32(tokens::TextPrimary), 2.0f);
+            dl->AddLine(map_pt(116, 68), map_pt(110, 84), ToImU32(tokens::NodeEnginePin), 2.4f);
+            dl->AddLine(map_pt(142, 68), map_pt(148, 84), ToImU32(tokens::NodeEnginePin), 2.4f);
+
+            dl->AddRectFilled(map_pt(226, 42), map_pt(244, 60), ToImU32(ColorFromRGBA(46, 196, 134, 0.18f)));
+            dl->AddRect(map_pt(226, 42), map_pt(244, 60), ToImU32(tokens::Success));
+            break;
+        }
+
+        case ProjectThumbKind::WindyCanyon: {
+            // Canyon walls + wind streaks + drone body (lines 1144-1150)
+            const ImVec2 left_wall[3]  = {map_pt(0, 28), map_pt(68, 118), map_pt(0, 118)};
+            const ImVec2 right_wall[3] = {map_pt(280, 22), map_pt(204, 118), map_pt(280, 118)};
+            dl->AddTriangleFilled(left_wall[0], left_wall[1], left_wall[2], ToImU32(tokens::GridMinor));
+            dl->AddTriangle(left_wall[0], left_wall[1], left_wall[2], ToImU32(tokens::GridMajor));
+            dl->AddTriangleFilled(right_wall[0], right_wall[1], right_wall[2], ToImU32(tokens::GridMinor));
+            dl->AddTriangle(right_wall[0], right_wall[1], right_wall[2], ToImU32(tokens::GridMajor));
+
+            dl->AddBezierQuadratic(map_pt(40, 44), map_pt(112, 36), map_pt(184, 50), ToImU32(tokens::WindStreak), 1.5f, 16);
+            dl->AddBezierQuadratic(map_pt(62, 66), map_pt(130, 58), map_pt(212, 72), ToImU32(tokens::WindStreak), 1.5f, 16);
+            dl->AddRectFilled(map_pt(122, 48), map_pt(154, 56), ToImU32(tokens::TextPrimary), 2.0f);
+            break;
+        }
+
+        case ProjectThumbKind::EmptySandbox:
+        default: {
+            // Perspective grid + accent spawn circle (lines 1162-1169)
+            dl->AddLine(map_pt(0, 64), map_pt(280, 64), ToImU32(tokens::GridMajor), 1.0f);
+            dl->AddLine(map_pt(40, 64), map_pt(10, 118), ToImU32(tokens::GridMinor), 1.0f);
+            dl->AddLine(map_pt(110, 64), map_pt(96, 118), ToImU32(tokens::GridMinor), 1.0f);
+            dl->AddLine(map_pt(170, 64), map_pt(184, 118), ToImU32(tokens::GridMinor), 1.0f);
+            dl->AddLine(map_pt(240, 64), map_pt(270, 118), ToImU32(tokens::GridMinor), 1.0f);
+            dl->AddCircle(map_pt(140, 78), 10.0f * (h / 118.0f), ToImU32(tokens::Accent), 20, 1.5f);
+            break;
+        }
+    }
+
+    dl->AddLine(ImVec2(p_min.x, p_max.y - 1.0f), ImVec2(p_max.x, p_max.y - 1.0f), ToImU32(tokens::Border), 1.0f);
+    dl->PopClipRect();
+}
+
+}  // namespace
+
+bool ProjectCard(const char* id, const ProjectCardProps& props) {
+    const float w = (props.width > 0.0f) ? props.width : std::max(160.0f, ImGui::GetContentRegionAvail().x);
+    constexpr float kThumbH = 118.0f;
+    constexpr float kInfoH  = 92.0f;
+    constexpr float kCardH  = kThumbH + kInfoH;
+
+    ImGui::PushID(id);
+    const ImVec2 p_min = ImGui::GetCursorScreenPos();
+    const ImVec2 p_max(p_min.x + w, p_min.y + kCardH);
+
+    const bool clicked = ImGui::InvisibleButton("##proj_card", ImVec2(w, kCardH));
+    const bool hovered = ImGui::IsItemHovered();
+    if (hovered) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    }
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p_min, p_max, ToImU32(tokens::BgPanel), tokens::RadiusMd);
+
+    // 1. Top 118px Thumbnail
+    DrawProjectThumbnailVectorArt(dl, ImVec2(p_min.x + 1.0f, p_min.y + 1.0f),
+                                  ImVec2(p_max.x - 1.0f, p_min.y + kThumbH), props.thumb_kind);
+
+    // 2. Bottom .proj-info (padding: 9px 11px)
+    const float info_x = p_min.x + 11.0f;
+    float cur_y = p_min.y + kThumbH + 9.0f;
+
+    // Title + Right Status Chip
+    const float title_h = MeasureText(TextVariant::HeadingSm, "Ag").y;
+    float status_chip_w = 0.0f;
+    if (!props.status_chip_text.empty()) {
+        const ImVec2 c_sz = MeasureText(TextVariant::MonoChip, props.status_chip_text);
+        status_chip_w = c_sz.x + 12.0f;
+        const float chip_h = c_sz.y + 4.0f;
+        const ImVec2 c_min(p_max.x - 11.0f - status_chip_w, std::floor(cur_y + (title_h - chip_h) * 0.5f));
+        const ImVec2 c_max(c_min.x + status_chip_w, c_min.y + chip_h);
+        const ChipColors cc = GetChipColors(props.status_chip_tone);
+        dl->AddRectFilled(c_min, c_max, ToImU32(cc.background), tokens::RadiusSm);
+        dl->AddRect(c_min, c_max, ToImU32(cc.border), tokens::RadiusSm);
+        DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(std::floor(c_min.x + 6.0f), std::floor(c_min.y + 2.0f)),
+                         cc.text, props.status_chip_text, false);
+    }
+
+    const float max_title_x = p_max.x - 14.0f - status_chip_w;
+    dl->PushClipRect(ImVec2(info_x, cur_y), ImVec2(std::max(info_x + 10.0f, max_title_x), cur_y + title_h + 4.0f), true);
+    DrawTextShadowed(dl, TextVariant::HeadingSm, ImVec2(info_x, cur_y), tokens::TextPrimary, props.title, false);
+    dl->PopClipRect();
+
+    cur_y += title_h + 5.0f;
+
+    // Description (.proj-desc)
+    const float desc_h = MeasureText(TextVariant::Label, "Ag").y;
+    dl->PushClipRect(ImVec2(info_x, cur_y), ImVec2(p_max.x - 11.0f, cur_y + desc_h + 4.0f), true);
+    DrawTextShadowed(dl, TextVariant::Label, ImVec2(info_x, cur_y), tokens::TextSecondary, props.description, false);
+    dl->PopClipRect();
+
+    cur_y += desc_h + 7.0f;
+
+    // Meta Chips (.proj-meta)
+    float chip_x = info_x;
+    for (const auto& mc : props.meta_chips) {
+        const ImVec2 c_sz = MeasureText(TextVariant::MonoChip, mc.label);
+        const float cw = c_sz.x + 12.0f;
+        const float ch = c_sz.y + 4.0f;
+        if (chip_x + cw > p_max.x - 10.0f) {
+            break;
+        }
+        const ImVec2 c_min(chip_x, cur_y);
+        const ImVec2 c_max(chip_x + cw, cur_y + ch);
+        const ChipColors cc = GetChipColors(mc.tone);
+        dl->AddRectFilled(c_min, c_max, ToImU32(cc.background), tokens::RadiusSm);
+        dl->AddRect(c_min, c_max, ToImU32(cc.border), tokens::RadiusSm);
+        DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(std::floor(c_min.x + 6.0f), std::floor(c_min.y + 2.0f)),
+                         cc.text, mc.label, false);
+        chip_x += cw + 5.0f;
+    }
+
+    // Outer card border (accent on hover)
+    dl->AddRect(p_min, p_max, ToImU32(hovered ? tokens::Accent : tokens::Border), tokens::RadiusMd);
+    ImGui::PopID();
+    return clicked;
+}
+
+bool TemplateCard(
+    const char* id,
+    std::string_view title,
+    std::string_view description,
+    float width) {
+    const float w = (width > 0.0f) ? width : std::max(150.0f, ImGui::GetContentRegionAvail().x);
+    constexpr float kHeight = 90.0f;
+
+    ImGui::PushID(id);
+    const ImVec2 p_min = ImGui::GetCursorScreenPos();
+    const ImVec2 p_max(p_min.x + w, p_min.y + kHeight);
+
+    const bool clicked = ImGui::InvisibleButton("##tpl_card", ImVec2(w, kHeight));
+    const bool hovered = ImGui::IsItemHovered();
+    if (hovered) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    }
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p_min, p_max, ToImU32(tokens::BgPanel), tokens::RadiusMd);
+    dl->AddRect(p_min, p_max, ToImU32(hovered ? tokens::Accent : tokens::Border), tokens::RadiusMd);
+
+    const float title_h = MeasureText(TextVariant::HeadingSm, title).y;
+    DrawTextShadowed(
+        dl,
+        TextVariant::HeadingSm,
+        ImVec2(p_min.x + 11.0f, p_min.y + 10.0f),
+        tokens::TextPrimary,
+        title,
+        false);
+
+    // Word-wrapped description inside card bounds
+    ImFont* font = ResolveFont(TextVariant::Label);
+    if (font) ImGui::PushFont(font);
+    dl->AddText(
+        ImGui::GetFont(),
+        ImGui::GetFontSize(),
+        ImVec2(p_min.x + 11.0f, std::floor(p_min.y + 10.0f + title_h + 5.0f)),
+        ToImU32(tokens::TextSecondary),
+        description.data(),
+        description.data() + description.size(),
+        w - 22.0f);
+    if (font) ImGui::PopFont();
+
+    ImGui::PopID();
+    return clicked;
+}
+
+// ============================================================================
 // 1. Buttons & Viewport Tool Buttons
 // ============================================================================
 bool Button(const char* label, const ButtonProps& props) {
@@ -1163,7 +1441,7 @@ bool SearchInput(
 // ============================================================================
 bool HubNavItem(const char* id, std::string_view label, bool active) {
     const float w = std::max(80.0f, ImGui::GetContentRegionAvail().x);
-    constexpr float kHeight = 30.0f;
+    constexpr float kHeight = 34.0f;
 
     const bool clicked = ImGui::InvisibleButton(id, ImVec2(w, kHeight));
     const bool hovered = ImGui::IsItemHovered();
@@ -1203,7 +1481,7 @@ bool HierarchyTreeRow(
     const ImVec4& dot_color,
     bool selected) {
     const float w = std::max(80.0f, ImGui::GetContentRegionAvail().x);
-    constexpr float kRowH = 24.0f;
+    constexpr float kRowH = 27.0f;
 
     const bool clicked = ImGui::InvisibleButton(id, ImVec2(w, kRowH));
     const bool hovered = ImGui::IsItemHovered();
@@ -1424,7 +1702,8 @@ void StatusBar(
     dl->AddLine(p_min, ImVec2(p_max.x, p_min.y), ToImU32(tokens::Border), 1.0f);
 
     float cur_x = p_min.x + 12.0f;
-    const float text_y = std::floor(p_min.y + 5.0f);
+    const float mono_h = MeasureText(TextVariant::MonoValue, "Ag").y;
+    const float text_y = std::floor(p_min.y + (tokens::StatusBarHeight - mono_h) * 0.5f);
 
     for (const auto& [k, v] : left_items) {
         const std::string key_colon = std::string(k) + ": ";
