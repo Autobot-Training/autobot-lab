@@ -21,9 +21,8 @@ void AddModelDialog::Open(Editor& ed, std::string relpath, std::shared_ptr<const
     ground_pos_ = ground_pos;
     open_ = model_ != nullptr;
     if (!open_) return;
-    parent_id_ = core::FindPart(ed.project, ed.selected) ? ed.selected
-                 : ed.project.parts.empty()              ? std::string()
-                                                         : ed.project.parts.front().id;
+    parent_id_ = core::ParentForNew(ed.project, core::EntityKind::Part, ed.selected);
+    container_id_ = core::ParentForNew(ed.project, core::EntityKind::Obstacle, ed.selected);
     role = static_cast<int>(ed.project.parts.empty() ? ModelRole::Robot : ModelRole::Part);
     unit = 0;
     split = model_->nodes.size() > 1 && model_->nodes.size() <= kMaxAutoSplit;
@@ -35,7 +34,7 @@ void AddModelDialog::Confirm(Editor& ed) {
     opt.role = static_cast<ModelRole>(role);
     opt.unit_scale = kUnits[static_cast<size_t>(unit)];
     opt.split = split;
-    opt.parent_id = parent_id_;
+    opt.parent_id = opt.role == ModelRole::Scenery ? container_id_ : parent_id_;
     opt.ground_pos = ground_pos_;
     ed.selected = AddModel(ed.project, *model_, relpath_, opt);
     ed.project.pending_glb_import = false;
@@ -66,8 +65,8 @@ void AddModelDialog::Render(Editor& ed) {
                 Text(TextVariant::Label, TextTone::Warning, "Replaces the current robot. You can undo it.");
             }
             if (kind == ModelRole::Part) {
-                const auto* parent = core::FindPart(ed.project, parent_id_);
-                Text(TextVariant::Label, TextTone::Secondary, parent ? "Attaches to " + parent->name : "Becomes the robot body");
+                const auto parent = core::FindEntity(ed.project, parent_id_);
+                Text(TextVariant::Label, TextTone::Secondary, parent ? "Attaches to " + core::EntityName(ed.project, *parent) : "Becomes the robot body");
             }
             if (model_->missing_textures) {
                 Text(TextVariant::Label, TextTone::Warning, "Some textures are not inside the file and will not show.");

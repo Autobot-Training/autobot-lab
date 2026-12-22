@@ -24,7 +24,8 @@ public:
 private:
     bool open_ = false;
     std::string relpath_;
-    std::string parent_id_;
+    std::string parent_id_;     // for a robot part
+    std::string container_id_;  // for scenery
     core::Vec3 ground_pos_{};
     std::shared_ptr<const GlbModel> model_;
 };

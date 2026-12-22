@@ -21,7 +21,7 @@ struct AddModelOptions {
     ModelRole role = ModelRole::Robot;
     float unit_scale = 1.0f;           // metres per model unit
     bool split = false;                // one robot part per mesh node, keeping the file's hierarchy
-    std::string parent_id;             // Part: what it attaches to
+    std::string parent_id;             // Part: what it attaches to. Scenery: the container it goes in
     core::Vec3 ground_pos = {0, 0, 0};  // Scenery: where its base stands
 };
 

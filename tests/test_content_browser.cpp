@@ -88,7 +88,7 @@ TEST_CASE("Content Browser groups built-in assets and project files into folders
 
 TEST_CASE("Content Browser navigation, search and type filter") {
     ContentBrowser b;
-    CHECK(b.VisibleFolders().size() == 8);
+    CHECK(b.VisibleFolders().size() == 7);
     b.Open("Content/Sensors");
     b.Open("Content/Engines");
     b.Back();
@@ -103,7 +103,7 @@ TEST_CASE("Content Browser navigation, search and type filter") {
     CHECK(b.Folder() == "Content");
 
     CHECK(!b.recursive);
-    CHECK(b.VisibleItems().empty());
+    CHECK(Names(b) == Strings{"Container"});
     b.SetSearch("RADAR");  // looks in subfolders even when Recursive is off
     CHECK(Names(b) == Strings{"Doppler_Radar"});
     CHECK(b.VisibleFolders().empty());

@@ -53,7 +53,8 @@ ScenePoses EditPoses(const core::ProjectData& p) {
     ScenePoses out;
     const core::Rigid root = core::RobotRootPose(p);
     for (const auto& part : p.parts) out.parts.push_back(root * core::PartInRoot(p, part));
-    for (const auto& o : p.obstacles) out.obstacles.push_back(core::RigidFrom(o.transform));
+    for (const auto& o : p.obstacles) out.obstacles.push_back(*core::EntityFrame(p, o.id));
+    for (const auto& t : p.triggers) out.triggers.push_back(core::EntityFrame(p, t.id)->pos);
     return out;
 }
 
@@ -180,19 +181,25 @@ void Viewport::DrawScene(const core::ProjectData& p, const ScenePoses& poses, co
         }
         if (part.id == selected) WireBox(m, half, highlight, true);
     }
-    for (const auto& t : p.triggers) {
-        const glm::mat4 m = glm::translate(glm::mat4(1.0f), ToGlm(t.pos));
+    for (size_t i = 0; i < p.triggers.size() && i < poses.triggers.size(); ++i) {
+        const auto& t = p.triggers[i];
+        const glm::mat4 m = glm::translate(glm::mat4(1.0f), ToGlm(poses.triggers[i]));
         const ImVec4 tint = TriggerTint(t.kind);
         renderer_.Translucent(box_, ScaleBy(m, ToGlm(t.half_extents)), Rgba(tint, 0.14f));
         WireBox(m, t.half_extents, t.id == selected ? highlight : Rgba(tint, 0.9f), t.id == selected);
     }
 
-    const auto frame_of = [&](const std::string& part_id) -> std::optional<core::Rigid> {
-        for (size_t i = 0; i < p.parts.size() && i < poses.parts.size(); ++i) {
-            if (p.parts[i].id == part_id) return poses.parts[i];
-        }
-        return std::nullopt;
+    // A mount may sit in a container, which moves with the part above it.
+    const auto frame_of = [&](const std::string& mount_parent) -> std::optional<core::Rigid> {
+        core::Rigid offset;
+        const core::RobotPart* part = core::OwningPart(p, mount_parent, &offset);
+        const size_t i = part ? static_cast<size_t>(part - p.parts.data()) : poses.parts.size();
+        if (i >= poses.parts.size()) return std::nullopt;
+        return poses.parts[i] * offset;
     };
+    if (const auto ref = core::FindEntity(p, selected); ref && ref->kind == core::EntityKind::Container) {
+        WireBox(ToGlm(*core::EntityFrame(p, selected)), {0.15f, 0.15f, 0.15f}, highlight, true);
+    }
     for (const auto& e : p.engines) {
         const auto f = frame_of(e.part_id);
         if (!f) continue;
@@ -243,8 +250,9 @@ std::string Viewport::Pick(const core::ProjectData& p, const ScenePoses& poses, 
     }
     if (!best.empty()) return best;
     // Trigger volumes are see-through, so they only win when nothing solid is under the cursor.
-    for (const auto& t : p.triggers) {
-        test(t.id, core::ProxyShape::Box, t.half_extents, glm::translate(glm::mat4(1.0f), ToGlm(t.pos)));
+    for (size_t i = 0; i < p.triggers.size(); ++i) {
+        const auto& t = p.triggers[i];
+        test(t.id, core::ProxyShape::Box, t.half_extents, glm::translate(glm::mat4(1.0f), ToGlm(poses.triggers[i])));
     }
     return best;
 }
@@ -273,8 +281,11 @@ void Viewport::Focus(const core::ProjectData& p, const ScenePoses& poses, const 
     for (size_t i = 0; i < p.obstacles.size(); ++i) {
         if (p.obstacles[i].id == id) return look(poses.obstacles[i].pos, core::Length(ScaledExtents(p.obstacles[i].half_extents, p.obstacles[i].transform.scale)));
     }
-    for (const auto& t : p.triggers) {
-        if (t.id == id) return look(t.pos, core::Length(t.half_extents));
+    for (size_t i = 0; i < p.triggers.size(); ++i) {
+        if (p.triggers[i].id == id) return look(poses.triggers[i], core::Length(p.triggers[i].half_extents));
+    }
+    if (const auto ref = core::FindEntity(p, id); ref && ref->kind == core::EntityKind::Container) {
+        return look(core::EntityFrame(p, id)->pos, 2.0f);
     }
     camera = OrbitCamera{};
 }
@@ -403,12 +414,16 @@ void Viewport::EditFrame(Editor& ed) {
         const core::Vec3 ground = FromGlm(ray->origin + ray->dir * std::max(t, 0.0f));
         if (ed.tool == EditTool::PlaceTree) {
             if (t >= 0) {
+                const std::string parent = core::ParentForNew(p, core::EntityKind::Obstacle, ed.selected);
                 ed.selected = core::AddObstacle(p, core::ProxyShape::Cylinder, ground);
+                core::MoveEntity(p, ed.selected, parent);
                 ed.Changed();
             }
         } else if (ed.tool == EditTool::Trigger) {
             if (t >= 0) {
+                const std::string parent = core::ParentForNew(p, core::EntityKind::Trigger, ed.selected);
                 ed.selected = core::AddTrigger(p, core::TriggerKind::GoalZone, {ground[0], ground[1], ground[2] + 2});
+                core::MoveEntity(p, ed.selected, parent);
                 ed.Changed();
             }
         } else if (ed.tool == EditTool::Move || ed.tool == EditTool::Rotate || ed.tool == EditTool::Scale) {

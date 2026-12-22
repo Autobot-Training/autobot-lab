@@ -1507,12 +1507,28 @@ bool HubNavItem(const char* id, std::string_view label, bool active) {
     return clicked;
 }
 
+namespace {
+
+void DrawTreeArrow(ImDrawList* dl, FolderArrow arrow, ImVec2 left_middle) {
+    const float x = left_middle.x, y = left_middle.y;
+    const ImU32 color = ToImU32(tokens::TextSecondary);
+    if (arrow == FolderArrow::Open) {
+        dl->AddTriangleFilled(ImVec2(x + 1, y - 2), ImVec2(x + 8, y - 2), ImVec2(x + 4.5f, y + 3), color);
+    } else if (arrow == FolderArrow::Closed) {
+        dl->AddTriangleFilled(ImVec2(x + 2, y - 4), ImVec2(x + 7, y), ImVec2(x + 2, y + 4), color);
+    }
+}
+
+}  // namespace
+
 bool HierarchyTreeRow(
     const char* id,
     std::string_view label,
     int indent_level,
     const ImVec4& dot_color,
-    bool selected) {
+    bool selected,
+    FolderArrow arrow,
+    bool* arrow_clicked) {
     const float w = std::max(80.0f, ImGui::GetContentRegionAvail().x);
     constexpr float kRowH = 27.0f;
 
@@ -1533,10 +1549,14 @@ bool HierarchyTreeRow(
         dl->AddRectFilled(p_min, p_max, ToImU32(tokens::BgHover), tokens::RadiusSm);
     }
 
-    // Matches .tree-row (8px), .t-i1 (20px), .t-i2 (34px)
+    // Matches .tree-row (8px), .t-i1 (20px), .t-i2 (34px), plus room for the arrow.
     float pad_left = 8.0f;
     if (indent_level == 1) pad_left = 20.0f;
     else if (indent_level >= 2) pad_left = 20.0f + 14.0f * static_cast<float>(indent_level - 1);
+
+    const bool on_arrow = arrow != FolderArrow::None && ImGui::GetIO().MousePos.x < p_min.x + pad_left + 12;
+    DrawTreeArrow(dl, arrow, ImVec2(p_min.x + pad_left - 3, std::floor((p_min.y + p_max.y) * 0.5f)));
+    pad_left += 11.0f;
 
     const ImVec2 dot_min(p_min.x + pad_left, std::floor(p_min.y + (kRowH - tokens::TreeDotSize) * 0.5f));
     const ImVec2 dot_max(dot_min.x + tokens::TreeDotSize, dot_min.y + tokens::TreeDotSize);
@@ -1552,6 +1572,10 @@ bool HierarchyTreeRow(
         label,
         false);
 
+    if (clicked && on_arrow && arrow_clicked) {
+        *arrow_clicked = true;
+        return false;
+    }
     return clicked;
 }
 
@@ -1671,6 +1695,11 @@ void DrawAssetIcon(ImDrawList* dl, AssetIcon icon, ImVec2 center, float size, co
             rect(15, 13, 7, 6, 1);
             line({{9, 8}, {12, 8}, {12, 16}, {15, 16}});
             break;
+        case AssetIcon::Container:
+            rect(3, 3, 18, 18, 2);
+            rect(7, 7, 4, 4);
+            rect(13, 13, 4, 4);
+            break;
         case AssetIcon::Checkpoint:
             line({{12, 3}, {20, 7.5f}, {20, 16.5f}, {12, 21}, {4, 16.5f}, {4, 7.5f}}, true);
             line({{9, 12}, {11, 14}, {15, 10}});
@@ -1736,12 +1765,7 @@ bool FolderTreeRow(
     }
 
     float x = a.x + 6 + 12.0f * static_cast<float>(depth);
-    const ImU32 arrow_col = ToImU32(tokens::TextSecondary);
-    if (arrow == FolderArrow::Open) {
-        dl->AddTriangleFilled(ImVec2(x + 1, mid - 2), ImVec2(x + 8, mid - 2), ImVec2(x + 4.5f, mid + 3), arrow_col);
-    } else if (arrow == FolderArrow::Closed) {
-        dl->AddTriangleFilled(ImVec2(x + 2, mid - 4), ImVec2(x + 7, mid), ImVec2(x + 2, mid + 4), arrow_col);
-    }
+    DrawTreeArrow(dl, arrow, ImVec2(x, mid));
     const bool on_arrow = arrow != FolderArrow::None && ImGui::GetIO().MousePos.x < x + 12;
     x += 15;
     dl->AddRectFilled(ImVec2(x, mid - 3), ImVec2(x + 8, mid + 3), ToImU32(color), 1.0f);

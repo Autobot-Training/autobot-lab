@@ -1,5 +1,7 @@
 #include "core/scene_json.h"
 
+#include "core/scene_ops.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -30,20 +32,22 @@ NLOHMANN_JSON_SERIALIZE_ENUM(PinKind, {{PinKind::Input, "Input"}, {PinKind::Outp
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Transform, pos, rot_deg, scale)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
-    TriggerVolume, id, name, kind, pos, half_extents, yaw_jitter_deg, initial_speed)
+    Container, id, name, parent_id, transform, order)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
-    Obstacle, id, name, glb_relpath, shape, transform, half_extents, mass, geomgroup)
+    TriggerVolume, id, name, kind, pos, half_extents, yaw_jitter_deg, initial_speed, parent_id, order)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
+    Obstacle, id, name, glb_relpath, shape, transform, half_extents, mass, geomgroup, parent_id, order)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     AeroSurface, enabled, area, center, chord_dir, normal_dir, cl0, cl_alpha, cd0, stall_deg)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     RobotPart, id, name, parent_id, glb_relpath, glb_node, transform, shape, half_extents,
-    proxy_center, mass, aero, symmetry_partner_id)
+    proxy_center, mass, aero, symmetry_partner_id, order)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     EngineMount, id, name, kind, part_id, pos, axis, max_force, lag_alpha, range_min, range_max,
-    damping, symmetry_partner_id)
+    damping, symmetry_partner_id, order)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     SensorMount, id, name, kind, part_id, pos, rot_deg, num_rays, fov_deg, min_range, max_range,
-    noise_std, dropout, update_hz, geomgroup_mask, symmetry_partner_id)
+    noise_std, dropout, update_hz, geomgroup_mask, symmetry_partner_id, order)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     GraphNode, id, type, title, source_entity_id, exposed_features, params, op, editor_pos,
     code_body, is_custom_override)
@@ -60,6 +64,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     gae_lambda, clip_eps, value_coef, entropy_coef, checkpoint_every)
 
 json ProjectToJson(const ProjectData& p) {
+    std::vector<Container> env_containers, robot_containers;
+    for (const auto& c : p.containers) (InRobot(p, c.id) ? robot_containers : env_containers).push_back(c);
     json j;
     j["schema_version"] = kProjectSchemaVersion;
     j["metadata"] = {
@@ -86,11 +92,13 @@ json ProjectToJson(const ProjectData& p) {
         {"base_wind", p.sim.base_wind},
         {"wind_gust_amplitude", p.sim.wind_gust_amplitude},
         {"ambient_temp_celsius", p.sim.ambient_temp_celsius},
+        {"containers", env_containers},
         {"triggers", p.triggers},
         {"obstacles", p.obstacles},
     };
     j["robot_rig"] = {
         {"name", p.robot_name},
+        {"containers", robot_containers},
         {"parts", p.parts},
         {"engines", p.engines},
         {"sensors", p.sensors},
@@ -192,11 +200,15 @@ bool ProjectFromJson(const json& doc, ProjectData& out_project, std::string& out
         Read(env, "base_wind", p.sim.base_wind);
         Read(env, "wind_gust_amplitude", p.sim.wind_gust_amplitude);
         Read(env, "ambient_temp_celsius", p.sim.ambient_temp_celsius);
+        Read(env, "containers", p.containers);
         Read(env, "triggers", p.triggers);
         Read(env, "obstacles", p.obstacles);
 
         const json& rig = Section(doc, "robot_rig");
         Read(rig, "name", p.robot_name);
+        std::vector<Container> robot_containers;
+        Read(rig, "containers", robot_containers);
+        p.containers.insert(p.containers.end(), robot_containers.begin(), robot_containers.end());
         Read(rig, "parts", p.parts);
         Read(rig, "engines", p.engines);
         Read(rig, "sensors", p.sensors);
@@ -208,6 +220,7 @@ bool ProjectFromJson(const json& doc, ProjectData& out_project, std::string& out
         } else {
             MigrateV1(doc, p);
         }
+        RepairHierarchy(p);
         out_project = std::move(p);
         return true;
     } catch (const json::exception& ex) {

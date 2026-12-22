@@ -50,7 +50,7 @@ const std::array<BuiltinAsset, 14> kAssets = {{
     {"Spawn_Point_A", "Trigger", "Content/Triggers", AssetIcon::Volume, tokens::NodeInputsPin, EntityKind::Trigger, Sub(TriggerKind::SpawnPoint)},
     {"Goal_Zone_B", "Trigger", "Content/Triggers", AssetIcon::Volume, tokens::Success, EntityKind::Trigger, Sub(TriggerKind::GoalZone)},
     {"Kill_Zone", "Trigger", "Content/Triggers", AssetIcon::Volume, tokens::Danger, EntityKind::Trigger, Sub(TriggerKind::KillZone)},
-    {"Box_Part", "Part", "Content/Robot Parts", AssetIcon::Box, tokens::TextPrimary, EntityKind::Part, 0},
+    {"Container", "Container", kRoot, AssetIcon::Container, tokens::TextPrimary, EntityKind::Container, 0},
     {"Thruster_Engine", "Engine", "Content/Engines", AssetIcon::Thruster, tokens::NodeEnginePin, EntityKind::Engine, Sub(EngineKind::Thruster)},
     {"Hinge_Engine", "Engine", "Content/Engines", AssetIcon::Hinge, tokens::NodeEnginePin, EntityKind::Engine, Sub(EngineKind::Hinge)},
     {"Piston_Engine", "Engine", "Content/Engines", AssetIcon::Piston, tokens::NodeEnginePin, EntityKind::Engine, Sub(EngineKind::Piston)},
@@ -61,13 +61,12 @@ const std::array<BuiltinAsset, 14> kAssets = {{
 }};
 
 constexpr std::array<const char*, 9> kTypes = {
-    "All Types", "Mesh", "Part", "Engine", "Sensor", "Trigger", "Environment", "Blueprint", "Checkpoint"};
+    "All Types", "Mesh", "Container", "Engine", "Sensor", "Trigger", "Environment", "Blueprint", "Checkpoint"};
 
 const std::vector<ContentFolder>& FixedFolders() {
     static const std::vector<ContentFolder> kFolders = {
         {kRoot, tokens::TextSecondary},
         {kImported, tokens::Accent},
-        {"Content/Robot Parts", tokens::TextPrimary},
         {"Content/Engines", tokens::NodeEnginePin},
         {"Content/Sensors", tokens::NodeInputsPin},
         {"Content/Triggers", tokens::Success},
@@ -127,17 +126,6 @@ void FillFileInfo(ContentItem& item, const fs::path& path) {
     }
 }
 
-// The part new mounts go on: the selected part, or the part the selected mount belongs to.
-std::string ContextPart(const Editor& ed) {
-    const auto ref = core::FindEntity(ed.project, ed.selected);
-    if (ref) {
-        if (ref->kind == EntityKind::Part) return ed.selected;
-        if (ref->kind == EntityKind::Engine) return ed.project.engines[ref->index].part_id;
-        if (ref->kind == EntityKind::Sensor) return ed.project.sensors[ref->index].part_id;
-    }
-    return ed.project.parts.empty() ? std::string() : ed.project.parts.front().id;
-}
-
 const char* EmptyText(const std::string& folder, bool searching) {
     if (searching) return "Nothing here matches.";
     if (Inside(folder, kImported)) return "No models yet. Click + Import... or drop a .glb file on the window.";
@@ -166,15 +154,25 @@ void PlaceAsset(Editor& ed, const AssetDrop& asset, const core::Vec3& ground_pos
     }
     if (asset.kind < 0 || asset.kind >= static_cast<int>(kAssets.size())) return;
     const BuiltinAsset& a = kAssets[static_cast<size_t>(asset.kind)];
-    const std::string part = ContextPart(ed);
+    const std::string selected = ed.selected == kSelectRobot && !p.parts.empty() ? p.parts.front().id : ed.selected;
+    const std::string parent = core::ParentForNew(p, a.entity, selected);
     switch (a.entity) {
-        case EntityKind::Obstacle: ed.selected = core::AddObstacle(p, static_cast<ProxyShape>(a.sub), ground_pos); break;
+        case EntityKind::Container:
+            ed.selected = core::AddContainer(p, parent);
+            // In the robot it starts at its parent's origin, in the environment where it was dropped.
+            if (!core::InRobot(p, ed.selected)) core::SetEntityFrame(p, ed.selected, {core::Rigid{}.rot, ground_pos});
+            break;
+        case EntityKind::Obstacle:
+            ed.selected = core::AddObstacle(p, static_cast<ProxyShape>(a.sub), ground_pos);
+            core::MoveEntity(p, ed.selected, parent);
+            break;
         case EntityKind::Trigger:
             ed.selected = core::AddTrigger(p, static_cast<TriggerKind>(a.sub), ground_pos + core::Vec3{0, 0, 1});
+            core::MoveEntity(p, ed.selected, parent);
             break;
-        case EntityKind::Part: ed.selected = core::AddPart(p, part); break;
-        case EntityKind::Engine: ed.selected = core::AddEngine(p, static_cast<EngineKind>(a.sub), part); break;
-        case EntityKind::Sensor: ed.selected = core::AddSensor(p, static_cast<SensorKind>(a.sub), part); break;
+        case EntityKind::Part: ed.selected = core::AddPart(p, parent); break;
+        case EntityKind::Engine: ed.selected = core::AddEngine(p, static_cast<EngineKind>(a.sub), parent); break;
+        case EntityKind::Sensor: ed.selected = core::AddSensor(p, static_cast<SensorKind>(a.sub), parent); break;
     }
     ed.Changed();
 }

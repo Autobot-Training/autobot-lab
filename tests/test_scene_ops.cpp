@@ -60,3 +60,113 @@ TEST_CASE("Removing a part removes its children, mounts and blueprint nodes") {
     CHECK(p.blueprint.links.empty());
     CHECK(!RemoveEntity(p, "nope"));
 }
+
+namespace {
+void CheckNear(const Vec3& a, const Vec3& b) {
+    for (size_t i = 0; i < 3; ++i) CHECK(a[i] == doctest::Approx(b[i]).epsilon(1e-3));
+}
+using Ids = std::vector<std::string>;
+}  // namespace
+
+TEST_CASE("Moving in the hierarchy keeps world poses, and containers carry what is inside") {
+    ProjectData p;
+    const auto tree = AddObstacle(p, ProxyShape::Cylinder, {5, 0, 0});
+    const auto goal = AddTrigger(p, TriggerKind::GoalZone, {0, 4, 1});
+    const auto box = AddContainer(p, "");
+    SetEntityFrame(p, box, {MatFromEulerDeg({0, 0, 90}), {1, 2, 0}});
+    CHECK(ChildrenOf(p, "") == Ids{tree, goal, box});
+
+    const Vec3 tree_at = EntityFrame(p, tree)->pos, goal_at = EntityFrame(p, goal)->pos;
+    REQUIRE(MoveEntity(p, tree, box));
+    REQUIRE(MoveEntity(p, goal, box, tree));
+    CHECK(ChildrenOf(p, box) == Ids{goal, tree});
+    CHECK(ChildrenOf(p, "") == Ids{box});
+    CheckNear(EntityFrame(p, tree)->pos, tree_at);
+    CheckNear(EntityFrame(p, goal)->pos, goal_at);
+
+    Rigid moved = *EntityFrame(p, box);
+    moved.pos[2] += 3;
+    SetEntityFrame(p, box, moved);
+    CHECK(EntityFrame(p, tree)->pos[2] == doctest::Approx(tree_at[2] + 3));
+    CHECK(EntityFrame(p, goal)->pos[2] == doctest::Approx(goal_at[2] + 3));
+
+    CHECK(MoveEntity(p, tree, box, goal));    // reorder only
+    CHECK(ChildrenOf(p, box) == Ids{tree, goal});
+    CHECK(!MoveEntity(p, tree, box, goal));   // already there
+    CHECK(!MoveEntity(p, tree, box, tree));
+
+    const auto inner = AddContainer(p, box);
+    CHECK(!MoveEntity(p, box, inner));        // not into itself
+    CHECK(!MoveEntity(p, box, box));
+    CHECK(!MoveEntity(p, goal, tree));        // a tree holds nothing
+    CHECK(RemoveEntity(p, box));
+    CHECK(p.obstacles.empty());
+    CHECK(p.triggers.empty());
+    CHECK(p.containers.empty());
+}
+
+TEST_CASE("Robot hierarchy: mixed sibling order, containers and what may go where") {
+    ProjectData p;
+    const auto root = AddPart(p, "");
+    const auto arm = AddPart(p, root);
+    const auto hinge = AddEngine(p, EngineKind::Hinge, arm);
+    const auto eye = AddSensor(p, SensorKind::RayFan, root);
+    const auto tree = AddObstacle(p, ProxyShape::Box, {0, 0, 0});
+    CHECK(ChildrenOf(p, "", true) == Ids{root});
+    CHECK(ChildrenOf(p, root) == Ids{arm, eye});
+    CHECK(ChildrenOf(p, arm) == Ids{hinge});
+    REQUIRE(MoveEntity(p, eye, root, arm));
+    CHECK(ChildrenOf(p, root) == Ids{eye, arm});
+
+    FindPart(p, arm)->transform = {{1, 0, 0}, {0, 0, 90}, {1, 1, 1}};
+    const Rigid before = *EntityFrame(p, eye);
+    REQUIRE(MoveEntity(p, eye, arm));
+    CheckNear(EntityFrame(p, eye)->pos, before.pos);
+    CheckNear(EntityFrame(p, eye)->rot * Vec3{1, 0, 0}, before.rot * Vec3{1, 0, 0});
+
+    const auto rack = AddContainer(p, arm);
+    CHECK(InRobot(p, rack));
+    REQUIRE(MoveEntity(p, hinge, rack));
+    CHECK(OwningPart(p, hinge)->id == arm);
+    CHECK(!MoveEntity(p, tree, rack));   // scenery is not part of the robot
+    CHECK(!MoveEntity(p, hinge, ""));
+    CHECK(!MoveEntity(p, arm, ""));      // one root part
+    CHECK(!MoveEntity(p, arm, rack));
+    CHECK(!MoveEntity(p, rack, ""));     // it holds an engine
+    REQUIRE(MoveEntity(p, hinge, root));
+    CHECK(MoveEntity(p, rack, ""));      // empty now
+    CHECK(!InRobot(p, rack));
+
+    // New entities go inside the selected part or container, else beside the selected mount.
+    CHECK(ParentForNew(p, EntityKind::Engine, arm) == arm);
+    CHECK(ParentForNew(p, EntityKind::Sensor, eye) == arm);
+    CHECK(ParentForNew(p, EntityKind::Sensor, tree) == root);
+    CHECK(ParentForNew(p, EntityKind::Obstacle, rack) == rack);
+    CHECK(ParentForNew(p, EntityKind::Obstacle, arm).empty());
+    CHECK(ParentForNew(p, EntityKind::Container, arm) == arm);
+
+    // Putting a part under its own mirror image must not tie the two in a loop.
+    const auto twin = MirrorEntity(p, arm, 1);
+    REQUIRE(MoveEntity(p, arm, twin));
+    SyncPartner(p, arm, 1);
+    CHECK(FindPart(p, twin)->parent_id == root);
+}
+
+TEST_CASE("A damaged hierarchy is repaired instead of looping or hiding things") {
+    ProjectData p;
+    const auto root = AddPart(p, "");
+    const auto a = AddPart(p, root);
+    const auto b = AddPart(p, a);
+    const auto box = AddContainer(p, "");
+    const auto tree = AddObstacle(p, ProxyShape::Box, {0, 0, 0});
+    FindPart(p, a)->parent_id = b;
+    p.containers[0].parent_id = box;
+    p.obstacles[0].parent_id = "gone";
+    RepairHierarchy(p);
+    CHECK(FindPart(p, a)->parent_id.empty());
+    CHECK(FindPart(p, b)->parent_id == a);
+    CHECK(ChildrenOf(p, "") == Ids{box, tree});
+    p.obstacles[0].parent_id = a;  // scenery inside the robot
+    RepairHierarchy(p);
+    CHECK(p.obstacles[0].parent_id.empty());
+}

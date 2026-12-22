@@ -2,6 +2,8 @@
 #include "studio/package.h"
 #include "studio/serializer.h"
 
+#include "core/scene_ops.h"
+
 #include <doctest/doctest.h>
 #include <miniz.h>
 #include <nlohmann/json.hpp>
@@ -158,4 +160,47 @@ TEST_CASE("Environment and robot rig import from another project") {
     const size_t before = rover.parts.size();
     CHECK(!studio::ImportRobotRigFrom(plane.project_dir, rover, err));
     CHECK(rover.parts.size() == before);
+}
+
+TEST_CASE("The hierarchy survives save, export and import, and joins another project without clashes") {
+    TempDir tmp;
+    std::string err;
+    core::ProjectData p;
+    REQUIRE(studio::CreateNewProjectOnDisk(tmp.path / "a", "A", core::ProjectTemplateKind::StarterRcPlane, 4, p, err));
+    const auto forest = core::AddContainer(p, "");
+    core::SetEntityFrame(p, forest, {core::MatFromEulerDeg({0, 0, 30}), {10, 5, 0}});
+    const auto grove = core::AddContainer(p, forest);
+    const std::string tree = p.obstacles.front().id;
+    REQUIRE(core::MoveEntity(p, tree, grove));
+    REQUIRE(core::MoveEntity(p, p.triggers.back().id, forest, grove));
+    const auto rack = core::AddContainer(p, p.parts.front().id);
+    REQUIRE(core::MoveEntity(p, p.sensors.back().id, rack));
+    const auto tree_at = core::EntityFrame(p, tree)->pos;
+    REQUIRE(studio::SaveProjectToDisk(p, err));
+
+    core::ProjectData q, r;
+    REQUIRE_MESSAGE(studio::LoadProjectFromDisk(p.project_dir, q, err), err);
+    CHECK(core::ProjectToJson(p) == core::ProjectToJson(q));
+    CHECK(core::ChildrenOf(q, forest) == core::ChildrenOf(p, forest));
+    CHECK(core::ChildrenOf(q, forest).size() == 2);
+
+    REQUIRE_MESSAGE(studio::ExportAlabPackage(p.project_dir, tmp.path / "a.alab", err), err);
+    REQUIRE_MESSAGE(studio::ImportAlabPackage(tmp.path / "a.alab", tmp.path / "in", r, err), err);
+    CHECK(core::ProjectToJson(p) == core::ProjectToJson(r));
+
+    // Another project already uses the ids container_1 to container_3, for the other tree each time.
+    core::ProjectData other;
+    REQUIRE(studio::CreateNewProjectOnDisk(tmp.path / "b", "B", core::ProjectTemplateKind::GroundRoverMaze, 4, other, err));
+    for (int i = 0; i < 3; ++i) core::AddContainer(other, other.parts.front().id);
+    REQUIRE_MESSAGE(studio::ImportEnvironmentFrom(p.project_dir, other, err), err);
+    CHECK(other.containers.size() == 5);
+    const auto grove_b = core::ParentOf(other, tree);
+    CHECK(!core::InRobot(other, grove_b));
+    CHECK(!core::ParentOf(other, grove_b).empty());
+    for (size_t i = 0; i < 3; ++i) CHECK(core::EntityFrame(other, tree)->pos[i] == doctest::Approx(tree_at[i]).epsilon(1e-3));
+    REQUIRE_MESSAGE(studio::ImportRobotRigFrom(p.project_dir, other, err), err);
+    CHECK(other.containers.size() == 3);
+    const auto rack_b = core::ParentOf(other, other.sensors.back().id);
+    CHECK(core::InRobot(other, rack_b));
+    CHECK(core::OwningPart(other, rack_b)->id == other.parts.front().id);
 }

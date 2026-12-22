@@ -16,6 +16,7 @@ namespace autobot::studio {
 struct ScenePoses {
     std::vector<core::Rigid> parts;
     std::vector<core::Rigid> obstacles;
+    std::vector<core::Vec3> triggers;
 };
 ScenePoses EditPoses(const core::ProjectData& p);
 

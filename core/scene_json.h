@@ -8,7 +8,7 @@
 
 namespace autobot::core {
 
-inline constexpr int kProjectSchemaVersion = 2;
+inline constexpr int kProjectSchemaVersion = 3;  // 3: containers and sibling order
 
 // `project_dir` and the heightfield samples are not part of the JSON document.
 nlohmann::json ProjectToJson(const ProjectData& project);

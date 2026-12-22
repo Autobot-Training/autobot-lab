@@ -73,6 +73,7 @@ std::string AddModel(core::ProjectData& p, const GlbModel& model, const std::str
         o.half_extents = FromGlm(glm::max((model.hi - model.lo) * 0.5f, glm::vec3(0.001f / unit)));
         o.transform.scale = {unit, unit, unit};
         o.transform.pos = {opt.ground_pos[0], opt.ground_pos[1], opt.ground_pos[2] + o.half_extents[2] * unit};
+        core::MoveEntity(p, id, opt.parent_id);
         return id;
     }
 
@@ -83,7 +84,7 @@ std::string AddModel(core::ProjectData& p, const GlbModel& model, const std::str
     const glm::vec3 shift = Recenter(model);
     const bool new_robot = p.parts.empty();
     std::string attach;
-    if (!new_robot) attach = core::FindPart(p, opt.parent_id) ? opt.parent_id : p.parts.front().id;
+    if (!new_robot) attach = core::FindEntity(p, opt.parent_id) && core::InRobot(p, opt.parent_id) ? opt.parent_id : p.parts.front().id;
 
     const auto add = [&](const std::string& name, const std::string& parent, const core::Rigid& pose, int node,
                          const glm::vec3& lo, const glm::vec3& hi) {
@@ -98,6 +99,7 @@ std::string AddModel(core::ProjectData& p, const GlbModel& model, const std::str
         part.transform.scale = {unit, unit, unit};
         part.mass = parent.empty() ? 1.0f : 0.1f;
         FitBox(part, lo, hi, unit);
+        part.order = core::NextOrder(p);
         p.parts.push_back(part);
         return part.id;
     };

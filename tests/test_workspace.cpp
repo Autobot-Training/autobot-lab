@@ -110,3 +110,86 @@ TEST_CASE("Every asset can be added, inspected, deleted and undone") {
     CHECK(ed.project.sensors.size() == 6);
     std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("Hierarchy rows can be dragged, collapsed and added to") {
+    tests::HeadlessUiHarness ui(ImVec2(300, 2000));
+    const auto dir = TempPath();
+    studio::Editor ed(MakeProject(dir));
+    auto& p = ed.project;
+    const auto draw = [&] { studio::RenderHierarchyPanel(ed); };
+    auto& io = ImGui::GetIO();
+
+    p.triggers.clear();
+    p.obstacles.clear();
+    p.containers.clear();
+    const auto a = core::AddObstacle(p, core::ProxyShape::Box, {1, 0, 0});
+    const auto b = core::AddObstacle(p, core::ProxyShape::Box, {2, 0, 0});
+    ed.selected = studio::kSelectEnvironment;
+    studio::PlaceAsset(ed, {6, {}}, {0, 0, 0});  // the Container tile
+    const std::string box = ed.selected;
+    REQUIRE(p.containers.size() == 1);
+    ed.TickHistory(false);
+
+    // Rows: 0 Environment, 1 Terrain, then a, b, box.
+    ui.RunFrame(draw);
+    ui.RunFrame(draw);
+    float top = 0;
+    ui.RunFrame([&] {
+        top = ImGui::GetCursorScreenPos().y + studio::ui::tokens::PanelHeaderHeight + 8;
+        draw();
+    });
+    const auto row = [&](int i, float f = 0.5f) { return ImVec2(150, top + static_cast<float>(i) * 28 + 27 * f); };
+    const auto drag = [&](ImVec2 from, ImVec2 to) {
+        io.AddMousePosEvent(from.x, from.y);
+        ui.RunFrame(draw);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        ui.RunFrame(draw);
+        io.AddMousePosEvent(from.x + 20, from.y);
+        ui.RunFrame(draw);
+        for (int i = 0; i < 2; ++i) {
+            io.AddMousePosEvent(to.x, to.y);
+            ui.RunFrame(draw);
+        }
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        ui.RunFrame(draw);
+        ui.RunFrame(draw);
+        ed.TickHistory(false);
+    };
+    using Ids = std::vector<std::string>;
+    drag(row(3), row(2, 0.1f));  // b above a
+    CHECK(core::ChildrenOf(p, "") == Ids{b, a, box});
+    drag(row(2), row(4));  // b into the container
+    CHECK(core::ChildrenOf(p, "") == Ids{a, box});
+    CHECK(core::ChildrenOf(p, box) == Ids{b});
+    CHECK(ed.selected == b);
+    drag(row(2), row(4, 0.9f));  // a below b, inside the container
+    CHECK(core::ChildrenOf(p, box) == Ids{b, a});
+    ed.Undo();
+    CHECK(core::ChildrenOf(p, "") == Ids{a, box});
+    ed.Redo();
+
+    // Rows now: 0 Environment, 1 Terrain, 2 box, 3 b, 4 a. The arrow hides the children.
+    ui.RunFrame(draw);
+    const ImVec2 arrow(8 + 8 + 20 + 1, row(2).y);
+    ui.ClickAt(arrow, draw);
+    CHECK(ed.collapsed.contains(box));
+    ed.selected = studio::kSelectTerrain;
+    ui.RunFrame(draw);
+    CHECK(ed.collapsed.contains(box));
+    ed.selected = a;  // selecting something hidden opens it again
+    ui.RunFrame(draw);
+    CHECK(!ed.collapsed.contains(box));
+
+    // Scenery cannot be dropped into the robot: row 5 is the robot, row 6 its root part.
+    drag(row(4), row(6));
+    CHECK(core::ChildrenOf(p, box) == Ids{b, a});
+
+    // A double-clicked tile lands under the selected part.
+    const std::string part = p.parts.back().id;
+    ed.selected = part;
+    studio::PlaceAsset(ed, {8, {}}, {0, 0, 0});
+    CHECK(p.engines.back().kind == core::EngineKind::Hinge);
+    CHECK(p.engines.back().part_id == part);
+    CHECK(core::ChildrenOf(p, part).back() == p.engines.back().id);
+    std::filesystem::remove_all(dir);
+}

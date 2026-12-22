@@ -197,17 +197,22 @@ bool SearchInput(
 // ============================================================================
 bool HubNavItem(const char* id, std::string_view label, bool active);
 
+enum class FolderArrow : uint8_t { None, Closed, Open };
+
+// A click on the arrow sets `*arrow_clicked` instead of returning true.
 bool HierarchyTreeRow(
     const char* id,
     std::string_view label,
     int indent_level,
     const ImVec4& dot_color,
-    bool selected);
+    bool selected,
+    FolderArrow arrow = FolderArrow::None,
+    bool* arrow_clicked = nullptr);
 
 // Line icons for the Content Browser (cbIconSvg in autobot_lab_product_ui.html).
 enum class AssetIcon : uint8_t {
     Folder, Mesh, Thruster, Hinge, Piston, RayFan, Sonar, Radar, Altimeter,
-    Volume, Terrain, Cylinder, Sphere, Box, Blueprint, Checkpoint,
+    Volume, Terrain, Cylinder, Sphere, Box, Blueprint, Checkpoint, Container,
 };
 void DrawAssetIcon(ImDrawList* dl, AssetIcon icon, ImVec2 center, float size, const ImVec4& color);
 
@@ -220,8 +225,6 @@ bool AssetTile(
     std::string_view type,
     bool selected = false,
     ImVec2 size = ImVec2(tokens::AssetTileMinWidth, tokens::AssetTileHeight));
-
-enum class FolderArrow : uint8_t { None, Closed, Open };
 
 // One row of the folder tree. A click on the arrow sets `*arrow_clicked` instead of returning true.
 bool FolderTreeRow(

@@ -4,6 +4,7 @@
 #include "studio/ui/components.h"
 
 #include <cstdint>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,8 @@ public:
     EditTool tool = EditTool::Move;
     std::string selected = kSelectEnvironment;
     ui::ToastManager toast;
+    std::set<std::string> collapsed;  // hierarchy rows whose children are hidden
+    std::string revealed;             // the selection the hierarchy last scrolled to
 
     int mirror_axis = -1;          // -1 = off, else the axis normal to the mirror plane (0=X, 1=Y, 2=Z)
     float brush_radius = 6.0f;     // m

@@ -58,6 +58,20 @@ inline constexpr int kGeomGroupObstacle = 1;
 inline constexpr int kGeomGroupRobot = 2;
 inline constexpr int kGeomGroupTrigger = 4;
 
+// The hierarchy: every entity names its parent and has a position (`order`) among its siblings.
+//   Environment: triggers, obstacles and containers. Only containers have children.
+//   Robot: parts and containers have children; engines and sensors hang off one through `part_id`.
+// Positions are relative to the parent. An empty parent is the environment, or the robot for parts.
+
+// Groups other entities and moves them together. It has no geometry, mass or collision.
+struct Container {
+    std::string id;
+    std::string name;
+    std::string parent_id;         // empty, another container, or a robot part
+    Transform transform;           // scale is unused
+    int order = 0;
+};
+
 struct TriggerVolume {
     std::string id;
     std::string name;
@@ -66,6 +80,8 @@ struct TriggerVolume {
     Vec3 half_extents = {1.0f, 1.0f, 1.0f};
     float yaw_jitter_deg = 0.0f;   // SpawnPoint only
     float initial_speed = 0.0f;    // SpawnPoint only: forward speed at reset (m/s)
+    std::string parent_id = {};    // a container, or empty
+    int order = 0;
 };
 
 struct Obstacle {
@@ -77,6 +93,8 @@ struct Obstacle {
     Vec3 half_extents = {0.4f, 0.4f, 3.0f};  // Sphere: x = radius. Capsule/Cylinder: x = radius, z = half length
     float mass = 0.0f;             // 0 = static scenery, > 0 = free rigid body
     int geomgroup = kGeomGroupObstacle;
+    std::string parent_id;         // a container, or empty
+    int order = 0;
 };
 
 struct AeroSurface {
@@ -94,7 +112,7 @@ struct AeroSurface {
 struct RobotPart {
     std::string id;
     std::string name;
-    std::string parent_id;         // empty = root part
+    std::string parent_id;         // a part or a container in the robot; empty = root part
     std::string glb_relpath;       // e.g. "assets/robot.glb"; empty = draw the proxy shape
     int glb_node = -1;             // -1 = whole file, otherwise a node index
     Transform transform;           // relative to the parent part
@@ -104,13 +122,15 @@ struct RobotPart {
     float mass = 1.0f;
     AeroSurface aero;
     std::string symmetry_partner_id;
+    int order = 0;
 };
 
 struct EngineMount {
     std::string id;
     std::string name;
     EngineKind kind = EngineKind::Thruster;
-    std::string part_id;           // Thruster: part it pushes. Hinge/Piston: child part it moves
+    std::string part_id;           // Thruster: part it pushes. Hinge/Piston: child part it moves.
+                                   // May be a container; the physics then uses its OwningPart()
     Vec3 pos = {0.0f, 0.0f, 0.0f}; // in part space
     Vec3 axis = {1.0f, 0.0f, 0.0f};
     float max_force = 20.0f;       // N, or N*m for hinges
@@ -119,6 +139,7 @@ struct EngineMount {
     float range_max = 30.0f;
     float damping = 0.05f;
     std::string symmetry_partner_id;
+    int order = 0;
 };
 
 struct SensorMount {
@@ -137,6 +158,7 @@ struct SensorMount {
     uint32_t update_hz = 50;
     uint32_t geomgroup_mask = (1u << kGeomGroupTerrain) | (1u << kGeomGroupObstacle);
     std::string symmetry_partner_id;
+    int order = 0;
 };
 
 // ---- Blueprint graph (independent of any editor library) ----
@@ -232,6 +254,7 @@ struct ProjectData {
     std::vector<float> terrain_heights;  // row-major, rows along +Y
 
     SimulationSettings sim;
+    std::vector<Container> containers;   // of the environment and of the robot
     std::vector<TriggerVolume> triggers;
     std::vector<Obstacle> obstacles;
     std::string robot_name = "Robot";

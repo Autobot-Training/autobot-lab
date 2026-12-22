@@ -118,7 +118,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * `ui::PropertyInputText`, `ui::PropertySelect`, `ui::PropertyValue` — Mono `.input`/`select`/read-only `.row` controls.
 6. **Navigation, Hierarchy, Assets, Blueprint & Scrubber Primitives:**
    * `ui::HubNavItem(label, active)` — `.hub-nav` with `3px` left accent bar.
-   * `ui::HierarchyTreeRow(id, label, indent_level, dot_color, selected)` — `.tree-row` with `8x8` colored `.t-dot` and `2px` active left bar.
+   * `ui::HierarchyTreeRow(id, label, indent_level, dot_color, selected, arrow)` — `.tree-row` with `8x8` colored `.t-dot` and `2px` active left bar.
    * `ui::AssetTile(id, icon, color, name, type, selected)`, `ui::FolderTreeRow(...)`, `ui::Breadcrumbs(...)` — `.cb-tile`, `.cb-tree-item`, `.cb-crumbs` (product UI), with `ui::DrawAssetIcon` for the line icons.
    * `ui::HorizontalSplitter(...)` — drag bar that resizes a bottom panel; double-click restores the default height. Not in the design files.
    * `ui::BlueprintPinDot(pin_color, is_error)` & `ui::ValidationBanner(is_ok, message)` — `9x9` `.pin-dot` and `.banner-err` / `.banner-ok`.
@@ -134,7 +134,7 @@ All Studio views assemble exclusively from these tested building blocks:
 3. **Edit Mode (`#screen-edit`):** `Hierarchy` on the left, `Inspector` on the right, and a center column with two tabs, `3D Viewport` and `NN Blueprint`.
    * **3D Viewport:** `.vp-hud` on top and vertical `.float-tools` (`Move`, `Rotate`, `Scale`, `Raise`, `Lower`, `Smooth`, `Place Tree`, `Trigger Volume`).
    * **Content Browser**, docked under the 3D Viewport:
-     * Folder tree with item counts: `Imported`, `Engines`, `Sensors`, `Triggers`, `Environment`, `Blueprints`, `Checkpoints`. The app adds `Robot Parts`. Folders inside the project's `assets/` appear under `Imported`.
+     * Folder tree with item counts: `Imported`, `Engines`, `Sensors`, `Triggers`, `Environment`, `Blueprints`, `Checkpoints`. A generic `Container` sits at the top level. Folders inside the project's `assets/` appear under `Imported`.
      * `+ Import...`, `Save All`, `Grid` / `List`, back / forward / up, breadcrumbs, `Recursive`, search and a type filter. List columns sort.
      * Click selects, double-click adds to the scene (or opens a folder), and dragging places the asset in the 3D view.
      * App additions: resizable by its top edge (the height is remembered), List view also shows folders, and search and the type filter always look inside subfolders.

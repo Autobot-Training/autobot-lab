@@ -1,12 +1,15 @@
 #include "studio/panels/scene_panels.h"
 
 #include "core/scene_ops.h"
+#include "studio/panels/content_browser.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <functional>
+#include <optional>
 #include <thread>
 
 namespace autobot::studio {
@@ -30,26 +33,6 @@ ImVec4 TriggerColor(TriggerKind kind) {
     return tokens::Danger;
 }
 
-void TreeRow(Editor& ed, const std::string& id, const std::string& label, int indent, const ImVec4& dot, bool deletable) {
-    ImGui::PushID(id.c_str());
-    if (HierarchyTreeRow("##row", label, indent, dot, ed.selected == id)) ed.selected = id;
-    if (deletable && ImGui::BeginPopupContextItem("##ctx")) {
-        ed.selected = id;
-        if (ImGui::MenuItem("Mirror", nullptr, false, core::FindEntity(ed.project, id)->kind >= EntityKind::Part)) {
-            const std::string twin = core::MirrorEntity(ed.project, id, ed.mirror_axis < 0 ? 1 : ed.mirror_axis);
-            if (twin.empty()) {
-                ed.toast.Show("Already mirrored, or the root part");
-            } else {
-                ed.selected = twin;
-                ed.Changed();
-            }
-        }
-        if (ImGui::MenuItem("Delete", "Del")) DeleteSelected(ed);
-        ImGui::EndPopup();
-    }
-    ImGui::PopID();
-}
-
 std::string WithBadge(const std::string& name, const std::string& partner) {
     return partner.empty() ? name : name + "  <>";
 }
@@ -62,24 +45,32 @@ bool EnumSelect(const char* id, const char* label, E* value, const std::array<co
     return true;
 }
 
-bool PartSelect(const char* id, const char* label, const core::ProjectData& p, std::string* part_id,
-                const std::string& exclude, bool allow_none) {
+// Lists every part or robot container that `id` can move to. The choice goes to `out_parent`.
+void ParentSelect(const char* label, const core::ProjectData& p, const std::string& id, std::string* out_parent) {
     std::vector<const char*> names;
     std::vector<std::string> ids;
-    if (allow_none) {
+    const auto add = [&](const auto& items) {
+        for (const auto& e : items) {
+            if (core::InRobot(p, e.id) && core::CanMove(p, id, e.id)) {
+                names.push_back(e.name.c_str());
+                ids.push_back(e.id);
+            }
+        }
+    };
+    add(p.parts);
+    add(p.containers);
+    const auto at = std::find(ids.begin(), ids.end(), core::ParentOf(p, id));
+    int idx = static_cast<int>(at - ids.begin());
+    if (at == ids.end()) {  // not attached to anything yet
         names.push_back("(none)");
         ids.emplace_back();
     }
-    for (const auto& part : p.parts) {
-        if (part.id != exclude) {
-            names.push_back(part.name.c_str());
-            ids.push_back(part.id);
-        }
-    }
-    int idx = static_cast<int>(std::find(ids.begin(), ids.end(), *part_id) - ids.begin());
-    if (names.empty() || !PropertySelect(id, label, &idx, names, 150)) return false;
-    *part_id = ids[static_cast<size_t>(idx)];
-    return true;
+    if (PropertySelect("parent", label, &idx, names, 150)) *out_parent = ids[static_cast<size_t>(idx)];
+}
+
+// Says what the position is relative to.
+void InsideRow(const core::ProjectData& p, const std::string& id) {
+    if (const auto parent = core::FindEntity(p, core::ParentOf(p, id))) PropertyValue("Inside", core::EntityName(p, *parent));
 }
 
 const char* ExtentsLabel(const core::Transform& t) {
@@ -104,11 +95,24 @@ bool ExtentRows(const char* label, core::Vec3& half) {
     return true;
 }
 
-bool TriggerDetails(core::TriggerVolume& t) {
+bool ContainerDetails(const core::ProjectData& p, core::Container& box) {
+    bool c = false;
+    CardBox("##container", "Container", [&] {
+        c |= PropertyString("name", "Name", &box.name);
+        InsideRow(p, box.id);
+        c |= TransformRows(box.transform, false);
+        PropertyValue("Items", std::to_string(core::ChildrenOf(p, box.id).size()));
+        Text(TextVariant::Label, TextTone::Disabled, "Everything inside moves with it");
+    });
+    return c;
+}
+
+bool TriggerDetails(const core::ProjectData& p, core::TriggerVolume& t) {
     bool c = false;
     CardBox("##trig", "Trigger Volume", [&] {
         c |= PropertyString("name", "Name", &t.name);
         c |= EnumSelect("kind", "Kind", &t.kind, std::array{"Spawn Point", "Goal Zone", "Kill Zone"});
+        InsideRow(p, t.id);
         c |= PropertyVec3("pos", "Position (m)", t.pos.data(), 0.05f);
         c |= ExtentRows("Half Extents (m)", t.half_extents);
         if (t.kind == TriggerKind::SpawnPoint) {
@@ -119,10 +123,11 @@ bool TriggerDetails(core::TriggerVolume& t) {
     return c;
 }
 
-bool ObstacleDetails(core::Obstacle& o) {
+bool ObstacleDetails(const core::ProjectData& p, core::Obstacle& o) {
     bool c = false;
     CardBox("##obs", "Obstacle", [&] {
         c |= PropertyString("name", "Name", &o.name);
+        InsideRow(p, o.id);
         c |= TransformRows(o.transform);
         if (!o.glb_relpath.empty()) PropertyValue("Mesh", std::filesystem::path(o.glb_relpath).filename().string());
     });
@@ -135,24 +140,11 @@ bool ObstacleDetails(core::Obstacle& o) {
     return c;
 }
 
-bool PartDetails(const core::ProjectData& p, core::RobotPart& part) {
+bool PartDetails(const core::ProjectData& p, core::RobotPart& part, std::string* new_parent) {
     bool c = false;
     CardBox("##part", "Robot Part", [&] {
         c |= PropertyString("name", "Name", &part.name);
-        if (!part.parent_id.empty()) {
-            std::string parent = part.parent_id;
-            if (PartSelect("parent", "Parent", p, &parent, part.id, false)) {
-                // Refuse a parent that is one of this part's own descendants.
-                bool cycle = false;
-                for (const auto* q = core::FindPart(p, parent); q; q = core::FindPart(p, q->parent_id)) {
-                    cycle = cycle || q->id == part.id;
-                }
-                if (!cycle) {
-                    part.parent_id = parent;
-                    c = true;
-                }
-            }
-        }
+        if (!part.parent_id.empty()) ParentSelect("Parent", p, part.id, new_parent);
         c |= TransformRows(part.transform);
         if (!part.glb_relpath.empty()) PropertyValue("Mesh", std::filesystem::path(part.glb_relpath).filename().string());
     });
@@ -178,12 +170,12 @@ bool PartDetails(const core::ProjectData& p, core::RobotPart& part) {
     return c;
 }
 
-bool EngineDetails(const core::ProjectData& p, core::EngineMount& e) {
+bool EngineDetails(const core::ProjectData& p, core::EngineMount& e, std::string* new_parent) {
     bool c = false;
     CardBox("##eng", "Just Engine", [&] {
         c |= PropertyString("name", "Name", &e.name);
         c |= EnumSelect("kind", "Kind", &e.kind, std::array{"Thruster", "Hinge", "Piston"});
-        c |= PartSelect("part", e.kind == EngineKind::Thruster ? "Pushes" : "Moves", p, &e.part_id, "", false);
+        ParentSelect(e.kind == EngineKind::Thruster ? "Pushes" : "Moves", p, e.id, new_parent);
         const bool hinge = e.kind == EngineKind::Hinge;
         c |= PropertySliderFloat("fmax", hinge ? "Max Torque" : "Max Force", &e.max_force, 0.1f, 200, hinge ? "%.1f Nm" : "%.1f N");
         c |= PropertySliderFloat("lag", "Response Lag", &e.lag_alpha, 0.001f, 0.5f, "%.3f s");
@@ -192,7 +184,7 @@ bool EngineDetails(const core::ProjectData& p, core::EngineMount& e) {
             c |= PropertySliderFloat("rmax", "Max", &e.range_max, 0, hinge ? 180.f : 2.f, hinge ? "%.0f deg" : "%.2f m");
             c |= PropertySliderFloat("dmp", "Damping", &e.damping, 0, 2, "%.3f");
             if (e.range_min >= e.range_max) Text(TextVariant::Label, TextTone::Disabled, "Min = Max: no limit");
-            const auto* part = core::FindPart(p, e.part_id);
+            const auto* part = core::OwningPart(p, e.id);
             if (part && part->parent_id.empty()) {
                 Text(TextVariant::Label, TextTone::Warning, "Needs a child part to move");
             }
@@ -203,12 +195,12 @@ bool EngineDetails(const core::ProjectData& p, core::EngineMount& e) {
     return c;
 }
 
-bool SensorDetails(const core::ProjectData& p, core::SensorMount& s) {
+bool SensorDetails(const core::ProjectData& p, core::SensorMount& s, std::string* new_parent) {
     bool c = false;
     CardBox("##sens", "Just Sensor", [&] {
         c |= PropertyString("name", "Name", &s.name);
         c |= EnumSelect("kind", "Kind", &s.kind, std::array{"RayFan", "ConeSonar", "DopplerRadar", "Altimeter"});
-        c |= PartSelect("part", "Mounted On", p, &s.part_id, "", false);
+        ParentSelect("Mounted On", p, s.id, new_parent);
         c |= PropertySliderFloat("rng", "Max Range", &s.max_range, 0.5f, 200, "%.1f m");
         c |= PropertySliderFloat("bz", "Blind Zone", &s.min_range, 0, 5, "%.2f m");
         c |= PropertySliderFloat("ns", "Noise Std", &s.noise_std, 0, 0.5f, "%.3f");
@@ -268,50 +260,227 @@ void DeleteSelected(Editor& ed) {
     }
 }
 
+namespace {
+
+constexpr const char* kEntityPayload = "AUTOBOT_ENTITY";
+
+struct HierarchyRow {
+    std::string id;
+    std::string label;
+    ImVec4 dot;
+    int depth = 0;
+    bool robot = false;
+    std::string parent;       // empty at the top of the environment or robot
+    std::string next;         // the sibling below, empty if last
+    std::string first_child;  // empty unless the children are showing
+    FolderArrow arrow = FolderArrow::None;
+};
+
+HierarchyRow EntityRow(const core::ProjectData& p, const std::string& id) {
+    HierarchyRow row;
+    row.id = id;
+    const auto ref = *core::FindEntity(p, id);
+    row.label = core::EntityName(p, ref);
+    switch (ref.kind) {
+        case EntityKind::Container: row.dot = tokens::Warning; break;
+        case EntityKind::Trigger: row.dot = TriggerColor(p.triggers[ref.index].kind); break;
+        case EntityKind::Obstacle: row.dot = tokens::TextDisabled; break;
+        case EntityKind::Part:
+            row.dot = tokens::TextPrimary;
+            row.label = WithBadge(row.label, p.parts[ref.index].symmetry_partner_id);
+            break;
+        case EntityKind::Engine:
+            row.dot = tokens::NodeEnginePin;
+            row.label = WithBadge(row.label, p.engines[ref.index].symmetry_partner_id);
+            break;
+        case EntityKind::Sensor:
+            row.dot = tokens::NodeInputsPin;
+            row.label = WithBadge(row.label, p.sensors[ref.index].symmetry_partner_id);
+            break;
+    }
+    return row;
+}
+
+// Adds the children of `parent`, and theirs, in display order. Returns how many direct ones there are.
+size_t AddRows(const Editor& ed, std::vector<HierarchyRow>& rows, const std::string& parent, bool robot, int depth) {
+    const auto children = core::ChildrenOf(ed.project, parent, robot);
+    for (size_t i = 0; i < children.size(); ++i) {
+        const size_t at = rows.size();
+        rows.push_back(EntityRow(ed.project, children[i]));
+        rows[at].depth = depth;
+        rows[at].robot = robot;
+        rows[at].parent = parent;
+        rows[at].next = i + 1 < children.size() ? children[i + 1] : "";
+        if (ed.collapsed.contains(children[i])) {
+            if (!core::ChildrenOf(ed.project, children[i]).empty()) rows[at].arrow = FolderArrow::Closed;
+        } else if (AddRows(ed, rows, children[i], robot, depth + 1) > 0) {
+            rows[at].arrow = FolderArrow::Open;
+            rows[at].first_child = rows[at + 1].id;
+        }
+    }
+    return children.size();
+}
+
+std::vector<HierarchyRow> BuildRows(const Editor& ed) {
+    const auto top = [&](const char* id, std::string label, const ImVec4& dot, bool robot) {
+        HierarchyRow row;
+        row.id = id;
+        row.label = std::move(label);
+        row.dot = dot;
+        row.robot = robot;
+        row.arrow = ed.collapsed.contains(id) ? FolderArrow::Closed : FolderArrow::Open;
+        return row;
+    };
+    std::vector<HierarchyRow> rows = {top(kSelectEnvironment, "Environment", tokens::GroupFrozenBorder, false)};
+    if (rows[0].arrow == FolderArrow::Open) {
+        rows.push_back(top(kSelectTerrain, "Terrain", tokens::GridMajor, false));
+        rows.back().depth = 1;
+        rows.back().arrow = FolderArrow::None;
+        AddRows(ed, rows, "", false, 1);
+    }
+    const size_t robot = rows.size();
+    rows.push_back(top(kSelectRobot, "Robot " + ed.project.robot_name, tokens::TextPrimary, true));
+    if (core::ChildrenOf(ed.project, "", true).empty()) rows[robot].arrow = FolderArrow::None;
+    else if (rows[robot].arrow == FolderArrow::Open) AddRows(ed, rows, "", true, 1);
+    return rows;
+}
+
+struct DropSpot {
+    enum class Mark : uint8_t { Before, After, Inside };
+    std::string parent;
+    std::string before;
+    Mark mark = Mark::Inside;
+};
+
+// Where `id` lands when dropped on `row` at `f` (0 = top edge, 1 = bottom edge): above it, below it
+// or inside it. Falls back to a neighbouring choice when the obvious one is not possible.
+std::optional<DropSpot> FindDropSpot(const core::ProjectData& p, const HierarchyRow& row, const std::string& id, float f) {
+    using Mark = DropSpot::Mark;
+    const auto allowed = [&](const DropSpot& s) {
+        if (s.parent.empty()) {  // the top of the environment and of the robot are different places
+            const bool part = core::FindEntity(p, id)->kind == EntityKind::Part;
+            if (row.robot != part) return false;
+        }
+        return core::CanMove(p, id, s.parent);
+    };
+    std::vector<DropSpot> options;
+    if (row.id == kSelectEnvironment || row.id == kSelectTerrain) {
+        const auto first = core::ChildrenOf(p, "", false);
+        if (row.id == kSelectTerrain) options = {{"", first.empty() ? "" : first.front(), Mark::After}};
+        else options = {{"", "", Mark::Inside}};
+    } else if (row.id == kSelectRobot) {
+        if (!p.parts.empty()) options = {{core::ChildrenOf(p, "", true).front(), "", Mark::Inside}};
+    } else {
+        const DropSpot above{row.parent, row.id, Mark::Before}, inside{row.id, "", Mark::Inside};
+        const DropSpot below = row.first_child.empty() ? DropSpot{row.parent, row.next, Mark::After}
+                                                       : DropSpot{row.id, row.first_child, Mark::After};
+        if (f < 0.25f) options = {above, inside};
+        else if (f > 0.75f) options = {below, inside};
+        else options = {inside, f < 0.5f ? above : below};
+    }
+    for (const auto& s : options) if (allowed(s)) return s;
+    return std::nullopt;
+}
+
+void DrawDropMark(const DropSpot& spot, const HierarchyRow& row, ImVec2 a, ImVec2 b) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImU32 color = ToImU32(tokens::AccentHover);
+    if (spot.mark == DropSpot::Mark::Inside) {
+        dl->AddRect(a, b, color, tokens::RadiusSm, 0, 1.5f);
+        return;
+    }
+    const float y = spot.mark == DropSpot::Mark::Before ? a.y : b.y;
+    const int depth = row.depth + (spot.parent == row.id ? 1 : 0);
+    const float x = a.x + 6 + 14.0f * static_cast<float>(depth);
+    dl->AddCircleFilled(ImVec2(x, y), 3, color);
+    dl->AddLine(ImVec2(x, y), ImVec2(b.x, y), color, 2);
+}
+
+}  // namespace
+
 void RenderHierarchyPanel(Editor& ed) {
-    const auto& p = ed.project;
+    auto& p = ed.project;
     PanelHeader("Hierarchy", p.name);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 8));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 1));
     ImGui::BeginChild("##tree", ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding);
-    TreeRow(ed, kSelectEnvironment, "Environment", 0, tokens::GroupFrozenBorder, false);
-    TreeRow(ed, kSelectTerrain, "Terrain", 1, tokens::GridMajor, false);
-    // Iterate by index and copy each entry: a row's context menu can add or delete entities.
-    for (size_t i = 0; i < p.triggers.size(); ++i) {
-        const auto t = p.triggers[i];
-        TreeRow(ed, t.id, t.name, 1, TriggerColor(t.kind), true);
-    }
-    for (size_t i = 0; i < p.obstacles.size(); ++i) {
-        const auto o = p.obstacles[i];
-        TreeRow(ed, o.id, o.name, 1, tokens::TextDisabled, true);
-    }
-    TreeRow(ed, kSelectRobot, "Robot " + p.robot_name, 0, tokens::TextPrimary, false);
-    // Children directly under their parent. Anything unreachable (a broken parent link) goes last.
-    std::vector<std::pair<core::RobotPart, int>> rows;
-    std::vector<bool> placed(p.parts.size());
-    const std::function<void(size_t, int)> place = [&](size_t i, int depth) {
-        if (placed[i]) return;
-        placed[i] = true;
-        rows.emplace_back(p.parts[i], depth);
-        for (size_t k = 0; k < p.parts.size(); ++k) {
-            if (p.parts[k].parent_id == p.parts[i].id) place(k, std::min(depth + 1, 12));
+
+    // A new selection, for example from the 3D view, opens the rows above it.
+    const bool reveal = ed.selected != ed.revealed;
+    if (reveal) {
+        ed.revealed = ed.selected;
+        if (core::FindEntity(p, ed.selected)) {
+            for (std::string at = core::ParentOf(p, ed.selected); !at.empty(); at = core::ParentOf(p, at)) ed.collapsed.erase(at);
+            ed.collapsed.erase(core::InRobot(p, ed.selected) ? kSelectRobot : kSelectEnvironment);
+        } else if (ed.selected == kSelectTerrain) {
+            ed.collapsed.erase(kSelectEnvironment);
         }
-    };
-    for (size_t i = 0; i < p.parts.size(); ++i) if (p.parts[i].parent_id.empty()) place(i, 1);
-    for (size_t i = 0; i < p.parts.size(); ++i) place(i, 1);
-    for (const auto& [part, depth] : rows) {
-        TreeRow(ed, part.id, WithBadge(part.name, part.symmetry_partner_id), depth, tokens::TextPrimary, true);
     }
-    for (size_t i = 0; i < p.engines.size(); ++i) {
-        const auto e = p.engines[i];
-        TreeRow(ed, e.id, WithBadge(e.name, e.symmetry_partner_id), 1, tokens::NodeEnginePin, true);
-    }
-    for (size_t i = 0; i < p.sensors.size(); ++i) {
-        const auto s = p.sensors[i];
-        TreeRow(ed, s.id, WithBadge(s.name, s.symmetry_partner_id), 1, tokens::NodeInputsPin, true);
+
+    // Changes wait until every row is drawn.
+    std::function<void()> action;
+    for (const HierarchyRow& row : BuildRows(ed)) {
+        ImGui::PushID(row.id.c_str());
+        bool toggled = false;
+        if (HierarchyTreeRow("##row", row.label, row.depth, row.dot, ed.selected == row.id, row.arrow, &toggled)) {
+            ed.selected = ed.revealed = row.id;
+        }
+        if (toggled && !ed.collapsed.erase(row.id)) ed.collapsed.insert(row.id);
+        if (reveal && ed.selected == row.id && !ImGui::IsItemVisible()) ImGui::SetScrollHereY(0.5f);
+        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        const auto ref = core::FindEntity(p, row.id);
+
+        if (ref && ImGui::BeginDragDropSource()) {
+            ImGui::SetDragDropPayload(kEntityPayload, row.id.c_str(), row.id.size() + 1);
+            ImGui::TextUnformatted(row.label.c_str());
+            ImGui::EndDragDropSource();
+        }
+        if (ImGui::BeginDragDropTarget()) {
+            const ImGuiPayload* held = ImGui::GetDragDropPayload();
+            if (held && held->IsDataType(kEntityPayload)) {
+                const std::string id = static_cast<const char*>(held->Data);
+                const float f = (ImGui::GetIO().MousePos.y - a.y) / std::max(1.0f, b.y - a.y);
+                if (const auto spot = core::FindEntity(p, id) ? FindDropSpot(p, row, id, f) : std::nullopt) {
+                    DrawDropMark(*spot, row, a, b);
+                    if (ImGui::AcceptDragDropPayload(kEntityPayload, ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {
+                        action = [&ed, id, spot = *spot] {
+                            ed.selected = id;
+                            ed.revealed.clear();  // show it in its new place
+                            if (core::MoveEntity(ed.project, id, spot.parent, spot.before)) EntityEdited(ed);
+                        };
+                    }
+                } else if (id != row.id) {
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_NotAllowed);
+                }
+            } else if (const ImGuiPayload* asset = ImGui::AcceptDragDropPayload(kAssetPayload)) {
+                action = [&ed, id = row.id, drop = *static_cast<const AssetDrop*>(asset->Data)] {
+                    ed.selected = id;
+                    PlaceAsset(ed, drop, ed.view_ground);
+                };
+            }
+            ImGui::EndDragDropTarget();
+        }
+        if (ref && ImGui::BeginPopupContextItem("##ctx")) {
+            ed.selected = ed.revealed = row.id;
+            if (ref->kind >= EntityKind::Part && ImGui::MenuItem("Mirror")) {
+                action = [&ed, id = row.id] {
+                    const std::string twin = core::MirrorEntity(ed.project, id, ed.mirror_axis < 0 ? 1 : ed.mirror_axis);
+                    if (twin.empty()) {
+                        ed.toast.Show("Already mirrored, or the root part");
+                    } else {
+                        ed.selected = twin;
+                        ed.Changed();
+                    }
+                };
+            }
+            if (ImGui::MenuItem("Delete")) action = [&ed] { DeleteSelected(ed); };
+            ImGui::EndPopup();
+        }
+        ImGui::PopID();
     }
     ImGui::EndChild();
     ImGui::PopStyleVar(2);
+    if (action) action();
 }
 
 void RenderDetailsPanel(Editor& ed) {
@@ -338,13 +507,16 @@ void RenderDetailsPanel(Editor& ed) {
 
     ImGui::PushID(ed.selected.c_str());
     bool changed = false;
+    std::string new_parent;  // applied once the panel is done reading the entity
     switch (ref->kind) {
-        case EntityKind::Trigger: changed = TriggerDetails(p.triggers[ref->index]); break;
-        case EntityKind::Obstacle: changed = ObstacleDetails(p.obstacles[ref->index]); break;
-        case EntityKind::Part: changed = PartDetails(p, p.parts[ref->index]); break;
-        case EntityKind::Engine: changed = EngineDetails(p, p.engines[ref->index]); break;
-        case EntityKind::Sensor: changed = SensorDetails(p, p.sensors[ref->index]); break;
+        case EntityKind::Container: changed = ContainerDetails(p, p.containers[ref->index]); break;
+        case EntityKind::Trigger: changed = TriggerDetails(p, p.triggers[ref->index]); break;
+        case EntityKind::Obstacle: changed = ObstacleDetails(p, p.obstacles[ref->index]); break;
+        case EntityKind::Part: changed = PartDetails(p, p.parts[ref->index], &new_parent); break;
+        case EntityKind::Engine: changed = EngineDetails(p, p.engines[ref->index], &new_parent); break;
+        case EntityKind::Sensor: changed = SensorDetails(p, p.sensors[ref->index], &new_parent); break;
     }
+    if (!new_parent.empty()) changed = core::MoveEntity(p, ed.selected, new_parent) || changed;
     if (changed) EntityEdited(ed);
     if (Button("Delete", {.variant = ButtonVariant::Danger, .size = ButtonSize::Sm})) DeleteSelected(ed);
     ImGui::PopID();
