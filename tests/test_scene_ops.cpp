@@ -1,3 +1,4 @@
+#include "core/graph.h"
 #include "core/scene_ops.h"
 #include "tests/robot_helpers.h"
 
@@ -48,21 +49,21 @@ TEST_CASE("Removing a part removes its children, mounts and blueprint nodes") {
     ProjectData p;
     const auto root = AddPart(p);
     const auto child = AddPart(p, root);
-    const auto eng = AddEngine(p, EngineKind::Hinge, child);
+    AddEngine(p, EngineKind::Hinge, child);
     AddSensor(p, SensorKind::RayFan, root);
-    p.blueprint.nodes.push_back({.id = 1, .type = NodeType::EngineOutput, .source_entity_id = eng});
-    p.blueprint.pins.push_back({2, 1, "in", PinKind::Input, {1}, 0});
-    p.blueprint.links.push_back({3, 9, 2});
+    const int read = AddSignal(p, child, "velocity");
+    const int layer = AddNode(p.blueprint, NodeType::Linear, {0, 0});
+    REQUIRE(Connect(p.blueprint, read, p.blueprint.pins.end()[-2].id));
     CHECK(RemoveEntity(p, child));
     CHECK(p.parts.size() == 1);
     CHECK(p.engines.empty());
     CHECK(p.sensors.size() == 1);
-    CHECK(p.blueprint.nodes.empty());
+    CHECK(!FindPin(p.blueprint, read));
     CHECK(p.blueprint.links.empty());
+    CHECK(p.blueprint.nodes.size() == 3);  // the layer and the robot's two
     CHECK(!RemoveEntity(p, "nope"));
 
     // Deleting the robot takes everything in it, but leaves the network layers alone.
-    p.blueprint.nodes = {{.id = 5, .type = NodeType::PartInput, .source_entity_id = root}, {.id = 6, .type = NodeType::Linear}};
     const auto tree = AddObstacle(p, ProxyShape::Cylinder, {0, 0, 0});
     CHECK(RemoveEntity(p, kRobotId));
     CHECK(!p.has_robot);
@@ -70,7 +71,7 @@ TEST_CASE("Removing a part removes its children, mounts and blueprint nodes") {
     CHECK(p.sensors.empty());
     CHECK(ChildrenOf(p, "") == std::vector<std::string>{tree});
     REQUIRE(p.blueprint.nodes.size() == 1);
-    CHECK(p.blueprint.nodes[0].id == 6);
+    CHECK(p.blueprint.nodes[0].id == layer);
 }
 
 namespace {
@@ -229,14 +230,15 @@ TEST_CASE("Objects become robot parts when moved in and plain objects when moved
     const auto hinge = AddEngine(p, EngineKind::Hinge, wheel);
     const auto eye = AddSensor(p, SensorKind::RayFan, second);
     const auto twin = MirrorEntity(p, wheel, 1);
-    p.blueprint.nodes = {{.id = 1, .type = NodeType::PartInput, .source_entity_id = wheel}};
+    const int read = AddSignal(p, wheel, "velocity");
+    CHECK(read);
     CHECK(MountsWithin(p, body) == Ids{hinge});
     const Vec3 at = EntityFrame(p, wheel)->pos;
     REQUIRE(MoveEntity(p, wheel, ""));
     CHECK(p.engines.empty());
     CHECK(p.sensors.front().id == eye);
     CHECK(FindPart(p, twin)->symmetry_partner_id.empty());
-    CHECK(p.blueprint.nodes.empty());
+    CHECK(!FindPin(p.blueprint, read));
     REQUIRE(p.obstacles.size() == 1);
     CHECK(p.obstacles[0].mass == 0);
     CHECK(p.obstacles[0].glb_node == 4);

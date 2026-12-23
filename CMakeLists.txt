@@ -182,6 +182,7 @@ add_library(autobot_core STATIC
     core/core_version.cpp
     core/scene_json.cpp
     core/scene_ops.cpp
+    core/graph.cpp
 )
 
 target_include_directories(autobot_core
@@ -298,6 +299,7 @@ if(BUILD_TESTING)
         tests/test_welcome_panel.cpp
         tests/test_workspace.cpp
         tests/test_scene_ops.cpp
+        tests/test_graph.cpp
         tests/test_view.cpp
         tests/test_models.cpp
         tests/test_content_browser.cpp

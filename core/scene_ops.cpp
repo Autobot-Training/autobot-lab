@@ -1,5 +1,7 @@
 #include "core/scene_ops.h"
 
+#include "core/graph.h"
+
 #include <algorithm>
 #include <set>
 #include <utility>
@@ -189,7 +191,7 @@ std::string MountParent(const ProjectData& p, const std::string& near) {
     return p.parts.empty() ? std::string() : p.parts.front().id;
 }
 
-// Drops partner links and blueprint nodes that refer to any of `gone`.
+// Drops partner links and blueprint pins that refer to any of `gone`.
 void ForgetIds(ProjectData& p, const std::set<std::string, std::less<>>& gone) {
     const auto unlink = [&](auto& items) {
         for (auto& e : items) if (gone.contains(e.symmetry_partner_id)) e.symmetry_partner_id.clear();
@@ -198,13 +200,7 @@ void ForgetIds(ProjectData& p, const std::set<std::string, std::less<>>& gone) {
     unlink(p.engines);
     unlink(p.sensors);
 
-    auto& g = p.blueprint;
-    std::set<int> nodes, pins;
-    for (const auto& n : g.nodes) if (gone.contains(n.source_entity_id)) nodes.insert(n.id);
-    for (const auto& pin : g.pins) if (nodes.contains(pin.node_id)) pins.insert(pin.id);
-    std::erase_if(g.nodes, [&](const auto& n) { return nodes.contains(n.id); });
-    std::erase_if(g.pins, [&](const auto& pin) { return pins.contains(pin.id); });
-    std::erase_if(g.links, [&](const auto& l) { return pins.contains(l.start_pin_id) || pins.contains(l.end_pin_id); });
+    ForgetSources(p, gone);
 }
 
 constexpr float kFirstPartMass = 1.0f, kPartMass = 0.1f;  // kg, for objects that had none
@@ -564,7 +560,7 @@ void ReplaceId(ProjectData& p, std::string_view from_view, std::string_view to_v
             if constexpr (requires { e.symmetry_partner_id; }) swap(e.symmetry_partner_id);
         }
     });
-    for (auto& n : p.blueprint.nodes) swap(n.source_entity_id);
+    for (auto& pin : p.blueprint.pins) swap(pin.source_id);
 }
 
 void RepairHierarchy(ProjectData& p) {
@@ -658,6 +654,7 @@ std::string AddRobot(ProjectData& p, const Vec3& pos) {
     p.robot_pose = {};
     p.robot_pose.pos = pos;
     p.has_robot = true;
+    SyncRobotNodes(p);
     return kRobotId;
 }
 
@@ -705,6 +702,7 @@ std::string AddSensor(ProjectData& p, SensorKind kind, std::string_view part_id)
     }
     s.order = NextOrder(p);
     p.sensors.push_back(s);
+    AddDefaultSignals(p, s.id);
     return s.id;
 }
 
@@ -735,7 +733,11 @@ std::string MirrorEntity(ProjectData& p, std::string_view id, int axis) {
     switch (ref->kind) {
         case EntityKind::Part: return MirrorIn(p, p.parts, ref->index, "part", axis);
         case EntityKind::Engine: return MirrorIn(p, p.engines, ref->index, "eng", axis);
-        case EntityKind::Sensor: return MirrorIn(p, p.sensors, ref->index, "sens", axis);
+        case EntityKind::Sensor: {
+            const std::string twin = MirrorIn(p, p.sensors, ref->index, "sens", axis);
+            AddDefaultSignals(p, twin);
+            return twin;
+        }
         default: return {};
     }
 }

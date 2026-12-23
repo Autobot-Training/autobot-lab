@@ -1,5 +1,6 @@
 #include "studio/package.h"
 
+#include "core/graph.h"
 #include "core/scene_ops.h"
 #include "studio/serializer.h"
 
@@ -292,7 +293,6 @@ bool ImportEnvironmentFrom(const fs::path& source_dir, core::ProjectData& projec
     project.terrain_height = src.terrain_height;
     project.terrain_cell_size = src.terrain_cell_size;
     project.terrain_heights = std::move(src.terrain_heights);
-    // Remove first, so blueprint nodes reading the old triggers go with them.
     for (const auto& id : core::ChildrenOf(project, "")) core::RemoveEntity(project, id);
     AvoidIdClashes(src, project, false);
     TakeContainers(src, project, false);
@@ -324,6 +324,7 @@ bool ImportRobotRigFrom(const fs::path& source_dir, core::ProjectData& project, 
     project.parts = std::move(src.parts);
     project.engines = std::move(src.engines);
     project.sensors = std::move(src.sensors);
+    core::SetUpRobotNodes(project);
     return true;
 }
 

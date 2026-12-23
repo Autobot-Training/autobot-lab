@@ -1,5 +1,6 @@
 #include "core/scene_json.h"
 
+#include "core/graph.h"
 #include "core/scene_ops.h"
 
 #include <nlohmann/json.hpp>
@@ -22,7 +23,7 @@ NLOHMANN_JSON_SERIALIZE_ENUM(SensorKind, {
     {SensorKind::RayFan, "RayFan"}, {SensorKind::ConeSonar, "ConeSonar"},
     {SensorKind::DopplerRadar, "DopplerRadar"}, {SensorKind::Altimeter, "Altimeter"}})
 NLOHMANN_JSON_SERIALIZE_ENUM(NodeType, {
-    {NodeType::PartInput, "PartInput"}, {NodeType::RunningNorm, "RunningNorm"},
+    {NodeType::RobotInput, "RobotInput"}, {NodeType::RunningNorm, "RunningNorm"},
     {NodeType::HistoryStack, "HistoryStack"}, {NodeType::Linear, "Linear"},
     {NodeType::LayerNorm, "LayerNorm"}, {NodeType::Dropout, "Dropout"},
     {NodeType::GRU, "GRU"}, {NodeType::LSTM, "LSTM"}, {NodeType::Activation, "Activation"},
@@ -50,10 +51,10 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     SensorMount, id, name, kind, part_id, pos, rot_deg, num_rays, fov_deg, min_range, max_range,
     noise_std, dropout, update_hz, geomgroup_mask, symmetry_partner_id, order)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
-    GraphNode, id, type, title, source_entity_id, exposed_features, params, op, editor_pos,
+    GraphNode, id, type, title, params, op, editor_pos,
     code_body, is_custom_override)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
-    GraphPin, id, node_id, name, kind, shape, split_parent_id)
+    GraphPin, id, node_id, name, kind, source_id, feature, split_parent_id)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GraphLink, id, start_pin_id, end_pin_id)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GraphGroup, id, label, bounds, color, frozen)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(BlueprintGraph, nodes, pins, links, groups, next_id)
@@ -217,6 +218,11 @@ bool ProjectFromJson(const json& doc, ProjectData& out_project, std::string& out
             MigrateV1(doc, p);
         }
         RepairHierarchy(p);
+        if (version < 5) {
+            p.blueprint = {};  // nothing could edit it yet
+            SetUpRobotNodes(p);
+        }
+        RepairGraph(p);
         if (version < 4) {
             // The robot used to stand at the spawn point, and meshes of objects were centred.
             if (p.has_robot) p.robot_pose.pos = SpawnPose(p).pos;

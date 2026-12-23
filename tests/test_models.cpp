@@ -1,3 +1,4 @@
+#include "core/graph.h"
 #include "core/scene_json.h"
 #include "studio/model_import.h"
 #include "studio/package.h"
@@ -394,10 +395,8 @@ TEST_CASE("Create, import a model, save, export, re-import: nothing is lost") {
         core::AddTrigger(p, core::TriggerKind::KillZone, {1, 2, 3});
         p.rewards.crash_penalty = 12;
         p.trainer.algo = "SAC";
-        core::GraphNode node;
-        node.id = 1;
-        node.code_body = "return x * 2  # \u00e9";
-        p.blueprint.nodes.push_back(node);
+        core::AddNode(p.blueprint, core::NodeType::CustomCode, {5, 6});
+        p.blueprint.nodes.back().code_body = "return x * 2  # \u00e9";
         ed.Changed();
         ui.RunRootFrame(draw);
         CHECK(ed.Dirty());

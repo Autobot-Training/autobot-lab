@@ -167,9 +167,10 @@ struct SensorMount {
     int order = 0;
 };
 
-// ---- Blueprint graph (independent of any editor library) ----
+// ---- Blueprint graph (independent of any editor library; see core/graph.h) ----
+// While there is a robot the graph has exactly one RobotInput and one EngineOutput node.
 enum class NodeType : uint8_t {
-    PartInput, RunningNorm, HistoryStack, Linear, LayerNorm, Dropout, GRU, LSTM,
+    RobotInput, RunningNorm, HistoryStack, Linear, LayerNorm, Dropout, GRU, LSTM,
     Activation, MathOp, Concat, Split, CustomCode, EngineOutput,
 };
 enum class PinKind : uint8_t { Input, Output };
@@ -177,9 +178,7 @@ enum class PinKind : uint8_t { Input, Output };
 struct GraphNode {
     int id = 0;
     NodeType type = NodeType::Linear;
-    std::string title;
-    std::string source_entity_id;                // PartInput / EngineOutput
-    std::vector<std::string> exposed_features;   // PartInput
+    std::string title;                           // empty = the name of its type
     std::map<std::string, float> params;         // e.g. out_features, bias, k, p
     std::string op;                              // Activation / MathOp variant, or init scheme
     std::array<float, 2> editor_pos = {0.0f, 0.0f};
@@ -192,7 +191,8 @@ struct GraphPin {
     int node_id = 0;
     std::string name;
     PinKind kind = PinKind::Input;
-    std::vector<int> shape;
+    std::string source_id;                       // RobotInput only: the entity this pin reads from,
+    std::string feature;                         // and which of its signals. Sizes are never stored
     int split_parent_id = 0;
 };
 

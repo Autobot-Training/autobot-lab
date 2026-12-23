@@ -1,3 +1,4 @@
+#include "core/graph.h"
 #include "core/scene_json.h"
 #include "studio/package.h"
 #include "studio/serializer.h"
@@ -42,15 +43,13 @@ TEST_CASE("Every scene section survives save and load") {
     p.parts[1].aero.stall_deg = 17.0f;
     p.sensors[0].geomgroup_mask = 0b10010;
     p.terrain_heights[7] = 3.25f;
-    core::GraphNode node;
-    node.id = 1;
-    node.type = core::NodeType::CustomCode;
-    node.code_body = "return x\n";
-    node.params["out_features"] = 64;
-    p.blueprint.nodes = {node};
-    p.blueprint.pins = {{2, 1, "out", core::PinKind::Output, {64}, 0}};
-    p.blueprint.links = {{3, 2, 9}};
-    p.blueprint.groups = {{4, "Core", {1, 2, 3, 4}, {0, 0, 1}, true}};
+    auto& g = p.blueprint;
+    const int custom = core::AddNode(g, core::NodeType::CustomCode, {12, 34});
+    core::FindNode(g, custom)->code_body = "return x\n";
+    core::FindNode(g, custom)->params["out_features"] = 32;
+    const int in = g.pins.end()[-2].id;
+    REQUIRE(core::Connect(g, core::AddSignal(p, "part_wing_l", "airflow"), in));
+    g.groups = {{g.next_id++, "Core", {1, 2, 3, 4}, {0, 0, 1}, true}};
     p.rewards.custom_python = "def custom_reward(s, a, r): return r";
     p.trainer.algo = "SAC";
     REQUIRE_MESSAGE(studio::SaveProjectToDisk(p, err), err);
@@ -155,18 +154,18 @@ TEST_CASE("Environment and robot rig import from another project") {
     plane.parts[0].glb_relpath = "assets/bot.glb";
     REQUIRE(studio::SaveProjectToDisk(plane, err));
 
-    core::GraphNode node;
-    node.id = 1;
-    node.type = core::NodeType::EngineOutput;
-    node.source_entity_id = rover.engines[0].id;
-    rover.blueprint.nodes = {node};
+    const int layer = core::AddNode(rover.blueprint, core::NodeType::Linear, {0, 0});
+    REQUIRE(core::FindSignalPin(rover, "sens_front_rayfan", "reading"));
 
     REQUIRE_MESSAGE(studio::ImportRobotRigFrom(plane.project_dir, rover, err), err);
     CHECK(rover.parts.size() == plane.parts.size());
     CHECK(rover.engines.size() == 4);
     CHECK(rover.parts[0].glb_relpath == "assets/bot_2.glb");  // the rover's own bot.glb is kept
     CHECK(fs::exists(tmp.path / "rover/assets/bot_2.glb"));
-    CHECK(rover.blueprint.nodes.empty());
+    CHECK(core::FindNode(rover.blueprint, layer));
+    CHECK(rover.blueprint.nodes.size() == 3);
+    CHECK(!core::FindSignalPin(rover, "sens_front_rayfan", "reading"));
+    CHECK(core::FindSignalPin(rover, "sens_nose_rayfan", "reading"));
     CHECK(rover.obstacles.size() == 25);  // environment untouched
 
     REQUIRE_MESSAGE(studio::ImportEnvironmentFrom(plane.project_dir, rover, err), err);

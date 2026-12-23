@@ -88,7 +88,7 @@ std::string AddEngine(ProjectData& p, EngineKind kind, std::string_view part_id)
 std::string AddSensor(ProjectData& p, SensorKind kind, std::string_view part_id);
 
 // Removes the entity plus everything below it in the hierarchy, and clears
-// partner and blueprint references to anything removed. The other blueprint nodes stay.
+// partner links and blueprint pins of anything removed. The network layers stay.
 bool RemoveEntity(ProjectData& p, std::string_view id);
 
 // Creates a counterpart mirrored across the robot root plane whose normal is `axis` (0=X, 1=Y, 2=Z)

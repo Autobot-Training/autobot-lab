@@ -1,5 +1,6 @@
 #include "studio/serializer.h"
 
+#include "core/graph.h"
 #include "core/scene_json.h"
 #include "core/scene_ops.h"
 #include "studio/model_import.h"
@@ -342,6 +343,7 @@ bool CreateNewProjectOnDisk(
 
     ApplyTemplate(template_kind, proj);
     proj.has_robot = !proj.parts.empty();
+    core::SetUpRobotNodes(proj);
     if (proj.has_robot) proj.robot_pose.pos = core::SpawnPose(proj).pos;
 
     if (!SaveProjectToDisk(proj, out_error)) {
