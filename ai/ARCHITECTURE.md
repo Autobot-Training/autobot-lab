@@ -8,7 +8,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 | **Build & Language** | C++20, CMake (`FetchContent` + prebuilt MuJoCo) | Core physics engine wrapper, shared-memory IPC, and native 60 FPS Studio UI |
 | **Physics Engine** | **Native C++ `libmujoco` (3.2.x / 3.3.x+ prebuilt binaries)** *(NOT Python `mujoco`)* | Headless rigid-body/articulated dynamics, heightfields, `mjSpec` in-memory compilation, `mjsSite` off-center force/wrench application, native C++ aero/wind callbacks, thread-safe CPU raycasting (`mj_multiRay` / `mj_ray` with surface normals), and lock-free multi-threaded `mjData` forking |
 | **Window, Dialogs & 3D RHI** | **SDL3 + `SDL_GPU` (Metal on macOS, Vulkan on Linux & Windows)** + GLM | Unified modern GPU backend (`imgui_impl_sdl3` + `imgui_impl_sdlgpu3`), native OS file/folder pickers, dynamic transfer-buffer terrain sculpting, offscreen viewport render target & engineering HUD overlays |
-| **3D Asset Loader** | `tinygltf` | Imports single-mesh and hierarchical `.glb`/`.gltf` robot models and props; retains triangle data for precision surface/edge snapping |
+| **3D Asset Loader** | `tinygltf` + own `.stl` reader | Imports single-mesh and hierarchical `.glb` models and binary or text `.stl` files (`.gltf` is not loaded yet); retains triangle data for precision surface/edge snapping |
 | **Studio UI & Design System** | Dear ImGui (`docking`), Reusable `studio/ui/` Component System, ImGuizmo, ImPlot | Token-driven UE4 Slate components matching the design files in `docs/design/`, 3D gizmos, 60 FPS plots |
 | **Testing Suite** | `doctest` + Headless Dear ImGui UI Harness (`ctest`) | Fast C++20 unit tests (`core`, `serializer`) + deterministic headless UI token, layout, style-stack & click interaction tests |
 | **NN Blueprint & Code UI** | `imgui-node-editor` (maintained fork) + `ImGuiColorTextEdit` | UE4-style visual NN wiring (drag-from-Outliner part nodes, pin splitting, zoom/pan, group boxes, pulsing wires) + embedded Python code editor |
@@ -64,7 +64,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │       ├── welcome_panel.h       # Project Hub (`#screen-hub`): 3-col Project Grid, Local/Imported filter, dashed cards, Starter Templates
 │       ├── scene_panels.h        # Edit Mode docks: `.hierarchy` scene tree, `.inspector` property cards & GeomGroup mask, Settings (instances, Physics/Brain Hz, trainer, Reward Tuner)
 │       ├── content_browser.h     # `#cb-dock`: folder tree, breadcrumbs, search, type filter, Grid/List of built-in and project assets
-│       ├── model_panel.h         # `#import-modal`: how to add an imported .glb
+│       ├── model_panel.h         # `#import-modal`: how to add an imported .glb or .stl
 │       ├── export_panel.h        # `#export-modal`: project package, export & reuse
 │       ├── blueprint_panel.h     # NN Blueprint center tab (`#view-blueprint` + `#code-modal`): category-colored nodes, group freeze, ImGuiColorTextEdit modal
 │       ├── reward_panel.h        # `#reward-modal`: Tier-2 Custom Python Reward script editor & live term breakdown preview
@@ -93,14 +93,14 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 ### A. Project Hub, Project Model & Export (`#screen-hub`, `#export-modal`)
 * **Project Hub (`#screen-hub`):**
   * Matches the product UI: persistent App Shell (menu bar + status bar), left `220px` `.hub-sidebar` (`Recent Projects`, `Starter Templates`, `Settings`, `Docs`, plus bottom `+ New Project`, `Open Folder...`, and `Import .alab Package` buttons), and `.hub-main` featuring search + `All | Local | Imported` `.filter-bar`, a 3-column `.proj-grid` of thumbnail `.proj-card`s (with `.chip` metadata and dashed `+ Create New Project` / `Import .alab Project` cards), and a 3-column `.tpl-grid` (`Aerial RC Flight`, `Ground Rover Maze`, `Blank 1-Scene Project`).
-  * Creating a new project immediately establishes its directory on disk so imported `.glb` copies and checkpoints always have an authoritative path from second zero.
+  * Creating a new project immediately establishes its directory on disk so imported model copies and checkpoints always have an authoritative path from second zero.
 * **Self-Contained Project Folder (`1 Project = 1 Scene`):**
   ```text
   my_forest_plane/
   ├── project.json        # Environment, triggers, robot rig (parts/aero/engines/sensors/symmetry), Blueprint, Reward & Sim settings
   ├── terrain.bin         # Raw 2D float heightfield sculpted by brushes
   ├── thumbnail.png       # Auto-captured 3D viewport preview shown in Welcome Hub
-  ├── assets/             # Local copies of imported .glb robot & prop meshes (prevents broken paths)
+  ├── assets/             # Local copies of imported .glb and .stl robot & prop meshes (prevents broken paths)
   ├── checkpoints/        # Saved PyTorch .pt weights, RunningNorm stats & training logs
   └── exports/            # Optional standalone exported brains
   ```
@@ -112,14 +112,14 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
      * `io_manifest.json` — Ordered input feature schema (part names, units, dimensions, normalization mean/std), `brain_hz`, `history_len`, and ordered output `Engine` actuator limits (`[-F_max, F_max]`, lag `alpha`).
   3. **Modular Reuse & Native MuJoCo Export:** `project.json` cleanly separates the **Environment** block from the **Robot Rig** block for cross-project import, and `mjSpec` encoders provide one-click `.mjz` / `.xml` export.
 * **Asset Split (Visual vs. Collision) & Trigger Volumes:**
-  * Static props render `.glb` meshes via `SDL_GPU` (Metal / Vulkan) while using lightweight primitive collision proxies (cylinder, capsule, box) in MuJoCo.
+  * Static props render `.glb` and `.stl` meshes via `SDL_GPU` (Metal / Vulkan) while using lightweight primitive collision proxies (cylinder, capsule, box) in MuJoCo.
   * **Trigger Volumes** (`Spawn Point A` with randomization bounds, `Goal Zone B` emitting local-frame target vectors & `reached_goal`, and `Kill / Fail Zones`) live on a dedicated `geomgroup` invisible to physical collisions and obstacle raycasts.
 
 ### B. Distilled UE4-Style 3D Studio, Precision Rigging & Settings (`view/viewport.h`, `view/renderer.h`, `scene_panels.h`, `content_browser.h`)
 * **App State Machine:** `Launcher` $\rightarrow$ **`Edit Mode`** (MuJoCo off, 60 FPS authoring) | **`Preview Mode`** (1 real-time `mjData` fork at 60 FPS) | **`Train Mode`** ($N$ background worker forks via subprocess + optional **`Live Watch`** rendering 1 fork at 60 FPS).
 * **Precision Component Attachment & Symmetry Rigging:**
   * **Exact Point-of-Application Physics:** Fixed components (**Thrusters**, **Sensors**, **Aero Surfaces**) attach to any point on single-mesh or multi-node `.glb` models via MuJoCo **`mjsSite`** mounts, so off-center wingtip thrusters naturally generate exact moment-arm torques $\boldsymbol{\tau} = (\mathbf{r}_{\text{site}} - \mathbf{r}_{\text{CoM}}) \times \mathbf{F}$ around the computed multi-part Center of Mass. Articulated **Hinge** and **Piston** engines bind to child `.glb` sub-meshes with visual axis and deflection-limit gizmos.
-  * **Surface, Edge & Vertex Snapping:** Mouse picking raycasts against `.glb` triangles to snap attachments to surface normals, vertices, edge midpoints (e.g., wing-aileron hinge seams), or bounding-box centers, paired with `0.001 m` / `0.1°` numeric Inspector fields and grid/angle snapping (`5° / 15° / 45° / 90°`).
+  * **Surface, Edge & Vertex Snapping:** Mouse picking raycasts against model triangles to snap attachments to surface normals, vertices, edge midpoints (e.g., wing-aileron hinge seams), or bounding-box centers, paired with `0.001 m` / `0.1°` numeric Inspector fields and grid/angle snapping (`5° / 15° / 45° / 90°`).
   * **Planar & Radial Symmetry Mode:** Toggleable **`Mirror X / Y / Z`** or **`Radial-N`** placement automatically creates and updates mirrored counterparts (e.g., `WingThruster_L` $\leftrightarrow$ `WingThruster_R`) with mirrored position/orientation and synced hardware specs (`F_max`, `alpha`), while exposing independent control pins to the Blueprint.
   * **Aero Surface Tagging:** Any part/wing can toggle an **Aero Surface** modifier (planform area, chord/span directions, lift/drag coefficients) evaluated in `env_fields.h`.
   * **Engineering HUD Overlays:** Live **CoM sphere**, **Aerodynamic Center / Lift vectors**, **Thrust line-of-action rays**, translucent **Sensor FOV cones/rays**, **Collision Proxies**, **Wind Streaks**, and reward-colored **Flight Trails**.
@@ -166,7 +166,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 
 ## 4. Recommended Build Order (Milestones)
 1. **Milestone 1 (Foundation, Design System & Component Test Suite):** CMake C++20 multi-target setup (`autobot_core`, `studio_ui`, `py_bridge`, `autobot_studio`, `autobot_tests`) linking `SDL3` (`SDL_GPU`: Metal on macOS, Vulkan on Linux/Windows), Dear ImGui (`docking`), `nlohmann/json`, and `doctest`; **complete `studio/ui/` Design Tokens, Typography & Reusable UE4 Slate Component Library** matching the component library, verified by headless C++ UI unit & interaction tests (`ctest`) **before** building screen windows; followed by linking prebuilt `libmujoco`, `GLM`, `tinygltf`, `miniz`, `ImGuizmo`, `ImPlot`, `imgui-node-editor`, `ImGuiColorTextEdit`, `pybind11`, and composing the Project Hub (`#screen-hub`).
-2. **Milestone 2 (3D Studio, Precision Symmetry Rigging, Save/Export & Preview):** Heightfield sculpting + obstacle props + trigger volumes + `.glb` import with triangle surface/edge/vertex snapping + planar/radial **Mirror Symmetry** + CoM/Lift/Thrust HUD overlays + `Details` & `⚙ Settings` sibling tabs + `.alab` save/load + `mjSpec` (`mjsSite`) compiler + 60 FPS **Preview Mode**.
+2. **Milestone 2 (3D Studio, Precision Symmetry Rigging, Save/Export & Preview):** Heightfield sculpting + obstacle props + trigger volumes + `.glb` and `.stl` import with triangle surface/edge/vertex snapping + planar/radial **Mirror Symmetry** + CoM/Lift/Thrust HUD overlays + `Details` & `⚙ Settings` sibling tabs + `.alab` save/load + `mjSpec` (`mjsSite`) compiler + 60 FPS **Preview Mode**.
 3. **Milestone 3 (Native C++ Physics Core, Timing Decimation & Subprocess SHM Bridge):** Engine actuators (saturation + lag $\alpha$) + Sensor `mj_multiRay` suite + wind/temperature/per-surface aero lift & drag callbacks + Tier-1 C++ reward stack + multi-threaded `mjData` `parallel_runner` (`Parallel Instances N`, `Physics Hz` / `Brain Hz` sub-stepping, worker thread priority) + `py_bridge` + crash-isolated Python `worker_daemon.py` over Shared Memory IPC.
 4. **Milestone 4 (UE4 NN Blueprint, Tier-2 Custom Rewards, Trainer & Brain Export):** Drag-from-Outliner part nodes + selective physical feature pins + `Split / Combine Pin` + `RunningNorm` & `HistoryStack(k)` + auto-shape inference + one-way custom code override & dummy-tensor validator + Tier-2 custom Python reward tab + batched PyTorch PPO/SAC loop + live `ImPlot` curves + **`Export Standalone Brain`** (`.py`, `.pt`, `.onnx`, `io_manifest.json`).
 5. **Milestone 5 (Live Watch Polish, Scrubber & Phase 2 Hooks):** Live Watch (`N-1 + 1`) mode with pulsing Blueprint wires, flight trails, force/wind overlays, 2D Polar Radar scope, Best/Worst Trajectory Scrubber, cross-project Robot/Environment import, and clean hooks for the Phase 2 BYO-API LLM Supervisor panel.

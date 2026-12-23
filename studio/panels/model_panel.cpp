@@ -22,7 +22,7 @@ void AddModelDialog::Open(std::string relpath, std::shared_ptr<const GlbModel> m
     if (!open_) return;
     parent_id_ = parent;
     ground_pos_ = ground_pos;
-    unit = 0;
+    unit = IsStlFile(relpath_) ? 2 : 0;  // a .glb is in metres; CAD tools write .stl in millimetres
     split = model_->nodes.size() > 1 && model_->nodes.size() <= kMaxAutoSplit;
 }
 
@@ -56,6 +56,7 @@ void AddModelDialog::Render(Editor& ed) {
             static constexpr std::array<const char*, 3> kUnitNames = {"Metres", "Centimetres", "Millimetres"};
             PropertySelect("unit", "Model units", &unit, kUnitNames, 170);
             PropertyValue("Size (L x W x H)", buf);
+            if (IsStlFile(relpath_)) Text(TextVariant::Label, TextTone::Secondary, "STL files do not store their units. Check that the size is right.");
             if (model_->nodes.size() > 1) PropertyToggle("split", "Keep pieces separate", &split);
             if (const auto parent = core::FindEntity(ed.project, parent_id_)) PropertyValue("Goes into", core::EntityName(ed.project, *parent));
             if (!core::InRobot(ed.project, parent_id_)) {

@@ -30,7 +30,7 @@ public:
     Exit ExitRequested() const noexcept { return exit_; }
     bool AskingToSave() const noexcept { return confirm_open_; }
 
-    // Copies a .glb into the project, then asks how to add it to the scene.
+    // Copies a .glb or .stl into the project, then asks how to add it to the scene.
     void ImportModel(const std::filesystem::path& file);
     AddModelDialog& ModelDialog() noexcept { return model_dialog_; }
 

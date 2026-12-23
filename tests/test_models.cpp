@@ -17,6 +17,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 
 using namespace autobot;
 using namespace autobot::studio;
@@ -168,7 +169,7 @@ TEST_CASE("Damaged and unsupported models are refused with a reason") {
     std::ofstream(tmp.path / "text.glb") << "hello, not a model";
     CHECK(!LoadGlb(tmp.path / "text.glb", m, err));
     std::string rel;
-    CHECK(!ImportGlbFile(tmp.path / "model.obj", tmp.path.string(), rel, err));
+    CHECK(!ImportModelFile(tmp.path / "model.obj", tmp.path.string(), rel, err));
 }
 
 TEST_CASE("Imported models keep every mesh where the file put it, in and out of the robot") {
@@ -223,7 +224,7 @@ TEST_CASE("Objects from older projects look the same after conversion") {
     std::string err;
     core::ProjectData p = NewProject(tmp.path / "p");
     std::string rel;
-    REQUIRE(ImportGlbFile(MakeBot(tmp.path), p.project_dir, rel, err));
+    REQUIRE(ImportModelFile(MakeBot(tmp.path), p.project_dir, rel, err));
     REQUIRE(LoadGlb(tmp.path / "bot.glb", m, err));
     core::Obstacle o;
     o.id = "old";
@@ -431,9 +432,9 @@ TEST_CASE("Damaged projects and packages fail loudly instead of losing data") {
     std::string err;
     core::ProjectData p = NewProject(tmp.path / "scene"), q;
     std::string rel;
-    REQUIRE_MESSAGE(ImportGlbFile(MakeBot(tmp.path), p.project_dir, rel, err), err);
+    REQUIRE_MESSAGE(ImportModelFile(MakeBot(tmp.path), p.project_dir, rel, err), err);
     CHECK(rel == "assets/bot.glb");
-    REQUIRE(ImportGlbFile(tmp.path / "bot.glb", p.project_dir, rel, err));
+    REQUIRE(ImportModelFile(tmp.path / "bot.glb", p.project_dir, rel, err));
     CHECK(rel == "assets/bot.glb");  // the same file is reused
     CHECK(ListModels(p.project_dir).size() == 1);
 
@@ -468,4 +469,123 @@ TEST_CASE("Damaged projects and packages fail loudly instead of losing data") {
     std::ofstream(tmp.path / "bad.alab", std::ios::binary) << flipped;
     CHECK(!ImportAlabPackage(tmp.path / "bad.alab", tmp.path / "in", q, err));
     CHECK(fs::is_empty(tmp.path / "in"));
+}
+
+namespace {
+using Corners = std::vector<glm::vec3>;
+
+// A closed box from lo to hi, 12 triangles facing outward.
+Corners BoxCorners(glm::vec3 lo, glm::vec3 hi) {
+    const int idx[36] = {0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5};
+    Corners out;
+    for (int i : idx) out.push_back({i & 1 ? hi.x : lo.x, i & 2 ? hi.y : lo.y, i & 4 ? hi.z : lo.z});
+    return out;
+}
+
+std::string BinaryStl(const Corners& c, std::string header) {
+    header.resize(80, ' ');
+    const auto put = [&](const void* p, size_t n) { header.append(static_cast<const char*>(p), n); };
+    const auto count = static_cast<uint32_t>(c.size() / 3);
+    put(&count, 4);
+    const float normal[3] = {};  // many exporters leave it empty
+    for (size_t i = 0; i < c.size(); i += 3) {
+        put(normal, 12);
+        for (size_t k = 0; k < 3; ++k) put(&c[i + k].x, 12);
+        put("\0\0", 2);
+    }
+    return header;
+}
+
+std::string TextStl(const Corners& c, const std::string& name) {
+    std::string s = "solid " + name + "\r\n";
+    for (size_t i = 0; i < c.size(); i += 3) {
+        s += "  facet normal nan 0 0\r\n    outer loop\r\n";
+        for (size_t k = 0; k < 3; ++k) {
+            s += "      vertex " + std::to_string(c[i + k].x) + " " + std::to_string(c[i + k].y) + " " + std::to_string(c[i + k].z) + "\r\n";
+        }
+        s += "    endloop\r\n  endfacet\r\n";
+    }
+    return s + "endsolid " + name + "\r\n";
+}
+}  // namespace
+
+TEST_CASE("Binary and text .stl files are read, damaged ones are refused") {
+    GlbModel m;
+    std::string err;
+    const Corners box = BoxCorners({-10, -20, 0}, {30, 20, 50});
+    // "solid" in a binary header must not make it a text file.
+    for (const std::string& bytes : {BinaryStl(box, "solid made by some CAD tool"), BinaryStl(box, "x") + "extra", TextStl(box, "")}) {
+        REQUIRE_MESSAGE(ParseStl(bytes, "bracket", m, err), err);
+        REQUIRE(m.nodes.size() == 1);
+        CHECK(m.nodes[0].name == "bracket");
+        CHECK(m.triangles == 12);
+        CheckVec(m.lo, {-10, -20, 0});  // Z stays up
+        CheckVec(m.hi, {30, 20, 50});
+        for (const Vertex& v : m.nodes[0].primitives[0].mesh.vertices) {
+            CHECK(glm::dot(v.normal, v.pos - m.Center()) > 0);
+        }
+    }
+
+    const std::string two = TextStl(box, "Left arm facet \xfc") + TextStl(BoxCorners({40, 0, 0}, {50, 10, 10}), "Wheel");
+    REQUIRE_MESSAGE(ParseStl(two, "robot", m, err), err);
+    REQUIRE(m.nodes.size() == 2);
+    CHECK(m.nodes[0].name == "Left arm facet _");
+    CHECK(m.nodes[1].name == "Wheel");
+    CHECK(m.FindNode(1) == &m.nodes[1]);
+    CheckVec(m.hi, {50, 20, 50});
+
+    const std::string bin = BinaryStl(box, "x"), text = TextStl(box, "a");
+    Corners bad = box;
+    bad[4].y = std::numeric_limits<float>::quiet_NaN();
+    std::string polygon = text;
+    polygon.insert(polygon.find("    endloop"), "      vertex 1 2 3\r\n");
+    for (const std::string& bytes : {std::string("x"), std::string(200, '\xff'), bin.substr(0, bin.size() - 1), bin.substr(0, 84), bin.substr(0, 90),
+                                     text.substr(0, text.size() / 2), text.substr(0, text.rfind("endsolid")), std::string("solid a\nendsolid a\n"),
+                                     std::string("solid but not a model"), BinaryStl(bad, "x"), BinaryStl({}, "x"), polygon}) {
+        err.clear();
+        CHECK(!ParseStl(bytes, "bad", m, err));
+        CHECK(!err.empty());
+    }
+}
+
+TEST_CASE("An .stl can be imported in millimetres, put in the robot, saved and exported") {
+    TempDir tmp;
+    tests::HeadlessUiHarness ui(ImVec2(1440, 880));
+    AppConfigManager config;
+    std::string err;
+    const fs::path dir = tmp.path / "scene", file = tmp.path / "Arm.STL";
+    std::ofstream(file, std::ios::binary) << TextStl(BoxCorners({1000, 0, 0}, {1100, 200, 300}), "Base") + TextStl(BoxCorners({1100, 0, 0}, {1150, 50, 50}), "Tip");
+    {
+        StudioWorkspace ws(NewProject(dir), config, core::GetBuildInfo());
+        const auto draw = [&] { ws.Render(nullptr, "headless"); };
+        ui.RunRootFrame(draw);
+        ws.ImportModel(file);
+        for (int i = 0; i < 3; ++i) ui.RunRootFrame(draw);
+        REQUIRE(ws.ModelDialog().IsOpen());
+        CHECK(ws.ModelDialog().unit == 2);
+        CHECK(ws.ModelDialog().split);
+        Editor& ed = ws.State();
+        ws.ModelDialog().Confirm(ed);
+        REQUIRE(ed.project.obstacles.size() == 2);
+        const auto& base = ed.project.obstacles[0];
+        CHECK(base.name == "Base");
+        CheckVec(ToGlm(base.half_extents) * base.transform.scale[0], {0.05f, 0.1f, 0.15f});
+        const std::string group = ed.selected;
+        core::AddRobot(ed.project, {0, 0, 1});
+        REQUIRE(core::MoveEntity(ed.project, group, core::kRobotId));
+        CHECK(ed.project.parts.size() == 2);
+        ed.Changed();
+        REQUIRE(ed.Save());
+    }
+    CHECK(ListModels(dir.string()).size() == 1);
+    REQUIRE_MESSAGE(ExportAlabPackage(dir, tmp.path / "a.alab", err), err);
+    core::ProjectData p;
+    REQUIRE_MESSAGE(ImportAlabPackage(tmp.path / "a.alab", tmp.path / "in", p, err), err);
+    ModelCache models;
+    REQUIRE(p.parts.size() == 2);
+    for (const auto& part : p.parts) {
+        const auto m = models.Get(p.project_dir, part.glb_relpath);
+        REQUIRE(m);
+        CHECK(m->FindNode(part.glb_node));
+    }
 }

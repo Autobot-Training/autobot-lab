@@ -13,6 +13,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <fstream>
 #include <limits>
@@ -395,7 +396,16 @@ const GlbNode* GlbModel::FindNode(int index) const {
     return it == nodes.end() ? nullptr : &*it;
 }
 
-bool LoadGlb(const std::filesystem::path& file, GlbModel& out, std::string& out_error) {
+static bool HasExtension(const std::filesystem::path& file, const char* want) {
+    std::string ext = file.extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return ext == want;
+}
+
+bool IsGlbFile(const std::filesystem::path& file) { return HasExtension(file, ".glb"); }
+bool IsStlFile(const std::filesystem::path& file) { return HasExtension(file, ".stl"); }
+
+static bool ReadModelFile(const std::filesystem::path& file, std::vector<unsigned char>& bytes, std::string& out_error) {
     std::error_code ec;
     const auto size = std::filesystem::file_size(file, ec);
     if (ec || size == 0) {
@@ -406,12 +416,25 @@ bool LoadGlb(const std::filesystem::path& file, GlbModel& out, std::string& out_
         out_error = "Model is larger than 1 GB";
         return false;
     }
-    std::vector<unsigned char> bytes(static_cast<size_t>(size));
+    bytes.resize(static_cast<size_t>(size));
     std::ifstream in(file, std::ios::binary);
     if (!in.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()))) {
         out_error = "Could not read " + file.filename().string();
         return false;
     }
+    return true;
+}
+
+bool LoadModel(const std::filesystem::path& file, GlbModel& out, std::string& out_error) {
+    if (!IsStlFile(file)) return LoadGlb(file, out, out_error);
+    std::vector<unsigned char> bytes;
+    return ReadModelFile(file, bytes, out_error) &&
+        ParseStl({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, file.stem().string(), out, out_error);
+}
+
+bool LoadGlb(const std::filesystem::path& file, GlbModel& out, std::string& out_error) {
+    std::vector<unsigned char> bytes;
+    if (!ReadModelFile(file, bytes, out_error)) return false;
     if (bytes.size() < 12 || std::memcmp(bytes.data(), "glTF", 4) != 0) {
         out_error = "Not a .glb file. Export your model as binary glTF (.glb)";
         return false;
@@ -490,7 +513,7 @@ std::shared_ptr<const GlbModel> ModelCache::Get(const std::string& project_dir, 
     if (const auto it = models_.find(relpath); it != models_.end()) return it->second;
     auto model = std::make_shared<GlbModel>();
     std::string err;
-    const bool ok = IsSafeRelativePath(relpath) && LoadGlb(std::filesystem::path(project_dir) / relpath, *model, err);
+    const bool ok = IsSafeRelativePath(relpath) && LoadModel(std::filesystem::path(project_dir) / relpath, *model, err);
     return models_[relpath] = ok ? std::shared_ptr<const GlbModel>(std::move(model)) : nullptr;
 }
 

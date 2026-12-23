@@ -4,19 +4,12 @@
 #include "studio/package.h"
 
 #include <algorithm>
-#include <cctype>
 
 namespace autobot::studio {
 
 namespace fs = std::filesystem;
 
 namespace {
-
-bool IsGlb(const fs::path& file) {
-    std::string ext = file.extension().string();
-    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return ext == ".glb";
-}
 
 void FitBox(core::Obstacle& o, const glm::vec3& lo, const glm::vec3& hi, float unit) {
     o.shape = core::ProxyShape::Box;
@@ -39,13 +32,13 @@ float Volume(const GlbNode& n) {
 
 }  // namespace
 
-bool ImportGlbFile(const fs::path& source, const std::string& project_dir, std::string& out_relpath, std::string& out_error) {
-    if (!IsGlb(source)) {
-        out_error = "Only .glb files can be imported. Export your model as binary glTF (.glb)";
+bool ImportModelFile(const fs::path& source, const std::string& project_dir, std::string& out_relpath, std::string& out_error) {
+    if (!IsModelFile(source)) {
+        out_error = "Only .glb and .stl files can be imported. Export your model as one of those";
         return false;
     }
     GlbModel check;
-    return LoadGlb(source, check, out_error) && CopyIntoAssets(source, project_dir, out_relpath, out_error);
+    return LoadModel(source, check, out_error) && CopyIntoAssets(source, project_dir, out_relpath, out_error);
 }
 
 std::vector<std::string> ListModels(const std::string& project_dir) {
@@ -55,7 +48,7 @@ std::vector<std::string> ListModels(const std::string& project_dir) {
     for (fs::recursive_directory_iterator it(root / "assets", fs::directory_options::skip_permission_denied, ec), end;
          !ec && it != end; it.increment(ec)) {
         std::error_code fec;
-        if (it->is_regular_file(fec) && IsGlb(it->path())) out.push_back(it->path().lexically_relative(root).generic_string());
+        if (it->is_regular_file(fec) && IsModelFile(it->path())) out.push_back(it->path().lexically_relative(root).generic_string());
     }
     std::sort(out.begin(), out.end());
     return out;

@@ -8,11 +8,11 @@
 
 namespace autobot::studio {
 
-// Checks that a .glb is usable and copies it into <project>/assets/. `out_relpath` is relative to
+// Checks that a .glb or .stl is usable and copies it into <project>/assets/. `out_relpath` is relative to
 // the project. A different file with the same name is kept, and the new one gets a suffix.
-bool ImportGlbFile(const std::filesystem::path& source, const std::string& project_dir, std::string& out_relpath, std::string& out_error);
+bool ImportModelFile(const std::filesystem::path& source, const std::string& project_dir, std::string& out_relpath, std::string& out_error);
 
-// Every .glb in <project>/assets/ and its subfolders, as project-relative paths.
+// Every model in <project>/assets/ and its subfolders, as project-relative paths.
 std::vector<std::string> ListModels(const std::string& project_dir);
 
 struct AddModelOptions {

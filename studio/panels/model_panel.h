@@ -5,7 +5,7 @@
 
 namespace autobot::studio {
 
-// Asks for the units of a project .glb and whether to keep its pieces separate, then adds it.
+// Asks for the units of a project model and whether to keep its pieces separate, then adds it.
 class AddModelDialog {
 public:
     // `model` must stay valid while the dialog is open, which the shared pointer guarantees.

@@ -11,7 +11,7 @@
 namespace autobot::studio {
 
 struct AssetDrop {
-    int kind = 0;           // index into the built-in asset list, or -1 for a project .glb
+    int kind = 0;           // index into the built-in asset list, or -1 for a project model
     char glb[512] = {};     // path relative to the project, when kind == -1
 };
 inline constexpr const char* kAssetPayload = "AUTOBOT_ASSET";

@@ -63,7 +63,7 @@ void FolderTree(const Editor& ed) {
         Text(TextVariant::MonoValue, dir.filename().string() + "/");
         TreeLine("project.json", file("project.json"), "// scene, rig, blueprint, rewards");
         TreeLine("terrain.bin", file("terrain.bin"), terrain.c_str());
-        TreeLine("assets/", FolderLabel(dir / "assets"), "// local .glb meshes");
+        TreeLine("assets/", FolderLabel(dir / "assets"), "// local 3D models");
         TreeLine("checkpoints/", FolderLabel(dir / "checkpoints"), "// trained weights");
     });
 }

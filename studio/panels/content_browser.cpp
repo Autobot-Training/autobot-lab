@@ -129,7 +129,7 @@ void FillFileInfo(ContentItem& item, const fs::path& path) {
 
 const char* EmptyText(const std::string& folder, bool searching) {
     if (searching) return "Nothing here matches.";
-    if (Inside(folder, kImported)) return "No models yet. Click + Import... or drop a .glb file on the window.";
+    if (Inside(folder, kImported)) return "No models yet. Click + Import... or drop a .glb or .stl file on the window.";
     if (Inside(folder, "Content/Checkpoints")) return "No checkpoints yet. Training will save them here.";
     return "This folder is empty.";
 }
@@ -396,7 +396,7 @@ void ContentBrowser::RenderHeader(Editor& ed, const std::function<void()>& on_im
     const float y = std::floor(p.y + (tokens::PanelHeaderHeight - h) * 0.5f);
 
     ImGui::SetCursorScreenPos(ImVec2(p.x + 9 + MeasureText(TextVariant::Control, "Content Browser").x + 8, y));
-    if (Button("+ Import...", {.variant = ButtonVariant::Primary, .size = ButtonSize::Sm, .tooltip = "Import a .glb model into this project"}) && on_import) on_import();
+    if (Button("+ Import...", {.variant = ButtonVariant::Primary, .size = ButtonSize::Sm, .tooltip = "Import a .glb or .stl model into this project"}) && on_import) on_import();
     ImGui::SameLine(0, 6);
     if (Button("Save All", {.size = ButtonSize::Sm})) ed.Save();
 

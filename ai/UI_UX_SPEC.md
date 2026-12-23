@@ -160,7 +160,7 @@ All Studio views assemble exclusively from these tested building blocks:
 These are not decided. Keep the plan as written until they are.
 * **Brain export** (`policy.py`, `weights.pt`, `policy.onnx`, `io_manifest.json`) is in `ARCHITECTURE.md` and `CONTEXT.md`, but the export dialog has no control for it.
 * **Settings:** the plan and the app have a `Details | Settings` switch in the right dock. The design has only `Edit > Project Settings...` (which opens the Environment card) and the Train Mode panel, and no controls for instance count, Physics/Brain Hz or SAC.
-* **Import dialog:** the app asks for the model's units and whether to keep its pieces separate, and fits collision boxes automatically. The design asks for a name and a collision shape instead, and also lists `.gltf`, which the app does not load yet.
+* **Import dialog:** the app asks for the model's units and whether to keep its pieces separate, and fits collision boxes automatically. The design asks for a name and a collision shape instead, and also lists `.gltf`, which the app does not load yet. The app also imports `.stl`: these files store no units, so the dialog starts at millimetres and asks the user to check the size. They come in without colors, with +Z up; each solid of a text `.stl` is a separate piece, and a binary `.stl` is always one piece.
 * **MuJoCo version:** the design shows `libmujoco 4.2`; the plan says `3.2.x / 3.3.x+`.
 * **Terrain size:** the design shows a `256×256` heightfield; new projects use `128×128`.
 
