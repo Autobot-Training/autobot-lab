@@ -418,11 +418,37 @@ struct DropSpot {
     Mark mark = Mark::Inside;
 };
 
-// Where `id` lands when dropped on `row` at `f` (0 = top edge, 1 = bottom edge): above it, below it
+// What is being dragged over the hierarchy: a row of it, or an asset from the Content Browser.
+struct Dragged {
+    std::string id;                  // empty for an asset
+    std::optional<AssetDrop> asset;
+    EntityKind kind;
+
+    bool Fits(const core::ProjectData& p, const std::string& parent) const {
+        return asset ? core::CanHold(p, kind, parent) : core::CanMove(p, id, parent);
+    }
+    const char* PayloadType() const { return asset ? kAssetPayload : kEntityPayload; }
+};
+
+std::optional<Dragged> CurrentDrag(const core::ProjectData& p) {
+    const ImGuiPayload* held = ImGui::GetDragDropPayload();
+    if (held && held->IsDataType(kAssetPayload)) {
+        const auto& asset = *static_cast<const AssetDrop*>(held->Data);
+        return Dragged{{}, asset, AssetKind(asset)};
+    }
+    if (held && held->IsDataType(kEntityPayload)) {
+        const std::string id = static_cast<const char*>(held->Data);
+        if (const auto ref = core::FindEntity(p, id)) return Dragged{id, {}, ref->kind};
+    }
+    return std::nullopt;
+}
+
+// Where it lands when dropped on `row` at `f` (0 = top edge, 1 = bottom edge): above it, below it
 // or inside it. Falls back to a neighbouring choice when the obvious one is not possible.
-std::optional<DropSpot> FindDropSpot(const core::ProjectData& p, const HierarchyRow& row, const std::string& id, float f) {
+std::optional<DropSpot> FindDropSpot(const core::ProjectData& p, const HierarchyRow& row, const Dragged& drag, float f) {
     using Mark = DropSpot::Mark;
     std::vector<DropSpot> options;
+    if (drag.kind == EntityKind::Robot) return DropSpot{};  // it has only one place
     if (row.id == kSelectEnvironment || row.id == kSelectTerrain) {
         const auto first = core::ChildrenOf(p, "");
         if (row.id == kSelectTerrain) options = {{"", first.empty() ? "" : first.front(), Mark::After}};
@@ -439,8 +465,26 @@ std::optional<DropSpot> FindDropSpot(const core::ProjectData& p, const Hierarchy
         else if (f > 0.75f) options = {below, inside};
         else options = {inside, f < 0.5f ? above : below};
     }
-    for (const auto& s : options) if (core::CanMove(p, id, s.parent)) return s;
+    for (const auto& s : options) if (drag.Fits(p, s.parent)) return s;
     return std::nullopt;
+}
+
+void ShowWhyNot(const Dragged& drag, const std::string& row) {
+    if (drag.id == row && !drag.asset) return;  // still over itself
+    ImGui::SetMouseCursor(ImGuiMouseCursor_NotAllowed);
+    if (drag.kind == EntityKind::Trigger) ImGui::SetTooltip("Triggers go in the Environment, or in a Container there");
+    if (drag.kind >= EntityKind::Engine) ImGui::SetTooltip("Engines and sensors go on an object inside the Robot");
+}
+
+// Carries out a drop. Runs after the rows are drawn.
+void Drop(Editor& ed, const Dragged& drag, const DropSpot& spot) {
+    if (drag.asset) {
+        PlaceAsset(ed, *drag.asset, {spot.parent, spot.before, {}});
+        return;
+    }
+    ed.Select(drag.id);
+    ed.revealed.clear();  // show it in its new place
+    RequestMove(ed, {drag.id, spot.parent, spot.before});
 }
 
 void DrawDropMark(const DropSpot& spot, const HierarchyRow& row, ImVec2 a, ImVec2 b) {
@@ -487,7 +531,8 @@ void RenderHierarchyPanel(Editor& ed) {
         if (renaming) ImGui::SetNextItemAllowOverlap();
         bool toggled = false;
         if (HierarchyTreeRow("##row", renaming ? "" : row.label, row.depth, row.dot, ed.selected == row.id, row.arrow, &toggled)) {
-            ed.selected = ed.revealed = row.id;
+            ed.Select(row.id);
+            ed.revealed = row.id;
         }
         if (toggled && !ed.collapsed.erase(row.id)) ed.collapsed.insert(row.id);
         if (reveal && ed.selected == row.id && !ImGui::IsItemVisible()) ImGui::SetScrollHereY(0.5f);
@@ -500,31 +545,29 @@ void RenderHierarchyPanel(Editor& ed) {
             ImGui::EndDragDropSource();
         }
         if (ImGui::BeginDragDropTarget()) {
-            const ImGuiPayload* held = ImGui::GetDragDropPayload();
-            if (held && held->IsDataType(kEntityPayload)) {
-                const std::string id = static_cast<const char*>(held->Data);
+            if (const auto drag = CurrentDrag(p)) {
                 const float f = (ImGui::GetIO().MousePos.y - a.y) / std::max(1.0f, b.y - a.y);
-                if (const auto spot = core::FindEntity(p, id) ? FindDropSpot(p, row, id, f) : std::nullopt) {
-                    DrawDropMark(*spot, row, a, b);
-                    if (ImGui::AcceptDragDropPayload(kEntityPayload, ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {
-                        action = [&ed, id, spot = *spot] {
-                            ed.selected = id;
-                            ed.revealed.clear();  // show it in its new place
-                            RequestMove(ed, {id, spot.parent, spot.before});
-                        };
+                if (const auto spot = FindDropSpot(p, row, *drag, f)) {
+                    if (drag->kind != EntityKind::Robot) DrawDropMark(*spot, row, a, b);
+                    if (ImGui::AcceptDragDropPayload(drag->PayloadType(), ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {
+                        action = [&ed, drag = *drag, spot = *spot] { Drop(ed, drag, spot); };
                     }
-                } else if (id != row.id) {
-                    ImGui::SetMouseCursor(ImGuiMouseCursor_NotAllowed);
+                } else {
+                    ShowWhyNot(*drag, row.id);
                 }
-            } else if (const ImGuiPayload* asset = ImGui::AcceptDragDropPayload(kAssetPayload)) {
-                action = [&ed, id = row.id, drop = *static_cast<const AssetDrop*>(asset->Data)] {
-                    PlaceAsset(ed, drop, ed.view_ground, id);
-                };
+                // Resting on a closed row opens it, to reach what is inside.
+                if (ed.drag_over != row.id) {
+                    ed.drag_over = row.id;
+                    ed.drag_over_since = ImGui::GetTime();
+                } else if (row.arrow == FolderArrow::Closed && ImGui::GetTime() - ed.drag_over_since > 0.6) {
+                    ed.collapsed.erase(row.id);
+                }
             }
             ImGui::EndDragDropTarget();
         }
         if (ref && ImGui::BeginPopupContextItem("##ctx")) {
-            ed.selected = ed.revealed = row.id;
+            ed.Select(row.id);
+            ed.revealed = row.id;
             if (ImGui::MenuItem("Rename")) {
                 action = [&ed, id = row.id, name = core::EntityName(p, *ref)] {
                     ed.renaming = id;
@@ -562,7 +605,27 @@ void RenderHierarchyPanel(Editor& ed) {
         ImGui::PopID();
     }
     if (!rename_shown) ed.renaming.clear();  // its row is gone or hidden
-    ImGui::Dummy(ImVec2(0, 0));
+    // The empty space below the rows is the environment: click to select nothing, drop to add there.
+    if (ImGui::InvisibleButton("##empty", ImVec2(std::max(1.0f, ImGui::GetContentRegionAvail().x), std::max(28.0f, ImGui::GetContentRegionAvail().y)))) {
+        ed.Select(kSelectEnvironment);
+        ed.revealed = kSelectEnvironment;
+    }
+    if (ImGui::BeginDragDropTarget()) {
+        ed.drag_over.clear();
+        if (const auto drag = CurrentDrag(p); drag && drag->Fits(p, "")) {
+            if (ImGui::AcceptDragDropPayload(drag->PayloadType())) action = [&ed, drag = *drag] { Drop(ed, drag, {}); };
+        } else if (drag) {
+            ShowWhyNot(*drag, "");
+        }
+        ImGui::EndDragDropTarget();
+    }
+    // Dragging near the top or bottom scrolls a long list.
+    if (CurrentDrag(p) && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) {
+        const float y = ImGui::GetIO().MousePos.y, top = ImGui::GetWindowPos().y, bottom = top + ImGui::GetWindowSize().y;
+        const float step = 400.0f * ImGui::GetIO().DeltaTime;
+        if (y < top + 24) ImGui::SetScrollY(ImGui::GetScrollY() - step);
+        else if (y > bottom - 24) ImGui::SetScrollY(ImGui::GetScrollY() + step);
+    }
     ImGui::EndChild();
     ImGui::PopStyleVar(2);
     if (action) action();

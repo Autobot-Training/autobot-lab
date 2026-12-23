@@ -15,13 +15,12 @@ constexpr std::array<float, 3> kUnits = {1.0f, 0.01f, 0.001f};
 constexpr size_t kMaxAutoSplit = 32;
 }  // namespace
 
-void AddModelDialog::Open(std::string relpath, std::shared_ptr<const GlbModel> model, const core::Vec3& ground_pos, const std::string& parent) {
+void AddModelDialog::Open(std::string relpath, std::shared_ptr<const GlbModel> model, const AssetPlace& place) {
     relpath_ = std::move(relpath);
     model_ = std::move(model);
     open_ = model_ != nullptr;
     if (!open_) return;
-    parent_id_ = parent;
-    ground_pos_ = ground_pos;
+    place_ = place;
     unit = IsStlFile(relpath_) ? 2 : 0;  // a .glb is in metres; CAD tools write .stl in millimetres
     split = model_->nodes.size() > 1 && model_->nodes.size() <= kMaxAutoSplit;
 }
@@ -31,11 +30,10 @@ void AddModelDialog::Confirm(Editor& ed) {
     AddModelOptions opt;
     opt.unit_scale = kUnits[static_cast<size_t>(unit)];
     opt.split = split;
-    const bool in_robot = core::InRobot(ed.project, parent_id_);
-    if (!in_robot) opt.parent_id = parent_id_;
-    opt.ground_pos = ground_pos_;
-    ed.selected = AddModel(ed.project, *model_, relpath_, opt);
-    if (in_robot) core::DropInRobot(ed.project, ed.selected, parent_id_);
+    opt.ground_pos = ed.StartPoint(place_);
+    const std::string id = AddModel(ed.project, *model_, relpath_, opt);
+    ed.Place(id, place_);
+    ed.SelectAdded(id, place_.parent);
     ed.Changed();
     ed.toast.Show("Added " + std::filesystem::path(relpath_).filename().string());
     open_ = false;
@@ -56,8 +54,8 @@ void AddModelDialog::Render(Editor& ed) {
             PropertyValue("Size (L x W x H)", buf);
             if (IsStlFile(relpath_)) Text(TextVariant::Label, TextTone::Secondary, "STL files do not store their units. Check that the size is right.");
             if (model_->nodes.size() > 1) PropertyToggle("split", "Keep pieces separate", &split);
-            if (const auto parent = core::FindEntity(ed.project, parent_id_)) PropertyValue("Goes into", core::EntityName(ed.project, *parent));
-            if (!core::InRobot(ed.project, parent_id_)) {
+            if (const auto parent = core::FindEntity(ed.project, place_.parent)) PropertyValue("Goes into", core::EntityName(ed.project, *parent));
+            if (!core::InRobot(ed.project, place_.parent)) {
                 Text(TextVariant::Label, TextTone::Secondary, "To make it part of the robot, drag it onto Robot in the Hierarchy.");
             }
             if (model_->missing_textures) {

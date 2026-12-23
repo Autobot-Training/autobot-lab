@@ -91,7 +91,8 @@ TEST_CASE("Every asset can be added, inspected, deleted and undone") {
     studio::Editor ed(MakeProject(dir));
     core::RemoveEntity(ed.project, core::kRobotId);
     for (const int kind : {7, 10, 14}) {  // an engine, a sensor, the Robot
-        studio::PlaceAsset(ed, {kind, {}}, {1, 2, 0});
+        ed.Select(studio::kSelectEnvironment);
+        studio::AddAsset(ed, {kind, {}});
     }
     CHECK(ed.project.engines.empty());  // no robot yet
     CHECK(ed.project.sensors.empty());
@@ -101,7 +102,8 @@ TEST_CASE("Every asset can be added, inspected, deleted and undone") {
     REQUIRE(ed.project.engines.size() == 4);
     for (int kind = 0; kind < 14; ++kind) {
         const std::string before = ed.selected;
-        studio::PlaceAsset(ed, {kind, {}}, {1, 2, 0});
+        ed.Select(studio::kSelectEnvironment);
+        studio::AddAsset(ed, {kind, {}});
         CHECK(ed.selected != before);
         ui.RunFrame([&] { studio::RenderDetailsPanel(ed); });
         ui.RunFrame([&] { studio::RenderHierarchyPanel(ed); });
@@ -135,7 +137,7 @@ TEST_CASE("Hierarchy rows can be dragged, collapsed and added to") {
     const auto a = core::AddObstacle(p, core::ProxyShape::Box, {1, 0, 0});
     const auto b = core::AddObstacle(p, core::ProxyShape::Box, {2, 0, 0});
     ed.selected = studio::kSelectEnvironment;
-    studio::PlaceAsset(ed, {6, {}}, {0, 0, 0});  // the Container tile
+    studio::AddAsset(ed, {6, {}});  // the Container tile
     const std::string box = ed.selected;
     REQUIRE(p.containers.size() == 1);
     ed.TickHistory(false);
@@ -217,7 +219,7 @@ TEST_CASE("Hierarchy rows can be dragged, collapsed and added to") {
     CHECK(core::InRobot(p, body));
 
     // An asset dropped on a robot row joins the robot there.
-    studio::PlaceAsset(ed, {1, {}}, {50, 50, 0}, body);
+    studio::PlaceAsset(ed, {1, {}}, {body, {}, {}});
     CHECK(core::ParentOf(p, ed.selected) == body);
     CHECK(core::EntityFrame(p, ed.selected)->pos == core::EntityFrame(p, body)->pos);
     CHECK(!core::FindPart(p, ed.selected)->parent_id.empty());
@@ -225,7 +227,7 @@ TEST_CASE("Hierarchy rows can be dragged, collapsed and added to") {
     // A double-clicked tile lands under the selected part.
     const std::string part = p.parts.back().id;
     ed.selected = part;
-    studio::PlaceAsset(ed, {8, {}}, {0, 0, 0});
+    studio::AddAsset(ed, {8, {}});
     CHECK(p.engines.back().kind == core::EngineKind::Hinge);
     CHECK(p.engines.back().part_id == part);
     CHECK(core::ChildrenOf(p, part).back() == p.engines.back().id);
@@ -297,5 +299,173 @@ TEST_CASE("Right-click > Rename edits a hierarchy name in place") {
     ui.RunFrame(draw);
     CHECK(p.robot_name == "Rover Two");
     CHECK(!core::RenameEntity(p, other, "   "));
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Double-clicked assets go under the selected row, one after the other") {
+    const auto dir = TempPath();
+    studio::Editor ed(MakeProject(dir));
+    auto& p = ed.project;
+    core::RemoveEntity(p, core::kRobotId);
+    using Ids = std::vector<std::string>;
+    const auto add = [&](int kind) {
+        studio::AddAsset(ed, {kind, {}});
+        return ed.selected;
+    };
+    const auto parent = [&](const std::string& id) { return core::ParentOf(p, id); };
+
+    // Nothing selected: everything goes to the top, even right after another object.
+    for (const char* none : {studio::kSelectEnvironment, studio::kSelectTerrain}) {
+        ed.Select(none);
+        CHECK(parent(add(1)).empty());
+        CHECK(parent(add(0)).empty());
+        CHECK(parent(add(4)).empty());
+    }
+
+    // A new robot is filled right away. Objects go side by side in it, engines on the object just added.
+    REQUIRE(add(14) == core::kRobotId);
+    const auto body = add(1), wheel = add(0);
+    CHECK(core::ChildrenOf(p, core::kRobotId) == Ids{body, wheel});
+    const auto hinge = add(8), eye = add(10);
+    CHECK(parent(hinge) == wheel);
+    CHECK(parent(eye) == wheel);
+    const auto third = add(2);
+    CHECK(parent(third) == core::kRobotId);
+    CHECK(core::EntityFrame(p, third)->pos == core::EntityFrame(p, core::kRobotId)->pos);
+    CHECK(parent(add(5)).empty());  // a trigger cannot be in the robot
+
+    // The user picks a row: that row gets the next things, even if it is the one just added.
+    ed.Select(third);
+    const auto bolt = add(1);
+    CHECK(parent(bolt) == third);
+    CHECK(parent(add(1)) == third);
+
+    // Containers are filled, but do not end up inside each other.
+    ed.Select(studio::kSelectEnvironment);
+    const auto c1 = add(6), c2 = add(6);
+    CHECK(parent(c1).empty());
+    CHECK(parent(c2).empty());
+    const auto tree = add(0);
+    CHECK(parent(tree) == c2);
+    CHECK(parent(add(3)) == c2);
+    ed.Select(c1);
+    CHECK(parent(add(6)) == c1);
+
+    // In the 3D view it stays where it was dropped, and never hangs below a selected object.
+    ed.Select(tree);
+    studio::DropAssetInView(ed, {1, {}}, {7, 8, 0});
+    CHECK(parent(ed.selected).empty());
+    CHECK(core::EntityFrame(p, ed.selected)->pos == core::Vec3{7, 8, 1});
+    ed.Select(c1);
+    studio::DropAssetInView(ed, {1, {}}, {3, 4, 0});
+    CHECK(parent(ed.selected) == c1);
+    CHECK(core::EntityFrame(p, ed.selected)->pos == core::Vec3{3, 4, 1});
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Assets are dragged with the mouse from the Content Browser into the hierarchy") {
+    tests::HeadlessUiHarness ui(ImVec2(1440, 880));
+    const auto dir = TempPath();
+    studio::AppConfigManager config;
+    studio::StudioWorkspace ws(MakeProject(dir), config, core::GetBuildInfo());
+    auto& ed = ws.State();
+    auto& p = ed.project;
+    auto& io = ImGui::GetIO();
+    const auto draw = [&] { ws.Render(nullptr, "headless"); };
+    p.triggers.clear();
+    p.obstacles.clear();
+    core::RemoveEntity(p, core::kRobotId);
+    ed.Select(studio::kSelectEnvironment);
+    ui.RunRootFrame(draw);
+
+    const ImVec2 tile(461, 740);  // the only one left after searching
+    const auto show = [&](const char* name) {
+        ws.Browser().SetSearch(name);
+        REQUIRE(ws.Browser().VisibleItems().size() == 1);
+        for (int i = 0; i < 2; ++i) ui.RunRootFrame(draw);
+    };
+    const auto row = [&](int i, float f = 0.5f) { return ImVec2(150, 79 + static_cast<float>(i) * 28 + 27 * f); };
+    const auto drag = [&](ImVec2 to) {
+        for (int i = 0; i < 40; ++i) ui.RunRootFrame(draw);  // else it counts as a double-click
+        io.AddMousePosEvent(tile.x, tile.y);
+        ui.RunRootFrame(draw);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        ui.RunRootFrame(draw);
+        io.AddMousePosEvent(tile.x - 30, tile.y);
+        ui.RunRootFrame(draw);
+        io.AddMousePosEvent(to.x, to.y);
+        for (int i = 0; i < 3; ++i) ui.RunRootFrame(draw);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        for (int i = 0; i < 3; ++i) ui.RunRootFrame(draw);
+        return ed.selected;
+    };
+    const auto twice = [&] {
+        for (int i = 0; i < 2; ++i) ui.ClickAtRoot(tile, draw);
+        for (int i = 0; i < 40; ++i) ui.RunRootFrame(draw);  // not a third click
+        return ed.selected;
+    };
+    using Ids = std::vector<std::string>;
+
+    // Rows: 0 Environment, 1 Terrain.
+    show("Box_Proxy");
+    const auto a = drag(row(0));
+    CHECK(core::ChildrenOf(p, "") == Ids{a});
+    const auto b = drag(row(2, 0.1f));  // above a
+    CHECK(core::ChildrenOf(p, "") == Ids{b, a});
+    const auto c = drag(row(2));  // inside b
+    CHECK(core::ChildrenOf(p, b) == Ids{c});
+    const auto d = drag(ImVec2(150, 700));  // the empty space
+    CHECK(core::ChildrenOf(p, "") == Ids{b, a, d});
+
+    // The robot has one place, wherever it is dropped. Rows: 2 b, 3 c, 4 a, 5 d, 6 robot.
+    show("Robot");
+    CHECK(drag(row(3)) == core::kRobotId);
+    REQUIRE(p.has_robot);
+    show("Cylinder_Proxy");
+    const auto body = drag(row(6));
+    CHECK(core::ChildrenOf(p, core::kRobotId) == Ids{body});
+
+    // Row 7 is the body now. Engines only fit there.
+    show("Hinge_Engine");
+    drag(row(2));
+    CHECK(p.engines.empty());
+    drag(row(7));
+    REQUIRE(p.engines.size() == 1);
+    CHECK(p.engines[0].part_id == body);
+    show("Kill_Zone");
+    drag(row(6));
+    CHECK(p.triggers.empty());
+
+    // Click a row, then double-click a tile.
+    show("Box_Proxy");
+    ui.ClickAtRoot(row(6), draw);
+    REQUIRE(ed.selected == core::kRobotId);
+    const auto second = twice();
+    CHECK(core::ChildrenOf(p, core::kRobotId) == Ids{body, second});
+    const auto fourth = twice();  // beside the last one, not inside it
+    CHECK(core::ChildrenOf(p, core::kRobotId) == Ids{body, second, fourth});
+    ui.ClickAtRoot(ImVec2(150, 800), draw);  // the empty space selects nothing
+    CHECK(ed.selected == studio::kSelectEnvironment);
+    CHECK(core::ParentOf(p, twice()).empty());
+
+    // Holding a drag over a closed row opens it.
+    ed.Select(studio::kSelectEnvironment);
+    ed.collapsed.insert(b);
+    ui.RunRootFrame(draw);
+    io.AddMousePosEvent(tile.x, tile.y);
+    ui.RunRootFrame(draw);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    ui.RunRootFrame(draw);
+    io.AddMousePosEvent(row(2).x, row(2).y);
+    for (int i = 0; i < 20; ++i) ui.RunRootFrame(draw);
+    CHECK(ed.collapsed.contains(b));
+    for (int i = 0; i < 40; ++i) ui.RunRootFrame(draw);
+    CHECK(!ed.collapsed.contains(b));
+    const auto before = core::ChildrenOf(p, b);
+    io.AddMousePosEvent(tile.x, tile.y);
+    ui.RunRootFrame(draw);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    ui.RunRootFrame(draw);
+    CHECK(core::ChildrenOf(p, b) == before);
     std::filesystem::remove_all(dir);
 }

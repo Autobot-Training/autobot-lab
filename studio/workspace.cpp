@@ -390,7 +390,7 @@ void StudioWorkspace::OpenPendingModel() {
         export_open_ = false;
         editor_.mode = StudioMode::Edit;
         editor_.view = WorkspaceView::Scene;
-        model_dialog_.Open(rel, model, editor_.pending_model_pos, editor_.pending_model_parent);
+        model_dialog_.Open(rel, model, std::exchange(editor_.pending_place, {}));
     } else {
         editor_.toast.Show("Could not read " + rel, 6.0f);
     }

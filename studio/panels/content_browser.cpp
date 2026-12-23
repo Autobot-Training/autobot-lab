@@ -136,7 +136,7 @@ const char* EmptyText(const std::string& folder, bool searching) {
 
 const char* OpenHint(ContentItem::Opens opens) {
     switch (opens) {
-        case ContentItem::Opens::Place: return "Double-click to add, or drag into the 3D view or the Hierarchy";
+        case ContentItem::Opens::Place: return "Drag into the 3D view or the Hierarchy";
         case ContentItem::Opens::Terrain: return "Double-click to select the terrain";
         case ContentItem::Opens::Blueprint: return "Double-click to open the Blueprint";
         case ContentItem::Opens::Checkpoint: break;
@@ -156,13 +156,36 @@ const char* Blocked(const core::ProjectData& p, int builtin) {
 
 }  // namespace
 
-void PlaceAsset(Editor& ed, const AssetDrop& asset, const core::Vec3& ground_pos, const std::string& onto) {
+EntityKind AssetKind(const AssetDrop& asset) {
+    const bool builtin = asset.kind >= 0 && asset.kind < static_cast<int>(kAssets.size());
+    return builtin ? kAssets[static_cast<size_t>(asset.kind)].entity : EntityKind::Obstacle;
+}
+
+// Where a double-click puts it.
+static std::string ParentFor(const Editor& ed, EntityKind kind) {
+    if (kind == EntityKind::Robot) return {};
+    // An engine goes on the object that was just added; everything else goes beside that object.
+    const std::string& target = kind >= EntityKind::Engine ? ed.selected : ed.AddTarget(kind == EntityKind::Container);
+    return core::ParentForNew(ed.project, kind, target);
+}
+
+void AddAsset(Editor& ed, const AssetDrop& asset) { PlaceAsset(ed, asset, {ParentFor(ed, AssetKind(asset)), {}, {}}); }
+
+void DropAssetInView(Editor& ed, const AssetDrop& asset, const core::Vec3& ground_pos) {
+    const EntityKind kind = AssetKind(asset);
+    std::string parent = ParentFor(ed, kind);
+    if (kind < EntityKind::Engine) {
+        const auto ref = core::FindEntity(ed.project, ed.AddTarget(kind == EntityKind::Container));
+        if (!ref || (ref->kind != EntityKind::Robot && ref->kind != EntityKind::Container)) parent.clear();
+    }
+    PlaceAsset(ed, asset, {parent, {}, ground_pos});
+}
+
+void PlaceAsset(Editor& ed, const AssetDrop& asset, const AssetPlace& place) {
     auto& p = ed.project;
     if (asset.kind == -1) {
         ed.pending_model = asset.glb;
-        ed.pending_model_pos = ground_pos;
-        ed.pending_model_parent = onto.empty() ? core::ParentForNew(p, EntityKind::Obstacle, ed.selected)
-                                               : core::ParentForNew(p, EntityKind::Container, onto);
+        ed.pending_place = place;
         return;
     }
     if (asset.kind < 0 || asset.kind >= static_cast<int>(kAssets.size())) return;
@@ -171,28 +194,36 @@ void PlaceAsset(Editor& ed, const AssetDrop& asset, const core::Vec3& ground_pos
         ed.toast.Show(why, 5.0f);
         return;
     }
-    // An object goes where it is dropped, a container included.
-    const EntityKind rule = a.entity == EntityKind::Obstacle && !onto.empty() ? EntityKind::Container : a.entity;
-    const std::string parent = core::ParentForNew(p, rule, onto.empty() ? ed.selected : onto);
+    if (!core::CanHold(p, a.entity, place.parent)) return;
+    const core::Vec3 at = ed.StartPoint(place);
+    std::string id;
     switch (a.entity) {
+        case EntityKind::Robot: ed.Select(core::AddRobot(p, at)); break;
         case EntityKind::Container:
-            ed.selected = core::AddContainer(p, parent);
-            // In the robot it starts at its parent's origin, in the environment where it was dropped.
-            if (!core::InRobot(p, ed.selected)) core::SetEntityFrame(p, ed.selected, {core::Rigid{}.rot, ground_pos});
+            id = core::AddContainer(p, "");
+            core::SetEntityFrame(p, id, {core::Rigid{}.rot, at});
+            ed.Place(id, place);
             break;
         case EntityKind::Obstacle:
-            ed.selected = core::AddObstacle(p, static_cast<ProxyShape>(a.sub), ground_pos);
-            if (core::InRobot(p, parent)) core::DropInRobot(p, ed.selected, parent);
-            else core::MoveEntity(p, ed.selected, parent);
+            id = core::AddObstacle(p, static_cast<ProxyShape>(a.sub), at);
+            ed.Place(id, place);
             break;
         case EntityKind::Trigger:
-            ed.selected = core::AddTrigger(p, static_cast<TriggerKind>(a.sub), ground_pos + core::Vec3{0, 0, 1});
-            core::MoveEntity(p, ed.selected, parent);
+            id = core::AddTrigger(p, static_cast<TriggerKind>(a.sub), at + core::Vec3{0, 0, 1});
+            core::MoveEntity(p, id, place.parent, place.before);
             break;
-        case EntityKind::Robot: ed.selected = core::AddRobot(p, ground_pos); break;
         case EntityKind::Part: return;
-        case EntityKind::Engine: ed.selected = core::AddEngine(p, static_cast<EngineKind>(a.sub), parent); break;
-        case EntityKind::Sensor: ed.selected = core::AddSensor(p, static_cast<SensorKind>(a.sub), parent); break;
+        case EntityKind::Engine:
+        case EntityKind::Sensor:
+            id = a.entity == EntityKind::Engine ? core::AddEngine(p, static_cast<EngineKind>(a.sub), place.parent)
+                                                : core::AddSensor(p, static_cast<SensorKind>(a.sub), place.parent);
+            if (!place.before.empty()) core::MoveEntity(p, id, place.parent, place.before);
+            break;
+    }
+    if (!id.empty()) {
+        // After an engine, the next object still goes where the objects were going.
+        const bool mount = a.entity >= EntityKind::Engine;
+        ed.SelectAdded(id, mount ? std::string(ed.AddTarget()) : place.parent, a.entity == EntityKind::Container);
     }
     ed.Changed();
 }
@@ -362,9 +393,9 @@ void ContentBrowser::ItemInput(Editor& ed, const ContentItem& item) {
         selected_ = item.Key();
         switch (item.opens) {
             case ContentItem::Opens::Place:
-                if (placeable) PlaceAsset(ed, drop, ed.view_ground);
+                if (placeable) AddAsset(ed, drop);
                 break;
-            case ContentItem::Opens::Terrain: ed.selected = kSelectTerrain; break;
+            case ContentItem::Opens::Terrain: ed.Select(kSelectTerrain); break;
             case ContentItem::Opens::Blueprint: ed.view = WorkspaceView::Blueprint; break;
             case ContentItem::Opens::Checkpoint: ed.toast.Show(OpenHint(item.opens)); break;
         }
@@ -376,7 +407,16 @@ void ContentBrowser::ItemInput(Editor& ed, const ContentItem& item) {
         ImGui::TextUnformatted(item.name.c_str());
         ImGui::EndDragDropSource();
     }
-    ImGui::SetItemTooltip("%s\n%s", item.name.c_str(), blocked ? blocked : OpenHint(item.opens));
+    if (ImGui::BeginItemTooltip()) {
+        ImGui::TextUnformatted(item.name.c_str());
+        if (placeable && !blocked) {
+            const std::string parent = ParentFor(ed, AssetKind(drop));
+            const auto ref = core::FindEntity(ed.project, parent);
+            ImGui::Text("Double-click to add %s %s", ref ? "under" : "to the", ref ? core::EntityName(ed.project, *ref).c_str() : "scene");
+        }
+        ImGui::TextUnformatted(blocked ? blocked : OpenHint(item.opens));
+        ImGui::EndTooltip();
+    }
 }
 
 void ContentBrowser::FolderInput(const ContentFolder& folder) {

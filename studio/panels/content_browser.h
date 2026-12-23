@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/scene_ops.h"
 #include "studio/editor.h"
 
 #include <cstdint>
@@ -16,9 +17,14 @@ struct AssetDrop {
 };
 inline constexpr const char* kAssetPayload = "AUTOBOT_ASSET";
 
-// Creates the dropped or double-clicked asset at `ground_pos` and selects it. `onto` is the hierarchy
-// row it was dropped on, if any; otherwise core::ParentForNew() picks the place from the selection.
-void PlaceAsset(Editor& ed, const AssetDrop& asset, const core::Vec3& ground_pos, const std::string& onto = {});
+// Adds an asset under what is selected in the hierarchy. For a double-click.
+void AddAsset(Editor& ed, const AssetDrop& asset);
+// Adds an asset dropped at a point in the 3D view. It joins the robot or a container when that is what
+// is selected, else it goes to the environment.
+void DropAssetInView(Editor& ed, const AssetDrop& asset, const core::Vec3& ground_pos);
+// Adds an asset at an exact place. Models first ask for their units. The place must be able to hold it.
+void PlaceAsset(Editor& ed, const AssetDrop& asset, const AssetPlace& place);
+core::EntityKind AssetKind(const AssetDrop& asset);
 
 struct ContentFolder {
     std::string path;  // "Content/Sensors"

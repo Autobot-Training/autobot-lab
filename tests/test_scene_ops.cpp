@@ -154,8 +154,12 @@ TEST_CASE("Robot hierarchy: mixed sibling order, containers and what may go wher
     CHECK(ParentForNew(p, EntityKind::Sensor, eye) == arm);
     CHECK(ParentForNew(p, EntityKind::Sensor, tree) == root);
     CHECK(ParentForNew(p, EntityKind::Obstacle, rack) == rack);
-    CHECK(ParentForNew(p, EntityKind::Obstacle, arm).empty());
-    CHECK(ParentForNew(p, EntityKind::Obstacle, tree).empty());  // beside it, not nested
+    CHECK(ParentForNew(p, EntityKind::Obstacle, arm) == arm);
+    CHECK(ParentForNew(p, EntityKind::Obstacle, tree) == tree);
+    CHECK(ParentForNew(p, EntityKind::Obstacle, eye) == ParentOf(p, eye));
+    CHECK(ParentForNew(p, EntityKind::Obstacle, kRobotId) == kRobotId);
+    CHECK(ParentForNew(p, EntityKind::Obstacle, "@environment").empty());
+    CHECK(ParentForNew(p, EntityKind::Trigger, arm).empty());  // never in the robot
     CHECK(ParentForNew(p, EntityKind::Engine, kRobotId) == root);
     CHECK(ParentForNew(p, EntityKind::Container, arm) == arm);
 

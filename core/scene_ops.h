@@ -34,8 +34,10 @@ bool InRobot(const ProjectData& p, std::string_view id);
 std::vector<std::string> ChildrenOf(const ProjectData& p, std::string_view parent_id);
 // Nearest part at or above `id`, looking through containers. `offset` gets the pose of `id` in it.
 const RobotPart* OwningPart(const ProjectData& p, std::string_view id, Rigid* offset = nullptr);
-// Where a new entity goes when `selected` is selected. Objects and triggers always start in the
-// environment. Engines and sensors need an object in the robot; without one this is empty.
+// Whether a new entity of this kind may sit directly under `parent` (empty = the environment).
+bool CanHold(const ProjectData& p, EntityKind kind, std::string_view parent);
+// Where a new entity goes when `selected` is selected: under it, or else the nearest place above it that
+// can hold one. Engines and sensors need an object in the robot; without one this is empty.
 std::string ParentForNew(const ProjectData& p, EntityKind kind, std::string_view selected);
 
 bool CanMove(const ProjectData& p, std::string_view id, std::string_view new_parent);
@@ -46,7 +48,7 @@ bool CanMove(const ProjectData& p, std::string_view id, std::string_view new_par
 bool MoveEntity(ProjectData& p, std::string_view id, std::string_view new_parent, std::string_view before = {});
 // For something new dropped on `parent` in the robot: moves it there and puts it exactly on the
 // parent's position. The first object stands where the robot was, and the robot's origin fits to it.
-void DropInRobot(ProjectData& p, std::string_view id, std::string_view parent);
+void DropInRobot(ProjectData& p, std::string_view id, std::string_view parent, std::string_view before = {});
 // Detaches entities with a missing, wrong or circular parent. For files edited outside the app.
 void RepairHierarchy(ProjectData& p);
 // Engines and sensors on `id` or anything below it.

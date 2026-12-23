@@ -458,13 +458,18 @@ const RobotPart* OwningPart(const ProjectData& p, std::string_view id, Rigid* of
     return nullptr;
 }
 
+bool CanHold(const ProjectData& p, EntityKind kind, std::string_view parent) {
+    if (kind == EntityKind::Robot) return parent.empty();
+    if (kind >= EntityKind::Engine) return OwningPart(p, parent) != nullptr;
+    if (parent.empty()) return true;
+    if (kind == EntityKind::Trigger) return !InRobot(p, parent) && FindIn(p.containers, parent) != p.containers.end();
+    return FindNode(p, parent).transform != nullptr;
+}
+
 std::string ParentForNew(const ProjectData& p, EntityKind kind, std::string_view selected) {
     std::string at = FindNode(p, selected).transform ? std::string(selected) : ParentOf(p, selected);
-    if (kind == EntityKind::Container) return at;
-    if (kind >= EntityKind::Part) return MountParent(p, at);
-    // The nearest container, so that adding several objects in a row does not nest them.
-    if (InRobot(p, at)) return {};
-    while (!at.empty() && FindIn(p.containers, at) == p.containers.end()) at = ParentOf(p, at);
+    if (kind >= EntityKind::Engine) return MountParent(p, at);
+    while (!at.empty() && !CanHold(p, kind, at)) at = ParentOf(p, at);
     return at;
 }
 
@@ -513,12 +518,12 @@ bool MoveEntity(ProjectData& p, std::string_view id_view, std::string_view new_p
     return true;
 }
 
-void DropInRobot(ProjectData& p, std::string_view id_view, std::string_view parent_view) {
+void DropInRobot(ProjectData& p, std::string_view id_view, std::string_view parent_view, std::string_view before) {
     const std::string id(id_view), parent(parent_view);
     const Transform robot = p.robot_pose;
     const auto at = EntityFrame(p, parent);
     const bool first = p.parts.empty();
-    if (!at || !MoveEntity(p, id, parent)) return;
+    if (!at || !MoveEntity(p, id, parent, before)) return;
     p.robot_pose = robot;
     SetEntityFrame(p, id, *at);
     if (const auto box = BoundsOf(p, id); first && box) p.robot_pose.pos[2] += at->pos[2] - box->lo[2];

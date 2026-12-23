@@ -364,7 +364,7 @@ TEST_CASE("Create, import a model, save, export, re-import: nothing is lost") {
         bot.kind = rock.kind = -1;
         std::strcpy(bot.glb, "assets/bot.glb");
         std::strcpy(rock.glb, "assets/rock.glb");
-        PlaceAsset(ed, bot, {0, 0, 0});
+        AddAsset(ed, bot);
         ui.RunRootFrame(draw);
         REQUIRE(ws.ModelDialog().IsOpen());
         CHECK(ws.ModelDialog().split);
@@ -377,7 +377,8 @@ TEST_CASE("Create, import a model, save, export, re-import: nothing is lost") {
         REQUIRE(ed.project.parts.size() == 2);
 
         ws.ImportModel(MakeBot(tmp.path, "rock.glb"));
-        PlaceAsset(ed, rock, {0, 0, 0});
+        ed.Select(kSelectEnvironment);
+        AddAsset(ed, rock);
         ui.RunRootFrame(draw);
         ws.ModelDialog().split = false;
         ws.ModelDialog().Confirm(ed);
@@ -574,7 +575,7 @@ TEST_CASE("An .stl can be imported in millimetres, put in the robot, saved and e
         AssetDrop arm;
         arm.kind = -1;
         std::strcpy(arm.glb, "assets/Arm.STL");
-        PlaceAsset(ws.State(), arm, {0, 0, 0});
+        AddAsset(ws.State(), arm);
         for (int i = 0; i < 3; ++i) ui.RunRootFrame(draw);
         REQUIRE(ws.ModelDialog().IsOpen());
         CHECK(ws.ModelDialog().unit == 2);
@@ -757,7 +758,7 @@ TEST_CASE("The robot and its first object are always in the same place") {
 
     // Dropped from the Content Browser: it comes to the robot and stands on the ground there.
     AddModelDialog dialog;
-    dialog.Open("assets/bot.glb", model, {-20, 3, 0}, core::kRobotId);
+    dialog.Open("assets/bot.glb", model, {core::kRobotId, {}, {}});
     dialog.Confirm(ed);
     REQUIRE(p.parts.size() == 2);
     CHECK(core::ParentOf(p, ed.selected) == core::kRobotId);
@@ -768,7 +769,7 @@ TEST_CASE("The robot and its first object are always in the same place") {
 
     // The next one starts on the robot too, without moving it.
     const auto pose = p.robot_pose;
-    PlaceAsset(ed, {1, {}}, {30, 30, 0}, core::kRobotId);
+    PlaceAsset(ed, {1, {}}, {core::kRobotId, {}, {}});
     CHECK(p.robot_pose.pos == pose.pos);
     CheckVec(ToGlm(core::EntityFrame(p, ed.selected)->pos), ToGlm(pose.pos));
 

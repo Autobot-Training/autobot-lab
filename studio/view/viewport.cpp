@@ -363,7 +363,7 @@ void Viewport::HandleDrop(Editor& ed, const std::optional<Ray>& ray) {
     if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kAssetPayload); payload && ray) {
         const float t = RaycastTerrain(ed.project, *ray);
         const glm::vec3 at = t >= 0 ? ray->origin + ray->dir * t : camera.target;
-        PlaceAsset(ed, *static_cast<const AssetDrop*>(payload->Data), FromGlm(at));
+        DropAssetInView(ed, *static_cast<const AssetDrop*>(payload->Data), FromGlm(at));
     }
     ImGui::EndDragDropTarget();
 }
@@ -408,7 +408,7 @@ void Viewport::EditFrame(Editor& ed) {
         const core::Vec3 ground = FromGlm(ray->origin + ray->dir * std::max(t, 0.0f));
         if (ed.tool == EditTool::PlaceTree) {
             if (t >= 0) {
-                const std::string parent = core::ParentForNew(p, core::EntityKind::Obstacle, ed.selected);
+                const std::string parent = core::ParentForNew(p, core::EntityKind::Trigger, ed.selected);  // never on an object
                 ed.selected = core::AddObstacle(p, core::ProxyShape::Cylinder, ground);
                 core::MoveEntity(p, ed.selected, parent);
                 ed.Changed();
@@ -422,7 +422,7 @@ void Viewport::EditFrame(Editor& ed) {
             }
         } else if (ed.tool == EditTool::Move || ed.tool == EditTool::Rotate || ed.tool == EditTool::Scale) {
             const std::string hit = Pick(p, poses, *ray, &models_);
-            ed.selected = hit.empty() ? kSelectTerrain : hit;
+            ed.Select(hit.empty() ? kSelectTerrain : hit);
         }
     }
     poses = EditPoses(p);  // an edit above may have added or moved entities

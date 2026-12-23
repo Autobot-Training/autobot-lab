@@ -9,7 +9,7 @@ namespace autobot::studio {
 class AddModelDialog {
 public:
     // `model` must stay valid while the dialog is open, which the shared pointer guarantees.
-    void Open(std::string relpath, std::shared_ptr<const GlbModel> model, const core::Vec3& ground_pos, const std::string& parent);
+    void Open(std::string relpath, std::shared_ptr<const GlbModel> model, const AssetPlace& place);
     bool IsOpen() const noexcept { return open_; }
     void Close() noexcept { open_ = false; }
     void Render(Editor& ed);
@@ -23,8 +23,7 @@ public:
 private:
     bool open_ = false;
     std::string relpath_;
-    std::string parent_id_;
-    core::Vec3 ground_pos_{};
+    AssetPlace place_;
     std::shared_ptr<const GlbModel> model_;
 };
 
