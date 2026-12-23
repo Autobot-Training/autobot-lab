@@ -4,6 +4,14 @@ This document captures the complete architectural decision log, rejected alterna
 
 ---
 
+## License
+
+Autobot Lab, Copyright (C) 2026 Ozan Honamlioglu, is free software under the **GNU General Public License, version 3 or (at your option) any later version** (`GPL-3.0-or-later`), without any warranty. The full text is in [`LICENSE`](../LICENSE).
+* Projects, models and trained networks that users make belong to them. The GPL covers the app, not its output.
+* Only add libraries whose license is compatible with GPLv3 (MIT, BSD, zlib and Apache 2.0 are), and keep their notices.
+
+---
+
 ## 1. Product Vision, Lifecycle & Scope
 
 The goal is a lightweight, cross-platform (**Linux, macOS, Windows**) native **C++20** desktop studio built with **Android Studio's project launcher ergonomics** and **Unreal Engine 4's viewport/Blueprint workflow**, stripped of all game-dev bloat and purpose-built for Reinforcement Learning (RL) robotics on mid-range and low-end laptops (**CPU-first**, zero high-end GPU required).
