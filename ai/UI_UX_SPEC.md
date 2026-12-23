@@ -140,7 +140,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * **3D Viewport:** `.vp-hud` on top and vertical `.float-tools` (`Move`, `Rotate`, `Scale`, `Raise`, `Lower`, `Smooth`, `Place Tree`, `Trigger Volume`).
    * **Content Browser**, docked under the 3D Viewport:
      * Folder tree with item counts: `Imported`, `Engines`, `Sensors`, `Triggers`, `Environment`, `Blueprints`, `Checkpoints`. `Container` and `Robot` sit at the top level. Folders inside the project's `assets/` appear under `Imported`.
-     * `+ Import...`, `Save All`, `Grid` / `List`, back / forward / up, breadcrumbs, `Recursive`, search and a type filter. List columns sort.
+     * `+ Import...`, `Save All`, `Grid` / `List`, back / forward / up, breadcrumbs, `Recursive` (off by default), search and a type filter. List columns sort.
      * Click selects, double-click adds to the scene (or opens a folder), and dragging places the asset in the 3D view or the Hierarchy. The tile's tooltip says where a double-click will add it.
      * **Double-click** adds under the row selected in the Hierarchy; with nothing, `Environment` or `Terrain` selected it adds at the top. Several double-clicks in a row add side by side, not inside each other. A new `Robot` or `Container` is filled by what comes next.
      * **Dragging into the Hierarchy** works for every asset: above, below or inside a row, or on the empty space for the environment. A closed row opens when a drag rests on it, and the list scrolls near its edges. Triggers stay out of the robot, and engines and sensors need an object in it; a tooltip says so.

@@ -88,6 +88,7 @@ TEST_CASE("Content Browser groups built-in assets and project files into folders
 
 TEST_CASE("Content Browser navigation, search and type filter") {
     ContentBrowser b;
+    CHECK(!b.recursive);  // off until the user turns it on
     CHECK(b.VisibleFolders().size() == 7);
     b.Open("Content/Sensors");
     b.Open("Content/Engines");

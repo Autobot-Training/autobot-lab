@@ -89,7 +89,7 @@ public:
     // True while a tile here is what the user last clicked, so Delete must not reach the scene.
     bool HasKeyFocus() const noexcept { return key_focus_; }
 
-    bool recursive = true;
+    bool recursive = false;
     bool list_view = false;
 
 private:
