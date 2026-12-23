@@ -31,13 +31,11 @@ void AddModelDialog::Confirm(Editor& ed) {
     AddModelOptions opt;
     opt.unit_scale = kUnits[static_cast<size_t>(unit)];
     opt.split = split;
-    opt.parent_id = parent_id_;
+    const bool in_robot = core::InRobot(ed.project, parent_id_);
+    if (!in_robot) opt.parent_id = parent_id_;
     opt.ground_pos = ground_pos_;
     ed.selected = AddModel(ed.project, *model_, relpath_, opt);
-    if (core::InRobot(ed.project, ed.selected)) {  // dropped on the robot: start at what it was dropped on
-        core::SetEntityFrame(ed.project, ed.selected, *core::EntityFrame(ed.project, core::ParentOf(ed.project, ed.selected)));
-    }
-    ed.project.pending_glb_import = false;
+    if (in_robot) core::DropInRobot(ed.project, ed.selected, parent_id_);
     ed.Changed();
     ed.toast.Show("Added " + std::filesystem::path(relpath_).filename().string());
     open_ = false;

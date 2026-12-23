@@ -1,6 +1,7 @@
 #include "core/scene_json.h"
 #include "studio/model_import.h"
 #include "studio/package.h"
+#include "studio/panels/content_browser.h"
 #include "studio/panels/model_panel.h"
 #include "studio/panels/scene_panels.h"
 #include "studio/serializer.h"
@@ -356,6 +357,15 @@ TEST_CASE("Create, import a model, save, export, re-import: nothing is lost") {
         ws.ImportModel(MakeBot(tmp.path));
         ui.RunRootFrame(draw);
         ui.RunRootFrame(draw);
+        CHECK(!ws.ModelDialog().IsOpen());  // only in the Content Browser
+        CHECK(ed.project.obstacles.empty());
+        CHECK(ws.Browser().Selected() == "Content/Imported/bot.glb");
+        AssetDrop bot, rock;
+        bot.kind = rock.kind = -1;
+        std::strcpy(bot.glb, "assets/bot.glb");
+        std::strcpy(rock.glb, "assets/rock.glb");
+        PlaceAsset(ed, bot, {0, 0, 0});
+        ui.RunRootFrame(draw);
         REQUIRE(ws.ModelDialog().IsOpen());
         CHECK(ws.ModelDialog().split);
         ws.ModelDialog().unit = 1;
@@ -367,6 +377,7 @@ TEST_CASE("Create, import a model, save, export, re-import: nothing is lost") {
         REQUIRE(ed.project.parts.size() == 2);
 
         ws.ImportModel(MakeBot(tmp.path, "rock.glb"));
+        PlaceAsset(ed, rock, {0, 0, 0});
         ui.RunRootFrame(draw);
         ws.ModelDialog().split = false;
         ws.ModelDialog().Confirm(ed);
@@ -560,6 +571,10 @@ TEST_CASE("An .stl can be imported in millimetres, put in the robot, saved and e
         const auto draw = [&] { ws.Render(nullptr, "headless"); };
         ui.RunRootFrame(draw);
         ws.ImportModel(file);
+        AssetDrop arm;
+        arm.kind = -1;
+        std::strcpy(arm.glb, "assets/Arm.STL");
+        PlaceAsset(ws.State(), arm, {0, 0, 0});
         for (int i = 0; i < 3; ++i) ui.RunRootFrame(draw);
         REQUIRE(ws.ModelDialog().IsOpen());
         CHECK(ws.ModelDialog().unit == 2);
@@ -729,4 +744,45 @@ TEST_CASE("A .gltf is packed into one file with its data and textures") {
         CHECK(!err.empty());
     }
     CHECK(ListModels(project.string()).size() == 3);  // failed imports leave nothing behind
+}
+
+TEST_CASE("The robot and its first object are always in the same place") {
+    TempDir tmp;
+    const auto model = std::make_shared<GlbModel>();
+    std::string err;
+    REQUIRE(LoadGlb(MakeBot(tmp.path), *model, err));
+    Editor ed(NewProject(tmp.path / "p"));
+    auto& p = ed.project;
+    core::AddRobot(p, {5, 6, 0});
+
+    // Dropped from the Content Browser: it comes to the robot and stands on the ground there.
+    AddModelDialog dialog;
+    dialog.Open("assets/bot.glb", model, {-20, 3, 0}, core::kRobotId);
+    dialog.Confirm(ed);
+    REQUIRE(p.parts.size() == 2);
+    CHECK(core::ParentOf(p, ed.selected) == core::kRobotId);
+    CheckVec(ToGlm(core::EntityFrame(p, ed.selected)->pos), ToGlm(p.robot_pose.pos));
+    CHECK(p.robot_pose.pos[0] == doctest::Approx(5));
+    CHECK(p.robot_pose.pos[1] == doctest::Approx(6));
+    CHECK(core::BoundsOf(p, core::kRobotId)->lo[2] == doctest::Approx(0).epsilon(0.001));
+
+    // The next one starts on the robot too, without moving it.
+    const auto pose = p.robot_pose;
+    PlaceAsset(ed, {1, {}}, {30, 30, 0}, core::kRobotId);
+    CHECK(p.robot_pose.pos == pose.pos);
+    CheckVec(ToGlm(core::EntityFrame(p, ed.selected)->pos), ToGlm(pose.pos));
+
+    // Built in the scene first: the robot comes to the first object, and the layout stays as it was.
+    core::RemoveEntity(p, core::kRobotId);
+    const auto body = core::AddObstacle(p, core::ProxyShape::Box, {10, 0, 0});
+    const auto wheel = core::AddObstacle(p, core::ProxyShape::Sphere, {10, 2, 0});
+    const auto rack = core::AddContainer(p, "");
+    core::AddRobot(p, {0, 0, 0});
+    REQUIRE(core::MoveEntity(p, rack, core::kRobotId));  // empty, so nothing to come to
+    CHECK(p.robot_pose.pos == core::Vec3{0, 0, 0});
+    REQUIRE(core::MoveEntity(p, body, core::kRobotId));
+    CHECK(p.robot_pose.pos == core::EntityFrame(p, body)->pos);
+    REQUIRE(core::MoveEntity(p, wheel, core::kRobotId));
+    CheckVec(ToGlm(core::EntityFrame(p, body)->pos), {10, 0, 1});
+    CheckVec(ToGlm(core::EntityFrame(p, wheel)->pos), {10, 2, 1});
 }

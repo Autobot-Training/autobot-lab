@@ -30,7 +30,7 @@ public:
     Exit ExitRequested() const noexcept { return exit_; }
     bool AskingToSave() const noexcept { return confirm_open_; }
 
-    // Copies a 3D model into the project, then asks how to add it to the scene.
+    // Copies a 3D model into the project and shows it in the Content Browser. Nothing is added to the scene.
     void ImportModel(const std::filesystem::path& file);
     AddModelDialog& ModelDialog() noexcept { return model_dialog_; }
 

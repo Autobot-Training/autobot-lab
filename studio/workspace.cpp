@@ -372,9 +372,15 @@ void StudioWorkspace::ImportModel(const std::filesystem::path& file) {
     UncenterMeshes(editor_.project);
     browser_.Refresh(editor_.project);
     browser_.Reveal(rel);
-    editor_.pending_model = rel;
-    editor_.pending_model_pos = editor_.view_ground;
-    editor_.pending_model_parent = core::ParentForNew(editor_.project, core::EntityKind::Obstacle, editor_.selected);
+    export_open_ = false;
+    editor_.mode = StudioMode::Edit;
+    editor_.view = WorkspaceView::Scene;
+    show_browser_ = true;
+    if (editor_.project.pending_glb_import) {  // the template's request to import something is done
+        editor_.project.pending_glb_import = false;
+        editor_.Changed();
+    }
+    editor_.toast.Show("Imported " + std::filesystem::path(rel).filename().string() + ". Drag it into the 3D view, or onto Robot in the Hierarchy.", 6.0f);
 }
 
 void StudioWorkspace::OpenPendingModel() {

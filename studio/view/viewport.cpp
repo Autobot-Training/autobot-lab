@@ -195,7 +195,12 @@ void Viewport::DrawScene(const core::ProjectData& p, const ScenePoses& poses, co
         return poses.parts[i] * offset;
     };
     if (const auto ref = core::FindEntity(p, selected); ref && (ref->kind == core::EntityKind::Container || ref->kind == core::EntityKind::Robot)) {
-        WireBox(ToGlm(*core::EntityFrame(p, selected)), {0.15f, 0.15f, 0.15f}, highlight, true);
+        if (const auto box = core::BoundsOf(p, selected)) {
+            const glm::vec3 lo = ToGlm(box->lo), hi = ToGlm(box->hi);
+            WireBox(glm::translate(glm::mat4(1.0f), (lo + hi) * 0.5f), FromGlm((hi - lo) * 0.5f), highlight, true);
+        } else {
+            WireBox(ToGlm(*core::EntityFrame(p, selected)), {0.15f, 0.15f, 0.15f}, highlight, true);
+        }
     }
     for (const auto& e : p.engines) {
         const auto f = frame_of(e.part_id);
@@ -262,16 +267,6 @@ OrbitCamera Viewport::FocusOn(const core::ProjectData& p, const ScenePoses& pose
         return to;
     };
     const auto part_radius = [&](const core::RobotPart& part) { return core::Length(ScaledExtents(part.half_extents, part.transform.scale)); };
-    if (id == kSelectRobot && !p.parts.empty()) {
-        glm::vec3 lo(1e9f), hi(-1e9f);
-        for (size_t i = 0; i < p.parts.size(); ++i) {
-            const glm::vec3 c(ShapeModel(p.parts[i], poses.parts[i])[3]);
-            const float r = part_radius(p.parts[i]);
-            lo = glm::min(lo, c - r);
-            hi = glm::max(hi, c + r);
-        }
-        return look(FromGlm((lo + hi) * 0.5f), glm::length(hi - lo) * 0.35f);
-    }
     for (size_t i = 0; i < p.parts.size(); ++i) {
         if (p.parts[i].id == id) {
             return look(FromGlm(glm::vec3(ShapeModel(p.parts[i], poses.parts[i])[3])), part_radius(p.parts[i]));
@@ -285,6 +280,10 @@ OrbitCamera Viewport::FocusOn(const core::ProjectData& p, const ScenePoses& pose
         if (p.triggers[i].id == id) return look(poses.triggers[i], core::Length(p.triggers[i].half_extents));
     }
     if (const auto ref = core::FindEntity(p, id); ref && (ref->kind == core::EntityKind::Container || ref->kind == core::EntityKind::Robot)) {
+        if (const auto box = core::BoundsOf(p, id)) {
+            const glm::vec3 lo = ToGlm(box->lo), hi = ToGlm(box->hi);
+            return look(FromGlm((lo + hi) * 0.5f), glm::length(hi - lo) * 0.5f);
+        }
         return look(core::EntityFrame(p, id)->pos, 2.0f);
     }
     return {};

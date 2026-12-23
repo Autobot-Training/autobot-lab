@@ -42,7 +42,11 @@ bool CanMove(const ProjectData& p, std::string_view id, std::string_view new_par
 // Puts `id` under `new_parent`, before the sibling `before` (empty = last), keeping its world pose.
 // Returns false when the move is not allowed or changes nothing. Objects become parts when they enter
 // the robot and plain objects when they leave it, which removes the engines and sensors on them.
+// A robot without parts comes to its first object, so the two never sit apart.
 bool MoveEntity(ProjectData& p, std::string_view id, std::string_view new_parent, std::string_view before = {});
+// For something new dropped on `parent` in the robot: moves it there and puts it exactly on the
+// parent's position. The first object stands where the robot was, and the robot's origin fits to it.
+void DropInRobot(ProjectData& p, std::string_view id, std::string_view parent);
 // Detaches entities with a missing, wrong or circular parent. For files edited outside the app.
 void RepairHierarchy(ProjectData& p);
 // Engines and sensors on `id` or anything below it.
@@ -64,6 +68,12 @@ Rigid SpawnPose(const ProjectData& p);
 // World pose of an entity. An engine's local +X is its axis; triggers never rotate.
 std::optional<Rigid> EntityFrame(const ProjectData& p, std::string_view id);
 void SetEntityFrame(ProjectData& p, std::string_view id, const Rigid& world);
+
+struct Box {
+    Vec3 lo, hi;
+};
+// World box around the objects or parts at and below `id`. Nothing when there are none.
+std::optional<Box> BoundsOf(const ProjectData& p, std::string_view id);
 
 // Each returns the new entity's id. They go last in the environment or under the given parent.
 // AddRobot returns nothing when there is one already, AddEngine and AddSensor when `part_id` is not

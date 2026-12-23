@@ -136,7 +136,7 @@ const char* EmptyText(const std::string& folder, bool searching) {
 
 const char* OpenHint(ContentItem::Opens opens) {
     switch (opens) {
-        case ContentItem::Opens::Place: return "Double-click to add, or drag into the 3D view";
+        case ContentItem::Opens::Place: return "Double-click to add, or drag into the 3D view or the Hierarchy";
         case ContentItem::Opens::Terrain: return "Double-click to select the terrain";
         case ContentItem::Opens::Blueprint: return "Double-click to open the Blueprint";
         case ContentItem::Opens::Checkpoint: break;
@@ -182,8 +182,8 @@ void PlaceAsset(Editor& ed, const AssetDrop& asset, const core::Vec3& ground_pos
             break;
         case EntityKind::Obstacle:
             ed.selected = core::AddObstacle(p, static_cast<ProxyShape>(a.sub), ground_pos);
-            core::MoveEntity(p, ed.selected, parent);
-            if (core::InRobot(p, ed.selected)) core::SetEntityFrame(p, ed.selected, *core::EntityFrame(p, parent));
+            if (core::InRobot(p, parent)) core::DropInRobot(p, ed.selected, parent);
+            else core::MoveEntity(p, ed.selected, parent);
             break;
         case EntityKind::Trigger:
             ed.selected = core::AddTrigger(p, static_cast<TriggerKind>(a.sub), ground_pos + core::Vec3{0, 0, 1});

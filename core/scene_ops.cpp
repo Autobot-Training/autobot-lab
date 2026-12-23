@@ -499,6 +499,8 @@ bool MoveEntity(ProjectData& p, std::string_view id_view, std::string_view new_p
     if (same_parent && siblings == old_siblings) return false;
 
     const auto world = EntityFrame(p, id);
+    const bool first = p.parts.empty() && InRobot(p, new_parent) && !InRobot(p, id) && BoundsOf(p, id);
+    if (first) p.robot_pose.pos = world->pos;
     if (const bool to_robot = InRobot(p, new_parent); to_robot != InRobot(p, id)) ConvertObjects(p, id, to_robot);
     ForEachList(p, [&](EntityKind, auto& items) {
         for (auto& e : items) {
@@ -509,6 +511,42 @@ bool MoveEntity(ProjectData& p, std::string_view id_view, std::string_view new_p
     });
     if (!same_parent && world) SetEntityFrame(p, id, *world);
     return true;
+}
+
+void DropInRobot(ProjectData& p, std::string_view id_view, std::string_view parent_view) {
+    const std::string id(id_view), parent(parent_view);
+    const Transform robot = p.robot_pose;
+    const auto at = EntityFrame(p, parent);
+    const bool first = p.parts.empty();
+    if (!at || !MoveEntity(p, id, parent)) return;
+    p.robot_pose = robot;
+    SetEntityFrame(p, id, *at);
+    if (const auto box = BoundsOf(p, id); first && box) p.robot_pose.pos[2] += at->pos[2] - box->lo[2];
+}
+
+std::optional<Box> BoundsOf(const ProjectData& p, std::string_view id) {
+    std::optional<Box> out;
+    const auto add = [&](const auto& items) {
+        for (const auto& e : items) {
+            if (!IsWithin(p, e.id, id)) continue;
+            const Rigid frame = *EntityFrame(p, e.id);
+            Vec3 half = e.half_extents;
+            if (e.shape == ProxyShape::Capsule) half[2] += half[0];
+            for (int corner = 0; corner < 8; ++corner) {
+                Vec3 v;
+                for (size_t i = 0; i < 3; ++i) v[i] = (e.proxy_center[i] + (corner >> i & 1 ? half[i] : -half[i])) * e.transform.scale[i];
+                v = frame.Apply(v);
+                if (!out) out = Box{v, v};
+                for (size_t i = 0; i < 3; ++i) {
+                    out->lo[i] = std::min(out->lo[i], v[i]);
+                    out->hi[i] = std::max(out->hi[i], v[i]);
+                }
+            }
+        }
+    };
+    add(p.obstacles);
+    add(p.parts);
+    return out;
 }
 
 void ReplaceId(ProjectData& p, std::string_view from_view, std::string_view to_view) {
