@@ -43,6 +43,7 @@ struct NodeView {
     std::string title, size;
     std::vector<BlueprintNodeRow> rows;
     std::vector<std::pair<int, int>> pins;  // the input and output pin of each row, 0 = none
+    int header_pin = 0;
 
     void Add(std::string text, const core::GraphPin* in = nullptr, const core::GraphPin* out = nullptr, bool problem = false) {
         rows.push_back({std::move(text), in != nullptr, out != nullptr, problem});
@@ -67,7 +68,9 @@ NodeView Describe(const core::ProjectData& p, const core::GraphNode& node, const
     }
     if (node.type == NodeType::RobotInput) {
         int total = 0;
+        v.header_pin = core::AllSignalsPin(p.blueprint);
         for (const auto* pin : out) {
+            if (pin->id == v.header_pin) continue;
             v.Add(core::PinLabel(p, *pin) + " " + shape(pin), nullptr, pin, PinHasIssue(report, pin->id));
             total += report.SizeOf(pin->id);
         }
@@ -239,10 +242,11 @@ void BlueprintPanel::DrawNode(const core::ProjectData& p, const core::GraphNode&
         ed_::PushStyleColor(ed_::StyleColor_HovNodeBorder, tokens::Danger);
     }
     ed_::BeginNode(node.id);
-    BlueprintNode({.title = v.title, .size = v.size, .category = CategoryOf(node.type), .rows = v.rows, .problem = problem, .frame = false},
+    BlueprintNode({.title = v.title, .size = v.size, .category = CategoryOf(node.type), .rows = v.rows,
+                   .header_output = v.header_pin != 0, .problem = problem, .frame = false},
                   [&](size_t row, bool input, ImVec2 a, ImVec2 b) {
                       const ImVec2 mid((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
-                      const int pin = input ? v.pins[row].first : v.pins[row].second;
+                      const int pin = row == kNodeHeaderRow ? v.header_pin : input ? v.pins[row].first : v.pins[row].second;
                       ed_::BeginPin(pin, input ? ed_::PinKind::Input : ed_::PinKind::Output);
                       ed_::PinRect(a, b);
                       ed_::PinPivotRect(mid, mid);
@@ -371,6 +375,9 @@ void BlueprintPanel::Canvas(Editor& ed, const core::GraphReport& report) {
     const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
                          ImGui::IsMouseHoveringRect(a, b);
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) ed.graph_focus = true;
+    if (const int all = core::AllSignalsPin(g); all && hovered && !ImGui::IsMouseDown(ImGuiMouseButton_Left) && static_cast<int>(ed_::GetHoveredPin().Get()) == all) {
+        Tooltip("Drag to connect everything in this list");
+    }
     ReportEdits(ed);
     AddMenu(ed);
 
@@ -528,10 +535,10 @@ bool LayerDetails(core::GraphNode& node) {
                 edited = PropertyToggle(param.key, param.label, &on);
                 value = on ? 1.0f : 0.0f;
             } else if (param.fraction) {
-                edited = PropertySliderFloat(param.key, param.label, &value, param.min, param.max);
+                edited = PropertyFloat(param.key, param.label, &value, param.min, param.max);
             } else {
                 int whole = static_cast<int>(value);
-                edited = PropertySliderInt(param.key, param.label, &whole, static_cast<int>(param.min), static_cast<int>(param.max));
+                edited = PropertyInt(param.key, param.label, &whole, static_cast<int>(param.min), static_cast<int>(param.max));
                 value = static_cast<float>(whole);
             }
             if (edited) node.params[param.key] = value;

@@ -57,7 +57,7 @@ TEST_CASE("The robot brings its input and output nodes, with sensors already on"
     Bot b;
     CHECK(b.g.nodes.size() == 2);
     CHECK(FindSignalPin(b.p, b.fan, "reading"));
-    CHECK(b.g.pins.size() == 2);  // the fan and the engine input: everything else is the user's choice
+    CHECK(b.g.pins.size() == 3);  // all signals, the fan and the engine input: everything else is the user's choice
 
     // Any signal can be switched on and off, once each.
     const int goal = AddSignal(b.p, kRobotId, "goal_dir");
@@ -304,4 +304,45 @@ TEST_CASE("Auto-layout follows the wires from left to right") {
 
     BlueprintGraph empty;
     CHECK(!ArrangeNodes(empty, {}));
+}
+
+TEST_CASE("One wire can carry everything the robot offers") {
+    Bot b;
+    const int all = AllSignalsPin(b.g), fan = FindSignalPin(b.p, b.fan, "reading");
+    REQUIRE(all);
+    CHECK(CheckGraph(b.p).SizeOf(all) == 16);
+    const int join = AddNode(b.g, NodeType::Concat, {0, 0}), linear = AddNode(b.g, NodeType::Linear, {0, 0});
+    REQUIRE(Connect(b.g, fan, In(b.g, join)));
+
+    // It takes the place of the single wires, and those are refused after it.
+    REQUIRE(Connect(b.g, In(b.g, join), all));
+    REQUIRE(b.g.links.size() == 1);
+    std::string why;
+    CHECK(!CanConnect(b.g, fan, In(b.g, join), &why));
+    CHECK(why.find("already connected") != std::string::npos);
+    REQUIRE(Connect(b.g, all, In(b.g, linear)));
+    CHECK(Connect(b.g, Out(b.g, linear), In(b.g, join)));  // other nodes can still join in
+
+    // What is chosen later joins by itself, and what is removed leaves.
+    AddSignal(b.p, b.body, "velocity");
+    CHECK(CheckGraph(b.p).SizeOf(In(b.g, linear)) == 19);
+    RemoveSignal(b.p, b.fan, "reading");
+    CHECK(CheckGraph(b.p).SizeOf(In(b.g, linear)) == 3);
+    RemoveSignal(b.p, b.body, "velocity");
+    CHECK(CheckGraph(b.p).SizeOf(all) == 0);
+    CHECK(Issues(b.p).find("Choose at least one") != std::string::npos);
+    const int again = AddSignal(b.p, b.fan, "reading");
+
+    // Saved wires survive, and a project from before this pin gets one.
+    const auto links = b.g.links.size();
+    RepairGraph(b.p);
+    CHECK(AllSignalsPin(b.g) == all);
+    CHECK(b.g.links.size() == links);
+    std::erase_if(b.g.pins, [&](const auto& pin) { return pin.id == all; });
+    RepairGraph(b.p);
+    CHECK(AllSignalsPin(b.g));
+    CHECK(FindSignalPin(b.p, b.fan, "reading") == again);
+
+    RemoveEntity(b.p, kRobotId);
+    CHECK(!AllSignalsPin(b.g));
 }

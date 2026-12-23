@@ -31,6 +31,9 @@ std::optional<Signal> FindSignal(const ProjectData& p, std::string_view source_i
 int AddSignal(ProjectData& p, std::string_view source_id, std::string_view key);
 bool RemoveSignal(ProjectData& p, std::string_view source_id, std::string_view key);
 int FindSignalPin(const ProjectData& p, std::string_view source_id, std::string_view key);
+// The output that carries every chosen signal as one list, in the order of their pins. Signals chosen
+// later join it by themselves. 0 without a robot.
+int AllSignalsPin(const BlueprintGraph& g);
 
 // ---- Node types ----
 
@@ -70,7 +73,8 @@ bool RemoveNode(BlueprintGraph& g, int id);
 // Whether a wire may join two pins, in either order. `why` gets a message for the user.
 bool CanConnect(const BlueprintGraph& g, int pin_a, int pin_b, std::string* why = nullptr);
 // Returns the new link, or 0. Concat and MathOp inputs take any number of wires, in the order they
-// were added; every other input takes one, and a new wire replaces the old one.
+// were added; every other input takes one, and a new wire replaces the old one. A wire with all signals
+// replaces the wires of single signals into the same input.
 int Connect(BlueprintGraph& g, int pin_a, int pin_b);
 bool RemoveLink(BlueprintGraph& g, int id);
 

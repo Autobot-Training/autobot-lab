@@ -47,10 +47,10 @@ auto* ById(T& items, int id) {
     return it == items.end() ? nullptr : &*it;
 }
 
-// The pins every node of a type has. The robot's input node has one per chosen signal instead.
+// The pins every node of a type has. The robot's input node also has one per chosen signal.
 std::vector<std::pair<const char*, PinKind>> FixedPins(NodeType type) {
     switch (type) {
-        case NodeType::RobotInput: return {};
+        case NodeType::RobotInput: return {{"all", PinKind::Output}};
         case NodeType::EngineOutput: return {{"in", PinKind::Input}};
         case NodeType::Split: return {{"in", PinKind::Input}, {"first", PinKind::Output}, {"rest", PinKind::Output}};
         default: return {{"in", PinKind::Input}, {"out", PinKind::Output}};
@@ -189,6 +189,14 @@ int FindSignalPin(const ProjectData& p, std::string_view source_id, std::string_
     return 0;
 }
 
+int AllSignalsPin(const BlueprintGraph& g) {
+    for (const auto& node : g.nodes) {
+        if (node.type != NodeType::RobotInput) continue;
+        for (const auto& pin : g.pins) if (pin.node_id == node.id && pin.feature.empty()) return pin.id;
+    }
+    return 0;
+}
+
 int AddSignal(ProjectData& p, std::string_view source_id, std::string_view key) {
     if (const int pin = FindSignalPin(p, source_id, key)) return pin;
     if (!FindSignal(p, source_id, key)) return 0;
@@ -261,7 +269,9 @@ bool CanConnect(const BlueprintGraph& g, int pin_a, int pin_b, std::string* why)
     if (from->kind == to->kind) return no(from->kind == PinKind::Input ? "Both are inputs" : "Both are outputs");
     if (from->kind == PinKind::Input) std::swap(from, to);
     for (const auto& l : g.links) {
-        if (l.start_pin_id == from->id && l.end_pin_id == to->id) return no("Already connected");
+        if (l.end_pin_id != to->id) continue;
+        if (l.start_pin_id == from->id) return no("Already connected");
+        if (!from->feature.empty() && l.start_pin_id == AllSignalsPin(g)) return no("Everything the robot offers is already connected here");
     }
     if (Reaches(g, to->node_id, from->node_id)) return no("This would make a loop");
     return true;
@@ -272,6 +282,8 @@ int Connect(BlueprintGraph& g, int pin_a, int pin_b) {
     if (FindPin(g, pin_a)->kind == PinKind::Input) std::swap(pin_a, pin_b);
     if (!TakesMany(FindNode(g, FindPin(g, pin_b)->node_id)->type)) {
         std::erase_if(g.links, [&](const auto& l) { return l.end_pin_id == pin_b; });
+    } else if (pin_a == AllSignalsPin(g)) {
+        std::erase_if(g.links, [&](const auto& l) { return l.end_pin_id == pin_b && !FindPin(g, l.start_pin_id)->feature.empty(); });
     }
     g.links.push_back({g.next_id++, pin_a, pin_b});
     return g.links.back().id;
@@ -357,8 +369,8 @@ void RepairGraph(ProjectData& p) {
     std::erase_if(g.pins, [&](const GraphPin& pin) {
         const auto* node = FindNode(g, pin.node_id);
         if (!node) return true;
-        if (node->type == NodeType::RobotInput) {
-            return pin.kind != PinKind::Output || pin.feature.empty() || !InRobot(p, pin.source_id) ||
+        if (node->type == NodeType::RobotInput && !pin.feature.empty()) {
+            return pin.kind != PinKind::Output || !InRobot(p, pin.source_id) ||
                    !have.insert({pin.node_id, pin.source_id + "\n" + pin.feature}).second;
         }
         const auto fixed = FixedPins(node->type);
@@ -495,12 +507,22 @@ GraphReport CheckGraph(const ProjectData& p) {
         const auto issue = [&](std::string text, int pin = 0) { report.issues.push_back({node.id, pin, std::move(text)}); };
         const auto& pins = pins_of[node.id];
         if (node.type == NodeType::RobotInput) {
-            if (pins.empty()) issue("Choose at least one thing for the network to read");
+            if (pins.size() <= 1) issue("Choose at least one thing for the network to read");
             const bool goal = std::any_of(p.triggers.begin(), p.triggers.end(), [](const auto& t) { return t.kind == TriggerKind::GoalZone; });
+            int64_t total = 0;
+            bool known = true;
             for (const auto* pin : pins) {
+                if (pin->feature.empty()) continue;
                 if (const auto s = FindSignal(p, pin->source_id, pin->feature)) report.shapes[pin->id] = s->shape;
                 else issue(PinLabel(p, *pin) + " is no longer available", pin->id);
                 if (pin->source_id == kRobotId && !goal) issue(PinLabel(p, *pin) + " needs a Goal Zone in the scene", pin->id);
+                total += report.SizeOf(pin->id);
+                known = known && report.SizeOf(pin->id) > 0;
+            }
+            if (total > kMaxSignalValues) {
+                issue("Too many values: " + std::to_string(total) + " (at most " + std::to_string(kMaxSignalValues) + ")");
+            } else if (known && total > 0) {
+                report.shapes[AllSignalsPin(g)] = {static_cast<int>(total)};
             }
             return;
         }

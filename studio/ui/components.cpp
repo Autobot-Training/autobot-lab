@@ -1392,6 +1392,34 @@ bool PropertySliderInt(
     return changed;
 }
 
+// While a field is being typed in it keeps its text, so a limit never fights with the typing.
+template <typename T>
+static bool PropertyNumber(const char* id, std::string_view label, T* value, T v_min, T v_max, ImGuiDataType type, const char* fmt, float input_width) {
+    ImGui::PushID(id);
+    const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
+    Text(TextVariant::Label, TextTone::Secondary, label);
+    ImGui::SameLine(std::max(80.0f, right - input_width));
+    ImFont* mono = ResolveFont(TextVariant::MonoValue);
+    if (mono) ImGui::PushFont(mono);
+    ImGui::SetNextItemWidth(input_width);
+    T typed = *value;
+    ImGui::InputScalar("##number", type, &typed, nullptr, nullptr, fmt, ImGuiInputTextFlags_AutoSelectAll);
+    if (mono) ImGui::PopFont();
+    ImGui::PopID();
+    typed = std::clamp(typed, v_min, v_max);
+    if (typed == *value || !std::isfinite(static_cast<double>(typed))) return false;
+    *value = typed;
+    return true;
+}
+
+bool PropertyInt(const char* id, std::string_view label, int* value, int v_min, int v_max, float input_width) {
+    return PropertyNumber(id, label, value, v_min, v_max, ImGuiDataType_S32, "%d", input_width);
+}
+
+bool PropertyFloat(const char* id, std::string_view label, float* value, float v_min, float v_max, const char* value_fmt, float input_width) {
+    return PropertyNumber(id, label, value, v_min, v_max, ImGuiDataType_Float, value_fmt, input_width);
+}
+
 bool PropertyInputText(
     const char* id,
     std::string_view label,
@@ -1987,7 +2015,8 @@ void BlueprintNode(const BlueprintNodeProps& props,
     constexpr float kHeaderH = tokens::NodeHeaderHeight, kRowH = 19.0f, kPad = 9.0f, kDotSpace = 15.0f, kMinW = 110.0f;
     const NodeCategoryColors colors = GetNodeCategoryColors(props.category);
     const ImVec2 title = MeasureText(TextVariant::Control, props.title), size = MeasureText(TextVariant::MonoChip, props.size);
-    float w = std::max(kMinW, title.x + size.x + kPad * 2 + 14);
+    const float header_dot = props.header_output ? kDotSpace : 0;
+    float w = std::max(kMinW, title.x + size.x + kPad * 2 + 14 + header_dot);
     for (const auto& row : props.rows) w = std::max(w, MeasureText(TextVariant::MonoChip, row.text).x + (kPad + kDotSpace) * 2);
     w = std::ceil(w);
     const float h = kHeaderH + 10 + kRowH * static_cast<float>(props.rows.size());
@@ -1999,9 +2028,16 @@ void BlueprintNode(const BlueprintNodeProps& props,
     if (props.frame) dl->AddRect(at, end, ToImU32(props.problem ? tokens::Danger : tokens::Border), tokens::RadiusMd);
     DrawTextShadowed(dl, TextVariant::Control, ImVec2(at.x + kPad, std::floor(at.y + (kHeaderH - title.y) * 0.5f)),
                      tokens::TextOnColor, props.title, false);
-    DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(end.x - kPad - size.x, std::floor(at.y + (kHeaderH - size.y) * 0.5f)),
+    DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(end.x - kPad - header_dot - size.x, std::floor(at.y + (kHeaderH - size.y) * 0.5f)),
                      tokens::TextOnColor, props.size, false);
 
+    const auto pin = [&](size_t row, bool input, float cx, float top, float height, bool problem) {
+        const float mid = top + height * 0.5f;
+        ImGui::SetCursorScreenPos(ImVec2(cx - tokens::PinDotDiameter * 0.5f, mid - tokens::PinDotDiameter * 0.5f));
+        BlueprintPinDot(colors.pin, problem);
+        if (on_pin) on_pin(row, input, ImVec2(cx - kRowH * 0.5f, top), ImVec2(cx + kRowH * 0.5f, top + height));
+    };
+    if (props.header_output) pin(kNodeHeaderRow, false, end.x - kPad - 3, at.y, kHeaderH, false);
     for (size_t i = 0; i < props.rows.size(); ++i) {
         const auto& row = props.rows[i];
         const float y = at.y + kHeaderH + 5 + kRowH * static_cast<float>(i), mid = y + kRowH * 0.5f;
@@ -2009,13 +2045,8 @@ void BlueprintNode(const BlueprintNodeProps& props,
         const float x = row.output && !row.input ? end.x - kPad - kDotSpace - text.x : at.x + kPad + (row.input ? kDotSpace : 0);
         DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(std::floor(x), std::floor(mid - text.y * 0.5f)),
                          row.problem ? tokens::BannerErrorText : tokens::TextPrimary, row.text, false);
-        const auto pin = [&](bool input, float cx) {
-            ImGui::SetCursorScreenPos(ImVec2(cx - tokens::PinDotDiameter * 0.5f, mid - tokens::PinDotDiameter * 0.5f));
-            BlueprintPinDot(colors.pin, row.problem);
-            if (on_pin) on_pin(i, input, ImVec2(cx - kRowH * 0.5f, y), ImVec2(cx + kRowH * 0.5f, y + kRowH));
-        };
-        if (row.input) pin(true, at.x + kPad + 3);
-        if (row.output) pin(false, end.x - kPad - 3);
+        if (row.input) pin(i, true, at.x + kPad + 3, y, kRowH, row.problem);
+        if (row.output) pin(i, false, end.x - kPad - 3, y, kRowH, row.problem);
     }
     if (props.problem) {
         const ImVec2 mark = MeasureText(TextVariant::MonoChip, "!");

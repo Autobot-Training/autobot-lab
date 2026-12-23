@@ -502,3 +502,66 @@ TEST_CASE("A long validation message wraps") {
     });
     CHECK(many > one + 8);
 }
+
+TEST_CASE("Number fields take typed values and keep them inside the limits") {
+    HeadlessUiHarness ui(ImVec2(300, 300));
+    auto& io = ImGui::GetIO();
+    int whole = 64;
+    float fraction = 0.1f;
+    ImVec2 first{}, second{};
+    const auto render = [&] {
+        const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x - 20;
+        first = ImVec2(right, ImGui::GetCursorScreenPos().y + 8);
+        PropertyInt("out", "Outputs", &whole, 1, 4096);
+        second = ImVec2(right, ImGui::GetCursorScreenPos().y + 8);
+        PropertyFloat("p", "Probability", &fraction, 0, 0.9f);
+    };
+    const auto type = [&](ImVec2 at, const char* text) {
+        ui.ClickAt(at, render);
+        io.AddInputCharactersUTF8(text);
+        ui.RunFrame(render);
+        ui.RunFrame(render);
+    };
+    const auto enter = [&] {
+        for (const bool down : {true, false}) {
+            io.AddKeyEvent(ImGuiKey_Enter, down);
+            ui.RunFrame(render);
+            ui.RunFrame(render);
+        }
+    };
+    ui.RunFrame(render);
+    type(first, "128");
+    CHECK(whole == 128);
+    enter();
+    CHECK(whole == 128);
+    type(first, "99999");
+    enter();
+    CHECK(whole == 4096);
+    type(first, "0");
+    enter();
+    CHECK(whole == 1);
+    type(first, "abc");
+    enter();
+    CHECK(whole == 1);
+    type(second, "0.25");
+    enter();
+    CHECK(fraction == doctest::Approx(0.25));
+    type(second, "7");
+    enter();
+    CHECK(fraction == doctest::Approx(0.9));
+}
+
+TEST_CASE("A node can have a pin in its header") {
+    HeadlessUiHarness ui;
+    std::vector<size_t> pins;
+    ui.RunFrame([&] {
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const std::vector<BlueprintNodeRow> rows = {{"Fan [21]", false, true}};
+        BlueprintNode({.title = "State & Sensors", .size = "[21]", .rows = rows, .header_output = true}, [&](size_t row, bool input, ImVec2 a, ImVec2 b) {
+            pins.push_back(row);
+            CHECK(!input);
+            if (row == kNodeHeaderRow) CHECK((a.y == at.y && b.y == at.y + tokens::NodeHeaderHeight));
+        });
+    });
+    CHECK(pins == std::vector<size_t>{kNodeHeaderRow, 0});
+}

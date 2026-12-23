@@ -204,6 +204,11 @@ bool PropertySliderInt(
     float label_width = 84.0f,
     float value_width = 50.0f);
 
+// Fields for typing an exact number. The value stays inside the limits and changes while typing.
+bool PropertyInt(const char* id, std::string_view label, int* value, int v_min, int v_max, float input_width = 80.0f);
+bool PropertyFloat(const char* id, std::string_view label, float* value, float v_min, float v_max,
+                   const char* value_fmt = "%.2f", float input_width = 80.0f);
+
 bool PropertyInputText(
     const char* id,
     std::string_view label,
@@ -314,10 +319,13 @@ struct BlueprintNodeProps {
     std::string_view size;                // right side of the header, such as "[64]"
     NodeCategory category = NodeCategory::CoreLayers;
     std::span<const BlueprintNodeRow> rows;
+    bool header_output = false;           // pin dot at the right end of the header
     bool problem = false;                 // "!" mark on the corner and a red border
     bool frame = true;                    // false when the canvas draws the body and border
 };
-// `on_pin` is called for every pin with the rectangle that should react to the mouse.
+// `on_pin` is called for every pin with the rectangle that should react to the mouse. The header's pin
+// has the row kNodeHeaderRow.
+inline constexpr size_t kNodeHeaderRow = static_cast<size_t>(-1);
 void BlueprintNode(const BlueprintNodeProps& props,
                    const std::function<void(size_t row, bool input, ImVec2 min, ImVec2 max)>& on_pin = nullptr);
 // Long messages wrap.

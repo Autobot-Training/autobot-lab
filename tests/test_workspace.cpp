@@ -691,6 +691,14 @@ TEST_CASE("The blueprint editor adds nodes, draws wires and shows problems") {
     frames(3);
     CHECK(g.links.size() == 1);
 
+    // The dot in the header connects everything, in place of the single wire.
+    const int all = core::AllSignalsPin(g);
+    hold(at(all), at(pin(relu, core::PinKind::Input)));
+    release();
+    REQUIRE(g.links.size() == 1);
+    CHECK(g.links[0].start_pin_id == all);
+    CHECK(core::CheckGraph(ed.project).SizeOf(pin(relu, core::PinKind::Input)) == 22);
+
     // Output to output is refused.
     hold(at(pin(relu, core::PinKind::Output)), at(fan));
     release();
