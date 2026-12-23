@@ -141,8 +141,12 @@ All Studio views assemble exclusively from these tested building blocks:
    * **Menus:** `ui::MenuBarMenu` (menu bar), `ui::ContextMenu` (right-click on the item before it) and `ui::MenuPopup` (opened by hand), all filled with `ui::MenuItem`.
    * `ui::SearchMenu(placeholder, items, &state)` — searchable list with groups and descriptions, used inside `ui::MenuPopup`. `ui::Tooltip(text)` shows text next to the mouse.
 5. **Inspector Property Rows & Inputs:**
-   * `ui::PropertySliderFloat` / `ui::PropertySliderInt` — 3-column `.row` (`.lbl` + slim `4px` slider with `11x11` accent thumb + right-aligned mono `.val`).
-   * `ui::PropertyInt` / `ui::PropertyFloat` — a field for typing an exact number, kept inside its limits.
+   * `ui::PropertyNumber(id, label, &value, NumberProps)` — every single number setting. It has two forms:
+     * **Slider + field** (give a slider range) for values tuned by feel or with natural ends: angles, shares, reward weights.
+     * **Field only** for values that are measured, come from a datasheet or vary hugely in size: mass, force, range, rates, batch size, learn rate, layer sizes.
+     * The slider covers the usual values; typing allows a wider hard limit, shown when hovering the field. A value past the slider leaves its thumb at the end.
+     * Only numbers can be typed. Pasting replaces the whole number and accepts `0.25`, `0,25`, `3e-4` and `0.25 kg` (the field's own unit); anything that is not clearly one number is ignored. `ui::PropertyVec3` follows the same paste rule.
+     * When one setting limits another (Brain and Physics Rate, Mini-Batch and Batch Size, Blind Zone and Max Range), pass the other's value as the limit. Never change it silently.
    * `ui::TextField` — text without a label, for names and paths. `ui::SearchInput` is only for searching.
    * `ui::PropertyString`, `ui::PropertyInputText`, `ui::PropertySelect`, `ui::PropertyVec3`, `ui::PropertyToggle`, `ui::PropertyValue` — label with a mono `.input`/`select`/read-only `.row` controls.
 6. **Navigation, Hierarchy, Assets, Blueprint & Scrubber Primitives:**
@@ -198,7 +202,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * **Wires** are dragged from pin to pin, in either direction. A wire that is not allowed turns red and a tooltip says why. Dropping a wire on empty space opens the list and connects the picked node.
    * **Everything at once:** the dot at the right end of the `State & Sensors` header is one output with every chosen signal. Signals chosen later join its wires by themselves. Connecting it replaces single signal wires into the same input.
    * Clicking `Engine Outputs` lists the engines with a checkbox each. An unticked engine leaves the node and gets a fixed value instead (`Fixed Power` or `Stays At`). Mirrored engines are chosen separately.
-   * Node settings such as `Outputs` are number fields, not sliders.
+   * Node sizes such as `Outputs` are fields without a slider. Dropout's `Probability`, `Fixed Power` and a hinge's `Stays At` also have one.
    * **Problems:** the node gets a red border and a `!` mark, wires into it turn red, and the Inspector explains it. The bar shows how many there are. Clicking that count or `Validate Graph` goes to the first one.
    * **Auto-Layout** lines the nodes up in columns along the wires; nodes without wires go in a row below.
    * Every change is one undo step.

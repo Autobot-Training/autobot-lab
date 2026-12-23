@@ -184,30 +184,23 @@ void MenuBarMenu(const char* label, const std::function<void()>& items, bool can
 // ============================================================================
 // 5. Inspector Property Rows & Form Inputs (lines 381-423, 1262-1294, 1482-1498)
 // ============================================================================
-bool PropertySliderFloat(
-    const char* id,
-    std::string_view label,
-    float* value,
-    float v_min,
-    float v_max,
-    const char* value_fmt = "%.2f",
-    float label_width = 84.0f,
-    float value_width = 50.0f);
+// A number the user can type, with a slider next to it when `slider_min` < `slider_max`. The slider covers
+// the usual values; typing allows everything from `min` to `max`. The value changes while typing and never
+// leaves the limits. Only numbers can be typed or pasted.
+struct NumberProps {
+    double min = 0, max = 1;
+    double slider_min = 0, slider_max = 0;
+    std::string_view unit = {};           // shown in the field, and accepted after a pasted number
+    bool scientific = false;              // also type numbers like 3e-4
+};
+bool PropertyNumber(const char* id, std::string_view label, float* value, const NumberProps& props);
+bool PropertyNumber(const char* id, std::string_view label, int* value, const NumberProps& props);
+bool PropertyNumber(const char* id, std::string_view label, uint32_t* value, const NumberProps& props);
 
-bool PropertySliderInt(
-    const char* id,
-    std::string_view label,
-    int* value,
-    int v_min,
-    int v_max,
-    const char* value_fmt = "%d",
-    float label_width = 84.0f,
-    float value_width = 50.0f);
-
-// Fields for typing an exact number. The value stays inside the limits and changes while typing.
-bool PropertyInt(const char* id, std::string_view label, int* value, int v_min, int v_max, float input_width = 80.0f);
-bool PropertyFloat(const char* id, std::string_view label, float* value, float v_min, float v_max,
-                   const char* value_fmt = "%.2f", float input_width = 80.0f);
+// "0.25", "0,25", "3e-4" or "0.25 kg" when the unit is kg. Nothing for text that is not clearly one number.
+std::optional<double> ParseNumber(std::string_view text, std::string_view unit = {});
+// As short as possible, without an exponent: 0.0003, 20, 1.5.
+std::string FormatNumber(double value);
 
 bool PropertyInputText(
     const char* id,

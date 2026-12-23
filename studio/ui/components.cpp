@@ -5,10 +5,13 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <initializer_list>
+#include <type_traits>
 
 namespace autobot::studio::ui {
 
@@ -1228,197 +1231,179 @@ void ModalCard(
 // ============================================================================
 // 5. Inspector Property Rows & Form Inputs
 // ============================================================================
-bool PropertySliderFloat(
-    const char* id,
-    std::string_view label,
-    float* value,
-    float v_min,
-    float v_max,
-    const char* value_fmt,
-    float label_width,
-    float value_width) {
-    if (!value) {
-        return false;
-    }
-
-    ImGui::PushID(id);
-    const ImVec2 row_start = ImGui::GetCursorScreenPos();
-    const float total_w = std::max(label_width + value_width + 36.0f, ImGui::GetContentRegionAvail().x);
-    constexpr float kRowH = 20.0f;
-    constexpr float kGap = 8.0f;
-
-    // 1. Left Label (.lbl)
-    const ImVec2 lbl_sz = MeasureText(TextVariant::Label, label);
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    DrawTextShadowed(
-        dl,
-        TextVariant::Label,
-        ImVec2(row_start.x, std::floor(row_start.y + (kRowH - lbl_sz.y) * 0.5f)),
-        tokens::TextSecondary,
-        label,
-        false);
-
-    // 2. Slim 4px Range Track + 11x11 Accent Thumb
-    const float slider_x = row_start.x + label_width + kGap;
-    const float slider_w = std::max(24.0f, total_w - label_width - value_width - kGap * 2.0f);
-    ImGui::SetCursorScreenPos(ImVec2(slider_x, row_start.y));
-    ImGui::InvisibleButton("##slider_hit", ImVec2(slider_w, kRowH));
-
-    bool changed = false;
-    if (ImGui::IsItemActive()) {
-        const float mouse_x = ImGui::GetIO().MousePos.x;
-        const float t = std::clamp((mouse_x - slider_x) / slider_w, 0.0f, 1.0f);
-        const float next_val = v_min + t * (v_max - v_min);
-        if (std::abs(next_val - *value) > 1e-6f) {
-            *value = next_val;
-            changed = true;
+std::optional<double> ParseNumber(std::string_view text, std::string_view unit) {
+    const auto trim = [](std::string_view s) {
+        while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.remove_prefix(1);
+        while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.remove_suffix(1);
+        return s;
+    };
+    text = trim(text);
+    if (!unit.empty() && text.size() > unit.size()) {
+        const std::string_view tail = text.substr(text.size() - unit.size());
+        if (std::equal(tail.begin(), tail.end(), unit.begin(), [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); })) {
+            text = trim(text.substr(0, text.size() - unit.size()));
         }
     }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    if (text.empty() || text.size() > 40 || text.find_first_not_of("0123456789+-.,eE") != std::string_view::npos) return std::nullopt;
+    std::string number(text);
+    if (const size_t comma = number.find(','); comma != std::string::npos) {
+        // A decimal comma. "1,500" could also be one thousand five hundred, so it is not accepted.
+        const std::string_view whole = std::string_view(number).substr(0, comma);
+        const bool zero = whole.find_first_of("123456789") == std::string_view::npos;
+        if (number.find_first_of(".,", comma + 1) != std::string::npos || whole.find('.') != std::string_view::npos) return std::nullopt;
+        if (!zero && number.size() - comma - 1 == 3) return std::nullopt;
+        number[comma] = '.';
     }
-
-    const float norm = (v_max > v_min) ? std::clamp((*value - v_min) / (v_max - v_min), 0.0f, 1.0f) : 0.0f;
-    const float track_y = std::floor(row_start.y + (kRowH - 4.0f) * 0.5f);
-    const ImVec2 track_min(slider_x, track_y);
-    const ImVec2 track_max(slider_x + slider_w, track_y + 4.0f);
-
-    dl->AddRectFilled(track_min, track_max, ToImU32(tokens::BgElevated), tokens::RadiusXs);
-    dl->AddRect(track_min, track_max, ToImU32(tokens::Border), tokens::RadiusXs);
-
-    const float thumb_cx = slider_x + norm * slider_w;
-    const ImVec2 thumb_min(std::floor(thumb_cx - 5.5f), std::floor(row_start.y + (kRowH - 11.0f) * 0.5f));
-    const ImVec2 thumb_max(thumb_min.x + 11.0f, thumb_min.y + 11.0f);
-    const ImVec4 thumb_col = ImGui::IsItemHovered() || ImGui::IsItemActive() ? tokens::AccentHover : tokens::Accent;
-    dl->AddRectFilled(thumb_min, thumb_max, ToImU32(thumb_col), tokens::RadiusXs);
-    dl->AddRect(thumb_min, thumb_max, ToImU32(ColorFromRGBA(255, 255, 255, 0.25f)), tokens::RadiusXs);
-
-    // 3. Right-Aligned Monospace Value (.val)
-    char val_buf[64]{};
-    std::snprintf(val_buf, sizeof(val_buf), value_fmt ? value_fmt : "%.2f", *value);
-    const ImVec2 val_sz = MeasureText(TextVariant::MonoValue, val_buf);
-    DrawTextShadowed(
-        dl,
-        TextVariant::MonoValue,
-        ImVec2(row_start.x + total_w - val_sz.x, std::floor(row_start.y + (kRowH - val_sz.y) * 0.5f)),
-        tokens::TextPrimary,
-        val_buf,
-        false);
-
-    ImGui::SetCursorScreenPos(row_start);
-    ImGui::Dummy(ImVec2(total_w, kRowH));
-    ImGui::PopID();
-    return changed;
+    char* end = nullptr;
+    const double value = std::strtod(number.c_str(), &end);
+    if (end != number.c_str() + number.size() || !std::isfinite(value)) return std::nullopt;
+    return value;
 }
 
-bool PropertySliderInt(
-    const char* id,
-    std::string_view label,
-    int* value,
-    int v_min,
-    int v_max,
-    const char* value_fmt,
-    float label_width,
-    float value_width) {
-    if (!value) {
-        return false;
+std::string FormatNumber(double value) {
+    if (value == 0 || !std::isfinite(value)) return "0";
+    // Six digits that matter, which is what a float can hold.
+    const int decimals = std::clamp(5 - static_cast<int>(std::floor(std::log10(std::abs(value)))), 0, 12);
+    char buf[64];
+    std::snprintf(buf, sizeof(buf), "%.*f", decimals, value);
+    std::string out = buf;
+    if (out.find('.') != std::string::npos) {
+        out.erase(out.find_last_not_of('0') + 1);
+        if (out.back() == '.') out.pop_back();
     }
-    float fval = static_cast<float>(*value);
-    char formatted[64]{};
-    std::snprintf(formatted, sizeof(formatted), value_fmt ? value_fmt : "%d", *value);
-
-    ImGui::PushID(id);
-    const ImVec2 row_start = ImGui::GetCursorScreenPos();
-    const float total_w = std::max(label_width + value_width + 36.0f, ImGui::GetContentRegionAvail().x);
-    constexpr float kRowH = 20.0f;
-    constexpr float kGap = 8.0f;
-
-    const ImVec2 lbl_sz = MeasureText(TextVariant::Label, label);
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    DrawTextShadowed(
-        dl,
-        TextVariant::Label,
-        ImVec2(row_start.x, std::floor(row_start.y + (kRowH - lbl_sz.y) * 0.5f)),
-        tokens::TextSecondary,
-        label,
-        false);
-
-    const float slider_x = row_start.x + label_width + kGap;
-    const float slider_w = std::max(24.0f, total_w - label_width - value_width - kGap * 2.0f);
-    ImGui::SetCursorScreenPos(ImVec2(slider_x, row_start.y));
-    ImGui::InvisibleButton("##slider_int_hit", ImVec2(slider_w, kRowH));
-
-    bool changed = false;
-    if (ImGui::IsItemActive() && v_max > v_min) {
-        const float mouse_x = ImGui::GetIO().MousePos.x;
-        const float t = std::clamp((mouse_x - slider_x) / slider_w, 0.0f, 1.0f);
-        const int next_int = static_cast<int>(std::lround(static_cast<float>(v_min) + t * static_cast<float>(v_max - v_min)));
-        if (next_int != *value) {
-            *value = next_int;
-            fval = static_cast<float>(next_int);
-            std::snprintf(formatted, sizeof(formatted), value_fmt ? value_fmt : "%d", *value);
-            changed = true;
-        }
-    }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-    }
-
-    const float norm = (v_max > v_min)
-        ? std::clamp((fval - static_cast<float>(v_min)) / static_cast<float>(v_max - v_min), 0.0f, 1.0f)
-        : 0.0f;
-    const float track_y = std::floor(row_start.y + (kRowH - 4.0f) * 0.5f);
-    dl->AddRectFilled(ImVec2(slider_x, track_y), ImVec2(slider_x + slider_w, track_y + 4.0f), ToImU32(tokens::BgElevated), tokens::RadiusXs);
-    dl->AddRect(ImVec2(slider_x, track_y), ImVec2(slider_x + slider_w, track_y + 4.0f), ToImU32(tokens::Border), tokens::RadiusXs);
-
-    const float thumb_cx = slider_x + norm * slider_w;
-    const ImVec2 thumb_min(std::floor(thumb_cx - 5.5f), std::floor(row_start.y + (kRowH - 11.0f) * 0.5f));
-    const ImVec4 thumb_col = ImGui::IsItemHovered() || ImGui::IsItemActive() ? tokens::AccentHover : tokens::Accent;
-    dl->AddRectFilled(thumb_min, ImVec2(thumb_min.x + 11.0f, thumb_min.y + 11.0f), ToImU32(thumb_col), tokens::RadiusXs);
-    dl->AddRect(thumb_min, ImVec2(thumb_min.x + 11.0f, thumb_min.y + 11.0f), ToImU32(ColorFromRGBA(255, 255, 255, 0.25f)), tokens::RadiusXs);
-
-    const ImVec2 val_sz = MeasureText(TextVariant::MonoValue, formatted);
-    DrawTextShadowed(
-        dl,
-        TextVariant::MonoValue,
-        ImVec2(row_start.x + total_w - val_sz.x, std::floor(row_start.y + (kRowH - val_sz.y) * 0.5f)),
-        tokens::TextPrimary,
-        formatted,
-        false);
-
-    ImGui::SetCursorScreenPos(row_start);
-    ImGui::Dummy(ImVec2(total_w, kRowH));
-    ImGui::PopID();
-    return changed;
+    return out == "-0" ? "0" : out;
 }
 
-// While a field is being typed in it keeps its text, so a limit never fights with the typing.
-template <typename T>
-static bool PropertyNumber(const char* id, std::string_view label, T* value, T v_min, T v_max, ImGuiDataType type, const char* fmt, float input_width) {
+namespace {
+
+// Pasting replaces the whole number, and only when the clipboard holds exactly one. Call it before drawing
+// the field `id`: it keeps the paste away from Dear ImGui, which would only leave out the letters.
+std::optional<double> PastedNumber(ImGuiID id, std::string_view unit, bool whole) {
+    if (ImGui::GetActiveID() != id || !ImGui::GetInputTextState(id)) return std::nullopt;
+    for (const auto& [mod, key] : {std::pair{ImGuiMod_Ctrl, ImGuiKey_V}, {ImGuiMod_Shift, ImGuiKey_Insert}}) {
+        if (!ImGui::IsKeyDown(mod) || !ImGui::IsKeyPressed(key)) continue;
+        ImGui::SetKeyOwner(key, ImHashStr("##number_paste"), ImGuiInputFlags_LockThisFrame);
+        const char* text = ImGui::GetClipboardText();
+        const auto number = ParseNumber(text ? text : "", unit);
+        if (number && whole && *number != std::floor(*number)) return std::nullopt;
+        return number;
+    }
+    return std::nullopt;
+}
+
+void ReloadField(ImGuiID id) {
+    if (auto* state = ImGui::GetInputTextState(id)) state->ReloadUserBufAndSelectAll();
+}
+
+struct NumberFilter {
+    bool whole, negative, scientific;
+};
+
+int FilterNumberChar(ImGuiInputTextCallbackData* data) {
+    const auto& allow = *static_cast<const NumberFilter*>(data->UserData);
+    if (data->EventChar == ',') data->EventChar = '.';
+    const ImWchar c = data->EventChar;
+    const bool ok = (c >= '0' && c <= '9') || (c == '.' && !allow.whole) || (c == '-' && (allow.negative || allow.scientific)) ||
+                    ((c == 'e' || c == 'E') && allow.scientific);
+    return ok ? 0 : 1;
+}
+
+// Dragging gives round numbers: about a thousand steps at most over the whole slider.
+double SliderStep(const NumberProps& props, bool whole) {
+    const double step = std::pow(10.0, std::ceil(std::log10((props.slider_max - props.slider_min) / 1000.0) - 1e-9));
+    return whole ? std::max(1.0, step) : step;
+}
+
+bool NumberRow(const char* id, std::string_view label, double* value, NumberProps props, bool whole) {
+    props.max = std::max(props.min, props.max);  // limits can depend on other values, which a file may have wrong
+    constexpr float kLabelW = 84.0f, kFieldW = 110.0f, kSliderFieldW = 78.0f, kGap = tokens::SpaceMd, kThumb = 11.0f;
+    const bool has_slider = props.slider_min < props.slider_max;
+    const double before = *value;
     ImGui::PushID(id);
-    const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
-    Text(TextVariant::Label, TextTone::Secondary, label);
-    ImGui::SameLine(std::max(80.0f, right - input_width));
     ImFont* mono = ResolveFont(TextVariant::MonoValue);
     if (mono) ImGui::PushFont(mono);
-    ImGui::SetNextItemWidth(input_width);
-    T typed = *value;
-    const bool edited = ImGui::InputScalar("##number", type, &typed, nullptr, nullptr, fmt, ImGuiInputTextFlags_AutoSelectAll);
+    const float h = ImGui::GetFrameHeight();
     if (mono) ImGui::PopFont();
+    const ImVec2 row = ImGui::GetCursorScreenPos();
+    const float field_w = has_slider ? kSliderFieldW : kFieldW;
+    const float total_w = std::max(kLabelW + field_w + kGap * 2 + 24.0f, ImGui::GetContentRegionAvail().x);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 label_sz = MeasureText(TextVariant::Label, label);
+    DrawTextShadowed(dl, TextVariant::Label, ImVec2(row.x, std::floor(row.y + (h - label_sz.y) * 0.5f)), tokens::TextSecondary, label, false);
+
+    if (has_slider) {
+        const float x = row.x + kLabelW + kGap, w = total_w - kLabelW - field_w - kGap * 2;
+        ImGui::SetCursorScreenPos(ImVec2(x, row.y));
+        ImGui::InvisibleButton("##slider", ImVec2(w, h));
+        const bool lit = ImGui::IsItemHovered() || ImGui::IsItemActive();
+        if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        // Pressing the thumb without moving it leaves the value alone.
+        const bool moved = ImGui::IsItemActive() && (ImGui::IsItemActivated() || ImGui::GetIO().MouseDelta.x != 0);
+        const double range = props.slider_max - props.slider_min;
+        const auto thumb_x = [&] { return x + static_cast<float>(std::clamp((*value - props.slider_min) / range, 0.0, 1.0)) * w; };
+        const float mouse_x = ImGui::GetIO().MousePos.x;
+        if (moved && !(ImGui::IsItemActivated() && std::abs(mouse_x - thumb_x()) <= kThumb * 0.5f)) {
+            const double step = SliderStep(props, whole);
+            const double at = props.slider_min + std::clamp(static_cast<double>((mouse_x - x) / w), 0.0, 1.0) * range;
+            *value = std::clamp(std::round(at / step) * step, props.slider_min, props.slider_max);
+        }
+        const float track_y = std::floor(row.y + (h - 4.0f) * 0.5f), cx = thumb_x();
+        dl->AddRectFilled(ImVec2(x, track_y), ImVec2(x + w, track_y + 4), ToImU32(tokens::BgElevated), tokens::RadiusXs);
+        dl->AddRect(ImVec2(x, track_y), ImVec2(x + w, track_y + 4), ToImU32(tokens::Border), tokens::RadiusXs);
+        const ImVec2 a(std::floor(cx - kThumb * 0.5f), std::floor(row.y + (h - kThumb) * 0.5f)), b(a.x + kThumb, a.y + kThumb);
+        dl->AddRectFilled(a, b, ToImU32(lit ? tokens::AccentHover : tokens::Accent), tokens::RadiusXs);
+        dl->AddRect(a, b, ToImU32(ColorFromRGBA(255, 255, 255, 0.25f)), tokens::RadiusXs);
+    }
+
+    ImGui::SetCursorScreenPos(ImVec2(row.x + total_w - field_w, row.y));
+    const ImGuiID field = ImGui::GetID("##field");
+    if (const auto pasted = PastedNumber(field, props.unit, whole)) {
+        *value = std::clamp(*pasted, props.min, props.max);
+        ReloadField(field);
+    }
+    char buf[64];
+    std::snprintf(buf, sizeof(buf), "%s", FormatNumber(*value).c_str());
+    NumberFilter filter{whole, props.min < 0, props.scientific};
+    if (mono) ImGui::PushFont(mono);
+    ImGui::SetNextItemWidth(field_w);
+    const bool typed = ImGui::InputText("##field", buf, sizeof(buf), ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_CallbackCharFilter, FilterNumberChar, &filter);
+    const float text_w = ImGui::CalcTextSize(buf).x;
+    if (mono) ImGui::PopFont();
+    if (typed) {
+        if (const auto number = ParseNumber(buf); number && !(whole && *number != std::floor(*number))) *value = std::clamp(*number, props.min, props.max);
+    }
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    const float pad = ImGui::GetStyle().FramePadding.x;
+    const ImVec2 unit_sz = MeasureText(TextVariant::MonoChip, props.unit);
+    if (!props.unit.empty() && text_w + unit_sz.x + pad * 2 + tokens::SpaceXs <= b.x - a.x) {
+        DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(std::floor(b.x - pad - unit_sz.x), std::floor(a.y + (h - unit_sz.y) * 0.5f)),
+                         tokens::TextDisabled, props.unit, false);
+    }
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip) && !ImGui::IsItemActive()) {
+        const std::string limits = FormatNumber(props.min) + " to " + FormatNumber(props.max) + (props.unit.empty() ? "" : " ") + std::string(props.unit);
+        Tooltip(limits.c_str());
+    }
+    ImGui::SetCursorScreenPos(row);
+    ImGui::Dummy(ImVec2(total_w, h));
     ImGui::PopID();
-    typed = std::clamp(typed, v_min, v_max);
-    if (!edited || typed == *value || !std::isfinite(static_cast<double>(typed))) return false;
-    *value = typed;
+    return *value != before;
+}
+
+template <typename T>
+bool NumberRowOf(const char* id, std::string_view label, T* value, const NumberProps& props) {
+    double v = static_cast<double>(*value);
+    if (!NumberRow(id, label, &v, props, !std::is_floating_point_v<T>)) return false;
+    const T next = static_cast<T>(v);
+    if (next == *value) return false;
+    *value = next;
     return true;
 }
 
-bool PropertyInt(const char* id, std::string_view label, int* value, int v_min, int v_max, float input_width) {
-    return PropertyNumber(id, label, value, v_min, v_max, ImGuiDataType_S32, "%d", input_width);
-}
+}  // namespace
 
-bool PropertyFloat(const char* id, std::string_view label, float* value, float v_min, float v_max, const char* value_fmt, float input_width) {
-    return PropertyNumber(id, label, value, v_min, v_max, ImGuiDataType_Float, value_fmt, input_width);
-}
+bool PropertyNumber(const char* id, std::string_view label, float* value, const NumberProps& props) { return NumberRowOf(id, label, value, props); }
+bool PropertyNumber(const char* id, std::string_view label, int* value, const NumberProps& props) { return NumberRowOf(id, label, value, props); }
+bool PropertyNumber(const char* id, std::string_view label, uint32_t* value, const NumberProps& props) { return NumberRowOf(id, label, value, props); }
 
 bool PropertyInputText(
     const char* id,
@@ -1427,9 +1412,9 @@ bool PropertyInputText(
     size_t buffer_size,
     float input_width) {
     ImGui::PushID(id);
-    const float avail_w = ImGui::GetContentRegionAvail().x;
+    const float row_x = ImGui::GetCursorPosX(), avail_w = ImGui::GetContentRegionAvail().x;
     Text(TextVariant::Label, TextTone::Secondary, label);
-    ImGui::SameLine(std::max(80.0f, avail_w - input_width));
+    ImGui::SameLine(row_x + std::max(80.0f, avail_w - input_width));
 
     ImFont* mono = ResolveFont(TextVariant::MonoValue);
     if (mono) ImGui::PushFont(mono);
@@ -1451,9 +1436,9 @@ bool PropertySelect(
         return false;
     }
     ImGui::PushID(id);
-    const float avail_w = ImGui::GetContentRegionAvail().x;
+    const float row_x = ImGui::GetCursorPosX(), avail_w = ImGui::GetContentRegionAvail().x;
     Text(TextVariant::Label, TextTone::Secondary, label);
-    ImGui::SameLine(std::max(80.0f, avail_w - select_width));
+    ImGui::SameLine(row_x + std::max(80.0f, avail_w - select_width));
 
     const int safe_idx = std::clamp(*current_index, 0, static_cast<int>(options.size()) - 1);
     bool changed = false;
@@ -1497,7 +1482,20 @@ bool PropertyVec3(const char* id, std::string_view label, float* xyz, float spee
     ImFont* mono = ResolveFont(TextVariant::MonoValue);
     if (mono) ImGui::PushFont(mono);
     ImGui::SetNextItemWidth(-1.0f);
-    const bool changed = ImGui::DragFloat3("##v3", xyz, speed, 0.0f, 0.0f, fmt);
+    bool changed = false;
+    ImGui::PushID("##v3");
+    for (int i = 0; i < 3; ++i) {  // the ids DragFloat3 gives its fields
+        ImGui::PushID(i);
+        const ImGuiID field = ImGui::GetID("");
+        ImGui::PopID();
+        if (const auto pasted = PastedNumber(field, {}, false)) {
+            xyz[i] = static_cast<float>(std::clamp(*pasted, -1e9, 1e9));
+            ReloadField(field);
+            changed = true;
+        }
+    }
+    ImGui::PopID();
+    changed |= ImGui::DragFloat3("##v3", xyz, speed, 0.0f, 0.0f, fmt);
     if (mono) ImGui::PopFont();
     ImGui::PopID();
     return changed;
