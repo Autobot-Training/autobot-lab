@@ -530,7 +530,7 @@ void RenderHierarchyPanel(Editor& ed) {
         const bool renaming = ed.renaming == row.id;
         if (renaming) ImGui::SetNextItemAllowOverlap();
         bool toggled = false;
-        if (HierarchyTreeRow("##row", renaming ? "" : row.label, row.depth, row.dot, ed.selected == row.id, row.arrow, &toggled)) {
+        if (HierarchyTreeRow("##row", renaming ? "" : row.label, row.depth, row.dot, !ed.graph_focus && ed.selected == row.id, row.arrow, &toggled)) {
             ed.Select(row.id);
             ed.revealed = row.id;
         }

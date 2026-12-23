@@ -44,6 +44,10 @@ public:
     std::set<std::string> collapsed;  // hierarchy rows whose children are hidden
     std::string revealed;             // the selection the hierarchy last scrolled to
 
+    // The NN Blueprint tab has its own selection. Delete and the Inspector follow whichever was clicked last.
+    bool graph_focus = false;
+    std::vector<int> graph_nodes, graph_links;
+
     std::string drag_over;            // hierarchy row under a drag, and since when
     double drag_over_since = 0;
 
@@ -59,7 +63,7 @@ public:
     std::optional<PendingMove> pending_move;  // out of the robot, waiting for the user to confirm
     core::Vec3 view_ground = {0, 0, 0};  // terrain point at the centre of the 3D view
 
-    // Selects what the user clicked. New things go under it.
+    // Selects what the user clicked in the scene. New things go under it.
     void Select(const std::string& id);
     // Selects something that was just added under `parent`. The next one goes beside it, not inside it,
     // until the user selects something. A container is filled next, so only containers go beside it.

@@ -97,6 +97,8 @@ enum class StudioMode : uint8_t {
 
 bool ModePills(const char* id, StudioMode* active_mode);
 bool FilterPills(const char* id, std::span<const std::string_view> labels, int* active_index);
+// Tabs on the top edge of a panel (.dock-tab-bar). Fills the width.
+bool DockTabs(const char* id, std::span<const std::string_view> labels, int* active_index);
 bool GeomGroupMaskRow(const char* id, uint32_t* mask_bits, int bit_count = 5, float total_width = 0.0f);
 
 // ============================================================================

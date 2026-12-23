@@ -20,7 +20,7 @@
 | **Project Hub** | `#screen-hub`, `.hub-sidebar`, `.hub-nav`, `.filter-bar`, `.proj-grid`, `.proj-card`, `.proj-dashed`, `.tpl-grid` | `studio/panels/welcome_panel.h` |
 | **Edit Mode** | `#screen-edit`, `.hierarchy`, `.dock-tab-bar`, `.vp-hud`, `.float-tools`, `.inspector`, `.mask-row` | `studio/panels/scene_panels.h`, `studio/view/viewport.h` |
 | **Content Browser** (in Edit Mode) | `#cb-dock`, `.cb-tree`, `.cb-toolbar`, `.cb-crumbs`, `.cb-grid`, `.cb-tile`, `.cb-table` | `studio/panels/content_browser.h` |
-| **NN Blueprint** (center tab in Edit Mode) | `#view-blueprint`, `.bp-bar`, `.bp-canvas`, `.bp-group`, `.bp-node`, `.pin-row` | `studio/panels/blueprint_panel.h` (planned) |
+| **NN Blueprint** (center tab in Edit Mode) | `#view-blueprint`, `.bp-bar`, `.bp-canvas`, `.bp-group`, `.bp-node`, `.pin-row` | `studio/panels/blueprint_panel.h` (canvas and Inspector; adding nodes and wires is planned) |
 | **Preview Mode** | `#screen-preview`, `.mini-bp` | planned |
 | **Train Mode & Scrubber** | `#screen-train`, `.train-banner`, `.train-left`, `.headless-cover`, `.scrubber`, `.scrub-track`, `.train-right` | `studio/panels/training_panel.h` (planned) |
 | **Import 3D Model dialog** | `#import-modal` | `studio/panels/model_panel.h` |
@@ -163,6 +163,12 @@ All Studio views assemble exclusively from these tested building blocks:
      * Edits apply to the same component in the scene; it is not a copy.
      * To decide: how it opens and closes (double-click, right-click `Focus`, or a tab beside `3D Viewport`), whether it covers every component or only robot parts, and whether child parts are shown. The rule that engines and sensors go only on objects inside the robot still applies. `F` already means "move the camera to the selection", so this needs another shortcut or name.
 4. **NN Blueprint tab (`#view-blueprint`) & Node Code Editor (`#code-modal`):** `+ Add Node`, `Auto-Layout`, `Validate Graph`, `Compile to PyTorch`, a shape-error chip, zoom controls (`- / 100% / + / Fit`), `24px`/`120px` dual grid, trainable/frozen Group Boxes (`Navigation Core [TRAINABLE]`, `Wing Stabilizer [FROZEN]`), category-colored nodes, red shape-mismatch wires, and a one-way Python editor with inline error-line highlighting.
+   * **Built so far:** the tab, the canvas with the robot's two nodes, zoom and `Fit`, and moving, selecting and deleting nodes. `+ Add Node`, `Auto-Layout`, `Validate Graph` and `Compile to PyTorch` are greyed out until the visual editor is built.
+   * The Hierarchy and Inspector stay visible in both tabs; the Content Browser is only under the 3D Viewport.
+   * Delete and the Inspector follow whatever was clicked last, a node or something in the scene, and only that is highlighted. Leaving the tab ends the node selection.
+   * Clicking `State & Sensors` lists everything the robot offers in the Inspector, grouped by source, with a checkbox each.
+   * Right-drag pans, scroll zooms (50–180%), left-drag on empty space selects several nodes. Dragged nodes snap in 16 px steps; hold Alt to move freely.
+   * Text looks slightly soft above 100% until Dear ImGui is updated to 1.92.
 5. **Preview Mode (`#screen-preview`):** Real-time 1-fork `500 Hz` MuJoCo physics (`Pause` / `Reset`), clickable `Blueprint Preview` strip, and live `ImPlot` telemetry + `2D Polar Radar Scope` in the Inspector.
 6. **Train Mode (`#screen-train`):** Amber lock banner (`Scene Editing Locked During Training · N Forks (N-1 Headless + 1 Live Watch) | 500 Hz` with `Pause`, `Stop`, `Live Watch: ON/OFF`), left `Reward & RL Settings` (PPO hyperparameters, Reward Tuner, `Open Reward Script` → `#reward-modal`), center viewport (`Headless Mode Active` cover when Live Watch is off) + `Trajectory Scrubber` (`Best Episode` / `Worst Crash`, `Step- / Play / Step+ / Loop`), and right `Telemetry` (`Mean Reward & Episode Length`, `Action Distribution & Losses`, `2D Polar Radar Scope`).
 7. **Import 3D Model dialog (`#import-modal`):** Asset name, target folder `Content/Imported`, and collision proxy (`Auto Bounding Box`, `Cylinder`, `Capsule`).

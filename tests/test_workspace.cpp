@@ -1,5 +1,7 @@
+#include "core/graph.h"
 #include "studio/serializer.h"
 #include "studio/panels/content_browser.h"
+#include "studio/panels/blueprint_panel.h"
 #include "studio/panels/scene_panels.h"
 #include "studio/workspace.h"
 #include "tests/ui_test_harness.h"
@@ -467,5 +469,147 @@ TEST_CASE("Assets are dragged with the mouse from the Content Browser into the h
     io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
     ui.RunRootFrame(draw);
     CHECK(core::ChildrenOf(p, b) == before);
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("The NN Blueprint tab selects, moves and deletes nodes without touching the scene") {
+    tests::HeadlessUiHarness ui(ImVec2(1440, 880));
+    const auto dir = TempPath();
+    studio::AppConfigManager config;
+    studio::StudioWorkspace ws(MakeProject(dir), config, core::GetBuildInfo());
+    auto& ed = ws.State();
+    auto& io = ImGui::GetIO();
+    const auto draw = [&] { ws.Render(nullptr, "headless"); };
+    const auto frames = [&](int n) { for (int i = 0; i < n; ++i) ui.RunRootFrame(draw); };
+    const auto press = [&](ImGuiKey key) {
+        io.AddKeyEvent(key, true);
+        frames(1);
+        io.AddKeyEvent(key, false);
+        frames(2);
+    };
+    const auto click = [&](ImVec2 at) {
+        ui.ClickAtRoot(at, draw);
+        frames(2);
+    };
+    const auto drag = [&](ImVec2 from, ImVec2 to) {
+        io.AddMousePosEvent(from.x, from.y);
+        frames(2);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        frames(1);
+        for (const float t : {0.5f, 1.0f}) {
+            io.AddMousePosEvent(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+            frames(2);
+        }
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        frames(3);
+    };
+    const auto node = [&](int id) { return core::FindNode(ed.project.blueprint, id); };
+    const auto header = [&](int id) { return ws.Blueprint().HeaderOf(id); };
+
+    const int layer = core::AddNode(ed.project.blueprint, core::NodeType::Linear, {250, 200});
+    const int fan = core::FindSignalPin(ed.project, "sens_nose_rayfan", "reading");
+    REQUIRE(core::Connect(ed.project.blueprint, fan, ed.project.blueprint.pins.end()[-2].id));
+    ed.Changed();
+    frames(2);
+    click(ImVec2(studio::ui::tokens::HierarchyWidth + 130, studio::ui::tokens::MenuBarHeight + 15));
+    REQUIRE(ed.view == studio::WorkspaceView::Blueprint);
+    frames(3);
+    CHECK(ws.Blueprint().Zoom() == doctest::Approx(1));
+
+    // Delete removes the clicked node, not the part selected in the scene.
+    ed.Select("part_fin");
+    click(header(layer));
+    CHECK(ed.graph_focus);
+    CHECK(ed.graph_nodes == std::vector<int>{layer});
+    CHECK(ed.selected == "part_fin");
+    press(ImGuiKey_Delete);
+    CHECK(!node(layer));
+    CHECK(ed.project.blueprint.links.empty());
+    CHECK(core::FindPart(ed.project, "part_fin"));
+    ed.Undo();
+    frames(3);
+    REQUIRE(node(layer));
+    CHECK(ed.project.blueprint.links.size() == 1);
+
+    // Dragging a node is one undo step, and undo moves it back on the canvas too.
+    const ImVec2 before = header(layer);
+    drag(before, ImVec2(before.x + 60, before.y + 40));
+    const auto moved = node(layer)->editor_pos;  // snaps in steps of 16, so pins line up
+    CHECK(std::abs(moved[0] - 310) < 16);
+    CHECK(std::abs(moved[1] - 240) < 16);
+    CHECK(header(layer).x == doctest::Approx(before.x + moved[0] - 250));
+    ed.Undo();
+    frames(3);
+    CHECK(node(layer)->editor_pos == std::array<float, 2>{250, 200});
+    CHECK(header(layer).x == doctest::Approx(before.x));
+
+    // The robot's own nodes stay.
+    const int inputs = ed.project.blueprint.nodes[0].id;
+    click(header(inputs));
+    CHECK(ed.graph_nodes == std::vector<int>{inputs});
+    press(ImGuiKey_Delete);
+    CHECK(node(inputs));
+    CHECK(ed.toast.CurrentMessage().find("belongs to the robot") != std::string::npos);
+
+    // Clicking a hierarchy row moves the focus back: now Delete is about the part.
+    ed.Select("part_fin");
+    frames(2);
+    CHECK(ed.graph_nodes.empty());
+    press(ImGuiKey_Delete);
+    CHECK(!core::FindPart(ed.project, "part_fin"));
+    CHECK(node(layer));
+
+    // A focused node is forgotten when its tab is left.
+    click(header(layer));
+    CHECK(ed.graph_focus);
+    ed.view = studio::WorkspaceView::Scene;
+    frames(2);
+    CHECK(!ed.graph_focus);
+    press(ImGuiKey_Delete);
+    CHECK(node(layer));
+
+    // Without the robot only the layer is left, and drawing goes on.
+    ed.view = studio::WorkspaceView::Blueprint;
+    core::RemoveEntity(ed.project, core::kRobotId);
+    ed.Changed();
+    frames(3);
+    CHECK(ed.project.blueprint.nodes.size() == 1);
+    ed.Undo();
+    frames(3);
+    CHECK(ed.project.blueprint.nodes.size() == 3);
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("The Inspector picks what the network reads") {
+    tests::HeadlessUiHarness ui(ImVec2(300, 2000));
+    const auto dir = TempPath();
+    studio::Editor ed(MakeProject(dir));
+    const auto draw = [&] { studio::RenderNodeDetails(ed); };
+    ed.graph_nodes = {ed.project.blueprint.nodes[0].id};
+    ed.graph_focus = true;
+    ui.RunFrame(draw);
+    ui.RunFrame(draw);
+    CHECK(studio::GraphSelectionName(ed) == "State & Sensors");
+    CHECK(!ed.Dirty());
+
+    // Clicking down the right edge reaches the first few boxes, the goal's direction first.
+    CHECK(!core::FindSignalPin(ed.project, core::kRobotId, "goal_dir"));
+    for (float y = 20; y < 160 && !ed.Dirty(); y += 6) {
+        ui.ClickAt({265, y}, draw);
+        if (!ed.Dirty()) ui.ClickAt({265, y}, draw);  // that was the group's row: open it again
+    }
+    CHECK(core::FindSignalPin(ed.project, core::kRobotId, "goal_dir"));
+
+    for (const auto type : {core::NodeType::Linear, core::NodeType::Dropout, core::NodeType::GRU, core::NodeType::Activation,
+                            core::NodeType::MathOp, core::NodeType::Split, core::NodeType::EngineOutput}) {
+        core::AddNode(ed.project.blueprint, type, {0, 0});
+    }
+    const uint64_t rev = ed.Revision();
+    const auto nodes = ed.project.blueprint.nodes;
+    for (const auto& n : nodes) {
+        ed.graph_nodes = {n.id};
+        ui.RunFrame(draw);
+    }
+    CHECK(ed.Revision() == rev);
     std::filesystem::remove_all(dir);
 }

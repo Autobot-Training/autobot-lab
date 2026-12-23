@@ -26,6 +26,7 @@ bool Editor::Save() {
 
 void Editor::Select(const std::string& id) {
     selected = id;
+    graph_focus = false;
     added_.clear();
 }
 

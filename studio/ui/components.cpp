@@ -817,6 +817,46 @@ bool FilterPills(const char* id, std::span<const std::string_view> labels, int* 
     return changed;
 }
 
+bool DockTabs(const char* id, std::span<const std::string_view> labels, int* active_index) {
+    constexpr float kTabH = 25.0f, kPadX = 12.0f;
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float w = ImGui::GetContentRegionAvail().x, bottom = at.y + tokens::DockTabBarHeight;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(at, ImVec2(at.x + w, bottom), ToImU32(tokens::BgVoid));
+    dl->AddLine(ImVec2(at.x, bottom - 1), ImVec2(at.x + w, bottom - 1), ToImU32(tokens::Border));
+    bool changed = false;
+    float x = at.x + 6;
+    ImGui::PushID(id);
+    for (size_t i = 0; i < labels.size(); ++i) {
+        const ImVec2 sz = MeasureText(TextVariant::Control, labels[i]);
+        const ImVec2 a(x, bottom - kTabH), b(std::floor(x + sz.x + kPadX * 2), bottom);
+        ImGui::SetCursorScreenPos(a);
+        ImGui::PushID(static_cast<int>(i));
+        const bool clicked = ImGui::InvisibleButton("##tab", ImVec2(b.x - a.x, kTabH));
+        const bool hovered = ImGui::IsItemHovered(), active = *active_index == static_cast<int>(i);
+        ImGui::PopID();
+        if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        if (active) {
+            dl->AddRectFilled(a, b, ToImU32(tokens::BgPanel), 3.0f, ImDrawFlags_RoundCornersTop);
+            dl->AddRect(a, ImVec2(b.x, b.y + 1), ToImU32(tokens::Border), 3.0f, ImDrawFlags_RoundCornersTop);
+            dl->AddRectFilled(ImVec2(a.x + 1, a.y), ImVec2(b.x - 1, a.y + 2), ToImU32(tokens::Accent));
+        } else if (hovered) {
+            dl->AddRectFilled(a, b, ToImU32(tokens::BgHover), 3.0f, ImDrawFlags_RoundCornersTop);
+        }
+        DrawTextShadowed(dl, TextVariant::Control, ImVec2(a.x + kPadX, std::floor(a.y + (kTabH - sz.y) * 0.5f)),
+                         active || hovered ? tokens::TextPrimary : tokens::TextSecondary, labels[i], false);
+        if (clicked && !active) {
+            *active_index = static_cast<int>(i);
+            changed = true;
+        }
+        x = b.x + 2;
+    }
+    ImGui::PopID();
+    ImGui::SetCursorScreenPos(at);
+    ImGui::Dummy(ImVec2(w, tokens::DockTabBarHeight));
+    return changed;
+}
+
 bool GeomGroupMaskRow(const char* id, uint32_t* mask_bits, int bit_count, float total_width) {
     if (!mask_bits || bit_count <= 0) {
         return false;
@@ -1447,9 +1487,9 @@ bool PropertyString(const char* id, std::string_view label, std::string* value, 
 
 bool PropertyToggle(const char* id, std::string_view label, bool* value) {
     ImGui::PushID(id);
-    const float avail_w = ImGui::GetContentRegionAvail().x;
+    const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
     Text(TextVariant::Label, TextTone::Secondary, label);
-    ImGui::SameLine(std::max(80.0f, avail_w - ImGui::GetFrameHeight()));
+    ImGui::SameLine(std::max(80.0f, right - ImGui::GetFrameHeight()));
     const bool changed = ImGui::Checkbox("##tg", value);
     ImGui::PopID();
     return changed;

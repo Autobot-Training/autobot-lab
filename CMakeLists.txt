@@ -176,6 +176,26 @@ string(APPEND icon_data "};\n")
 file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/icon_data.h CONTENT "${icon_data}" @ONLY)
 
 # ------------------------------------------------------------------------------
+# Dependency 8: imgui-node-editor (NN Blueprint canvas). 0.10.0 before its release: 0.9.x opens
+# dropdowns in the wrong place and cannot set the zoom.
+# ------------------------------------------------------------------------------
+FetchContent_Declare(
+    imgui_node_editor
+    URL https://github.com/thedmd/imgui-node-editor/archive/27bcacec350a37db43e3afb8d37223237912577c.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SOURCE_SUBDIR none
+)
+FetchContent_MakeAvailable(imgui_node_editor)
+add_library(node_editor_lib STATIC
+    ${imgui_node_editor_SOURCE_DIR}/crude_json.cpp
+    ${imgui_node_editor_SOURCE_DIR}/imgui_canvas.cpp
+    ${imgui_node_editor_SOURCE_DIR}/imgui_node_editor.cpp
+    ${imgui_node_editor_SOURCE_DIR}/imgui_node_editor_api.cpp
+)
+target_include_directories(node_editor_lib SYSTEM PUBLIC ${imgui_node_editor_SOURCE_DIR})
+target_link_libraries(node_editor_lib PUBLIC imgui_core)
+
+# ------------------------------------------------------------------------------
 # Target 1: autobot_core (Pure C++20 — ZERO SDL3, Metal, Vulkan, or ImGui deps)
 # ------------------------------------------------------------------------------
 add_library(autobot_core STATIC
@@ -243,6 +263,7 @@ add_executable(autobot_studio
     studio/panels/welcome_panel.cpp
     studio/panels/export_panel.cpp
     studio/panels/scene_panels.cpp
+    studio/panels/blueprint_panel.cpp
     studio/panels/content_browser.cpp
     studio/file_dialogs.cpp
     studio/editor.cpp
@@ -270,6 +291,7 @@ target_link_libraries(autobot_studio
         glm::glm
         tinygltf_headers
         imguizmo_lib
+        node_editor_lib
         imgui_sdl3_gpu
 )
 
@@ -309,6 +331,7 @@ if(BUILD_TESTING)
         studio/panels/welcome_panel.cpp
         studio/panels/export_panel.cpp
         studio/panels/scene_panels.cpp
+        studio/panels/blueprint_panel.cpp
         studio/panels/content_browser.cpp
         studio/file_dialogs.cpp
         studio/editor.cpp
@@ -336,6 +359,7 @@ if(BUILD_TESTING)
             glm::glm
             tinygltf_headers
             imguizmo_lib
+            node_editor_lib
             SDL3::SDL3-static
             doctest::doctest
     )

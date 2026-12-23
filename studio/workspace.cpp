@@ -87,14 +87,12 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopStyleColor();
     ImGui::PopStyleVar();
-    if (editor_.view == WorkspaceView::Blueprint) {
-        NotBuiltYet("Blueprint", "The node editor arrives in Step 15.");
-    } else if (editor_.mode == StudioMode::Preview) {
+    if (editor_.mode == StudioMode::Preview) {
         NotBuiltYet("Preview Mode", "Live physics arrives in Step 14.");
     } else if (editor_.mode == StudioMode::Train) {
         NotBuiltYet("Train Mode", "Training arrives in Step 18.");
     } else {
-        RenderSceneView(window);
+        RenderEditMode(window);
     }
     ImGui::EndChild();
 
@@ -147,9 +145,7 @@ void StudioWorkspace::RenderMenuBar(SDL_Window* window, std::string_view gpu_dri
     for (const char* label : {"EDIT", "PREVIEW", "TRAIN"}) pills_w += MeasureText(TextVariant::Control, label).x + 26;
     const float pills_x = std::max(menus_end + 10, p.x + (w - pills_w) * 0.5f);
     ImGui::SetCursorScreenPos(ImVec2(std::floor(pills_x), centered_y(pills_h)));
-    if (ModePills("##mode", &editor_.mode)) {
-        editor_.view = WorkspaceView::Scene;
-    }
+    ModePills("##mode", &editor_.mode);
 
     const std::string readout = "MuJoCo: Offline | " + std::string(gpu_driver) + " | " +
         std::to_string(static_cast<int>(ImGui::GetIO().Framerate + 0.5f)) + " FPS";
@@ -201,15 +197,16 @@ void StudioWorkspace::RenderMenus(SDL_Window* window) {
         if (ImGui::MenuItem("Redo", "Cmd/Ctrl+Shift+Z", false, editor_.CanRedo())) editor_.Redo();
     });
     menu("View", [&] {
-        if (ImGui::MenuItem("Scene", nullptr, editor_.view == WorkspaceView::Scene)) editor_.view = WorkspaceView::Scene;
-        if (ImGui::MenuItem("Blueprint", nullptr, editor_.view == WorkspaceView::Blueprint)) editor_.view = WorkspaceView::Blueprint;
+        const bool edit = editor_.mode == StudioMode::Edit;
+        if (ImGui::MenuItem("3D Viewport", nullptr, edit && editor_.view == WorkspaceView::Scene)) show(StudioMode::Edit, WorkspaceView::Scene);
+        if (ImGui::MenuItem("NN Blueprint", nullptr, edit && editor_.view == WorkspaceView::Blueprint)) show(StudioMode::Edit, WorkspaceView::Blueprint);
         ImGui::Separator();
         ImGui::MenuItem("Content Browser", nullptr, &show_browser_);
     });
     menu("Simulation", [&] {
-        if (ImGui::MenuItem("Edit Mode")) show(StudioMode::Edit, WorkspaceView::Scene);
-        if (ImGui::MenuItem("Preview Mode")) show(StudioMode::Preview, WorkspaceView::Scene);
-        if (ImGui::MenuItem("Train Mode")) show(StudioMode::Train, WorkspaceView::Scene);
+        if (ImGui::MenuItem("Edit Mode")) editor_.mode = StudioMode::Edit;
+        if (ImGui::MenuItem("Preview Mode")) editor_.mode = StudioMode::Preview;
+        if (ImGui::MenuItem("Train Mode")) editor_.mode = StudioMode::Train;
     });
     menu("Help", [&] {
         ImGui::TextDisabled("Autobot Lab v%.*s", static_cast<int>(info_.version.size()), info_.version.data());
@@ -244,7 +241,7 @@ void PaddedScroll(const char* id, const std::function<void()>& body) {
 
 }  // namespace
 
-void StudioWorkspace::RenderSceneView(SDL_Window* window) {
+void StudioWorkspace::RenderEditMode(SDL_Window* window) {
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(1, 1));
     const ImVec2 area = ImGui::GetContentRegionAvail();
     Dock("##left", ImVec2(tokens::HierarchyWidth, area.y), [&] { RenderHierarchyPanel(editor_); });
@@ -253,6 +250,34 @@ void StudioWorkspace::RenderSceneView(SDL_Window* window) {
     const float center_w = std::max(160.0f, area.x - tokens::HierarchyWidth - tokens::InspectorWidth - 2);
     ImGui::BeginGroup();
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+    ImGui::BeginChild("##center", ImVec2(center_w, area.y), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    static constexpr std::array<std::string_view, 2> kViews = {"3D Viewport", "NN Blueprint"};
+    int tab = static_cast<int>(editor_.view);
+    if (DockTabs("##views", kViews, &tab)) editor_.view = static_cast<WorkspaceView>(tab);
+    const bool blueprint = editor_.view == WorkspaceView::Blueprint;
+    if (!blueprint) editor_.graph_focus = false;  // never delete a node that cannot be seen
+    if (blueprint) blueprint_.Render(editor_);
+    else RenderSceneTab(window);
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    ImGui::EndGroup();
+    ImGui::SameLine();
+
+    Dock("##right", ImVec2(tokens::InspectorWidth, area.y), [&] { RenderInspector(); });
+    ImGui::PopStyleVar();
+
+    if (!ImGui::GetIO().WantTextInput && !confirm_open_ && !export_open_ && !model_dialog_.IsOpen() && !editor_.pending_move &&
+        !(!blueprint && show_browser_ && browser_.HasKeyFocus()) &&
+        (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false))) {
+        if (editor_.graph_focus) DeleteGraphSelection(editor_);
+        else DeleteSelected(editor_);
+    }
+}
+
+// The 3D view with the Content Browser below it.
+void StudioWorkspace::RenderSceneTab(SDL_Window* window) {
+    const ImVec2 area = ImGui::GetContentRegionAvail();
+    const float center_w = area.x;
     // The chosen height is kept as is; only what is shown shrinks when the window is short.
     const float max_h = std::max(tokens::ContentBrowserMinHeight, area.y - kMinViewportHeight);
     const float browser_h = std::floor(std::clamp(browser_height_, tokens::ContentBrowserMinHeight, max_h));
@@ -269,27 +294,18 @@ void StudioWorkspace::RenderSceneView(SDL_Window* window) {
         if (event == SplitterEvent::Done) config_.SetContentBrowserHeight(browser_height_);
         Dock("##content_browser", ImVec2(center_w, browser_h), [&] { browser_.Render(editor_, [&] { BrowseForModel(window); }); });
     }
-    ImGui::PopStyleVar();
-    ImGui::EndGroup();
-    ImGui::SameLine();
+}
 
-    Dock("##right", ImVec2(tokens::InspectorWidth, area.y), [&] {
-        const auto ref = core::FindEntity(editor_.project, editor_.selected);
-        PanelHeader("Inspector", ref ? core::EntityName(editor_.project, *ref) : "");
-        PaddedScroll(right_tab_ == 0 ? "##details" : "##settings", [&] {
-            static constexpr std::array<std::string_view, 2> kTabs = {"Details", "Settings"};
-            FilterPills("##tabs", kTabs, &right_tab_);
-            if (right_tab_ == 0) RenderDetailsPanel(editor_);
-            else RenderSettingsPanel(editor_);
-        });
+void StudioWorkspace::RenderInspector() {
+    const auto ref = core::FindEntity(editor_.project, editor_.selected);
+    PanelHeader("Inspector", editor_.graph_focus ? GraphSelectionName(editor_) : ref ? core::EntityName(editor_.project, *ref) : "");
+    PaddedScroll(right_tab_ == 0 ? (editor_.graph_focus ? "##node_details" : "##details") : "##settings", [&] {
+        static constexpr std::array<std::string_view, 2> kTabs = {"Details", "Settings"};
+        FilterPills("##tabs", kTabs, &right_tab_);
+        if (right_tab_ != 0) RenderSettingsPanel(editor_);
+        else if (editor_.graph_focus) RenderNodeDetails(editor_);
+        else RenderDetailsPanel(editor_);
     });
-    ImGui::PopStyleVar();
-
-    if (!ImGui::GetIO().WantTextInput && !confirm_open_ && !export_open_ && !model_dialog_.IsOpen() && !editor_.pending_move &&
-        !(show_browser_ && browser_.HasKeyFocus()) &&
-        (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false))) {
-        DeleteSelected(editor_);
-    }
 }
 
 void StudioWorkspace::RenderViewport() {

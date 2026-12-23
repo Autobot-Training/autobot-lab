@@ -198,6 +198,7 @@ inline constexpr float Space2Xl            = 24.0f;
 inline constexpr float MenuBarHeight       = 40.0f;
 inline constexpr float StatusBarHeight     = 28.0f;
 inline constexpr float PanelHeaderHeight   = 31.0f;
+inline constexpr float DockTabBarHeight    = 29.0f;
 inline constexpr float ModalHeaderHeight   = 38.0f;
 inline constexpr float TrainBannerHeight   = 32.0f;
 inline constexpr float BlueprintBarHeight  = 38.0f;
