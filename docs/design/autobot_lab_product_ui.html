@@ -596,7 +596,7 @@
 
   .tree-box { background: var(--bg-void); border: 1px solid var(--border); border-radius: 3px; padding: 9px 12px; font-family: var(--font-mono); font-size: 11px; line-height: 1.75; color: var(--text-secondary); }
   .tree-box strong { color: var(--text-primary); }
-  .exp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+  .exp-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 8px; }
   .exp-card { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 3px; padding: 11px; display: flex; flex-direction: column; gap: 6px; }
   .reuse-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 3px; padding: 8px 11px; margin-top: 8px; }
 
@@ -616,6 +616,44 @@
 
   #toast { position: fixed; bottom: 32px; right: 16px; background: var(--bg-elevated); border: 1px solid var(--success); color: var(--text-primary); padding: 7px 13px; border-radius: 3px; font-size: 11.5px; font-weight: 500; box-shadow: 0 8px 24px rgba(0,0,0,0.55); opacity: 0; pointer-events: none; transform: translateY(6px); transition: all 0.18s ease; z-index: 600; }
   #toast.show { opacity: 1; transform: translateY(0); }
+
+  /* Number, text and vector settings */
+  .row > .lbl { min-width: 84px; }
+  .num { position: relative; flex-shrink: 0; width: 110px; }
+  .num.sm { width: 78px; }
+  .num .input { width: 100%; }
+  .num .unit { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font-family: var(--font-mono); font-size: 10px; color: var(--text-disabled); pointer-events: none; }
+  .num-row input[type="range"] { flex: 1; min-width: 0; width: auto; }
+  .vec-row { margin-bottom: 6px; }
+  .vec-row > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 3px; }
+  .vec-row .input { width: 100%; min-width: 0; text-align: center; padding: 4px 2px; }
+  .hint { font-size: 11px; color: var(--text-disabled); margin-bottom: 6px; }
+  .bp-node.selected { border-color: var(--accent); }
+  .bp-node.problem { border-color: var(--danger); }
+  .bp-mark { position: absolute; top: -7px; right: -7px; width: 15px; height: 15px; border-radius: 50%; background: var(--danger); color: #fff; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .pin-row span { white-space: nowrap; }
+  .pin-row.out { justify-content: flex-end; }
+  .pin-row.in { justify-content: flex-start; }
+  .bp-all { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25); }
+  .add-menu { width: 350px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 4px; padding: 6px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5); }
+  .add-menu .input { width: 100%; }
+  .add-list { max-height: 330px; overflow-y: auto; margin-top: 4px; }
+  .add-grp { font-size: 10px; letter-spacing: 0.55px; color: var(--text-disabled); padding: 6px 6px 3px; }
+  .add-item { display: flex; gap: 10px; padding: 4px 6px; border-radius: 3px; cursor: pointer; font-size: 11.5px; }
+  .add-item span:first-child { width: 96px; flex-shrink: 0; }
+  .add-item span:last-child { color: var(--text-secondary); font-size: 11px; }
+  .add-item:hover, .add-item.first { background: var(--bg-hover); }
+
+  .t-arrow { width: 9px; font-size: 9px; color: var(--text-disabled); flex-shrink: 0; text-align: center; }
+  .cb-tile.dim { opacity: 0.5; }
+  .cb-splitter { height: 5px; margin-top: -3px; cursor: ns-resize; flex-shrink: 0; position: relative; z-index: 3; }
+  .cb-splitter::after { content: ""; position: absolute; left: 50%; top: 2px; width: 34px; height: 2px; margin-left: -17px; background: var(--border); }
+  .cb-splitter:hover::after { background: var(--accent); }
+  .cb-splitter.hidden { display: none; }
+  .ctx-menu { position: fixed; z-index: 60; min-width: 120px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 3px; padding: 4px; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5); }
+  #bp-add { position: fixed; z-index: 60; display: none; }
+  #bp-add.open { display: block; }
+  .bp-node { cursor: pointer; }
 </style>
 </head>
 <body>
@@ -653,6 +691,7 @@
         <div class="menu-item" onclick="toast('Saved ' + currentProject + '/project.json & terrain.bin')"><span>Save Project</span><span class="sc">Cmd+S</span></div>
         <div class="menu-item" onclick="openExportModal()"><span>Package &amp; Export (.alab / .mjz)...</span></div>
         <div class="menu-item" onclick="openExportModal()"><span>Import Environment / Robot Rig...</span></div>
+        <div class="menu-item" onclick="importModel()"><span>Import 3D Model...</span></div>
         <div class="menu-sep"></div>
         <div class="menu-item" onclick="openHub()"><span>Close Project</span></div>
       </div>
@@ -667,7 +706,7 @@
         <div class="menu-item" onclick="toast('Duplicated ' + selectedName)"><span>Duplicate Selected</span><span class="sc">Cmd+D</span></div>
         <div class="menu-item" onclick="toast('Deleted ' + selectedName)"><span>Delete Selected</span><span class="sc">Del</span></div>
         <div class="menu-sep"></div>
-        <div class="menu-item" onclick="setAppMode('edit'); selectHierarchy('env')"><span>Project Settings...</span></div>
+        <div class="menu-item" onclick="setAppMode('edit'); setInspTab('settings')"><span>Project Settings...</span></div>
       </div>
     </div>
 
@@ -724,28 +763,7 @@
     <section class="screen active" id="screen-edit">
       <aside class="panel hierarchy">
         <div class="panel-hdr"><span>Hierarchy</span><span class="sub" id="hier-proj-name">Forest_RC_Plane</span></div>
-        <div class="panel-body" id="hier-body">
-          <div class="tree-row" data-key="env" onclick="selectHierarchy('env')"><span class="t-dot" style="background:#5C768D;"></span>Environment</div>
-          <div class="tree-row t-i1" data-key="terrain" onclick="selectHierarchy('terrain')"><span class="t-dot" style="background:#384150;"></span>Terrain</div>
-          <div class="tree-row t-i1" data-key="spawn" onclick="selectHierarchy('spawn')"><span class="t-dot" style="background:#38B6CC;"></span>Spawn Point A</div>
-          <div class="tree-row t-i1" data-key="goal" onclick="selectHierarchy('goal')"><span class="t-dot" style="background:#2EC486;"></span>Goal Zone B</div>
-          <div class="tree-row t-i1" data-key="kill" onclick="selectHierarchy('kill')"><span class="t-dot" style="background:#E55353;"></span>Kill Zone</div>
-          <div class="tree-row t-i1" data-key="trees" onclick="selectHierarchy('trees')"><span class="t-dot" style="background:#586272;"></span>Obstacles/Trees</div>
-          <div class="tree-row t-i2" data-key="tree1" onclick="selectHierarchy('tree1')"><span class="t-dot" style="background:#4B5668;"></span>Tree_01</div>
-          <div class="tree-row t-i2" data-key="tree2" onclick="selectHierarchy('tree2')"><span class="t-dot" style="background:#4B5668;"></span>Tree_02</div>
-          <div class="tree-row t-i2" data-key="tree3" onclick="selectHierarchy('tree3')"><span class="t-dot" style="background:#4B5668;"></span>Tree_03</div>
-          <div class="tree-row" data-key="robot" onclick="selectHierarchy('robot')"><span class="t-dot" style="background:#E6EAF0;"></span>Robot (RC_Plane_v1)</div>
-          <div class="tree-row t-i1" data-key="chassis" onclick="selectHierarchy('chassis')"><span class="t-dot" style="background:#E6EAF0;"></span>Chassis_Mesh</div>
-          <div class="tree-row t-i1" data-key="actuators" onclick="selectHierarchy('actuators')"><span class="t-dot" style="background:#EB824B;"></span>Actuators</div>
-          <div class="tree-row t-i2" data-key="thruster" onclick="selectHierarchy('thruster')"><span class="t-dot" style="background:#EB824B;"></span>Thruster</div>
-          <div class="tree-row t-i2" data-key="elevator" onclick="selectHierarchy('elevator')"><span class="t-dot" style="background:#EB824B;"></span>Elevator</div>
-          <div class="tree-row t-i2" data-key="aileron_l" onclick="selectHierarchy('aileron_l')"><span class="t-dot" style="background:#EB824B;"></span>Aileron_L</div>
-          <div class="tree-row t-i2" data-key="aileron_r" onclick="selectHierarchy('aileron_r')"><span class="t-dot" style="background:#EB824B;"></span>Aileron_R</div>
-          <div class="tree-row t-i1" data-key="sensors" onclick="selectHierarchy('sensors')"><span class="t-dot" style="background:#38B6CC;"></span>Sensors</div>
-          <div class="tree-row t-i2" data-key="rayfan" onclick="selectHierarchy('rayfan')"><span class="t-dot" style="background:#38B6CC;"></span>RayFan_LiDAR</div>
-          <div class="tree-row t-i2 selected" data-key="doppler" onclick="selectHierarchy('doppler')"><span class="t-dot" style="background:#38B6CC;"></span>Doppler_Radar</div>
-          <div class="tree-row t-i2" data-key="altimeter" onclick="selectHierarchy('altimeter')"><span class="t-dot" style="background:#38B6CC;"></span>Altimeter</div>
-        </div>
+        <div class="panel-body" id="hier-body"></div>
       </aside>
 
       <div class="center-col">
@@ -764,23 +782,25 @@
               <div class="hud-pill">Tool: <strong id="edit-tool-lbl" style="color:var(--text-primary);">Move</strong></div>
             </div>
             <div class="float-tools">
-              <button class="tool-btn active" data-tool="Move" title="Move (W)" onclick="setEditTool('Move', this)">W</button>
-              <button class="tool-btn" data-tool="Rotate" title="Rotate (E)" onclick="setEditTool('Rotate', this)">E</button>
-              <button class="tool-btn" data-tool="Scale" title="Scale (R)" onclick="setEditTool('Scale', this)">R</button>
+              <button class="tool-btn active" data-tool="Move" title="Move (W)" onclick="setEditTool('Move', this)">M</button>
+              <button class="tool-btn" data-tool="Rotate" title="Rotate (E)" onclick="setEditTool('Rotate', this)">R</button>
+              <button class="tool-btn" data-tool="Scale" title="Scale (R)" onclick="setEditTool('Scale', this)">S</button>
               <button class="tool-btn" data-tool="Raise" title="Terrain Raise" onclick="setEditTool('Raise', this)">+</button>
               <button class="tool-btn" data-tool="Lower" title="Terrain Lower" onclick="setEditTool('Lower', this)">&minus;</button>
               <button class="tool-btn" data-tool="Smooth" title="Terrain Smooth" onclick="setEditTool('Smooth', this)">~</button>
               <button class="tool-btn" data-tool="Place Tree" title="Place Tree" onclick="setEditTool('Place Tree', this)">T</button>
               <button class="tool-btn" data-tool="Trigger" title="Trigger Volume" onclick="setEditTool('Trigger', this)">V</button>
+              <button class="tool-btn" style="margin-top:6px;" title="Mirror plane used by right-click &gt; Mirror (default Y)" onclick="cycleMirror(this)">|</button>
             </div>
           </div>
 
           <!-- UNITY / UE4-STYLE CONTENT BROWSER -->
+          <div class="cb-splitter" id="cb-splitter" title="Drag to resize, double-click for the default height"></div>
           <div class="cb-dock" id="cb-dock">
             <div class="panel-hdr">
               <div style="display:flex;align-items:center;gap:8px;">
                 <span>Content Browser</span>
-                <button class="btn btn-sm btn-primary" onclick="openImportModal()">+ Import...</button>
+                <button class="btn btn-sm btn-primary" title="Import a .glb, .gltf, .obj or .stl model into this project" onclick="importModel()">+ Import...</button>
                 <button class="btn btn-sm" onclick="toast('Saved all modified assets')">Save All</button>
               </div>
               <div style="display:flex;align-items:center;gap:4px;">
@@ -796,11 +816,13 @@
                   <button class="cb-nav-btn" id="cb-fwd" title="Forward" onclick="cbGoForward()">&gt;</button>
                   <button class="cb-nav-btn" id="cb-up" title="Up" onclick="cbGoUp()">^</button>
                   <div class="cb-crumbs" id="cb-crumbs"></div>
-                  <button class="cb-view-btn active" id="cb-rec-btn" onclick="cbToggleRecursive()">Recursive</button>
+                  <button class="cb-view-btn" id="cb-rec-btn" title="Also show what is inside subfolders" onclick="cbToggleRecursive()">Recursive</button>
                   <input class="input" id="cb-search" placeholder="Search assets..." style="width:136px;height:22px;margin-left:auto;" oninput="cbRenderContent()">
                   <select id="cb-type-filter" style="height:22px;" onchange="cbRenderContent()">
                     <option value="all">All Types</option>
                     <option value="Mesh">Mesh</option>
+                    <option value="Robot">Robot</option>
+                    <option value="Container">Container</option>
                     <option value="Engine">Engine</option>
                     <option value="Sensor">Sensor</option>
                     <option value="Trigger">Trigger</option>
@@ -818,11 +840,11 @@
         <!-- TAB 2: NN BLUEPRINT WORKSPACE -->
         <div class="center-view" id="view-blueprint">
           <div class="bp-bar">
-            <button class="btn btn-sm" onclick="toast('Add Node: Linear, LayerNorm, Tanh, Concat, Custom')">+ Add Node</button>
-            <button class="btn btn-sm" onclick="bpReset()">Auto-Layout</button>
-            <button class="btn btn-sm" onclick="bpValidate()">Validate Graph</button>
+            <button class="btn btn-sm" title="Or right-click on the canvas" onclick="openAddMenu(event)">+ Add Node</button>
+            <button class="btn btn-sm" title="Line the nodes up from left to right" onclick="bpLayout()">Auto-Layout</button>
+            <button class="btn btn-sm" title="Go to the first problem" onclick="bpValidate()">Validate Graph</button>
             <button class="btn btn-sm btn-primary" onclick="toast('Compiled BlueprintPolicy(nn.Module)')">Compile to PyTorch</button>
-            <span class="chip chip-red" id="bp-pill" style="cursor:pointer;" onclick="openCodeModal()">1 Shape Error</span>
+            <span class="chip chip-red" id="bp-pill" style="cursor:pointer;" onclick="bpValidate()">1 Problem</span>
             <div style="margin-left:auto;display:flex;align-items:center;gap:4px;">
               <button class="btn btn-sm" onclick="bpZoomBy(0.9)">&minus;</button>
               <span class="mono" id="bp-zoom-lbl" style="color:var(--text-secondary);padding:0 4px;">100%</span>
@@ -833,81 +855,31 @@
           <div class="bp-canvas" id="bp-canvas">
             <div id="bp-world">
               <svg id="bp-wires"></svg>
-              <div class="bp-group normal" style="left:255px;top:58px;width:435px;height:282px;">
+              <div class="bp-group normal" style="left:222px;top:52px;width:416px;height:112px;">
                 <div class="bp-group-hdr" style="color:var(--node-core-pin);"><span>Navigation Core</span><span class="chip chip-blue">TRAINABLE</span></div>
               </div>
-              <div class="bp-group frozen" id="bp-wing-grp" style="left:255px;top:366px;width:435px;height:158px;">
+              <div class="bp-group frozen" id="bp-wing-grp" style="left:222px;top:226px;width:416px;height:112px;">
                 <div class="bp-group-hdr" style="color:#9CB0C4;">
                   <span id="bp-wing-title">Wing Stabilizer [FROZEN]</span>
                   <button class="btn btn-sm" id="btn-wing-freeze" onclick="toggleWingFreeze()">Unfreeze</button>
                 </div>
               </div>
 
-              <div class="bp-node" style="left:24px;top:92px;width:196px;">
-                <div class="bp-node-hdr" style="background:var(--node-in-hdr);"><span>State &amp; Sensors</span><span>[32]</span></div>
-                <div class="bp-node-body">
-                  <div class="pin-row"><span>Goal_Dir_Local [3]</span><span class="pin-dot" style="background:var(--node-in-pin);"></span></div>
-                  <div class="pin-row"><span>Goal_Dist [1]</span><span class="pin-dot" style="background:var(--node-in-pin);"></span></div>
-                  <div class="pin-row"><span>Velocity_Local [3]</span><span class="pin-dot" style="background:var(--node-in-pin);"></span></div>
-                  <div class="pin-row"><span>RayFan_LiDAR [16]</span><span class="pin-dot" style="background:var(--node-in-pin);"></span></div>
-                  <div class="pin-row"><span>Doppler_Radar [8,2]</span><span class="pin-dot" style="background:var(--node-in-pin);"></span></div>
-                  <div class="pin-row"><span>Altimeter [1]</span><span class="pin-dot" style="background:var(--node-in-pin);"></span></div>
-                </div>
-              </div>
-
-              <div class="bp-node" style="left:275px;top:126px;width:110px;">
-                <div class="bp-node-hdr" style="background:var(--node-act-hdr);"><span>Concat</span><span>[32]</span></div>
-                <div class="bp-node-body"><div class="pin-row"><span class="pin-dot" style="background:var(--node-in-pin);"></span><span>out [32]</span><span class="pin-dot" style="background:var(--node-act-pin);"></span></div></div>
-              </div>
-
-              <div class="bp-node" style="left:410px;top:104px;width:154px;">
-                <div class="bp-node-hdr" style="background:var(--node-core-hdr);"><span>Linear (out=64)</span></div>
-                <div class="bp-node-body">
-                  <div class="pin-row"><span class="pin-dot" style="background:var(--node-core-pin);"></span><span>[32] &rarr; [64]</span><span class="pin-dot" style="background:var(--node-core-pin);"></span></div>
-                  <label style="display:flex;align-items:center;gap:6px;margin-top:6px;color:var(--text-secondary);"><input type="checkbox" checked> bias</label>
-                  <select style="width:100%;margin-top:5px;"><option>xavier_uniform</option><option>kaiming_normal</option></select>
-                </div>
-              </div>
-
-              <div class="bp-node" style="left:590px;top:134px;width:82px;">
-                <div class="bp-node-hdr" style="background:var(--node-act-hdr);"><span>Tanh</span></div>
-                <div class="bp-node-body"><div class="pin-row"><span class="pin-dot" style="background:var(--node-act-pin);"></span><span>[64]</span><span class="pin-dot" style="background:var(--node-act-pin);"></span></div></div>
-              </div>
-
-              <div class="bp-node frozen" id="wing-n1" style="left:285px;top:412px;width:150px;">
-                <div class="bp-node-hdr" style="background:#46596B;"><span>WingPID_Net</span><span class="chip">LOCK</span></div>
-                <div class="bp-node-body"><div class="pin-row"><span>[32] &rarr; [32]</span></div></div>
-              </div>
-              <div class="bp-node frozen" id="wing-n2" style="left:485px;top:412px;width:150px;">
-                <div class="bp-node-hdr" style="background:#46596B;"><span>RollDamp_Layer</span></div>
-                <div class="bp-node-body"><div class="pin-row"><span>[32] &rarr; [32]</span></div></div>
-              </div>
-
-              <div class="bp-node" id="node-custom" style="left:742px;top:134px;width:210px;border-color:var(--node-cust-hdr);" ondblclick="openCodeModal()">
-                <div class="bp-node-hdr" style="background:var(--node-cust-hdr);"><span>Custom: WaveCorrection</span><span class="chip chip-purple" style="background:#13161B;">CUSTOM</span></div>
-                <div class="bp-node-body">
-                  <div class="pin-row"><span class="pin-dot" style="background:var(--node-cust-pin);"></span><span>in [64]</span><span id="custom-out-lbl">out [32]</span><span class="pin-dot" id="custom-out-dot" style="background:var(--danger);"></span></div>
-                  <button class="btn btn-sm" style="width:100%;margin-top:6px;" onclick="openCodeModal()">Edit Code</button>
-                </div>
-              </div>
-
-              <div class="bp-node" style="left:1052px;top:110px;width:176px;">
-                <div class="bp-node-hdr" style="background:var(--node-eng-hdr);"><span>Engine Outputs</span><span>[128]</span></div>
-                <div class="bp-node-body">
-                  <div class="pin-row"><span class="pin-dot" style="background:var(--node-eng-pin);"></span><span>Thruster [1]</span></div>
-                  <div class="pin-row"><span class="pin-dot" style="background:var(--node-eng-pin);"></span><span>Elevator [1]</span></div>
-                  <div class="pin-row"><span class="pin-dot" style="background:var(--node-eng-pin);"></span><span>Aileron_L [1]</span></div>
-                  <div class="pin-row"><span class="pin-dot" style="background:var(--node-eng-pin);"></span><span>Aileron_R [1]</span></div>
-                </div>
-              </div>
+              <div id="bp-nodes"></div>
             </div>
           </div>
         </div>
       </div>
 
       <aside class="panel inspector">
-        <div class="panel-hdr"><span>Inspector</span><span class="chip chip-teal" id="insp-badge">Doppler_Radar</span></div>
-        <div class="panel-body" id="insp-body"></div>
+        <div class="panel-hdr"><span>Inspector</span><span class="sub" id="insp-badge">Doppler_Radar</span></div>
+        <div class="panel-body">
+          <div class="filter-bar" style="margin-bottom:8px;">
+            <button class="filter-pill active" id="insp-details" onclick="setInspTab('details')">Details</button>
+            <button class="filter-pill" id="insp-settings" onclick="setInspTab('settings')">Settings</button>
+          </div>
+          <div id="insp-body"></div>
+        </div>
       </aside>
     </section>
 
@@ -938,14 +910,14 @@
           </div>
         </div>
         <div class="mini-bp" onclick="setAppMode('edit'); setCenterTab('blueprint');">
-          <div class="panel-hdr"><span>Blueprint Preview</span><span class="chip chip-blue">flight_controller.json</span></div>
+          <div class="panel-hdr"><span>Blueprint Preview</span><span class="chip chip-blue">Policy_Blueprint</span></div>
           <svg viewBox="0 0 740 106" style="width:100%;height:100%;background:#13161B;">
             <path d="M160 53 L235 53" stroke="#38B6CC" stroke-width="2"/>
             <path d="M350 53 L410 53" stroke="#5C93E8" stroke-width="2"/>
             <path d="M495 53 L545 53" stroke="#52C290" stroke-width="2"/>
             <path d="M645 53 L675 34 M645 53 L675 54 M645 53 L675 74" stroke="#B082F0" stroke-width="1.8"/>
             <rect x="24" y="24" width="136" height="58" rx="4" fill="#1B1F27" stroke="#323A47"/><rect x="24" y="24" width="136" height="17" rx="3" fill="#1F7A8C"/>
-            <text x="32" y="36" fill="#fff" font-size="9" font-weight="700">Inputs [32]</text>
+            <text x="32" y="36" fill="#fff" font-size="9" font-weight="700">Inputs [40]</text>
             <text x="32" y="56" fill="#8E98A8" font-size="8.5" font-family="monospace">Goal, Vel, Sensors</text>
             <rect x="235" y="28" width="115" height="50" rx="4" fill="#1B1F27" stroke="#323A47"/><rect x="235" y="28" width="115" height="17" rx="3" fill="#2E5FA8"/>
             <text x="244" y="40" fill="#fff" font-size="9" font-weight="700">Linear (64)</text>
@@ -991,25 +963,7 @@
         <aside class="panel train-left">
           <div class="panel-hdr"><span>Reward &amp; RL Settings</span></div>
           <div class="panel-body">
-            <div class="card-box">
-              <div class="card-title"><span>PPO Hyperparameters</span></div>
-              <div class="row"><span class="lbl">Batch Size</span><input class="input" style="width:72px;" value="2048"></div>
-              <div class="row"><span class="lbl">Mini-Batch</span><input class="input" style="width:72px;" value="64"></div>
-              <div class="row"><span class="lbl">Epochs</span><input class="input" style="width:72px;" value="4"></div>
-              <div class="row"><span class="lbl">LR</span><input class="input" style="width:72px;" value="3e-4"></div>
-              <div class="row"><span class="lbl">Optimizer</span><select style="width:72px;"><option>Adam</option><option>AdamW</option></select></div>
-              <div class="row"><span class="lbl">Gamma</span><input class="input" style="width:72px;" value="0.99"></div>
-            </div>
-            <div class="card-box">
-              <div class="card-title"><span>Reward Tuner</span></div>
-              <div class="row"><span class="lbl">Progress</span><input type="range" min="0" max="5" step="0.1" value="1.5" oninput="this.nextElementSibling.textContent=this.value"><span class="val">1.5</span></div>
-              <div class="row"><span class="lbl">Goal Bonus</span><input type="range" min="10" max="200" value="100" oninput="this.nextElementSibling.textContent='+'+this.value"><span class="val">+100</span></div>
-              <div class="row"><span class="lbl">Obstacle Pen</span><input type="range" min="5" max="100" value="35" oninput="this.nextElementSibling.textContent='-'+this.value"><span class="val">-35</span></div>
-              <div class="row"><span class="lbl">Clearance</span><input type="range" min="0" max="1" step="0.05" value="0.25" oninput="this.nextElementSibling.textContent=this.value"><span class="val">0.25</span></div>
-              <div class="row"><span class="lbl">Smoothness</span><input type="range" min="0" max="0.2" step="0.01" value="0.02" oninput="this.nextElementSibling.textContent=this.value"><span class="val">0.02</span></div>
-              <div class="row"><span class="lbl">Time Pen</span><input type="range" min="0" max="0.1" step="0.01" value="0.01" oninput="this.nextElementSibling.textContent='-'+this.value"><span class="val">-0.01</span></div>
-              <label style="display:flex;align-items:center;gap:6px;margin-top:6px;"><input type="checkbox" checked> Crash on Terrain</label>
-            </div>
+            <div id="train-cards"></div>
             <button class="btn" style="width:100%;" onclick="openRewardModal()">Open Reward Script</button>
           </div>
         </aside>
@@ -1153,7 +1107,12 @@
     <span>Project: <strong id="sb-proj">Forest_RC_Plane</strong></span>
     <span>Physics: <strong>C++ libmujoco 4.2</strong></span>
     <span>Trainer: <strong>PyTorch CPU</strong></span>
-    <div class="sb-right">
+    <div class="sb-right" id="sb-edit">
+      <span>Rig: <strong>4 eng, 3 sens</strong></span>
+      <span>Physics/Brain: <strong>500/50 Hz</strong></span>
+      <span>File: <strong style="color:var(--success);">Saved</strong></span>
+    </div>
+    <div class="sb-right" id="sb-run" style="display:none;">
       <span>Reward: <strong style="color:var(--success);">+742.5</strong></span>
       <span>Episode: <strong>4,120</strong></span>
       <span>Crashes: <strong style="color:var(--danger);">18</strong></span>
@@ -1171,7 +1130,7 @@
     </div>
     <div class="modal-body">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <span class="chip chip-purple">CUSTOM &mdash; Sliders permanently disabled (one-way override)</span>
+        <span class="chip chip-purple">CUSTOM &mdash; Settings permanently replaced by code (one-way)</span>
         <button class="btn btn-sm btn-success" onclick="quickFixCode()">Quick Fix (32 &rarr; 64)</button>
       </div>
       <div class="code-shell">
@@ -1216,23 +1175,27 @@
   </div>
 </div>
 
-<!-- MODAL: IMPORT .GLB / .GLTF -->
+<!-- MODAL: ADD 3D MODEL (opens when an imported model is put in the scene) -->
 <div class="backdrop" id="import-modal">
-  <div class="modal-card" style="width:440px;">
+  <div class="modal-card" style="width:460px;">
     <div class="modal-hdr">
-      <span>Import 3D Model (.glb / .gltf)</span>
+      <span>Add 3D Model</span>
       <button class="btn btn-sm" onclick="closeModals()">&times;</button>
     </div>
     <div class="modal-body">
-      <div class="row"><span class="lbl">Asset Name</span><input class="input" id="imp-name" value="VTOL_Scout.glb" style="width:240px;"></div>
-      <div class="row"><span class="lbl">Target Folder</span><span class="mono" style="color:var(--accent-hover);">Content/Imported</span></div>
-      <div class="row"><span class="lbl">Collision Proxy</span><select style="width:160px;"><option>Auto Bounding Box</option><option>Cylinder</option><option>Capsule</option></select></div>
+      <div class="row"><span class="lbl">File</span><span class="val" id="imp-name">VTOL_Scout.glb</span></div>
+      <div class="row"><span class="lbl">Contents</span><span class="val">3 meshes, 12480 triangles</span></div>
+      <div class="row"><span class="lbl">Model units</span><select id="imp-unit" style="width:170px;" onchange="showModelSize()"><option value="1">Metres</option><option value="0.01">Centimetres</option><option value="0.001">Millimetres</option></select></div>
+      <div class="row"><span class="lbl">Size (L x W x H)</span><span class="val" id="imp-size"></span></div>
+      <label class="row"><span class="lbl">Keep pieces separate</span><input type="checkbox"></label>
+      <div class="row" id="imp-into-row"><span class="lbl">Goes into</span><span class="val" id="imp-into"></span></div>
+      <div class="lbl" id="imp-hint" style="white-space:normal;">To make it part of the robot, drag it onto Robot in the Hierarchy.</div>
     </div>
     <div class="modal-ftr">
-      <span class="mono" style="font-size:10px;color:var(--text-secondary);">tinygltf loader</span>
+      <span></span>
       <div style="display:flex;gap:6px;">
+        <button class="btn btn-primary" onclick="confirmAddModel()">Add</button>
         <button class="btn" onclick="closeModals()">Cancel</button>
-        <button class="btn btn-primary" onclick="confirmImport()">Import Asset</button>
       </div>
     </div>
   </div>
@@ -1247,7 +1210,7 @@
     </div>
     <div class="modal-body">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-        <span style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--text-secondary);">Self-Contained Project Folder</span>
+        <span style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--text-secondary);">1. Self-Contained Project Folder</span>
         <div style="display:flex;gap:6px;">
           <button class="btn btn-sm" onclick="toast('Opened /Users/ozan/AutobotLabProjects/' + currentProject)">Open Folder</button>
           <button class="btn btn-sm btn-primary" onclick="toast('Saved ' + currentProject + '/project.json')">Save Project</button>
@@ -1255,51 +1218,223 @@
       </div>
       <div class="tree-box">
         <div><strong id="exp-folder-name">Forest_RC_Plane/</strong></div>
-        <div>&nbsp;&nbsp;&boxvr;&boxh; <strong>project.json</strong> &nbsp;<span style="color:var(--text-disabled);">// props, triggers, rigs, sensors, Blueprint</span></div>
+        <div>&nbsp;&nbsp;&boxvr;&boxh; <strong>project.json</strong> &nbsp;<span style="color:var(--text-disabled);">// scene, rig, blueprint, rewards</span></div>
         <div>&nbsp;&nbsp;&boxvr;&boxh; <strong>terrain.bin</strong> &nbsp;&nbsp;<span style="color:var(--text-disabled);">// raw 256&times;256 elevation heightfield</span></div>
-        <div>&nbsp;&nbsp;&boxvr;&boxh; <strong>assets/</strong> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:var(--text-disabled);">// local .glb robot &amp; prop meshes</span></div>
+        <div>&nbsp;&nbsp;&boxvr;&boxh; <strong>assets/</strong> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:var(--text-disabled);">// local 3D models</span></div>
         <div>&nbsp;&nbsp;&boxur;&boxh; <strong>checkpoints/</strong> &nbsp;<span style="color:var(--text-disabled);">// PyTorch .pt weights &amp; logs</span></div>
       </div>
-      <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--text-secondary);margin-top:12px;">Export Portable Archives</div>
+      <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--text-secondary);margin-top:12px;">2. Export</div>
       <div class="exp-grid">
         <div class="exp-card">
-          <strong style="font-size:12px;">Export Studio Package (.alab / .zip)</strong>
-          <span style="font-size:11px;color:var(--text-secondary);">Single-file archive via <span class="mono">miniz</span>.</span>
+          <strong style="font-size:12px;">Studio Package</strong>
+          <span style="font-size:11px;color:var(--text-secondary);">Whole project in one file.</span>
           <button class="btn btn-sm btn-primary" style="align-self:flex-start;" onclick="toast('Exported ' + currentProject + '.alab (1.8 MB)')">Export .alab</button>
         </div>
         <div class="exp-card">
-          <strong style="font-size:12px;">Export Native MuJoCo (.mjz / .xml)</strong>
+          <strong style="font-size:12px;">Native MuJoCo</strong>
           <span style="font-size:11px;color:var(--text-secondary);">Standalone <span class="mono">mjSpec</span> physics bundle.</span>
           <button class="btn btn-sm" style="align-self:flex-start;" onclick="toast('Exported ' + currentProject + '.mjz')">Export .mjz</button>
         </div>
+        <div class="exp-card">
+          <strong style="font-size:12px;">Standalone Brain</strong>
+          <span style="font-size:11px;color:var(--text-secondary);">Trained policy without the Studio.</span>
+          <button class="btn btn-sm" style="align-self:flex-start;" onclick="toast('Exported the trained policy')">Export Brain</button>
+        </div>
       </div>
-      <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--text-secondary);margin-top:12px;">Modular Cross-Project Reuse</div>
+      <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--text-secondary);margin-top:12px;">3. Reuse From Another Project</div>
       <div class="reuse-item">
         <div>
           <div style="font-weight:600;margin-bottom:4px;">Import Environment from Project...</div>
-          <div style="display:flex;gap:4px;"><span class="chip chip-teal">Terrain</span><span class="chip chip-teal">Trees</span><span class="chip chip-teal">Wind</span><span class="chip chip-teal">Triggers</span></div>
+          <div style="display:flex;gap:4px;"><span class="chip chip-teal">Terrain</span><span class="chip chip-teal">Obstacles</span><span class="chip chip-teal">Wind</span><span class="chip chip-teal">Triggers</span></div>
         </div>
         <button class="btn btn-sm" onclick="toast('Select source .alab for Environment import')">Browse</button>
       </div>
       <div class="reuse-item">
         <div>
           <div style="font-weight:600;margin-bottom:4px;">Import Robot Rig from Project...</div>
-          <div style="display:flex;gap:4px;"><span class="chip chip-orange">.glb Mesh</span><span class="chip chip-orange">Just Engine</span><span class="chip chip-teal">Just Sensor</span></div>
+          <div style="display:flex;gap:4px;"><span class="chip">Parts</span><span class="chip chip-orange">Engine</span><span class="chip chip-teal">Sensor</span></div>
         </div>
         <button class="btn btn-sm" onclick="toast('Select source .alab for Robot Rig import')">Browse</button>
       </div>
     </div>
     <div class="modal-ftr">
-      <span class="chip chip-green">Package Valid</span>
+      <span class="chip chip-green">Saved</span>
       <button class="btn btn-primary" onclick="closeModals()">Done</button>
     </div>
   </div>
 </div>
 
+<div id="bp-add"><div class="add-menu"><input class="input" id="bp-add-q" placeholder="Search nodes..." oninput="renderAddMenu()"><div class="add-list" id="bp-add-list"></div></div></div>
+
 <div id="toast"></div>
 
 <script>
 // ===================== APP STATE =====================
+// ===================== SETTINGS ROWS =====================
+// Slider + field for values tuned by feel, field only for measured or datasheet values.
+// p: min, max = what typing allows; smin, smax = what the slider covers (left out = no slider); unit; whole; key.
+function numText(v) {
+  if (!v) return '0';
+  const s = Math.abs(v) < 1e-4 ? v.toFixed(12) : String(+v.toPrecision(7));
+  return s.includes('.') ? s.replace(/\.?0+$/, '') : s;
+}
+// Nothing for text that is not clearly one number. "1,500" could be 1.5 or 1500, so it is not accepted.
+function parseNum(text, unit) {
+  let s = text.trim();
+  if (unit && s.toLowerCase().endsWith(unit.toLowerCase())) s = s.slice(0, -unit.length).trim();
+  if (/^[+-]?\d*,\d+$/.test(s) && !(/[1-9]\d*,\d{3}$/.test(s))) s = s.replace(',', '.');
+  return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s) && isFinite(+s) ? +s : null;
+}
+function clampNum(v, p) { return Math.max(p.min, Math.min(p.max, v)); }
+function numRow(label, value, p) {
+  const slider = p.smin !== undefined;
+  const step = slider ? Math.max(p.whole ? 1 : 0, 10 ** Math.ceil(Math.log10((p.smax - p.smin) / 1000) - 1e-9)) : 1;
+  const limits = numText(p.min) + ' to ' + numText(p.max) + (p.unit ? ' ' + p.unit : '');
+  return '<div class="row num-row" data-p="' + JSON.stringify(p).replace(/"/g, '&quot;') + '" data-v="' + value + '"><span class="lbl">' + label + '</span>' +
+    (slider ? '<input type="range" min="' + p.smin + '" max="' + p.smax + '" step="' + step + '" value="' + value + '">' : '') +
+    '<span class="num' + (slider ? ' sm' : '') + '"><input class="input" value="' + numText(value) + '" title="' + limits + '">' +
+    (p.unit ? '<span class="unit">' + p.unit + '</span>' : '') + '</span></div>';
+}
+function vecRow(label, xyz) {
+  return '<div class="vec-row"><span class="lbl">' + label + '</span><div>' + xyz.map(v => '<input class="input" data-v="' + v + '" value="' + v + '">').join('') + '</div></div>';
+}
+function textRow(label, value) { return '<div class="row"><span class="lbl">' + label + '</span><input class="input" style="width:150px;" value="' + value + '"></div>'; }
+function valRow(label, value) { return '<div class="row"><span class="lbl">' + label + '</span><span class="val">' + value + '</span></div>'; }
+function selRow(label, options, picked) { return '<div class="row"><span class="lbl">' + label + '</span><select style="width:130px;">' + options.map(o => '<option' + (o === picked ? ' selected' : '') + '>' + o + '</option>').join('') + '</select></div>'; }
+function chkRow(label, on, onchange) { return '<label class="row"><span class="lbl">' + label + '</span><input type="checkbox"' + (on ? ' checked' : '') + (onchange ? ' onchange="' + onchange + '"' : '') + '></label>'; }
+function card(title, body) { return '<div class="card-box"><div class="card-title"><span>' + title + '</span></div>' + body + '</div>'; }
+function maskRow() { return '<div class="lbl" style="margin:6px 0 4px;">GeomGroup Mask</div><div class="mask-row">' + [0, 1, 2, 3, 4].map(i => '<button class="mask-btn' + (i < 2 ? ' on' : '') + '" onclick="this.classList.toggle(\'on\')">' + i + '</button>').join('') + '</div><div class="hint" style="margin-top:4px;">0 terrain, 1 obstacles, 2 robot</div>'; }
+
+const NUM_CHANGED = {};  // key -> what to do with the new value
+function setNumRow(row, v, from) {
+  const p = JSON.parse(row.dataset.p), field = row.querySelector('.num .input'), slider = row.querySelector('input[type="range"]');
+  v = clampNum(v, p);
+  row.dataset.v = v;
+  if (from !== field) field.value = numText(v);
+  if (slider && from !== slider) slider.value = v;
+  if (NUM_CHANGED[p.key]) NUM_CHANGED[p.key](v);
+}
+document.addEventListener('input', e => {
+  const row = e.target.closest('.num-row'), vec = e.target.closest('.vec-row');
+  if (row && e.target.type === 'range') { setNumRow(row, +e.target.value, e.target); return; }
+  if (!row && !vec) return;
+  const p = row ? JSON.parse(row.dataset.p) : {};
+  const clean = e.target.value.replace(/,/g, '.').replace(p.whole ? /[^\d-]/g : /[^\d.eE+-]/g, '');
+  if (clean !== e.target.value) e.target.value = clean;
+  const v = parseNum(clean);
+  if (v === null) return;
+  if (row) setNumRow(row, v, e.target); else e.target.dataset.v = v;
+});
+document.addEventListener('paste', e => {
+  const row = e.target.closest('.num-row'), vec = e.target.closest('.vec-row');
+  if (!row && !vec) return;
+  e.preventDefault();
+  const p = row ? JSON.parse(row.dataset.p) : {}, v = parseNum(e.clipboardData.getData('text'), p.unit);
+  if (v === null || (p.whole && v !== Math.floor(v))) return;
+  if (row) setNumRow(row, v); else { e.target.dataset.v = v; e.target.value = numText(v); }
+});
+document.addEventListener('focusin', e => { if (e.target.closest('.num, .vec-row')) e.target.select(); });
+document.addEventListener('focusout', e => {
+  const row = e.target.closest('.num'), vec = e.target.closest('.vec-row');
+  if (row) e.target.value = numText(+row.parentElement.dataset.v);
+  else if (vec) e.target.value = e.target.dataset.v;
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.closest('.num, .vec-row')) e.target.blur(); });
+
+const N = {
+  range: (v) => numRow('Max Range', v, { min: 0.01, max: 2000, unit: 'm' }),
+  blind: (v) => numRow('Blind Zone', v, { min: 0, max: 35, unit: 'm' }),
+  noise: (v) => numRow('Noise Std', v, { min: 0, max: 10, smin: 0, smax: 0.5 }),
+  dropout: (v) => numRow('Dropout', v, { min: 0, max: 1, smin: 0, smax: 1 }),
+  update: (v) => numRow('Update Rate', v, { min: 1, max: 1000, unit: 'Hz', whole: true }),
+  rays: (v) => numRow('Rays', v, { min: 1, max: 1024, whole: true }),
+  fov: (v) => numRow('Field of View', v, { min: 1, max: 360, smin: 1, smax: 360, unit: 'deg' }),
+  lag: (v) => numRow('Response Lag', v, { min: 0.001, max: 5, smin: 0.001, smax: 0.5, unit: 's' }),
+  force: (v) => numRow('Max Force', v, { min: 0.001, max: 100000, unit: 'N' }),
+  torque: (v) => numRow('Max Torque', v, { min: 0.001, max: 10000, unit: 'Nm' }),
+  lo: (v) => numRow('Min', v, { min: -360, max: 0, smin: -180, smax: 0, unit: 'deg' }),
+  hi: (v) => numRow('Max', v, { min: 0, max: 360, smin: 0, smax: 180, unit: 'deg' }),
+  damping: (v) => numRow('Damping', v, { min: 0, max: 1000, smin: 0, smax: 2 })
+};
+function sensorCard(name) {
+  const s = { RayFan_LiDAR: ['RayFan', 50, 0, 16, 120], Doppler_Radar: ['DopplerRadar', 35, 0.6, 8, 90], Altimeter: ['Altimeter', 40, 0] }[name];
+  return card('Sensor', textRow('Name', name) + selRow('Kind', ['RayFan', 'ConeSonar', 'DopplerRadar', 'Altimeter'], s[0]) + selRow('Mounted On', ['Fuselage', 'Wing_L', 'Wing_R'], 'Fuselage') +
+    N.range(s[1]) + N.blind(s[2]) + N.noise(0.03) + N.dropout(0) + N.update(40) + (s[3] ? N.rays(s[3]) + N.fov(s[4]) : '') + maskRow() +
+    vecRow('Mount Position (m)', ['0.560', '0.000', '0.000']) + vecRow('Rotation (deg)', ['0.0', '0.0', '0.0']));
+}
+function engineCard(name) {
+  const hinge = name !== 'Thruster', kinds = ['Thruster', 'Hinge', 'Piston'];
+  return card('Engine', textRow('Name', name) + selRow('Kind', kinds, hinge ? 'Hinge' : 'Thruster') + (hinge
+    ? selRow('Moves', [name + '_Flap', 'Fuselage']) + N.torque(4.5) + N.lag(0.03) + N.lo(-25) + N.hi(25) + N.damping(0.05)
+    : selRow('Pushes', ['Fuselage', 'Wing_L', 'Wing_R']) + N.force(45) + N.lag(0.05)) +
+    vecRow('Mount Position (m)', ['0.030', '0.000', '0.000']) + vecRow('Axis', hinge ? ['0.000', '1.000', '0.000'] : ['1.000', '0.000', '0.000']));
+}
+function envCard() {
+  return card('Environment Fields', numRow('Gravity', -9.81, { min: -100, max: 0, smin: -25, smax: 0, unit: 'm/s2' }) + vecRow('Wind (m/s)', ['3.5', '0.0', '0.0']) +
+    numRow('Gusts', 2, { min: 0, max: 60, smin: 0, smax: 15, unit: 'm/s' }) + numRow('Temp', 20, { min: -100, max: 100, smin: -15, smax: 45, unit: 'C' }));
+}
+function computeCard() {
+  return card('Compute', numRow('Instances', 16, { min: 1, max: 256, smin: 1, smax: 40, whole: true }) + chkRow('Keep UI Smooth', true) +
+    numRow('Physics Rate', 500, { min: 50, max: 10000, unit: 'Hz', whole: true }) + numRow('Brain Rate', 50, { min: 1, max: 500, unit: 'Hz', whole: true }) +
+    valRow('Steps per Action', '10') + numRow('Max Episode', 30, { min: 1, max: 3600, unit: 's' }));
+}
+function trainerCard() {
+  return card('Trainer', selRow('Algorithm', ['PPO', 'SAC']) + selRow('Optimizer', ['Adam', 'AdamW']) + numRow('Batch Size', 2048, { min: 64, max: 1000000, whole: true }) +
+    numRow('Mini-Batch', 64, { min: 16, max: 2048, whole: true }) + numRow('Epochs', 4, { min: 1, max: 100, smin: 1, smax: 10, whole: true }) +
+    numRow('Learn Rate', 0.0003, { min: 1e-7, max: 1 }) + numRow('Gamma', 0.99, { min: 0, max: 0.9999, smin: 0.8, smax: 0.999 }) + numRow('Entropy', 0, { min: 0, max: 1 }));
+}
+function rewardCard() {
+  const r = (label, v, top) => numRow(label, v, { min: 0, max: top * 100, smin: 0, smax: top });
+  return card('Reward Tuner', r('Progress', 1.5, 5) + r('Goal Bonus', 100, 200) + r('Alive', 0, 1) + r('Crash Pen', 35, 100) + r('Clearance', 0.25, 1) + r('Attitude Pen', 0, 1) +
+    r('Effort Pen', 0, 0.2) + r('Smoothness', 0.02, 0.2) + r('Time Pen', 0.01, 0.1) + chkRow('Crash on Terrain', true));
+}
+
+// ===================== ADD NODE LIST =====================
+const NODE_LIST = [
+  ['LAYERS', [['Linear', 'Learned weights, the main building block'], ['LayerNorm', 'Keeps values in a steady range'], ['RunningNorm', 'Scales sensor data as it learns'], ['Dropout', 'Drops random values while training']]],
+  ['MEMORY', [['HistoryStack', 'Remembers the last few steps'], ['GRU', 'Learned memory, light'], ['LSTM', 'Learned memory, stronger and slower']]],
+  ['ACTIVATIONS', [['Tanh', 'Output between -1 and 1'], ['SiLU', 'Smooth version of ReLU'], ['ReLU', 'Turns negative values into 0'], ['GELU', 'Smooth, common in large networks'], ['Sigmoid', 'Output between 0 and 1']]],
+  ['COMBINE', [['Concat', 'Joins inputs into one list'], ['Split', 'Divides a list in two'], ['Add', 'Adds inputs of the same size'], ['Multiply', 'Multiplies inputs of the same size']]]
+];
+function addListHtml(query) {
+  const q = query.trim().toLowerCase();
+  let first = true;
+  return NODE_LIST.map(([group, items]) => {
+    const hits = items.filter(i => i.join(' ').toLowerCase().includes(q));
+    return hits.length ? '<div class="add-grp">' + group + '</div>' + hits.map(([name, about]) => {
+      const row = '<div class="add-item' + (first ? ' first' : '') + '" data-node="' + name + '"><span>' + name + '</span><span>' + about + '</span></div>';
+      first = false;
+      return row;
+    }).join('') : '';
+  }).join('') || '<div class="hint" style="padding:8px 6px;">Nothing matches.</div>';
+}
+
+// ===================== ICONS =====================
+// Tabler Icons (MIT), the same files as assets/icons/.
+const ICONS = {
+  'angle': '<path d="M21 19h-18l9 -15" /><path d="M20.615 15.171h.015" /><path d="M19.515 11.771h.015" /><path d="M17.715 8.671h.015" /><path d="M15.415 5.971h.015" />',
+  'arrow-bar-both': '<path d="M8 12h-6" /><path d="M5 15l-3 -3l3 -3" /><path d="M22 12h-6" /><path d="M19 15l3 -3l-3 -3" /><path d="M12 4v16" />',
+  'arrow-bar-to-down': '<path d="M4 20l16 0" /><path d="M12 14l0 -10" /><path d="M12 14l4 -4" /><path d="M12 14l-4 -4" />',
+  'bookmark-check': '<path d="M11.313 17.458l-5.313 3.542v-14c0 -2.209 1.791 -4 4 -4h4c2.209 0 4 1.791 4 4v7.344" /><path d="M15 19l2 2l4 -4" />',
+  'box-multiple': '<path d="M7 5a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -10" /><path d="M17 17v2a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2h2" />',
+  'cube': '<path d="M21 16.008v-8.018a1.98 1.98 0 0 0 -1 -1.717l-7 -4.008a2.016 2.016 0 0 0 -2 0l-7 4.008c-.619 .355 -1 1.01 -1 1.718v8.018c0 .709 .381 1.363 1 1.717l7 4.008a2.016 2.016 0 0 0 2 0l7 -4.008c.619 -.355 1 -1.01 1 -1.718" /><path d="M12 22v-10" /><path d="M12 12l8.73 -5.04" /><path d="M3.27 6.96l8.73 5.04" />',
+  'cylinder': '<path d="M5 6a7 3 0 1 0 14 0a7 3 0 1 0 -14 0" /><path d="M5 6v12c0 1.657 3.134 3 7 3s7 -1.343 7 -3v-12" />',
+  'folder': '<path d="M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2" />',
+  'hexagon-3d': '<path d="M19 6.844a2.007 2.007 0 0 1 1 1.752v6.555c0 .728 -.394 1.399 -1.03 1.753l-6 3.844a2 2 0 0 1 -1.942 0l-6 -3.844a2.007 2.007 0 0 1 -1.029 -1.752v-6.556c0 -.729 .394 -1.4 1.029 -1.753l6 -3.583a2.05 2.05 0 0 1 2 0l6 3.584h-.03l.002 0" /><path d="M12 16.5v4.5" /><path d="M4.5 7.5l3.5 2.5" /><path d="M16 10l4 -2.5" /><path d="M12 7.5v4.5l-4 2" /><path d="M12 12l4 2" /><path d="M12 16.5l4 -2.5v-4l-4 -2.5l-4 2.5v4l4 2.5" />',
+  'map-pin': '<path d="M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /><path d="M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0" />',
+  'mountain': '<path d="M3 20h18l-6.921 -14.612a2.3 2.3 0 0 0 -4.158 0l-6.921 14.612" /><path d="M7.5 11l2 2.5l2.5 -2.5l2 3l2.5 -2" />',
+  'radar': '<path d="M21 12h-8a1 1 0 1 0 -1 1v8a9 9 0 0 0 9 -9" /><path d="M16 9a5 5 0 1 0 -7 7" /><path d="M20.486 9a9 9 0 1 0 -11.482 11.495" />',
+  'robot': '<path d="M6 6a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2l0 -4" /><path d="M12 2v2" /><path d="M9 12v9" /><path d="M15 12v9" /><path d="M5 16l4 -2" /><path d="M15 14l4 2" /><path d="M9 18h6" /><path d="M10 8v.01" /><path d="M14 8v.01" />',
+  'rocket': '<path d="M4 13a8 8 0 0 1 7 7a6 6 0 0 0 3 -5a9 9 0 0 0 6 -8a3 3 0 0 0 -3 -3a9 9 0 0 0 -8 6a6 6 0 0 0 -5 3" /><path d="M7 14a6 6 0 0 0 -3 6a6 6 0 0 0 6 -3" /><path d="M14 9a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />',
+  'schema': '<path d="M5 2h5v4h-5l0 -4" /><path d="M15 10h5v4h-5l0 -4" /><path d="M5 18h5v4h-5l0 -4" /><path d="M5 10h5v4h-5l0 -4" /><path d="M10 12h5" /><path d="M7.5 6v4" /><path d="M7.5 14v4" />',
+  'skull': '<path d="M12 4c4.418 0 8 3.358 8 7.5c0 1.901 -.755 3.637 -2 4.96l0 2.54a1 1 0 0 1 -1 1h-10a1 1 0 0 1 -1 -1v-2.54c-1.245 -1.322 -2 -3.058 -2 -4.96c0 -4.142 3.582 -7.5 8 -7.5" /><path d="M10 17v3" /><path d="M14 17v3" /><path d="M8 11a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M14 11a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />',
+  'sphere': '<path d="M3 12c0 1.657 4.03 3 9 3s9 -1.343 9 -3" /><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" />',
+  'target': '<path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0" /><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" />',
+  'topology-star-3': '<path d="M10 19a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M18 5a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M10 5a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M6 12a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M18 19a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M14 12a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M22 12a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M6 12h4" /><path d="M14 12h4" /><path d="M15 7l-2 3" /><path d="M9 7l2 3" /><path d="M11 14l-2 3" /><path d="M13 14l2 3" />',
+  'volume': '<path d="M15 8a5 5 0 0 1 0 8" /><path d="M17.7 5a9 9 0 0 1 0 14" /><path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5" />'
+};
+function icon(name, color, size) { return '<svg width="' + (size || 26) + '" height="' + (size || 26) + '" viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ICONS[name] + '</svg>'; }
+
 let currentProject = 'Forest_RC_Plane';
 let appMode = 'edit'; // 'edit' | 'preview' | 'train' | 'hub'
 let centerTab = 'viewport'; // 'viewport' | 'blueprint'
@@ -1311,7 +1446,7 @@ let simTime = 0, prevPlaying = true, trainPaused = false, liveWatch = true;
 let orbitYaw = 0.0, panX = 0, panY = 0, zoom = 1.0;
 let dragMode = null, lastMX = 0, lastMY = 0;
 
-let bpScale = 0.94, bpX = 14, bpY = 10, bpPan = false, bpSX = 0, bpSY = 0;
+let bpScale = 0.78, bpX = 0, bpY = 60, bpPan = false, bpSX = 0, bpSY = 0;
 let wingFrozen = true, customFixed = false;
 let scrubStep = 48, scrubMode = 'best', scrubPlaying = false;
 
@@ -1344,7 +1479,7 @@ function updateTitleBar() {
   document.getElementById('exp-folder-name').textContent = currentProject + '/';
 }
 
-function closeMenus() { document.querySelectorAll('.menu-wrap.open').forEach(m => m.classList.remove('open')); }
+function closeMenus() { document.querySelectorAll('.ctx-menu').forEach(m => m.remove()); document.getElementById('bp-add').classList.remove('open'); document.querySelectorAll('.menu-wrap.open').forEach(m => m.classList.remove('open')); }
 document.querySelectorAll('.menu-trigger').forEach(btn => {
   btn.addEventListener('click', e => {
     e.stopPropagation();
@@ -1367,6 +1502,8 @@ function setAppMode(mode) {
   const pT = document.getElementById('pill-train');
   pE.className = 'mode-pill'; pP.className = 'mode-pill'; pT.className = 'mode-pill';
   const hw = document.getElementById('hw-readout');
+  document.getElementById('sb-edit').style.display = mode === 'edit' ? '' : 'none';
+  document.getElementById('sb-run').style.display = mode === 'edit' ? 'none' : '';
 
   if (mode === 'edit') {
     pE.classList.add('active-edit');
@@ -1398,14 +1535,15 @@ function setCenterTab(tab) {
   document.getElementById('tab-blueprint').classList.toggle('active', tab === 'blueprint');
   document.getElementById('view-viewport').classList.toggle('active', tab === 'viewport');
   document.getElementById('view-blueprint').classList.toggle('active', tab === 'blueprint');
-  if (tab === 'blueprint') { updateBpTransform(); drawBpWires(); }
-  else drawEditCanvas();
+  if (tab === 'blueprint') { bpReset(); renderBp(); }
+  else { if (bpSel) selectHierarchy('doppler'); drawEditCanvas(); }
 }
 
 function toggleContentBrowser() {
   closeMenus();
   cbVisible = !cbVisible;
   document.getElementById('cb-dock').classList.toggle('hidden', !cbVisible);
+  document.getElementById('cb-splitter').classList.toggle('hidden', !cbVisible);
   document.getElementById('chk-cb').innerHTML = cbVisible ? '&#10003;' : '&nbsp;';
   drawEditCanvas();
 }
@@ -1413,6 +1551,8 @@ function toggleContentBrowser() {
 function resetLayout() {
   cbVisible = true;
   document.getElementById('cb-dock').classList.remove('hidden');
+  document.getElementById('cb-splitter').classList.remove('hidden');
+  document.getElementById('cb-dock').style.height = '';
   document.getElementById('chk-cb').innerHTML = '&#10003;';
   orbitYaw = 0; panX = 0; panY = 0; zoom = 1.0;
   setAppMode('edit');
@@ -1422,7 +1562,30 @@ function resetLayout() {
 
 function closeModals() { document.querySelectorAll('.backdrop').forEach(b => b.classList.remove('open')); }
 function openExportModal() { closeMenus(); document.getElementById('export-modal').classList.add('open'); }
-function openImportModal() { closeMenus(); document.getElementById('import-modal').classList.add('open'); }
+function importModel() {
+  closeMenus();
+  if (!CB_ASSETS.some(a => a.name === 'VTOL_Scout.glb')) CB_ASSETS.push({ id: 'a_new', name: 'VTOL_Scout.glb', type: 'Mesh', folder: 'Content/Imported', size: '1.9 MB', mod: 'Today', stripe: '#3B8EEA', icon: 'hexagon-3d' });
+  setAppMode('edit');
+  setCenterTab('viewport');
+  cbSelected = 'a_new';
+  cbNav('Content/Imported');
+  toast('Imported VTOL_Scout.glb. Drag it into the 3D view or the Hierarchy');
+}
+function openAddModel(name) {
+  closeMenus();
+  const into = addTarget();
+  document.getElementById('imp-name').textContent = name;
+  document.getElementById('imp-into').textContent = into || '';
+  document.getElementById('imp-into-row').style.display = into ? '' : 'none';
+  document.getElementById('imp-hint').style.display = into ? 'none' : '';
+  showModelSize();
+  document.getElementById('import-modal').classList.add('open');
+}
+function showModelSize() {
+  const k = +document.getElementById('imp-unit').value;
+  document.getElementById('imp-size').textContent = [1.2, 1.6, 0.34].map(v => +(v * k).toPrecision(3)).join(' x ') + ' m';
+}
+function confirmAddModel() { closeModals(); toast('Added ' + document.getElementById('imp-name').textContent); }
 function openRewardModal() { document.getElementById('reward-modal').classList.add('open'); }
 
 let toastTimer;
@@ -1435,68 +1598,101 @@ function toast(msg) {
 }
 
 // ===================== DYNAMIC INSPECTOR =====================
-function renderInspector(kind, title, badge) {
-  selectedName = title;
-  document.getElementById('insp-badge').textContent = badge || title;
-  const host = document.getElementById('insp-body');
-  if (kind === 'sensor') {
-    host.innerHTML =
-      '<div class="card-box"><div class="card-title"><span>Sensor — ' + title + '</span></div>' +
-      '<div class="row"><span class="lbl">Max Range</span><input type="range" min="5" max="80" value="35" oninput="this.nextElementSibling.textContent=this.value+\' m\'"><span class="val">35 m</span></div>' +
-      '<div class="row"><span class="lbl">Blind Zone</span><input type="range" min="0" max="5" step="0.1" value="0.6" oninput="this.nextElementSibling.textContent=this.value+\' m\'"><span class="val">0.6 m</span></div>' +
-      '<div class="row"><span class="lbl">Noise Std</span><input type="range" min="0" max="0.2" step="0.01" value="0.03" oninput="this.nextElementSibling.textContent=this.value"><span class="val">0.03</span></div>' +
-      '<div class="row"><span class="lbl">Update Hz</span><input type="range" min="5" max="100" value="40" oninput="this.nextElementSibling.textContent=this.value+\' Hz\'"><span class="val">40 Hz</span></div>' +
-      '<div style="margin-top:6px;"><div class="lbl" style="margin-bottom:4px;">GeomGroup Mask</div><div class="mask-row">' +
-      '<button class="mask-btn on" onclick="this.classList.toggle(\'on\')">0</button>' +
-      '<button class="mask-btn on" onclick="this.classList.toggle(\'on\')">1</button>' +
-      '<button class="mask-btn on" onclick="this.classList.toggle(\'on\')">2</button>' +
-      '<button class="mask-btn" onclick="this.classList.toggle(\'on\')">3</button>' +
-      '<button class="mask-btn" onclick="this.classList.toggle(\'on\')">4</button></div></div></div>';
-  } else if (kind === 'engine') {
-    host.innerHTML =
-      '<div class="card-box"><div class="card-title"><span>Just Engine — ' + title + '</span></div>' +
-      '<div class="row"><span class="lbl">Max Force/Torque</span><input type="range" min="10" max="120" value="45" oninput="this.nextElementSibling.textContent=this.value+\' N\'"><span class="val">45 N</span></div>' +
-      '<div class="row"><span class="lbl">Response Lag</span><input type="range" min="0.01" max="0.2" step="0.01" value="0.05" oninput="this.nextElementSibling.textContent=this.value+\' s\'"><span class="val">0.05 s</span></div>' +
-      '<div class="row"><span class="lbl">Saturation</span><input type="range" min="20" max="100" value="100" oninput="this.nextElementSibling.textContent=this.value+\'%\'"><span class="val">100%</span></div></div>';
-  } else if (kind === 'terrain') {
-    host.innerHTML =
-      '<div class="card-box"><div class="card-title"><span>Terrain Brush</span></div>' +
+let inspTab = 'details', inspKind = 'sensor', inspKey = 'doppler';
+function setInspTab(tab) { closeMenus(); inspTab = tab; renderInspector(); }
+const DELETE_BTN = '<button class="btn btn-sm btn-danger" onclick="toast(\'Deleted \' + selectedName)">Delete</button>';
+function placeRows(pos, scale) { return vecRow('Position (m)', pos) + vecRow('Rotation (deg)', ['0.0', '0.0', '0.0']) + (scale ? vecRow('Scale', ['1.000', '1.000', '1.000']) : ''); }
+function renderInspector() {
+  document.getElementById('insp-details').classList.toggle('active', inspTab === 'details');
+  document.getElementById('insp-settings').classList.toggle('active', inspTab === 'settings');
+  document.getElementById('insp-badge').textContent = bpSel ? nodeTitle(bpSel) : selectedName;
+  document.getElementById('insp-body').innerHTML = inspTab === 'settings' ? computeCard() + trainerCard() + rewardCard() : bpSel ? nodeInspector(bpSel) : detailsOf(inspKind, selectedName);
+}
+function detailsOf(kind, name) {
+  const mass = (v, max, min) => numRow('Mass', v, { min, max, unit: 'kg' }), shapes = ['Box', 'Cylinder', 'Capsule', 'Sphere'];
+  switch (kind) {
+    case 'env': return envCard();
+    case 'sensor': return sensorCard(name) + DELETE_BTN;
+    case 'engine': return engineCard(name) + DELETE_BTN;
+    case 'terrain': return card('Terrain Brush',
       '<div style="display:flex;gap:4px;margin-bottom:7px;">' +
       '<button class="btn btn-sm btn-primary" style="flex:1;" onclick="setBrushBtn(this)">Raise</button>' +
       '<button class="btn btn-sm" style="flex:1;" onclick="setBrushBtn(this)">Lower</button>' +
       '<button class="btn btn-sm" style="flex:1;" onclick="setBrushBtn(this)">Smooth</button></div>' +
-      '<div class="row"><span class="lbl">Radius</span><input type="range" min="1" max="20" value="6" oninput="this.nextElementSibling.textContent=this.value+\' m\'"><span class="val">6 m</span></div>' +
-      '<div class="row"><span class="lbl">Strength</span><input type="range" min="0.1" max="2" step="0.1" value="0.8" oninput="this.nextElementSibling.textContent=this.value"><span class="val">0.8</span></div></div>';
-  } else if (kind === 'env') {
-    host.innerHTML =
-      '<div class="card-box"><div class="card-title"><span>Environment Fields</span></div>' +
-      '<div class="row"><span class="lbl">Gravity</span><span class="val">-9.81 m/s&sup2;</span></div>' +
-      '<div class="row"><span class="lbl">Wind</span><input type="range" min="0" max="15" step="0.5" value="3.5" oninput="this.nextElementSibling.textContent=this.value+\' m/s\'"><span class="val">3.5 m/s</span></div>' +
-      '<div class="row"><span class="lbl">Temp</span><input type="range" min="-15" max="45" value="20" oninput="this.nextElementSibling.textContent=this.value+\' °C\'"><span class="val">20 °C</span></div></div>';
-  } else {
-    host.innerHTML =
-      '<div class="card-box"><div class="card-title"><span>Transform — ' + title + '</span></div>' +
-      '<div class="row"><span class="lbl">Position</span><span class="val">0.0, 2.4, 0.0</span></div>' +
-      '<div class="row"><span class="lbl">Rotation</span><span class="val">0.0, 0.0, 0.0</span></div>' +
-      '<div class="row"><span class="lbl">Scale</span><span class="val">1.0, 1.0, 1.0</span></div>' +
-      '<label style="display:flex;align-items:center;gap:6px;margin-top:8px;color:var(--text-primary);"><input type="checkbox" checked> Crash on Terrain</label></div>';
+      numRow('Radius', 6, { min: 0.1, max: 500, smin: 1, smax: 20, unit: 'm' }) + numRow('Strength', 0.8, { min: 0, max: 10, smin: 0, smax: 2 }));
+    case 'trigger': return card('Trigger Volume', textRow('Name', name) + selRow('Kind', ['Spawn Point', 'Goal Zone', 'Kill Zone'], name.startsWith('Spawn') ? 'Spawn Point' : name.startsWith('Goal') ? 'Goal Zone' : 'Kill Zone') +
+      vecRow('Position (m)', ['-40.000', '0.000', '12.000']) + vecRow('Half Extents (m)', ['3.000', '3.000', '2.000']) + (name.startsWith('Spawn')
+        ? numRow('Yaw Jitter', 15, { min: 0, max: 180, smin: 0, smax: 180, unit: 'deg' }) + numRow('Start Speed', 12, { min: 0, max: 500, unit: 'm/s' }) : '')) + DELETE_BTN;
+    case 'container': return card('Container', textRow('Name', name) + placeRows(['0.000', '0.000', '0.000'], true) + valRow('Items', '3') + '<div class="hint">Everything inside moves with it</div>') + DELETE_BTN;
+    case 'object': return card('3D Object', textRow('Name', name) + placeRows(['12.000', '4.000', '0.000'], true)) +
+      card('Collision Proxy', selRow('Shape', shapes, 'Cylinder') + vecRow('Half Extents (m)', ['0.300', '0.300', '4.000']) + vecRow('Shape Center (m)', ['0.000', '0.000', '4.000']) + mass(0, 100000, 0) + '<div class="hint">0 kg = fixed in place</div>') + DELETE_BTN;
+    case 'robot': return card('Robot', textRow('Name', name.replace('Robot ', '')) + placeRows(['-40.000', '0.000', '12.000']) + valRow('Total Mass', '1.320 kg') + valRow('Parts', '7') + valRow('Engines', '4') + valRow('Sensors', '3') +
+      '<div class="hint">Training starts at the spawn point</div>') + DELETE_BTN;
+    default: return card('Part', textRow('Name', name) + selRow('Parent', name === 'Fuselage' ? ['RC_Plane_v1'] : ['Fuselage', 'RC_Plane_v1']) + placeRows(['0.000', '0.000', '0.000'], true)) +
+      card('Mass &amp; Collision', mass(0.18, 10000, 0.0001) + selRow('Shape', shapes) + vecRow('Half Extents (m)', ['0.110', '0.450', '0.010']) + vecRow('Shape Center (m)', ['0.000', '0.000', '0.000'])) +
+      card('Aero Surface', chkRow('Generates Lift', true) + numRow('Area', 0.198, { min: 0.0001, max: 1000, unit: 'm2' }) + numRow('CL at 0 deg', 0.2, { min: -3, max: 3, smin: -1, smax: 1 }) +
+        numRow('CL Slope', 5, { min: 0, max: 20, smin: 0, smax: 7, unit: '/rad' }) + numRow('CD Base', 0.02, { min: 0, max: 3, smin: 0, smax: 0.3 }) + numRow('Stall Angle', 15, { min: 1, max: 90, smin: 5, smax: 30, unit: 'deg' }) +
+        vecRow('Aero Center (m)', ['0.000', '0.000', '0.000']) + vecRow('Chord Direction', ['1.000', '0.000', '0.000']) + vecRow('Lift Direction', ['0.000', '0.000', '1.000'])) + DELETE_BTN;
   }
 }
 
-function selectHierarchy(key) {
-  document.querySelectorAll('#hier-body .tree-row').forEach(r => r.classList.toggle('selected', r.dataset.key === key));
-  if (key === 'doppler') renderInspector('sensor', 'Doppler_Radar', 'SENSOR');
-  else if (key === 'rayfan') renderInspector('sensor', 'RayFan_LiDAR', 'SENSOR');
-  else if (key === 'altimeter') renderInspector('sensor', 'Altimeter', 'SENSOR');
-  else if (key === 'sensors') renderInspector('sensor', 'Doppler_Radar', 'SENSOR');
-  else if (key === 'thruster' || key === 'actuators') renderInspector('engine', 'Thruster', 'ENGINE');
-  else if (key === 'elevator') renderInspector('engine', 'Elevator', 'ENGINE');
-  else if (key === 'aileron_l') renderInspector('engine', 'Aileron_L', 'ENGINE');
-  else if (key === 'aileron_r') renderInspector('engine', 'Aileron_R', 'ENGINE');
-  else if (key === 'terrain') renderInspector('terrain', 'Terrain', 'TERRAIN');
-  else if (key === 'env') renderInspector('env', 'Environment', 'FIELDS');
-  else renderInspector('transform', key.toUpperCase(), 'OBJECT');
+// ===================== HIERARCHY =====================
+// The real tree: engines and sensors sit on the object they are attached to. [key, name, depth, color, kind]
+const TREE = [
+  ['env', 'Environment', 0, '#5C768D', 'env'], ['terrain', 'Terrain', 1, '#384150', 'terrain'], ['spawn', 'Spawn Point A', 1, '#38B6CC', 'trigger'],
+  ['goal', 'Goal Zone B', 1, '#2EC486', 'trigger'], ['kill', 'Kill Zone', 1, '#E55353', 'trigger'], ['trees', 'Trees', 1, '#E6EAF0', 'container'],
+  ['tree1', 'Tree_1', 2, '#586272', 'object'], ['tree2', 'Tree_2', 2, '#586272', 'object'], ['tree3', 'Tree_3', 2, '#586272', 'object'],
+  ['robot', 'Robot RC_Plane_v1', 0, '#55A2F6', 'robot'], ['fuselage', 'Fuselage', 1, '#E6EAF0', 'part'],
+  ['wing_l', 'Wing_L', 2, '#E6EAF0', 'part'], ['flap_l', 'Aileron_L_Flap', 3, '#E6EAF0', 'part'], ['aileron_l', 'Aileron_L', 4, '#EB824B', 'engine'],
+  ['wing_r', 'Wing_R', 2, '#E6EAF0', 'part'], ['flap_r', 'Aileron_R_Flap', 3, '#E6EAF0', 'part'], ['aileron_r', 'Aileron_R', 4, '#EB824B', 'engine'],
+  ['flap_e', 'Elevator_Flap', 2, '#E6EAF0', 'part'], ['elevator', 'Elevator', 3, '#EB824B', 'engine'], ['fin', 'Fin', 2, '#E6EAF0', 'part'],
+  ['thruster', 'Thruster', 2, '#EB824B', 'engine'], ['rayfan', 'RayFan_LiDAR', 2, '#38B6CC', 'sensor'], ['doppler', 'Doppler_Radar', 2, '#38B6CC', 'sensor'], ['altimeter', 'Altimeter', 2, '#38B6CC', 'sensor']
+];
+const treeClosed = new Set();
+function renderTree() {
+  let hideBelow = 99;
+  document.getElementById('hier-body').innerHTML = TREE.map(([key, name, depth, color], i) => {
+    if (depth > hideBelow) return '';
+    hideBelow = treeClosed.has(key) ? depth : 99;
+    const parent = TREE[i + 1] && TREE[i + 1][2] > depth;
+    return '<div class="tree-row' + (!bpSel && key === inspKey ? ' selected' : '') + '" style="padding-left:' + (6 + depth * 12) + 'px;" onclick="selectHierarchy(\'' + key + '\')" oncontextmenu="treeMenu(event, \'' + key + '\')">' +
+      '<span class="t-arrow"' + (parent ? ' onclick="event.stopPropagation(); toggleTree(\'' + key + '\')"' : '') + '>' + (parent ? (treeClosed.has(key) ? '&#9654;' : '&#9660;') : '') + '</span>' +
+      '<span class="t-dot" style="background:' + color + ';"></span>' + name + '</div>';
+  }).join('');
 }
+function toggleTree(key) { if (!treeClosed.delete(key)) treeClosed.add(key); renderTree(); }
+function selectHierarchy(key) {
+  const row = TREE.find(r => r[0] === key);
+  bpSel = null;
+  inspKey = key; inspKind = row[4]; selectedName = row[1]; inspTab = 'details';
+  renderTree();
+  renderInspector();
+  renderBp();
+}
+function treeMenu(e, key) {
+  e.preventDefault();
+  const kind = TREE.find(r => r[0] === key)[4];
+  if (kind === 'env' || kind === 'terrain') return;
+  closeMenus();
+  selectHierarchy(key);
+  const menu = document.createElement('div');
+  menu.className = 'ctx-menu';
+  menu.style.left = e.clientX + 'px';
+  menu.style.top = e.clientY + 'px';
+  menu.innerHTML = ['Rename'].concat(['part', 'engine', 'sensor'].includes(kind) ? ['Mirror'] : [], ['Delete']).map(t => '<div class="menu-item" onclick="toast(\'' + t + ': \' + selectedName)"><span>' + t + '</span></div>').join('');
+  document.body.appendChild(menu);
+}
+// Where a double-click in the Content Browser adds: under the selected row, or at the top.
+// Engines and sensors hold nothing, so it goes on the object they sit on.
+function addTarget() {
+  if (bpSel || ['env', 'terrain', 'trigger'].includes(inspKind)) return null;
+  let i = TREE.findIndex(r => r[0] === inspKey);
+  while (['engine', 'sensor'].includes(TREE[i][4])) { const depth = TREE[i][2]; while (TREE[i][2] >= depth) i--; }
+  return TREE[i][1];
+}
+let mirrorAxis = 0;
+function cycleMirror(btn) { mirrorAxis = (mirrorAxis + 1) % 4; btn.textContent = '|XYZ'[mirrorAxis]; btn.classList.toggle('active', mirrorAxis > 0); }
+
 function setBrushBtn(btn) {
   btn.parentElement.querySelectorAll('.btn').forEach(b => b.classList.remove('btn-primary'));
   btn.classList.add('btn-primary');
@@ -1515,58 +1711,37 @@ const CB_FOLDERS = [
 ];
 
 const CB_ASSETS = [
-  { id: 'a1', name: 'RC_Plane_v1.glb', type: 'Mesh', folder: 'Content/Imported', size: '2.4 MB', mod: 'Today', stripe: '#3B8EEA', icon: 'mesh' },
-  { id: 'a2', name: 'Custom_Quad.glb', type: 'Mesh', folder: 'Content/Imported', size: '3.1 MB', mod: 'Yesterday', stripe: '#3B8EEA', icon: 'mesh' },
-  { id: 'a3', name: 'Oak_Tree_HiPoly.glb', type: 'Mesh', folder: 'Content/Imported', size: '1.7 MB', mod: 'Dec 20', stripe: '#3B8EEA', icon: 'tree' },
-  { id: 'a4', name: 'Thruster_Engine', type: 'Engine', folder: 'Content/Engines', size: 'Default', mod: 'Built-in', stripe: '#EB824B', icon: 'thruster' },
-  { id: 'a5', name: 'Hinge_Engine', type: 'Engine', folder: 'Content/Engines', size: 'Default', mod: 'Built-in', stripe: '#EB824B', icon: 'hinge' },
-  { id: 'a6', name: 'Piston_Engine', type: 'Engine', folder: 'Content/Engines', size: 'Default', mod: 'Built-in', stripe: '#EB824B', icon: 'piston' },
-  { id: 'a7', name: 'RayFan_LiDAR', type: 'Sensor', folder: 'Content/Sensors', size: '16 rays', mod: 'Built-in', stripe: '#38B6CC', icon: 'rayfan' },
-  { id: 'a8', name: 'Doppler_Radar', type: 'Sensor', folder: 'Content/Sensors', size: '[8,2]', mod: 'Built-in', stripe: '#38B6CC', icon: 'radar' },
-  { id: 'a9', name: 'Cone_Sonar', type: 'Sensor', folder: 'Content/Sensors', size: '7 rays', mod: 'Built-in', stripe: '#38B6CC', icon: 'sonar' },
-  { id: 'a10', name: 'Altimeter', type: 'Sensor', folder: 'Content/Sensors', size: '1 ray', mod: 'Built-in', stripe: '#38B6CC', icon: 'alt' },
-  { id: 'a11', name: 'Spawn_Point_A', type: 'Trigger', folder: 'Content/Triggers', size: 'Volume', mod: 'Built-in', stripe: '#38B6CC', icon: 'box' },
-  { id: 'a12', name: 'Goal_Zone_B', type: 'Trigger', folder: 'Content/Triggers', size: 'Volume', mod: 'Built-in', stripe: '#2EC486', icon: 'box' },
-  { id: 'a13', name: 'Kill_Zone', type: 'Trigger', folder: 'Content/Triggers', size: 'Volume', mod: 'Built-in', stripe: '#E55353', icon: 'box' },
-  { id: 'a14', name: 'Terrain_Heightfield', type: 'Environment', folder: 'Content/Environment', size: '256 KB', mod: 'Today', stripe: '#2EC486', icon: 'terrain' },
-  { id: 'a15', name: 'Pine_Tree_Prop', type: 'Environment', folder: 'Content/Environment', size: '1.1 MB', mod: 'Dec 18', stripe: '#2EC486', icon: 'tree' },
-  { id: 'a16', name: 'Cylinder_Proxy', type: 'Environment', folder: 'Content/Environment', size: 'Primitive', mod: 'Built-in', stripe: '#2EC486', icon: 'cyl' },
-  { id: 'a17', name: 'Rock_Proxy', type: 'Environment', folder: 'Content/Environment', size: 'Primitive', mod: 'Built-in', stripe: '#2EC486', icon: 'sphere' },
-  { id: 'a18', name: 'flight_controller.json', type: 'Blueprint', folder: 'Content/Blueprints', size: '12 KB', mod: 'Today', stripe: '#B082F0', icon: 'bp' },
-  { id: 'a19', name: 'hover_stabilizer.json', type: 'Blueprint', folder: 'Content/Blueprints', size: '8 KB', mod: 'Dec 19', stripe: '#B082F0', icon: 'bp' },
-  { id: 'a20', name: 'forest_ppo_ep4120.pt', type: 'Checkpoint', folder: 'Content/Checkpoints', size: '184 KB', mod: 'Today', stripe: '#F0A830', icon: 'ckpt' },
-  { id: 'a21', name: 'stage1_nav.pt', type: 'Checkpoint', folder: 'Content/Checkpoints', size: '184 KB', mod: 'Yesterday', stripe: '#F0A830', icon: 'ckpt' }
+  { id: 'a1', name: 'RC_Plane_v1.glb', type: 'Mesh', folder: 'Content/Imported', size: '2.4 MB', mod: 'Today', stripe: '#3B8EEA', icon: 'hexagon-3d' },
+  { id: 'a2', name: 'Custom_Quad.stl', type: 'Mesh', folder: 'Content/Imported', size: '3.1 MB', mod: 'Yesterday', stripe: '#3B8EEA', icon: 'hexagon-3d' },
+  { id: 'a3', name: 'Oak_Tree.obj', type: 'Mesh', folder: 'Content/Imported', size: '1.7 MB', mod: 'Dec 20', stripe: '#3B8EEA', icon: 'hexagon-3d' },
+  { id: 'a4', name: 'Thruster_Engine', type: 'Engine', folder: 'Content/Engines', size: '', mod: 'Built-in', stripe: '#EB824B', icon: 'rocket' },
+  { id: 'a5', name: 'Hinge_Engine', type: 'Engine', folder: 'Content/Engines', size: '', mod: 'Built-in', stripe: '#EB824B', icon: 'angle' },
+  { id: 'a6', name: 'Piston_Engine', type: 'Engine', folder: 'Content/Engines', size: '', mod: 'Built-in', stripe: '#EB824B', icon: 'arrow-bar-both' },
+  { id: 'a7', name: 'RayFan_LiDAR', type: 'Sensor', folder: 'Content/Sensors', size: '', mod: 'Built-in', stripe: '#38B6CC', icon: 'topology-star-3' },
+  { id: 'a9', name: 'Cone_Sonar', type: 'Sensor', folder: 'Content/Sensors', size: '', mod: 'Built-in', stripe: '#38B6CC', icon: 'volume' },
+  { id: 'a8', name: 'Doppler_Radar', type: 'Sensor', folder: 'Content/Sensors', size: '', mod: 'Built-in', stripe: '#38B6CC', icon: 'radar' },
+  { id: 'a10', name: 'Altimeter', type: 'Sensor', folder: 'Content/Sensors', size: '', mod: 'Built-in', stripe: '#38B6CC', icon: 'arrow-bar-to-down' },
+  { id: 'a11', name: 'Spawn_Point_A', type: 'Trigger', folder: 'Content/Triggers', size: '', mod: 'Built-in', stripe: '#38B6CC', icon: 'map-pin' },
+  { id: 'a12', name: 'Goal_Zone_B', type: 'Trigger', folder: 'Content/Triggers', size: '', mod: 'Built-in', stripe: '#2EC486', icon: 'target' },
+  { id: 'a13', name: 'Kill_Zone', type: 'Trigger', folder: 'Content/Triggers', size: '', mod: 'Built-in', stripe: '#E55353', icon: 'skull' },
+  { id: 'a14', name: 'Terrain_Heightfield', type: 'Environment', folder: 'Content/Environment', size: '256 KB', mod: 'Today', stripe: '#2EC486', icon: 'mountain' },
+  { id: 'a16', name: 'Cylinder_Proxy', type: 'Environment', folder: 'Content/Environment', size: '', mod: 'Built-in', stripe: '#2EC486', icon: 'cylinder' },
+  { id: 'a15', name: 'Box_Proxy', type: 'Environment', folder: 'Content/Environment', size: '', mod: 'Built-in', stripe: '#2EC486', icon: 'cube' },
+  { id: 'a17', name: 'Rock_Proxy', type: 'Environment', folder: 'Content/Environment', size: '', mod: 'Built-in', stripe: '#2EC486', icon: 'sphere' },
+  { id: 'a18', name: 'Policy_Blueprint', type: 'Blueprint', folder: 'Content/Blueprints', size: '9 nodes', mod: 'Today', stripe: '#B082F0', icon: 'schema' },
+  { id: 'a20', name: 'forest_ppo_ep4120.pt', type: 'Checkpoint', folder: 'Content/Checkpoints', size: '184 KB', mod: 'Today', stripe: '#F0A830', icon: 'bookmark-check' },
+  { id: 'a21', name: 'stage1_nav.pt', type: 'Checkpoint', folder: 'Content/Checkpoints', size: '184 KB', mod: 'Yesterday', stripe: '#F0A830', icon: 'bookmark-check' },
+  { id: 'a22', name: 'Container', type: 'Container', folder: 'Content', size: '', mod: 'Built-in', stripe: '#E6EAF0', icon: 'box-multiple' },
+  { id: 'a23', name: 'Robot', type: 'Robot', folder: 'Content', size: '', mod: 'Built-in', stripe: '#55A2F6', icon: 'robot' }
 ];
 
 let cbFolder = 'Content', cbHist = ['Content'], cbHistIdx = 0;
-let cbRecursive = true, cbView = 'grid', cbSelected = 'a8';
+let cbRecursive = false, cbView = 'grid', cbSelected = '';
 let cbSortKey = 'name', cbSortAsc = true;
 
 function cbFolderCount(fid) {
   return CB_ASSETS.filter(a => a.folder === fid || a.folder.startsWith(fid + '/')).length;
 }
-function cbIconSvg(kind, color) {
-  const s = color || '#8E98A8';
-  switch (kind) {
-    case 'folder': return '<svg width="30" height="24" viewBox="0 0 34 28"><path d="M2 6a2 2 0 012-2h9l3 3h14a2 2 0 012 2v14a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" fill="#232933" stroke="' + s + '" stroke-width="1.6"/></svg>';
-    case 'thruster': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.6"><rect x="4" y="8" width="11" height="8" rx="1.5"/><path d="M15 9l4-2v10l-4-2M4 12H1"/></svg>';
-    case 'hinge': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M3 12h6M15 12h6M12 3v6"/></svg>';
-    case 'piston': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.6"><rect x="3" y="9" width="10" height="6"/><path d="M13 12h8M21 8v8"/></svg>';
-    case 'rayfan': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.5"><circle cx="5" cy="12" r="2" fill="' + s + '"/><path d="M7 12l13-7M7 12l14-2.5M7 12l14 2.5M7 12l13 7"/></svg>';
-    case 'sonar': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.6"><circle cx="6" cy="12" r="2" fill="' + s + '"/><path d="M11 8a6 6 0 010 8M15 5a10 10 0 010 14"/></svg>';
-    case 'radar': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.5"><circle cx="12" cy="12" r="8"/><path d="M12 12l6-4"/><circle cx="16" cy="9" r="1.4" fill="#E55353" stroke="none"/></svg>';
-    case 'alt': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.6"><path d="M12 4v14M8 14l4 4 4-4M4 20h16"/></svg>';
-    case 'bp': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.5"><rect x="2" y="5" width="7" height="6" rx="1"/><rect x="15" y="13" width="7" height="6" rx="1"/><path d="M9 8h3v8h3"/></svg>';
-    case 'ckpt': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.6"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M9 12l2 2 4-4"/></svg>';
-    case 'tree': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.6"><path d="M12 3l6 9H6l6-9zM12 18v4"/></svg>';
-    case 'terrain': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.6"><path d="M2 18l6-9 5 6 4-5 5 8H2z"/></svg>';
-    case 'cyl': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.6"><ellipse cx="12" cy="6" rx="6" ry="2.5"/><path d="M6 6v12c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V6"/></svg>';
-    case 'sphere': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.5"><circle cx="12" cy="12" r="8"/><ellipse cx="12" cy="12" rx="8" ry="3"/></svg>';
-    case 'mesh': return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.5"><path d="M12 3l9 5v8l-9 5-9-5V8l9-5z"/></svg>';
-    default: return '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="' + s + '" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="1.5" stroke-dasharray="3 2"/></svg>';
-  }
-}
-
 function cbNav(fid, push) {
   if (push !== false && cbHist[cbHistIdx] !== fid) {
     cbHist = cbHist.slice(0, cbHistIdx + 1);
@@ -1593,38 +1768,29 @@ function cbSort(key) {
   else { cbSortKey = key; cbSortAsc = true; }
   cbRenderContent();
 }
-function confirmImport() {
-  const name = document.getElementById('imp-name').value.trim() || 'Imported_Mesh.glb';
-  const a = { id: 'a_' + Date.now(), name, type: 'Mesh', folder: 'Content/Imported', size: '1.9 MB', mod: 'Just now', stripe: '#3B8EEA', icon: 'mesh' };
-  CB_ASSETS.push(a);
-  cbSelected = a.id;
-  closeModals();
-  cbNav('Content/Imported');
-  toast('Imported ' + name + ' into Content/Imported');
-}
-function cbSelect(id) {
-  cbSelected = id;
-  const a = CB_ASSETS.find(x => x.id === id);
-  if (a) {
-    if (a.type === 'Sensor') renderInspector('sensor', a.name, 'SENSOR');
-    else if (a.type === 'Engine') renderInspector('engine', a.name, 'ENGINE');
-    else if (a.type === 'Environment' && a.name.includes('Terrain')) renderInspector('terrain', a.name, 'TERRAIN');
-    else renderInspector('transform', a.name, a.type.toUpperCase());
-  }
-  cbRenderContent();
+function cbSelect(id) { cbSelected = id; cbRenderContent(); }
+// One robot per scene, so its tile is greyed out while there is one.
+function cbTip(a) {
+  if (a.type === 'Robot') return 'This scene already has a Robot. Delete it to add another.';
+  if (a.type === 'Blueprint') return 'Double-click to open the Blueprint';
+  if (a.name === 'Terrain_Heightfield') return 'Double-click to select the terrain';
+  if (a.type === 'Checkpoint') return a.name;
+  return 'Double-click to add ' + (addTarget() ? 'under ' + addTarget() : 'to the scene');
 }
 function cbDblClick(id) {
   const a = CB_ASSETS.find(x => x.id === id);
-  if (!a) return;
   if (a.type === 'Blueprint') setCenterTab('blueprint');
-  else toast('Added / selected ' + a.name + ' in scene');
+  else if (a.name === 'Terrain_Heightfield') selectHierarchy('terrain');
+  else if (a.type === 'Mesh') openAddModel(a.name);
+  else if (a.type === 'Robot' || a.type === 'Checkpoint') toast(cbTip(a));
+  else toast('Added ' + a.name + (addTarget() ? ' under ' + addTarget() : ' to the scene'));
 }
 function cbRender() {
   const lines = [];
   function walk(pid, depth) {
     CB_FOLDERS.filter(f => f.parent === pid).forEach(f => {
       const kids = CB_FOLDERS.some(k => k.parent === f.id);
-      const chev = kids ? (f.expanded ? '&#9662;' : '&#9656;') : '&nbsp;';
+      const chev = kids ? (f.expanded ? '&#9660;' : '&#9654;') : '&nbsp;';
       lines.push('<div class="cb-tree-item' + (f.id === cbFolder ? ' active' : '') + '" style="padding-left:' + (6 + depth * 12) + 'px;" onclick="cbNav(\'' + f.id + '\')"><span class="cb-chev">' + chev + '</span><span style="width:8px;height:6px;border-radius:1px;background:' + f.color + ';"></span><span>' + f.name + '</span><span class="cb-count">' + cbFolderCount(f.id) + '</span></div>');
       if (kids && f.expanded) walk(f.id, depth + 1);
     });
@@ -1646,9 +1812,10 @@ function cbRender() {
 function cbRenderContent() {
   const q = document.getElementById('cb-search').value.toLowerCase();
   const tf = document.getElementById('cb-type-filter').value;
-  const subFolders = CB_FOLDERS.filter(f => f.parent === cbFolder && (!q || f.name.toLowerCase().includes(q)));
+  const deep = cbRecursive || q || tf !== 'all';  // searching and filtering always look inside subfolders
+  const subFolders = tf !== 'all' ? [] : CB_FOLDERS.filter(f => f.parent === cbFolder && (!q || f.name.toLowerCase().includes(q)));
   let assets = CB_ASSETS.filter(a => {
-    const inF = cbRecursive ? (a.folder === cbFolder || a.folder.startsWith(cbFolder + '/')) : (a.folder === cbFolder);
+    const inF = deep ? (a.folder === cbFolder || a.folder.startsWith(cbFolder + '/')) : (a.folder === cbFolder);
     return inF && (!q || a.name.toLowerCase().includes(q)) && (tf === 'all' || a.type === tf);
   });
   assets.sort((a, b) => (a[cbSortKey] || '').localeCompare(b[cbSortKey] || '') * (cbSortAsc ? 1 : -1));
@@ -1656,16 +1823,18 @@ function cbRenderContent() {
   const host = document.getElementById('cb-content');
   if (cbView === 'grid') {
     const fHtml = subFolders.map(f =>
-      '<div class="cb-tile" ondblclick="cbNav(\'' + f.id + '\')"><div class="cb-tile-thumb">' + cbIconSvg('folder', f.color) + '</div><div class="cb-tile-stripe" style="background:' + f.color + ';"></div><div class="cb-tile-body"><div class="cb-tile-name">' + f.name + '</div><div class="cb-tile-tag">Folder (' + cbFolderCount(f.id) + ')</div></div></div>'
+      '<div class="cb-tile" ondblclick="cbNav(\'' + f.id + '\')"><div class="cb-tile-thumb">' + icon('folder', f.color) + '</div><div class="cb-tile-stripe" style="background:' + f.color + ';"></div><div class="cb-tile-body"><div class="cb-tile-name">' + f.name + '</div><div class="cb-tile-tag">Folder (' + cbFolderCount(f.id) + ')</div></div></div>'
     ).join('');
     const aHtml = assets.map(a =>
-      '<div class="cb-tile' + (a.id === cbSelected ? ' selected' : '') + '" onclick="cbSelect(\'' + a.id + '\')" ondblclick="cbDblClick(\'' + a.id + '\')"><div class="cb-tile-thumb">' + cbIconSvg(a.icon, a.stripe) + '</div><div class="cb-tile-stripe" style="background:' + a.stripe + ';"></div><div class="cb-tile-body"><div class="cb-tile-name" title="' + a.name + '">' + a.name + '</div><div class="cb-tile-tag">' + a.type + '</div></div></div>'
+      '<div class="cb-tile' + (a.id === cbSelected ? ' selected' : '') + (a.type === 'Robot' ? ' dim' : '') + '" title="' + cbTip(a) + '" onclick="cbSelect(\'' + a.id + '\')" ondblclick="cbDblClick(\'' + a.id + '\')"><div class="cb-tile-thumb">' + icon(a.icon, a.type === 'Robot' ? '#586272' : a.stripe) + '</div><div class="cb-tile-stripe" style="background:' + a.stripe + ';"></div><div class="cb-tile-body"><div class="cb-tile-name">' + a.name + '</div><div class="cb-tile-tag">' + a.type + '</div></div></div>'
     ).join('');
     host.innerHTML = '<div class="cb-grid">' + fHtml + aHtml + '</div>';
   } else {
     host.innerHTML = '<table class="cb-table"><thead><tr>' +
       '<th onclick="cbSort(\'name\')">Name</th><th onclick="cbSort(\'type\')">Type</th><th onclick="cbSort(\'folder\')">Folder</th><th onclick="cbSort(\'size\')">Size</th><th onclick="cbSort(\'mod\')">Modified</th>' +
-      '</tr></thead><tbody>' + assets.map(a =>
+      '</tr></thead><tbody>' + subFolders.map(f =>
+        '<tr ondblclick="cbNav(\'' + f.id + '\')"><td style="color:var(--text-primary);"><span style="display:inline-block;width:8px;height:6px;border-radius:1px;background:' + f.color + ';margin-right:6px;"></span>' + f.name + '</td><td>Folder</td><td>' + f.parent + '</td><td>' + cbFolderCount(f.id) + ' items</td><td></td></tr>'
+      ).join('') + assets.map(a =>
         '<tr class="' + (a.id === cbSelected ? 'selected' : '') + '" onclick="cbSelect(\'' + a.id + '\')" ondblclick="cbDblClick(\'' + a.id + '\')">' +
         '<td style="color:var(--text-primary);"><span style="display:inline-block;width:7px;height:7px;border-radius:1px;background:' + a.stripe + ';margin-right:6px;"></span>' + a.name + '</td>' +
         '<td>' + a.type + '</td><td>' + a.folder + '</td><td>' + a.size + '</td><td>' + a.mod + '</td></tr>'
@@ -1673,9 +1842,18 @@ function cbRenderContent() {
   }
 }
 
+const cbSplit = document.getElementById('cb-splitter'), cbDock = document.getElementById('cb-dock');
+cbSplit.addEventListener('mousedown', e => {
+  const y = e.clientY, h = cbDock.offsetHeight;
+  const move = m => { cbDock.style.height = Math.max(110, Math.min(window.innerHeight - 330, h + y - m.clientY)) + 'px'; drawEditCanvas(); };
+  window.addEventListener('mousemove', move);
+  window.addEventListener('mouseup', () => window.removeEventListener('mousemove', move), { once: true });
+});
+cbSplit.addEventListener('dblclick', () => { cbDock.style.height = ''; drawEditCanvas(); });
+
 // ===================== 3D VIEWPORT & TELEMETRY CANVASES =====================
 function setEditTool(name, btn) {
-  document.querySelectorAll('.tool-btn').forEach(b => b.classList.toggle('active', b.dataset.tool === name));
+  document.querySelectorAll('.tool-btn[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === name));
   document.getElementById('edit-tool-lbl').textContent = name;
   if (name === 'Raise' || name === 'Lower' || name === 'Smooth') drawEditCanvas();
 }
@@ -1833,29 +2011,182 @@ function toggleLiveWatch() {
 const bpCv = document.getElementById('bp-canvas'), bpWorld = document.getElementById('bp-world');
 function updateBpTransform() { bpWorld.style.transform = 'translate(' + bpX + 'px,' + bpY + 'px) scale(' + bpScale + ')'; document.getElementById('bp-zoom-lbl').textContent = Math.round(bpScale * 100) + '%'; }
 function bpZoomBy(f) { bpScale = Math.max(0.5, Math.min(1.8, bpScale * f)); updateBpTransform(); }
-function bpReset() { bpScale = 0.94; bpX = 14; bpY = 10; updateBpTransform(); }
-bpCv.addEventListener('mousedown', e => { if (e.target.closest('.bp-node') || e.target.closest('button') || e.target.closest('select')) return; bpPan = true; bpSX = e.clientX - bpX; bpSY = e.clientY - bpY; });
+function bpReset() {  // Fit: show every node
+  const right = Math.max(...BP.map(n => n.x + n.w)) + 24;
+  bpScale = Math.max(0.5, Math.min(1, bpCv.clientWidth / right));
+  bpX = 0; bpY = Math.max(10, (bpCv.clientHeight - 340 * bpScale) / 2);
+  updateBpTransform();
+}
+let bpDrag = null;
+bpCv.addEventListener('mousedown', e => {
+  if (e.button !== 0 || e.target.closest('button')) return;
+  const el = e.target.closest('.bp-node');
+  if (el) {
+    const n = BP.find(b => b.id === el.dataset.id);
+    bpDrag = { n, x: e.clientX, y: e.clientY, nx: n.x, ny: n.y };
+    selectNode(n);
+    return;
+  }
+  bpPan = true; bpSX = e.clientX - bpX; bpSY = e.clientY - bpY;
+});
+bpCv.addEventListener('dblclick', e => { const el = e.target.closest('.bp-node'); if (el && el.dataset.id === 'custom') openCodeModal(); });
+bpCv.addEventListener('contextmenu', e => { e.preventDefault(); openAddMenu(e); });
 bpCv.addEventListener('wheel', e => { e.preventDefault(); bpZoomBy(e.deltaY < 0 ? 1.06 : 0.94); }, { passive: false });
+window.addEventListener('mousemove', e => {
+  if (!bpDrag) return;
+  bpDrag.n.x = Math.round((bpDrag.nx + (e.clientX - bpDrag.x) / bpScale) / 16) * 16;
+  bpDrag.n.y = Math.round((bpDrag.ny + (e.clientY - bpDrag.y) / bpScale) / 16) * 16;
+  if (e.clientX !== bpDrag.x || e.clientY !== bpDrag.y) renderBp();
+});
 window.addEventListener('mousemove', e => { if (!bpPan) return; bpX = e.clientX - bpSX; bpY = e.clientY - bpSY; updateBpTransform(); });
-window.addEventListener('mouseup', () => { bpPan = false; });
+window.addEventListener('mouseup', () => { bpPan = false; bpDrag = null; });
 
 function bez(x1, y1, x2, y2, col, w) { const dx = Math.max(40, Math.abs(x2 - x1) * 0.5); return '<path d="M' + x1 + ',' + y1 + ' C' + (x1 + dx) + ',' + y1 + ' ' + (x2 - dx) + ',' + y2 + ' ' + x2 + ',' + y2 + '" stroke="' + col + '" stroke-width="' + (w || 2.2) + '" fill="none"/>'; }
-function drawBpWires() {
-  const ec = customFixed ? '#B082F0' : '#E55353', ew = customFixed ? 2.4 : 3.2;
-  let html = [bez(220,149,275,149,'#38B6CC',2.2), bez(385,149,410,139,'#52C290',2.2), bez(564,139,590,159,'#5C93E8',2.2), bez(672,159,742,174,'#52C290',2.2), bez(220,189,285,438,wingFrozen?'#5C768D':'#38B6CC',2), bez(435,438,485,438,wingFrozen?'#5C768D':'#5C93E8',2), bez(952,174,1052,154,ec,ew), bez(952,174,1052,176,ec,ew), bez(952,174,1052,198,'#B082F0',2), bez(952,174,1052,218,'#B082F0',2)].join('');
-  if (!customFixed) html += '<rect x="962" y="132" width="84" height="18" rx="3" fill="#E55353"/><text x="968" y="144" fill="#fff" font-size="9" font-family="monospace" font-weight="700">[64] vs [128]</text>';
-  document.getElementById('bp-wires').innerHTML = html;
+
+// What the robot offers, grouped by source. [label, size, chosen]
+const SIGNALS = [
+  { name: 'Goal', color: '#2EC486', open: true, items: [['Goal Direction', 3, true], ['Goal Distance', 1, true]] },
+  { name: 'RayFan_LiDAR', color: '#38B6CC', open: true, items: [['Reading', 16, true]] },
+  { name: 'Doppler_Radar', color: '#38B6CC', open: true, items: [['Reading', 16, true, '8, 2']] },
+  { name: 'Altimeter', color: '#38B6CC', open: true, items: [['Reading', 1, true]] },
+  { name: 'Fuselage', color: '#E6EAF0', open: false, items: [['Velocity', 3, true], ['Turn Rate', 3, false], ['Acceleration', 3, false], ['Gravity Direction', 3, false], ['Altitude', 2, false], ['In Contact', 1, false], ['Contact Force', 1, false]] }
+].concat(['Thruster', 'Elevator', 'Aileron_L', 'Aileron_R'].map(name => ({ name, color: '#EB824B', open: false, items: [['Current Force', 1, false]].concat(name === 'Thruster' ? [] : [['Position', 1, false], ['Speed', 1, false]]) })));
+const ENGINES = ['Thruster', 'Elevator', 'Aileron_L', 'Aileron_R'].map(name => ({ name, on: true, hold: 0 }));
+const CAT = { in: ['var(--node-in-hdr)', '#38B6CC'], core: ['var(--node-core-hdr)', '#5C93E8'], op: ['var(--node-act-hdr)', '#52C290'], cust: ['var(--node-cust-hdr)', '#B082F0'], eng: ['var(--node-eng-hdr)', '#EB824B'], frozen: ['#46596B', '#5C768D'] };
+const BP = [
+  { id: 'in', type: 'State &amp; Sensors', cat: 'in', x: 24, y: 80, w: 178 },
+  { id: 'concat', type: 'Concat', cat: 'op', x: 240, y: 88, w: 116 },
+  { id: 'linear1', type: 'Linear', cat: 'core', x: 380, y: 88, w: 116, out: 64 },
+  { id: 'tanh', type: 'Tanh', cat: 'op', x: 520, y: 88, w: 104 },
+  { id: 'custom', type: 'WaveCorrection', cat: 'cust', x: 662, y: 80, w: 182 },
+  { id: 'linear2', type: 'Linear', cat: 'core', x: 880, y: 88, w: 112, out: 4 },
+  { id: 'out', type: 'Engine Outputs', cat: 'eng', x: 1032, y: 80, w: 140 },
+  { id: 'wing1', type: 'WingPID_Net', cat: 'frozen', x: 250, y: 266, w: 150 },
+  { id: 'wing2', type: 'RollDamp_Layer', cat: 'frozen', x: 450, y: 266, w: 150 }
+];
+const BP_HOME = BP.map(n => [n.id, n.x, n.y]);
+let bpSel = null, bpNext = 1;
+const nodeTitle = n => n.type.replace('&amp;', '&');
+const inputSize = () => SIGNALS.flatMap(s => s.items).reduce((sum, i) => sum + (i[2] ? i[1] : 0), 0);
+function bpProblems() {
+  const list = [], engines = ENGINES.filter(e => e.on).length, l1 = BP.find(n => n.id === 'linear1').out, l2 = BP.find(n => n.id === 'linear2').out;
+  if (!customFixed) list.push(['custom', 'The code returns [32], but 64 values come in']);
+  else if (l1 !== 64) list.push(['custom', 'The code needs [64], not [' + l1 + ']']);
+  if (l2 !== engines) list.push(['out', 'Needs one value per engine: ' + engines + ', not ' + l2]);
+  return list;
 }
+const dot = (pin, color, extra) => '<span class="pin-dot' + (extra || '') + '" data-pin="' + pin + '" style="background:' + color + ';"></span>';
+function nodeHtml(n, problem) {
+  const [hdr, pin] = CAT[n.cat], c = problem ? 'var(--danger)' : pin, total = inputSize(), l1 = BP.find(b => b.id === 'linear1').out;
+  const io = (a, b) => '<div class="pin-row">' + dot(n.id + '.in', c) + '<span>[' + a + '] &gt; [' + b + ']</span>' + dot(n.id + '.out', pin) + '</div>';
+  let size = '', body = '';
+  if (n.id === 'in') {
+    // The dot at the end of the header is one output with every chosen signal.
+    size = '<span style="display:inline-flex;align-items:center;gap:6px;">[' + total + ']' + dot('in.all', pin, ' bp-all') + '</span>';
+    body = SIGNALS.flatMap(s => s.items.filter(i => i[2]).map(i => '<div class="pin-row out"><span>' + (s.name === 'Goal' ? i[0] : i[0] === 'Reading' ? s.name : s.name + ' ' + i[0]) + ' [' + (i[3] || i[1]) + ']</span>' + dot('in.' + s.name + '.' + i[0], pin) + '</div>')).join('');
+  } else if (n.id === 'out') {
+    const on = ENGINES.filter(e => e.on);
+    size = '<span>[' + on.length + ']</span>';
+    body = '<div class="pin-row in">' + dot('out.in', c) + '<span>in</span></div>' + on.map(e => '<div class="pin-row in"><span>' + e.name + ' [1]</span></div>').join('');
+  } else if (n.id === 'concat') body = io(total, total);
+  else if (n.id === 'linear1') body = io(total, n.out);
+  else if (n.id === 'tanh') body = io(l1, l1);
+  else if (n.id === 'linear2') body = io(problem || !customFixed ? '?' : 64, n.out);
+  else if (n.id === 'custom') { size = '<span class="chip chip-purple" style="background:#13161B;">CUSTOM</span>'; body = io(l1, problem ? '?' : 64) + '<button class="btn btn-sm" style="width:100%;margin-top:4px;" onclick="openCodeModal()">Edit Code</button>'; }
+  else if (n.id === 'wing1') { size = wingFrozen ? '<span class="chip">LOCK</span>' : ''; body = io(3, 32); }
+  else if (n.id === 'wing2') body = io(32, 32);
+  else body = io('?', n.out || '?');
+  return '<div class="bp-node' + (n === bpSel ? ' selected' : '') + (problem ? ' problem' : '') + (n.cat === 'frozen' && wingFrozen ? ' frozen' : '') + '" data-id="' + n.id + '" style="left:' + n.x + 'px;top:' + n.y + 'px;width:' + n.w + 'px;">' +
+    (problem ? '<span class="bp-mark">!</span>' : '') + '<div class="bp-node-hdr" style="background:' + hdr + ';"><span>' + n.type + '</span>' + size + '</div><div class="bp-node-body">' + body + '</div></div>';
+}
+function renderBp() {
+  const problems = bpProblems(), has = id => problems.some(p => p[0] === id);
+  document.getElementById('bp-nodes').innerHTML = BP.map(n => nodeHtml(n, has(n.id))).join('');
+  const pill = document.getElementById('bp-pill');
+  pill.style.display = problems.length ? '' : 'none';
+  pill.textContent = problems.length + (problems.length === 1 ? ' Problem' : ' Problems');
+  if (centerTab !== 'blueprint') return;
+  const box = bpWorld.getBoundingClientRect();
+  const at = pin => { const el = bpWorld.querySelector('[data-pin="' + pin + '"]'); if (!el) return null; const r = el.getBoundingClientRect(); return [(r.left + r.width / 2 - box.left) / bpScale, (r.top + r.height / 2 - box.top) / bpScale]; };
+  document.getElementById('bp-wires').innerHTML = [['in.all', 'concat.in', '#38B6CC'], ['concat.out', 'linear1.in', '#52C290'], ['linear1.out', 'tanh.in', '#5C93E8'], ['tanh.out', 'custom.in', '#52C290'], ['custom.out', 'linear2.in', '#B082F0'],
+    ['linear2.out', 'out.in', '#5C93E8'], ['in.Fuselage.Velocity', 'wing1.in', wingFrozen ? '#5C768D' : '#38B6CC'], ['wing1.out', 'wing2.in', wingFrozen ? '#5C768D' : '#5C93E8']].map(([from, to, color]) => {
+    const a = at(from), b = at(to);
+    return a && b ? bez(a[0], a[1], b[0], b[1], has(to.split('.')[0]) ? '#E55353' : color, 2.2) : '';
+  }).join('');
+}
+const drawBpWires = renderBp;
+function bpLayout() { BP_HOME.forEach(([id, x, y]) => Object.assign(BP.find(n => n.id === id), { x, y })); BP.filter(n => !BP_HOME.some(h => h[0] === n.id)).forEach((n, i) => Object.assign(n, { x: 24 + i * 140, y: 380 })); renderBp(); bpReset(); }
+function selectNode(n) { bpSel = n; inspTab = 'details'; renderBp(); renderTree(); renderInspector(); }
+
+function nodeInspector(n) {
+  const problem = bpProblems().find(p => p[0] === n.id), kind = n.type.replace(' ', '');
+  let html = problem ? '<div class="banner-err" style="margin:0 0 8px;">' + problem[1] + '</div>' : '';
+  if (n.id === 'in') return html + card('What the network reads', SIGNALS.map((s, i) =>
+    '<div class="cb-tree-item" onclick="SIGNALS[' + i + '].open = !SIGNALS[' + i + '].open; renderInspector()"><span class="cb-chev">' + (s.open ? '&#9660;' : '&#9654;') + '</span><span style="width:8px;height:6px;border-radius:1px;background:' + s.color + ';"></span><span>' + s.name + '</span><span class="cb-count">' + s.items.filter(x => x[2]).length + '</span></div>' +
+    (s.open ? '<div style="padding-left:21px;">' + s.items.map((x, j) => chkRow(x[0] + ' [' + (x[3] || x[1]) + ']', x[2], 'SIGNALS[' + i + '].items[' + j + '][2] = this.checked; renderBp(); renderInspector()')).join('') + '</div>' : '')).join(''));
+  if (n.id === 'out') return html + card('What the network controls', ENGINES.map((e, i) => {
+    const thruster = e.name === 'Thruster', top = thruster ? 100 : 25;
+    NUM_CHANGED['hold' + i] = v => { e.hold = v; };
+    return chkRow(e.name, e.on, 'ENGINES[' + i + '].on = this.checked; renderBp(); renderInspector()') + (e.on ? '' : '<div style="padding-left:12px;">' + numRow(thruster ? 'Fixed Power' : 'Stays At', e.hold, { min: -top, max: top, smin: -top, smax: top, unit: thruster ? '%' : 'deg', key: 'hold' + i }) + '</div>');
+  }).join(''));
+  const name = textRow('Name', n.id === 'custom' || n.cat === 'frozen' ? n.type : ''), whole = (label, v, max) => { NUM_CHANGED[n.id] = x => { n.out = x; renderBp(); }; return numRow(label, v, { min: 1, max, whole: true, key: n.id }); };
+  if (n.cat === 'frozen') return html + card('Group node', name + '<div class="hint">' + (wingFrozen ? 'Frozen: training does not change it' : 'Trainable') + '</div>');
+  if (n.id === 'custom') html += card('Custom', name + '<button class="btn btn-sm" style="width:100%;" onclick="openCodeModal()">Edit Code</button>');
+  else if (kind === 'Linear') html += card('Linear', name + whole('Outputs', n.out, 4096) + chkRow('Bias', true) + selRow('Starting Weights', ['xavier_uniform', 'kaiming_normal']));
+  else if (kind === 'GRU' || kind === 'LSTM') html += card(kind, name + whole('Memory Size', n.out, 4096));
+  else if (kind === 'HistoryStack') html += card(kind, name + numRow('Steps', 4, { min: 1, max: 64, whole: true }));
+  else if (kind === 'Split') html += card(kind, name + numRow('First Part', 1, { min: 1, max: 63, whole: true }));
+  else if (kind === 'Dropout') html += card(kind, name + numRow('Probability', 0.1, { min: 0, max: 0.9, smin: 0, smax: 0.9 }));
+  else if (NODE_LIST[2][1].some(i => i[0] === kind)) html += card('Activation', name + selRow('Function', NODE_LIST[2][1].map(i => i[0]), kind));
+  else if (kind === 'Add' || kind === 'Multiply') html += card('Math', name + selRow('Operation', ['Add', 'Multiply'], kind));
+  else html += card(kind, name);
+  return html + DELETE_BTN;
+}
+
+let bpAddAt = [600, 380];
+function openAddMenu(e) {
+  e.stopPropagation();
+  closeMenus();
+  const box = bpCv.getBoundingClientRect(), onCanvas = e.type === 'contextmenu', x = onCanvas ? e.clientX : e.currentTarget.getBoundingClientRect().left, y = onCanvas ? e.clientY : box.top + 4;
+  bpAddAt = onCanvas ? [(e.clientX - box.left - bpX) / bpScale, (e.clientY - box.top - bpY) / bpScale] : [520, 380];
+  const menu = document.getElementById('bp-add');
+  menu.style.left = Math.min(x, window.innerWidth - 360) + 'px';
+  menu.style.top = Math.min(y, window.innerHeight - 400) + 'px';
+  menu.classList.add('open');
+  const q = document.getElementById('bp-add-q');
+  q.value = '';
+  renderAddMenu();
+  q.focus();
+}
+function renderAddMenu() { document.getElementById('bp-add-list').innerHTML = addListHtml(document.getElementById('bp-add-q').value); }
+function addNode(type) {
+  const cat = ['LAYERS', 'MEMORY'].includes(NODE_LIST.find(g => g[1].some(i => i[0] === type))[0]) ? 'core' : 'op';
+  const n = { id: 'n' + bpNext++, type, cat, x: Math.round(bpAddAt[0] / 16) * 16, y: Math.round(bpAddAt[1] / 16) * 16, w: 116 };
+  if (['Linear', 'GRU', 'LSTM'].includes(type)) n.out = 64;
+  BP.push(n);
+  closeMenus();
+  selectNode(n);
+}
+document.getElementById('bp-add').addEventListener('click', e => { e.stopPropagation(); const item = e.target.closest('.add-item'); if (item) addNode(item.dataset.node); });
+document.getElementById('bp-add-q').addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeMenus();
+  const first = document.querySelector('#bp-add-list .add-item');
+  if (e.key === 'Enter' && first) addNode(first.dataset.node);
+});
 function toggleWingFreeze() {
   wingFrozen = !wingFrozen;
   document.getElementById('bp-wing-grp').className = 'bp-group ' + (wingFrozen ? 'frozen' : 'normal');
   document.getElementById('bp-wing-title').textContent = wingFrozen ? 'Wing Stabilizer [FROZEN]' : 'Wing Stabilizer [TRAINABLE]';
   document.getElementById('btn-wing-freeze').textContent = wingFrozen ? 'Unfreeze' : 'Freeze';
-  document.getElementById('wing-n1').classList.toggle('frozen', wingFrozen);
-  document.getElementById('wing-n2').classList.toggle('frozen', wingFrozen);
   drawBpWires();
 }
-function bpValidate() { toast(customFixed ? 'Graph Valid: All tensor shapes match' : 'Shape Error: [64] vs [128] in WaveCorrection'); }
+function bpValidate() {
+  const first = bpProblems()[0];
+  if (!first) { toast('No problems found'); return; }
+  const n = BP.find(b => b.id === first[0]);
+  selectNode(n);
+  toast(nodeTitle(n) + ': ' + first[1]);
+}
 function escHtml(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 function highlightPython(code) {
   return code.split('\n').map((line, idx) => {
@@ -1884,17 +2215,8 @@ function updateCodeBanner() {
 function applyCode() {
   customFixed = document.getElementById('code-input').value.indexOf('view(-1, 32)') === -1;
   updateCodeBanner();
-  const pill = document.getElementById('bp-pill');
-  if (customFixed) {
-    pill.className = 'chip chip-green'; pill.textContent = 'Graph Valid';
-    document.getElementById('custom-out-lbl').textContent = 'out [64]';
-    document.getElementById('custom-out-dot').style.background = '#B082F0';
-    toast('Graph Valid — shape mismatch resolved');
-  } else {
-    pill.className = 'chip chip-red'; pill.textContent = '1 Shape Error';
-    document.getElementById('custom-out-lbl').textContent = 'out [32]';
-    document.getElementById('custom-out-dot').style.background = '#E55353';
-  }
+  toast(customFixed ? 'No problems found' : 'The code returns the wrong size');
+  if (bpSel) renderInspector();
   drawBpWires();
 }
 
@@ -1951,6 +2273,7 @@ window.addEventListener('resize', () => {
 });
 
 updateTitleBar();
+document.getElementById('train-cards').innerHTML = trainerCard() + rewardCard();
 selectHierarchy('doppler');
 cbRender();
 drawEditCanvas();
