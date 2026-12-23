@@ -138,6 +138,35 @@ void ModalCard(
     const std::function<void()>& body,
     const std::function<void()>& footer = nullptr);
 
+// Vertical space between two items. Pass a tokens::Space value.
+void Gap(float height);
+
+// The strip across the top of a panel or window: fill and bottom line, over the full width. Place the
+// controls yourself with the returned area, then move the cursor to Below().
+struct BarArea {
+    ImVec2 min;
+    float width = 0, height = 0;
+    float Right() const noexcept { return min.x + width; }
+    float CenterY(float item_height) const noexcept;  // top of an item centered in the bar
+    ImVec2 Below() const noexcept { return ImVec2(min.x, min.y + height); }
+};
+BarArea DrawBar(float height, const ImVec4& fill = tokens::BgPanel);
+
+// ---- Menus. Fill all of them with MenuItem and ImGui::Separator. ----
+struct MenuItemProps {
+    const char* shortcut = nullptr;
+    bool selected = false;
+    bool disabled = false;
+};
+bool MenuItem(const char* label, const MenuItemProps& props = {});
+// Contents of a popup opened with ImGui::OpenPopup(id).
+void MenuPopup(const char* id, const std::function<void()>& items);
+// Right-click menu of the item drawn just before.
+void ContextMenu(const char* id, const std::function<void()>& items);
+// A button in the menu bar with its menu below. While one menu is open, hovering another switches to it,
+// unless `can_switch` is false.
+void MenuBarMenu(const char* label, const std::function<void()>& items, bool can_switch = true);
+
 // ============================================================================
 // 5. Inspector Property Rows & Form Inputs (lines 381-423, 1262-1294, 1482-1498)
 // ============================================================================
@@ -186,6 +215,9 @@ bool PropertyVec3(const char* id, std::string_view label, float* xyz, float spee
 bool PropertyString(const char* id, std::string_view label, std::string* value, float input_width = 150.0f);
 
 bool PropertyToggle(const char* id, std::string_view label, bool* value);
+
+// Text field without a label, for names and paths. A negative width leaves that much room on the right.
+bool TextField(const char* id, const char* placeholder, char* buffer, size_t buffer_size, float width);
 
 bool SearchInput(
     const char* id,
@@ -256,6 +288,22 @@ enum class SplitterEvent : uint8_t { None, Dragging, Done };
 SplitterEvent HorizontalSplitter(const char* id, float width, float* height, float min_height, float max_height, float default_height);
 
 void BlueprintPinDot(const ImVec4& pin_color, bool is_error = false);
+
+// A network node: coloured header with a title and size, and one row per pin or line of text.
+struct BlueprintNodeRow {
+    std::string text;
+    bool input = false, output = false;  // pin dots on the left and right edge
+};
+struct BlueprintNodeProps {
+    std::string_view title;
+    std::string_view size;                // right side of the header, such as "[64]"
+    NodeCategory category = NodeCategory::CoreLayers;
+    std::span<const BlueprintNodeRow> rows;
+    bool frame = true;                    // false when the canvas draws the body and border
+};
+// `on_pin` is called for every pin with the rectangle that should react to the mouse.
+void BlueprintNode(const BlueprintNodeProps& props,
+                   const std::function<void(size_t row, bool input, ImVec2 min, ImVec2 max)>& on_pin = nullptr);
 void ValidationBanner(bool is_valid, std::string_view message);
 void TrainLockBanner(std::string_view message, const std::function<void()>& right_actions = nullptr);
 

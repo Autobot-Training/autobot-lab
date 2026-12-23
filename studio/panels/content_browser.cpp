@@ -437,14 +437,14 @@ void ContentBrowser::RenderHeader(Editor& ed, const std::function<void()>& on_im
 
     ImGui::SetCursorScreenPos(ImVec2(p.x + 9 + MeasureText(TextVariant::Control, "Content Browser").x + 8, y));
     if (Button("+ Import...", {.variant = ButtonVariant::Primary, .size = ButtonSize::Sm, .tooltip = "Import a .glb, .gltf, .obj or .stl model into this project"}) && on_import) on_import();
-    ImGui::SameLine(0, 6);
+    ImGui::SameLine(0, tokens::SpaceSm);
     if (Button("Save All", {.size = ButtonSize::Sm})) ed.Save();
 
     const float grid_w = MeasureText(TextVariant::Control, "Grid").x + 16, list_w = MeasureText(TextVariant::Control, "List").x + 16;
     const auto variant = [](bool on) { return on ? ButtonVariant::Primary : ButtonVariant::Secondary; };
     ImGui::SetCursorScreenPos(ImVec2(p.x + w - grid_w - list_w - 12, y));
     if (Button("Grid", {.variant = variant(!list_view), .size = ButtonSize::Sm})) list_view = false;
-    ImGui::SameLine(0, 4);
+    ImGui::SameLine(0, tokens::SpaceXs);
     if (Button("List", {.variant = variant(list_view), .size = ButtonSize::Sm})) list_view = true;
     ImGui::SetCursorScreenPos(end);
 }
@@ -470,13 +470,8 @@ void ContentBrowser::RenderTree(const std::string& parent, int depth) {
 
 void ContentBrowser::RenderToolbar() {
     constexpr float kH = 24.0f, kGap = 5.0f;
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    const float w = ImGui::GetContentRegionAvail().x;
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + tokens::ContentToolbarHeight), ToImU32(tokens::BgPanel));
-    dl->AddLine(ImVec2(p.x, p.y + tokens::ContentToolbarHeight - 1), ImVec2(p.x + w, p.y + tokens::ContentToolbarHeight - 1), ToImU32(tokens::Border));
-
-    ImGui::SetCursorScreenPos(ImVec2(p.x + 8, p.y + (tokens::ContentToolbarHeight - 1 - kH) * 0.5f));
+    const BarArea bar = DrawBar(tokens::ContentToolbarHeight);
+    ImGui::SetCursorScreenPos(ImVec2(bar.min.x + tokens::SpaceMd, bar.CenterY(kH)));
     const auto nav = [&](const char* glyph, bool enabled, const char* tip) {
         const bool hit = Button(glyph, {.disabled = !enabled, .width = kH, .height = kH, .tooltip = tip});
         ImGui::SameLine(0, kGap);
@@ -496,7 +491,7 @@ void ContentBrowser::RenderToolbar() {
     float path_w = 14;
     for (const auto& s : parts) path_w += MeasureText(TextVariant::MonoValue, s).x + 16;
     const float rec_w = MeasureText(TextVariant::Control, "Recursive").x + 16;
-    const float right = p.x + w - 8;
+    const float right = bar.Right() - tokens::SpaceMd;
     const bool narrow = ImGui::GetCursorScreenPos().x + path_w + rec_w + 250 + kGap * 3 > right;
     const size_t shown = narrow ? 1 : parts.size();
     const int crumb = Breadcrumbs("##crumbs", std::span(parts).last(shown), kH);
@@ -516,15 +511,14 @@ void ContentBrowser::RenderToolbar() {
     const float room = right - left - kGap;
     const float filter_w = narrow ? std::clamp(room * 0.5f, 50.0f, 112.0f) : 112.0f;
     const float search_w = std::clamp(room - filter_w, 50.0f, 136.0f);
-    const float y = p.y + std::floor((tokens::ContentToolbarHeight - 1 - ImGui::GetFrameHeight()) * 0.5f);
-    ImGui::SetCursorScreenPos(ImVec2(std::max(left, right - filter_w - kGap - search_w), y));
+    ImGui::SetCursorScreenPos(ImVec2(std::max(left, right - filter_w - kGap - search_w), bar.CenterY(ImGui::GetFrameHeight())));
     SearchInput("##search", "Search assets...", search_, sizeof(search_), search_w);
     ImGui::SameLine(0, kGap);
     ImGui::PushFont(ResolveFont(TextVariant::MonoValue));
     ImGui::SetNextItemWidth(filter_w);
     ImGui::Combo("##type", &type_, kTypes.data(), static_cast<int>(kTypes.size()), static_cast<int>(kTypes.size()));
     ImGui::PopFont();
-    ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + tokens::ContentToolbarHeight));
+    ImGui::SetCursorScreenPos(bar.Below());
 }
 
 void ContentBrowser::RenderGrid(Editor& ed) {
@@ -560,7 +554,7 @@ void ContentBrowser::RenderList(Editor& ed) {
     ImGui::PushStyleColor(ImGuiCol_Header, tokens::TreeSelectedBg);
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, tokens::BgHover);
     ImGui::PushStyleColor(ImGuiCol_HeaderActive, tokens::BgHover);
-    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(8, 4));
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(tokens::SpaceMd, tokens::SpaceXs));
     ImGui::PushFont(ResolveFont(TextVariant::MonoValue));
     if (ImGui::BeginTable("##list", 5, ImGuiTableFlags_ScrollY | ImGuiTableFlags_Sortable | ImGuiTableFlags_BordersInnerH |
                                            ImGuiTableFlags_Resizable | ImGuiTableFlags_NoSavedSettings | ImGuiTableFlags_SizingStretchProp)) {
@@ -626,7 +620,7 @@ void ContentBrowser::Render(Editor& ed, const std::function<void()>& on_import) 
 
     RenderHeader(ed, on_import);
 
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(4, 4));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tokens::SpaceXs, tokens::SpaceXs));
     ImGui::PushStyleColor(ImGuiCol_ChildBg, tokens::BgInset);
     ImGui::BeginChild("##tree", ImVec2(tokens::ContentTreeWidth, 0), ImGuiChildFlags_AlwaysUseWindowPadding);
     RenderTree("", 0);
@@ -638,7 +632,7 @@ void ContentBrowser::Render(Editor& ed, const std::function<void()>& on_import) 
     ImGui::PushStyleColor(ImGuiCol_ChildBg, tokens::BgVoid);
     ImGui::BeginChild("##right", ImVec2(0, 0), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     RenderToolbar();
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 8));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tokens::SpaceMd, tokens::SpaceMd));
     // Keyed by folder and view, so each one starts scrolled to the top.
     ImGui::BeginChild((folder_ + (list_view ? "##list" : "##grid")).c_str(), ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding);
     ImGui::PopStyleVar();

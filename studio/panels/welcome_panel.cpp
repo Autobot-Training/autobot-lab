@@ -294,7 +294,7 @@ std::optional<core::ProjectData> WelcomePanel::Render(
 
         // Left Sidebar (.hub-sidebar, 220px, BgPanel #1B1F27 — fixed non-scrollable)
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ui::tokens::BgPanel);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 12.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ui::tokens::SpaceLg, ui::tokens::SpaceLg));
         if (ImGui::BeginChild("##HubSidebar",
                               ImVec2(ui::tokens::HubSidebarWidth, workspace_h),
                               ImGuiChildFlags_AlwaysUseWindowPadding,
@@ -321,12 +321,12 @@ std::optional<core::ProjectData> WelcomePanel::Render(
         // Right Main Hub Area (.hub-main, BgVoid #13161B, padding 18px 24px)
         const float main_w = std::max(120.0f, vp->Size.x - ui::tokens::HubSidebarWidth);
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ui::tokens::BgVoid);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24.0f, 18.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(ui::tokens::Space2Xl, ui::tokens::SpaceXl));
         if (ImGui::BeginChild("##HubMain", ImVec2(main_w, workspace_h),
                               ImGuiChildFlags_AlwaysUseWindowPadding)) {
             if (!banner_error_.empty()) {
                 ui::ValidationBanner(false, banner_error_);
-                ImGui::Dummy(ImVec2(0.0f, 8.0f));
+                ui::Gap(ui::tokens::SpaceMd);
             }
 
             switch (active_section_) {
@@ -364,30 +364,23 @@ std::optional<core::ProjectData> WelcomePanel::Render(
 }
 
 void WelcomePanel::RenderTopBar(std::string_view gpu_driver) {
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 p_min = ImGui::GetCursorScreenPos();
-    const float w = ImGui::GetContentRegionAvail().x;
-    const ImVec2 p_max(p_min.x + w, p_min.y + ui::tokens::MenuBarHeight);
-
-    dl->AddRectFilled(p_min, p_max, ui::ToImU32(ui::tokens::BgVoid));
-    dl->AddLine(ImVec2(p_min.x, p_max.y - 1.0f), ImVec2(p_max.x, p_max.y - 1.0f),
-                ui::ToImU32(ui::tokens::Border), 1.0f);
+    const ui::BarArea bar = ui::DrawBar(ui::tokens::MenuBarHeight, ui::tokens::BgVoid);
 
     // Brand icon + title + // version (vertically centered inside MenuBarHeight)
     const float logo_sz = 18.0f;
     const float title_h = ui::MeasureText(ui::TextVariant::HeadingSm, "AUTOBOT LAB").y;
     const float ver_h   = ui::MeasureText(ui::TextVariant::MonoValue, "//").y;
 
-    ImGui::SetCursorScreenPos(ImVec2(p_min.x + 12.0f, std::floor(p_min.y + (ui::tokens::MenuBarHeight - logo_sz) * 0.5f)));
+    ImGui::SetCursorScreenPos(ImVec2(bar.min.x + ui::tokens::SpaceLg, bar.CenterY(logo_sz)));
     ui::AppLogoIcon(logo_sz);
 
-    ImGui::SetCursorScreenPos(ImVec2(p_min.x + 12.0f + logo_sz + 8.0f,
-                                     std::floor(p_min.y + (ui::tokens::MenuBarHeight - title_h) * 0.5f)));
+    ImGui::SetCursorScreenPos(ImVec2(bar.min.x + ui::tokens::SpaceLg + logo_sz + 8.0f,
+                                     bar.CenterY(title_h)));
     ui::Text(ui::TextVariant::HeadingSm, "AUTOBOT LAB");
 
-    ImGui::SameLine(0.0f, 8.0f);
+    ImGui::SameLine(0.0f, ui::tokens::SpaceMd);
     ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x,
-                                     std::floor(p_min.y + (ui::tokens::MenuBarHeight - ver_h) * 0.5f)));
+                                     bar.CenterY(ver_h)));
     const std::string ver_tag = "// motor_agnostic_rl_v" + std::string(build_info_.version);
     ui::Text(ui::TextVariant::MonoValue, ui::TextTone::Secondary, ver_tag);
 
@@ -398,13 +391,13 @@ void WelcomePanel::RenderTopBar(std::string_view gpu_driver) {
     const ImVec2 r_sz = ui::MeasureText(ui::TextVariant::MonoValue, readout);
     const float pill_w = r_sz.x + 18.0f;
     const float pill_h = r_sz.y + 6.0f;
-    if (w > pill_w + 260.0f) {
-        ImGui::SetCursorScreenPos(ImVec2(p_max.x - pill_w - 10.0f,
-                                         std::floor(p_min.y + (ui::tokens::MenuBarHeight - pill_h) * 0.5f)));
+    if (bar.width > pill_w + 260.0f) {
+        ImGui::SetCursorScreenPos(ImVec2(bar.Right() - pill_w - 10.0f,
+                                         bar.CenterY(pill_h)));
         ui::HwReadoutPill(readout);
     }
 
-    ImGui::SetCursorScreenPos(ImVec2(p_min.x, p_max.y));
+    ImGui::SetCursorScreenPos(bar.Below());
 }
 
 void WelcomePanel::RenderSidebar(SDL_Window* window) {
@@ -427,9 +420,9 @@ void WelcomePanel::RenderSidebar(SDL_Window* window) {
 
     // Bottom Action Buttons (.hub-footer-btns { gap: 6px; padding-top: 10px } — lines 474, 1080-1084)
     const float btn_h = ui::MeasureText(ui::TextVariant::Control, "+ New Project").y + 10.0f;
-    constexpr float kBtnGap = 6.0f;
+    constexpr float kBtnGap = ui::tokens::SpaceSm;
     constexpr float kTopPad = 10.0f;
-    constexpr float kBottomPad = 12.0f;
+    constexpr float kBottomPad = ui::tokens::SpaceLg;
     const float footer_total_h = kTopPad + 3.0f * btn_h + 2.0f * kBtnGap + kBottomPad;
 
     const float sep_local_y = std::max(ImGui::GetCursorPosY() + 10.0f,
@@ -466,7 +459,7 @@ void WelcomePanel::RenderProjectsAndTemplatesMain(
     const ImVec2 top_start = ImGui::GetCursorScreenPos();
     ImGui::BeginGroup();
     ui::Text(ui::TextVariant::HeadingLg, "Recent Projects (1 Project = 1 Scene)");
-    ImGui::Dummy(ImVec2(0.0f, 2.0f));
+    ui::Gap(2.0f);
     ui::Text(ui::TextVariant::Label, ui::TextTone::Secondary,
              "Native C++20 libmujoco · CPU-First PyTorch PPO/SAC");
     ImGui::EndGroup();
@@ -483,17 +476,17 @@ void WelcomePanel::RenderProjectsAndTemplatesMain(
     if (avail_w > left_title_w + right_controls_w + 24.0f) {
         ImGui::SetCursorScreenPos(ImVec2(top_start.x + avail_w - right_controls_w, top_start.y + 4.0f));
     } else {
-        ImGui::Dummy(ImVec2(0.0f, 8.0f));
+        ui::Gap(ui::tokens::SpaceMd);
     }
 
     ui::SearchInput("##hub_search", "Search projects...", search_buf_.data(), search_buf_.size(), kSearchW);
-    ImGui::SameLine(0.0f, 8.0f);
+    ImGui::SameLine(0.0f, ui::tokens::SpaceMd);
     ui::FilterPills("hub_filter_pills", kFilters, &hub_filter_idx_);
 
-    ImGui::Dummy(ImVec2(0.0f, 14.0f));
+    ui::Gap(14.0f);
 
     // 2. 3-Column .proj-grid (lines 484-519, 1102-1189)
-    constexpr float kGridGap = 12.0f;
+    constexpr float kGridGap = ui::tokens::SpaceLg;
     const int cols = (avail_w >= 660.0f) ? 3 : ((avail_w >= 430.0f) ? 2 : 1);
     const float card_w = std::floor((avail_w - kGridGap * static_cast<float>(cols - 1)) / static_cast<float>(cols));
 
@@ -507,7 +500,7 @@ void WelcomePanel::RenderProjectsAndTemplatesMain(
         if (grid_slot % cols != 0) {
             ImGui::SameLine(0.0f, kGridGap);
         } else {
-            ImGui::Dummy(ImVec2(0.0f, kGridGap));
+            ui::Gap(kGridGap);
         }
     };
 
@@ -566,26 +559,22 @@ void WelcomePanel::RenderProjectsAndTemplatesMain(
 
         // Right-click context menu on each card (Open, Reveal in OS File Manager, Remove)
         const std::string popup_id = "recent_ctx_" + std::to_string(i);
-        if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
-            ImGui::OpenPopup(popup_id.c_str());
-        }
-        if (ImGui::BeginPopup(popup_id.c_str())) {
-            if (entry.exists_on_disk && ImGui::MenuItem("Open Project")) {
+        ui::ContextMenu(popup_id.c_str(), [&] {
+            if (entry.exists_on_disk && ui::MenuItem("Open Project")) {
                 TryOpenProjectDirectory(entry.project_dir, entry.is_imported, out_opened);
             }
-            if (entry.exists_on_disk && ImGui::MenuItem("Rename")) {
+            if (entry.exists_on_disk && ui::MenuItem("Rename")) {
                 OpenRenameModal(entry);
             }
-            if (ImGui::MenuItem("Reveal in Finder / Explorer")) {
+            if (ui::MenuItem("Reveal in Finder / Explorer")) {
                 const std::string url = "file://" + entry.project_dir;
                 SDL_OpenURL(url.c_str());
             }
             ImGui::Separator();
-            if (ImGui::MenuItem("Remove from Recent")) {
+            if (ui::MenuItem("Remove from Recent")) {
                 pending_remove_dir = entry.project_dir;
             }
-            ImGui::EndPopup();
-        }
+        });
 
         advance_grid_slot();
     }
@@ -619,7 +608,7 @@ void WelcomePanel::RenderProjectsAndTemplatesMain(
         config_.RemoveRecentProject(pending_remove_dir);
     }
 
-    ImGui::Dummy(ImVec2(0.0f, 20.0f));
+    ui::Gap(20.0f);
 
     // 3. Starter Templates Section (.tpl-grid — lines 1191-1196)
     if (scroll_to_templates_) {
@@ -628,7 +617,7 @@ void WelcomePanel::RenderProjectsAndTemplatesMain(
     }
 
     ui::Text(ui::TextVariant::CardTitle, "Starter Templates");
-    ImGui::Dummy(ImVec2(0.0f, 8.0f));
+    ui::Gap(ui::tokens::SpaceMd);
 
     struct StarterTplSpec {
         const char* id;
@@ -655,7 +644,7 @@ void WelcomePanel::RenderProjectsAndTemplatesMain(
         if (t > 0 && static_cast<int>(t) % cols != 0) {
             ImGui::SameLine(0.0f, kGridGap);
         } else if (t > 0) {
-            ImGui::Dummy(ImVec2(0.0f, kGridGap));
+            ui::Gap(kGridGap);
         }
 
         if (ui::TemplateCard(
@@ -667,15 +656,15 @@ void WelcomePanel::RenderProjectsAndTemplatesMain(
         }
     }
 
-    ImGui::Dummy(ImVec2(0.0f, 16.0f));
+    ui::Gap(16.0f);
 }
 
 void WelcomePanel::RenderSettingsMain(SDL_Window* window, std::string_view gpu_driver) {
     ui::Text(ui::TextVariant::HeadingLg, "Global Software, Packages & Workspace");
-    ImGui::Dummy(ImVec2(0.0f, 3.0f));
+    ui::Gap(3.0f);
     ui::Text(ui::TextVariant::Label, ui::TextTone::Secondary,
              "Manage Python RL dependencies, native physics/GPU runtime status, and default project directories.");
-    ImGui::Dummy(ImVec2(0.0f, 14.0f));
+    ui::Gap(14.0f);
 
     // Card 1: Python & RL Packages
     const auto& py = config_.PythonStatus();
@@ -686,44 +675,43 @@ void WelcomePanel::RenderSettingsMain(SDL_Window* window, std::string_view gpu_d
         } else {
             ui::Chip("Python 3: Missing", ui::ChipTone::Red);
         }
-        ImGui::SameLine(0.0f, 6.0f);
+        ImGui::SameLine(0.0f, ui::tokens::SpaceSm);
         ui::Chip(py.torch_found ? "torch: Ready" : "torch: Missing",
                  py.torch_found ? ui::ChipTone::Green : ui::ChipTone::Amber);
-        ImGui::SameLine(0.0f, 6.0f);
+        ImGui::SameLine(0.0f, ui::tokens::SpaceSm);
         ui::Chip(py.numpy_found ? "numpy: Ready" : "numpy: Missing",
                  py.numpy_found ? ui::ChipTone::Green : ui::ChipTone::Amber);
-        ImGui::SameLine(0.0f, 6.0f);
+        ImGui::SameLine(0.0f, ui::tokens::SpaceSm);
         ui::Chip(py.onnx_found ? "onnx: Ready" : "onnx: Optional",
                  py.onnx_found ? ui::ChipTone::Teal : ui::ChipTone::Neutral);
 
-        ImGui::Dummy(ImVec2(0.0f, 8.0f));
+        ui::Gap(ui::tokens::SpaceMd);
         ui::PropertyValue(
             "Active Interpreter",
             py.executable_path.empty() ? "(not detected)" : py.executable_path);
 
         if (!py.torch_found || !py.numpy_found) {
-            ImGui::Dummy(ImVec2(0.0f, 4.0f));
+            ui::Gap(ui::tokens::SpaceXs);
             ui::PropertyValue(
                 "Install Required Packages",
                 "pip install torch numpy onnx",
                 ui::tokens::Warning);
         }
 
-        ImGui::Dummy(ImVec2(0.0f, 8.0f));
+        ui::Gap(ui::tokens::SpaceMd);
         ui::Text(ui::TextVariant::Label, "Custom Python / Virtualenv Executable (optional)");
-        ImGui::Dummy(ImVec2(0.0f, 4.0f));
-        ui::SearchInput("##custom_py_path", "/path/to/.venv/bin/python3",
-                        custom_python_buf_.data(), custom_python_buf_.size(), 360.0f);
-        ImGui::SameLine(0.0f, 6.0f);
+        ui::Gap(ui::tokens::SpaceXs);
+        ui::TextField("##custom_py_path", "/path/to/.venv/bin/python3", custom_python_buf_.data(), custom_python_buf_.size(), 360.0f);
+        ImGui::SameLine(0.0f, ui::tokens::SpaceSm);
         if (ui::Button("Browse...##py", {.size = ui::ButtonSize::Sm})) {
             TriggerNativeFileDialog(window, DialogKind::ChoosePythonExecutable, false);
         }
-        ImGui::SameLine(0.0f, 6.0f);
+        ImGui::SameLine(0.0f, ui::tokens::SpaceSm);
         if (ui::Button("Apply & Scan", {.variant = ui::ButtonVariant::Primary, .size = ui::ButtonSize::Sm})) {
             config_.SetCustomPythonPath(custom_python_buf_.data());
             toast_.Show("Scanned Python packages");
         }
-        ImGui::SameLine(0.0f, 6.0f);
+        ImGui::SameLine(0.0f, ui::tokens::SpaceSm);
         if (ui::Button("Auto-Detect", {.size = ui::ButtonSize::Sm})) {
             CopyStringToBuffer("", custom_python_buf_);
             config_.SetCustomPythonPath("");
@@ -731,44 +719,43 @@ void WelcomePanel::RenderSettingsMain(SDL_Window* window, std::string_view gpu_d
         }
     });
 
-    ImGui::Dummy(ImVec2(0.0f, 10.0f));
+    ui::Gap(10.0f);
 
     // Card 2: Native Physics & Graphics Runtime
     ui::CardBox("hub_toolchain_card", "Native Engine & Compute Toolchain", [&] {
         ui::PropertyValue("Physics Core", "Native C++20 libmujoco (Headless Multi-Threaded)", ui::tokens::TextPrimary);
-        ImGui::Dummy(ImVec2(0.0f, 4.0f));
+        ui::Gap(ui::tokens::SpaceXs);
         ui::PropertyValue("Graphics RHI (SDL3 GPU)", std::string(gpu_driver), ui::tokens::Success);
-        ImGui::Dummy(ImVec2(0.0f, 4.0f));
+        ui::Gap(ui::tokens::SpaceXs);
         ui::PropertyValue(
             "Host CPU Parallelism",
             std::to_string(build_info_.logical_cpu_cores) + " Logical Cores (" +
                 std::to_string(build_info_.recommended_instances) + " Default Training Forks)",
             ui::tokens::AccentHover);
-        ImGui::Dummy(ImVec2(0.0f, 4.0f));
+        ui::Gap(ui::tokens::SpaceXs);
         ui::PropertyValue("Portable Archive Format", ".alab (miniz single-file package)");
     });
 
-    ImGui::Dummy(ImVec2(0.0f, 10.0f));
+    ui::Gap(10.0f);
 
     // Card 3: Workspace & Storage Paths
     ui::CardBox("hub_workspace_card", "Workspace & Storage Paths", [&] {
         ui::Text(ui::TextVariant::Label, "Default Projects Directory");
-        ImGui::Dummy(ImVec2(0.0f, 4.0f));
-        ui::SearchInput("##default_proj_dir", "~/AutobotLabProjects",
-                        default_projects_buf_.data(), default_projects_buf_.size(), 360.0f);
-        ImGui::SameLine(0.0f, 6.0f);
+        ui::Gap(ui::tokens::SpaceXs);
+        ui::TextField("##default_proj_dir", "~/AutobotLabProjects", default_projects_buf_.data(), default_projects_buf_.size(), 360.0f);
+        ImGui::SameLine(0.0f, ui::tokens::SpaceSm);
         if (ui::Button("Browse...##projdir", {.size = ui::ButtonSize::Sm})) {
             TriggerNativeFolderDialog(window, DialogKind::ChooseDefaultProjectsDir, default_projects_buf_.data());
         }
-        ImGui::SameLine(0.0f, 6.0f);
+        ImGui::SameLine(0.0f, ui::tokens::SpaceSm);
         if (ui::Button("Save Path", {.variant = ui::ButtonVariant::Primary, .size = ui::ButtonSize::Sm})) {
             config_.SetDefaultProjectsDir(default_projects_buf_.data());
             toast_.Show("Saved default projects directory");
         }
 
-        ImGui::Dummy(ImVec2(0.0f, 8.0f));
+        ui::Gap(ui::tokens::SpaceMd);
         ui::PropertyValue("Recent Projects Index", config_.ConfigFilePath().string());
-        ImGui::Dummy(ImVec2(0.0f, 6.0f));
+        ui::Gap(ui::tokens::SpaceSm);
         if (ui::Button("Prune Missing Recent Projects", {.size = ui::ButtonSize::Sm})) {
             const size_t removed = config_.PruneMissingRecentProjects();
             toast_.Show("Removed " + std::to_string(removed) + " missing project entries");
@@ -778,10 +765,10 @@ void WelcomePanel::RenderSettingsMain(SDL_Window* window, std::string_view gpu_d
 
 void WelcomePanel::RenderDocsMain() {
     ui::Text(ui::TextVariant::HeadingLg, "Architecture & Design Specifications");
-    ImGui::Dummy(ImVec2(0.0f, 2.0f));
+    ui::Gap(2.0f);
     ui::Text(ui::TextVariant::Label, ui::TextTone::Secondary,
              "Local specification files governing the native C++20 physics core, UI design system, and PyTorch RL trainer.");
-    ImGui::Dummy(ImVec2(0.0f, 14.0f));
+    ui::Gap(14.0f);
 
     const float avail_w = ImGui::GetContentRegionAvail().x;
     struct DocItem {
@@ -818,7 +805,7 @@ void WelcomePanel::RenderDocsMain() {
             }
             toast_.Show(std::string("Opened ") + d.rel_path);
         }
-        ImGui::Dummy(ImVec2(0.0f, 10.0f));
+        ui::Gap(10.0f);
     }
 }
 
@@ -836,19 +823,17 @@ void WelcomePanel::RenderNewProjectModal(
         540.0f,
         [&] {
             ui::Text(ui::TextVariant::CardTitle, "1. Project Identity & Folder");
-            ImGui::Dummy(ImVec2(0.0f, 6.0f));
+            ui::Gap(ui::tokens::SpaceSm);
 
             ui::Text(ui::TextVariant::Label, "Project Name");
-            ImGui::Dummy(ImVec2(0.0f, 3.0f));
-            ui::SearchInput("##new_proj_name", "RC_Plane_Forest_A_to_B",
-                            new_project_name_.data(), new_project_name_.size(), -1.0f);
+            ui::Gap(3.0f);
+            ui::TextField("##new_proj_name", "RC_Plane_Forest_A_to_B", new_project_name_.data(), new_project_name_.size(), -1.0f);
 
-            ImGui::Dummy(ImVec2(0.0f, 8.0f));
+            ui::Gap(ui::tokens::SpaceMd);
             ui::Text(ui::TextVariant::Label, "Parent Directory");
-            ImGui::Dummy(ImVec2(0.0f, 3.0f));
-            ui::SearchInput("##new_proj_parent", "~/AutobotLabProjects",
-                            new_project_parent_.data(), new_project_parent_.size(), 412.0f);
-            ImGui::SameLine(0.0f, 6.0f);
+            ui::Gap(3.0f);
+            ui::TextField("##new_proj_parent", "~/AutobotLabProjects", new_project_parent_.data(), new_project_parent_.size(), 412.0f);
+            ImGui::SameLine(0.0f, ui::tokens::SpaceSm);
             if (ui::Button("Browse...##modal_dir", {.size = ui::ButtonSize::Sm, .width = 88.0f})) {
                 TriggerNativeFolderDialog(window, DialogKind::ChooseNewProjectParentDir, new_project_parent_.data());
             }
@@ -856,12 +841,12 @@ void WelcomePanel::RenderNewProjectModal(
             const std::string slug = SanitizeProjectFolderSlug(new_project_name_.data());
             const std::filesystem::path target_dir =
                 std::filesystem::path(new_project_parent_.data()) / (slug.empty() ? "Untitled_Bot" : slug);
-            ImGui::Dummy(ImVec2(0.0f, 4.0f));
+            ui::Gap(ui::tokens::SpaceXs);
             ui::KeyValueReadout("Target:", target_dir.string(), ui::tokens::NodeInputsPin);
 
-            ImGui::Dummy(ImVec2(0.0f, 12.0f));
+            ui::Gap(ui::tokens::SpaceLg);
             ui::Text(ui::TextVariant::CardTitle, "2. Starter Template");
-            ImGui::Dummy(ImVec2(0.0f, 6.0f));
+            ui::Gap(ui::tokens::SpaceSm);
 
             static constexpr std::array<std::string_view, 3> kTplTabs = {
                 "Aerial RC Flight",
@@ -871,7 +856,7 @@ void WelcomePanel::RenderNewProjectModal(
             ui::FilterPills("modal_tpl_pills", kTplTabs, &new_template_idx_);
 
             if (!modal_error_.empty()) {
-                ImGui::Dummy(ImVec2(0.0f, 8.0f));
+                ui::Gap(ui::tokens::SpaceMd);
                 ui::ValidationBanner(false, modal_error_);
             }
         },
@@ -889,7 +874,7 @@ void WelcomePanel::RenderNewProjectModal(
                 modal_error_.clear();
                 ImGui::CloseCurrentPopup();
             }
-            ImGui::SameLine(0.0f, 8.0f);
+            ImGui::SameLine(0.0f, ui::tokens::SpaceMd);
 
             if (ui::Button("Create Project", {.variant = ui::ButtonVariant::Primary, .width = 116.0f})) {
                 const std::string slug = SanitizeProjectFolderSlug(new_project_name_.data());
@@ -947,13 +932,13 @@ void WelcomePanel::RenderRenameModal() {
                 apply = ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
             }
             if (!rename_error_.empty()) {
-                ImGui::Dummy(ImVec2(0.0f, 8.0f));
+                ui::Gap(ui::tokens::SpaceMd);
                 ui::ValidationBanner(false, rename_error_);
             }
         },
         [&] {
             apply |= ui::Button("Rename", {.variant = ui::ButtonVariant::Primary, .width = 84.0f});
-            ImGui::SameLine(0.0f, 8.0f);
+            ImGui::SameLine(0.0f, ui::tokens::SpaceMd);
             if (ui::Button("Cancel", {.width = 84.0f})) {
                 rename_open_ = false;
                 ImGui::CloseCurrentPopup();

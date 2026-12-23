@@ -90,6 +90,7 @@ Matches the `:root` variables of both design files. `BgProto` is only used by th
   * Heights: title bar `28px` | menu bar `38px` | status bar `24px` | `.panel-hdr`: `27px` | `.dock-tab`: `25px` | `.modal-hdr`: `35px` | `.train-banner`: `30px` | `.bp-bar`: `34px`
   * Widths: `.hub-sidebar`: `220px` | `.hierarchy`: `225px` | `.inspector`: `290px` | `.train-left`: `256px` | `.train-right`: `292px`
   * `.cb-dock`: `200px` H (`.cb-tree`: `168px` W, `.cb-toolbar`: `30px` H, `.cb-tile`: `112px` min W) | `.mini-bp`: `142px` H | `.scrubber`: `138px` H (`.scrub-track`: `24px` H) | `.tool-btn`: `28x26`
+* **Spacing:** use `SpaceXs` 4, `SpaceSm` 6, `SpaceMd` 8, `SpaceLg` 12, `SpaceXl` 18 and `Space2Xl` 24 for padding and gaps, and `ui::Gap(...)` for vertical space. Older layouts still have a few values between these; do not add more.
 * **The app is deliberately a little larger** to suit its enlarged fonts (for example menu bar `40px`, panel header `31px`, Content Browser `220px`). `studio/ui/tokens.h` holds the real values; do not shrink them to match the HTML.
 
 ---
@@ -113,8 +114,11 @@ All Studio views assemble exclusively from these tested building blocks:
    * `ui::CardBox(id, uppercase_title, children_fn)` — `#13161B` `.card-box` with `10px` uppercase `.card-title`.
    * `ui::DashedActionCard(id, size, icon, icon_col, title, subtitle)` — `.proj-dashed` dashed border card.
    * `ui::ModalCard(id, title, &open, width, body_fn, footer_fn)` — `.modal-card`.
+   * `ui::DrawBar(height, fill)` — the strip across the top of a panel or window. Returns its area to place the controls in.
+   * **Menus:** `ui::MenuBarMenu` (menu bar), `ui::ContextMenu` (right-click on the item before it) and `ui::MenuPopup` (opened by hand), all filled with `ui::MenuItem`. Do not call `ImGui::BeginPopup` or `ImGui::MenuItem` in panels.
 5. **Inspector Property Rows & Inputs:**
    * `ui::PropertySliderFloat` / `ui::PropertySliderInt` — 3-column `.row` (`.lbl` + slim `4px` slider with `11x11` accent thumb + right-aligned mono `.val`).
+   * `ui::TextField` — text without a label, for names and paths. `ui::SearchInput` is only for searching.
    * `ui::PropertyInputText`, `ui::PropertySelect`, `ui::PropertyValue` — Mono `.input`/`select`/read-only `.row` controls.
 6. **Navigation, Hierarchy, Assets, Blueprint & Scrubber Primitives:**
    * `ui::HubNavItem(label, active)` — `.hub-nav` with `3px` left accent bar.
@@ -126,6 +130,7 @@ All Studio views assemble exclusively from these tested building blocks:
      * Icons take their colour from the design tokens and are sharp up to `ui::kIconSize` (26 px).
      * The viewport tools (`M`, `R`, `S`...) and arrow buttons still use letters and should move to Tabler later. The icons in the design HTML files are older and no longer followed.
    * `ui::HorizontalSplitter(...)` — drag bar that resizes a bottom panel; double-click restores the default height. Not in the design files.
+   * `ui::BlueprintNode(props, on_pin)` — `.bp-node` with coloured header and pin rows. It knows nothing about the canvas library, so the Preview mini-blueprint can use it too.
    * `ui::BlueprintPinDot(pin_color, is_error)` & `ui::ValidationBanner(is_ok, message)` — `9x9` `.pin-dot` and `.banner-err` / `.banner-ok`.
    * `ui::TrainLockBanner(...)`, `ui::ScrubberTrack(...)`, `ui::StatusBar(...)`, and `ui::ToastManager`.
 

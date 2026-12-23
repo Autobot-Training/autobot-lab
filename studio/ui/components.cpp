@@ -59,7 +59,7 @@ ResolvedButtonPalette ResolveButtonPalette(
                 p.fill_bottom = flat;
                 p.border = interactive_hover ? tokens::Accent : tokens::AccentBorder;
             }
-            p.text = ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
+            p.text = tokens::TextOnColor;
             p.enable_text_shadow = !disabled;
             break;
 
@@ -602,7 +602,7 @@ bool ToolButton(const char* id, const char* short_glyph, bool active, const char
         const ImVec2 p_min = ImGui::GetItemRectMin();
         const ImVec2 p_max = ImGui::GetItemRectMax();
         const ImVec2 g_sz = MeasureText(TextVariant::Control, short_glyph);
-        const ImVec4 g_col = active ? ImVec4(1.0f, 1.0f, 1.0f, 1.0f) : tokens::TextSecondary;
+        const ImVec4 g_col = active ? tokens::TextOnColor : tokens::TextSecondary;
         DrawTextShadowed(
             ImGui::GetWindowDrawList(),
             TextVariant::Control,
@@ -1495,20 +1495,67 @@ bool PropertyToggle(const char* id, std::string_view label, bool* value) {
     return changed;
 }
 
+bool TextField(const char* id, const char* placeholder, char* buffer, size_t buffer_size, float width) {
+    ImFont* mono = ResolveFont(TextVariant::MonoValue);
+    if (mono) ImGui::PushFont(mono);
+    if (width != 0.0f) ImGui::SetNextItemWidth(width);
+    const bool changed = ImGui::InputTextWithHint(id, placeholder ? placeholder : "", buffer, buffer_size);
+    if (mono) ImGui::PopFont();
+    return changed;
+}
+
+void Gap(float height) { ImGui::Dummy(ImVec2(0.0f, height)); }
+
+float BarArea::CenterY(float item_height) const noexcept { return std::floor(min.y + (height - item_height) * 0.5f); }
+
+BarArea DrawBar(float height, const ImVec4& fill) {
+    const BarArea bar{ImGui::GetCursorScreenPos(), ImGui::GetContentRegionAvail().x, height};
+    const ImVec2 max(bar.Right(), bar.min.y + height);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(bar.min, max, ToImU32(fill));
+    dl->AddLine(ImVec2(bar.min.x, max.y - 1), ImVec2(max.x, max.y - 1), ToImU32(tokens::Border));
+    return bar;
+}
+
+bool MenuItem(const char* label, const MenuItemProps& props) {
+    return ImGui::MenuItem(label, props.shortcut, props.selected, !props.disabled);
+}
+
+void MenuPopup(const char* id, const std::function<void()>& items) {
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tokens::SpaceSm, tokens::SpaceSm));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(tokens::SpaceMd, tokens::SpaceSm));
+    if (ImGui::BeginPopup(id)) {
+        items();
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar(2);
+}
+
+void ContextMenu(const char* id, const std::function<void()>& items) {
+    ImGui::OpenPopupOnItemClick(id, ImGuiPopupFlags_MouseButtonRight);
+    MenuPopup(id, items);
+}
+
+void MenuBarMenu(const char* label, const std::function<void()>& items, bool can_switch) {
+    const std::string popup = std::string("##menu_") + label;
+    const bool clicked = Button(label, {.variant = ButtonVariant::Ghost, .size = ButtonSize::Sm});
+    const ImVec2 below(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + 2);
+    const bool any_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+    if (clicked || (can_switch && any_open && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup) &&
+                    !ImGui::IsPopupOpen(popup.c_str()))) {
+        ImGui::OpenPopup(popup.c_str());
+    }
+    ImGui::SetNextWindowPos(below);
+    MenuPopup(popup.c_str(), items);
+}
+
 bool SearchInput(
     const char* id,
     const char* placeholder,
     char* buffer,
     size_t buffer_size,
     float width) {
-    ImFont* mono = ResolveFont(TextVariant::MonoValue);
-    if (mono) ImGui::PushFont(mono);
-    if (width != 0.0f) {
-        ImGui::SetNextItemWidth(width);
-    }
-    const bool changed = ImGui::InputTextWithHint(id, placeholder ? placeholder : "", buffer, buffer_size);
-    if (mono) ImGui::PopFont();
-    return changed;
+    return TextField(id, placeholder, buffer, buffer_size, width);
 }
 
 // ============================================================================
@@ -1851,6 +1898,44 @@ void BlueprintPinDot(const ImVec4& pin_color, bool is_error) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddCircleFilled(center, d * 0.5f, ToImU32(is_error ? tokens::Danger : pin_color), 16);
     dl->AddCircle(center, d * 0.5f, ToImU32(tokens::BgVoid), 16, 1.5f);
+}
+
+void BlueprintNode(const BlueprintNodeProps& props,
+                   const std::function<void(size_t row, bool input, ImVec2 min, ImVec2 max)>& on_pin) {
+    constexpr float kHeaderH = tokens::NodeHeaderHeight, kRowH = 19.0f, kPad = 9.0f, kDotSpace = 15.0f, kMinW = 110.0f;
+    const NodeCategoryColors colors = GetNodeCategoryColors(props.category);
+    const ImVec2 title = MeasureText(TextVariant::Control, props.title), size = MeasureText(TextVariant::MonoChip, props.size);
+    float w = std::max(kMinW, title.x + size.x + kPad * 2 + 14);
+    for (const auto& row : props.rows) w = std::max(w, MeasureText(TextVariant::MonoChip, row.text).x + (kPad + kDotSpace) * 2);
+    w = std::ceil(w);
+    const float h = kHeaderH + 10 + kRowH * static_cast<float>(props.rows.size());
+
+    const ImVec2 at = ImGui::GetCursorScreenPos(), end(at.x + w, at.y + h);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (props.frame) dl->AddRectFilled(at, end, ToImU32(tokens::BgPanel), tokens::RadiusMd);
+    dl->AddRectFilled(at, ImVec2(end.x, at.y + kHeaderH), ToImU32(colors.header), tokens::RadiusSm, ImDrawFlags_RoundCornersTop);
+    if (props.frame) dl->AddRect(at, end, ToImU32(tokens::Border), tokens::RadiusMd);
+    DrawTextShadowed(dl, TextVariant::Control, ImVec2(at.x + kPad, std::floor(at.y + (kHeaderH - title.y) * 0.5f)),
+                     tokens::TextOnColor, props.title, false);
+    DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(end.x - kPad - size.x, std::floor(at.y + (kHeaderH - size.y) * 0.5f)),
+                     tokens::TextOnColor, props.size, false);
+
+    for (size_t i = 0; i < props.rows.size(); ++i) {
+        const auto& row = props.rows[i];
+        const float y = at.y + kHeaderH + 5 + kRowH * static_cast<float>(i), mid = y + kRowH * 0.5f;
+        const ImVec2 text = MeasureText(TextVariant::MonoChip, row.text);
+        const float x = row.output && !row.input ? end.x - kPad - kDotSpace - text.x : at.x + kPad + (row.input ? kDotSpace : 0);
+        DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(std::floor(x), std::floor(mid - text.y * 0.5f)), tokens::TextPrimary, row.text, false);
+        const auto pin = [&](bool input, float cx) {
+            ImGui::SetCursorScreenPos(ImVec2(cx - tokens::PinDotDiameter * 0.5f, mid - tokens::PinDotDiameter * 0.5f));
+            BlueprintPinDot(colors.pin);
+            if (on_pin) on_pin(i, input, ImVec2(cx - kRowH * 0.5f, y), ImVec2(cx + kRowH * 0.5f, y + kRowH));
+        };
+        if (row.input) pin(true, at.x + kPad + 3);
+        if (row.output) pin(false, end.x - kPad - 3);
+    }
+    ImGui::SetCursorScreenPos(at);
+    ImGui::Dummy(ImVec2(w, h));
 }
 
 void ValidationBanner(bool is_valid, std::string_view message) {

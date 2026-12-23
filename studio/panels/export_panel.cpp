@@ -95,7 +95,7 @@ bool ReuseRow(const char* id, const char* title, std::initializer_list<const cha
         clicked = Button("Browse", {.size = ButtonSize::Sm});
         bool first = true;
         for (const char* chip : chips) {
-            if (!first) ImGui::SameLine(0, 4);
+            if (!first) ImGui::SameLine(0, tokens::SpaceXs);
             first = false;
             Chip(chip, tone);
         }
@@ -111,7 +111,7 @@ void RenderExportModal(Editor& ed, bool* open, const ExportActions& actions) {
     const bool dirty = ed.Dirty();
     ModalCard("##export_modal", "Project Package, Export & Reuse", open, kModalWidth,
         [&] {
-            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 7));
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(tokens::SpaceMd, 7));
             SectionTitle("1. Self-Contained Project Folder");
             FolderTree(ed);
             if (Button("Save Project", {.variant = ButtonVariant::Primary, .size = ButtonSize::Sm})) ed.Save();
@@ -121,7 +121,7 @@ void RenderExportModal(Editor& ed, bool* open, const ExportActions& actions) {
                 ed.toast.Show(std::string("Could not open folder: ") + SDL_GetError(), 5.0f);
             }
 
-            ImGui::Dummy(ImVec2(0, 3));
+            Gap(3);
             SectionTitle("2. Export");
             const float third = (ImGui::GetContentRegionAvail().x - 16) / 3;
             if (ExportCard("##alab", "Studio Package", "Whole project in one file.", "Export .alab",
@@ -135,7 +135,7 @@ void RenderExportModal(Editor& ed, bool* open, const ExportActions& actions) {
             ExportCard("##brain", "Standalone Brain", "", "Export Brain", third,
                        ButtonVariant::Secondary, "Needs training (Step 17).");
 
-            ImGui::Dummy(ImVec2(0, 3));
+            Gap(3);
             SectionTitle("3. Reuse From Another Project");
             if (ReuseRow("env", "Import Environment from Project...", {"Terrain", "Obstacles", "Wind", "Triggers"},
                          ChipTone::Teal) && actions.import_environment) {

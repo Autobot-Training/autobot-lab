@@ -122,21 +122,17 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
 }
 
 void StudioWorkspace::RenderMenuBar(SDL_Window* window, std::string_view gpu_driver) {
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    const float w = ImGui::GetMainViewport()->Size.x;
-    constexpr float kH = tokens::MenuBarHeight;
-    dl->AddLine(ImVec2(p.x, p.y + kH - 1), ImVec2(p.x + w, p.y + kH - 1), ToImU32(tokens::Border));
-
-    const auto centered_y = [&](float h) { return std::floor(p.y + (kH - h) * 0.5f); };
+    const BarArea bar = DrawBar(tokens::MenuBarHeight, tokens::BgVoid);
+    const ImVec2 p = bar.min;
+    const float w = bar.width;
     constexpr float kLogo = 18.0f;
-    ImGui::SetCursorScreenPos(ImVec2(p.x + 12, centered_y(kLogo)));
+    ImGui::SetCursorScreenPos(ImVec2(p.x + tokens::SpaceLg, bar.CenterY(kLogo)));
     AppLogoIcon(kLogo);
     const ImVec2 title_sz = MeasureText(TextVariant::HeadingSm, "AUTOBOT LAB");
-    ImGui::SetCursorScreenPos(ImVec2(p.x + 38, centered_y(title_sz.y)));
+    ImGui::SetCursorScreenPos(ImVec2(p.x + 38, bar.CenterY(title_sz.y)));
     Text(TextVariant::HeadingSm, "AUTOBOT LAB");
 
-    ImGui::SetCursorScreenPos(ImVec2(p.x + 38 + title_sz.x + 10, centered_y(MeasureText(TextVariant::Label, "F").y + 6)));
+    ImGui::SetCursorScreenPos(ImVec2(p.x + 38 + title_sz.x + 10, bar.CenterY(MeasureText(TextVariant::Label, "F").y + 6)));
     RenderMenus(window);
     const float menus_end = ImGui::GetItemRectMax().x;
 
@@ -144,7 +140,7 @@ void StudioWorkspace::RenderMenuBar(SDL_Window* window, std::string_view gpu_dri
     float pills_w = 8;
     for (const char* label : {"EDIT", "PREVIEW", "TRAIN"}) pills_w += MeasureText(TextVariant::Control, label).x + 26;
     const float pills_x = std::max(menus_end + 10, p.x + (w - pills_w) * 0.5f);
-    ImGui::SetCursorScreenPos(ImVec2(std::floor(pills_x), centered_y(pills_h)));
+    ImGui::SetCursorScreenPos(ImVec2(std::floor(pills_x), bar.CenterY(pills_h)));
     ModePills("##mode", &editor_.mode);
 
     const std::string readout = "MuJoCo: Offline | " + std::string(gpu_driver) + " | " +
@@ -152,31 +148,15 @@ void StudioWorkspace::RenderMenuBar(SDL_Window* window, std::string_view gpu_dri
     const ImVec2 r = MeasureText(TextVariant::MonoValue, readout);
     const float x = p.x + w - r.x - 28;
     if (x > pills_x + pills_w + 10) {
-        ImGui::SetCursorScreenPos(ImVec2(x, centered_y(r.y + 6)));
+        ImGui::SetCursorScreenPos(ImVec2(x, bar.CenterY(r.y + 6)));
         HwReadoutPill(readout);
     }
 }
 
 void StudioWorkspace::RenderMenus(SDL_Window* window) {
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6, 6));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 6));
-    bool first = true;
-    const auto menu = [&](const char* label, const auto& items) {
-        if (!first) ImGui::SameLine(0, 0);
-        first = false;
-        const std::string popup = std::string("##menu_") + label;
-        const bool clicked = Button(label, {.variant = ButtonVariant::Ghost, .size = ButtonSize::Sm});
-        const ImVec2 pos(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y);
-        const bool any_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
-        if (clicked || (any_open && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup) &&
-                        !ImGui::IsPopupOpen(popup.c_str()) && !confirm_open_)) {
-            ImGui::OpenPopup(popup.c_str());
-        }
-        ImGui::SetNextWindowPos(ImVec2(pos.x, pos.y + 2));
-        if (ImGui::BeginPopup(popup.c_str())) {
-            items();
-            ImGui::EndPopup();
-        }
+    const auto menu = [&](const char* label, const std::function<void()>& items) {
+        MenuBarMenu(label, items, !confirm_open_);
+        ImGui::SameLine(0, 0);
     };
     const auto show = [&](StudioMode mode, WorkspaceView view) {
         editor_.mode = mode;
@@ -184,36 +164,34 @@ void StudioWorkspace::RenderMenus(SDL_Window* window) {
     };
 
     menu("File", [&] {
-        if (ImGui::MenuItem("Save Project", "Cmd/Ctrl+S")) editor_.Save();
-        if (ImGui::MenuItem("Export .alab Package...", nullptr, false, window != nullptr)) ExportAlab(window);
-        if (ImGui::MenuItem("Project Package, Export & Reuse...")) export_open_ = true;
+        if (MenuItem("Save Project", {.shortcut = "Cmd/Ctrl+S"})) editor_.Save();
+        if (MenuItem("Export .alab Package...", {.disabled = !window})) ExportAlab(window);
+        if (MenuItem("Project Package, Export & Reuse...")) export_open_ = true;
         ImGui::Separator();
-        if (ImGui::MenuItem("Import 3D Model...", nullptr, false, window != nullptr)) BrowseForModel(window);
+        if (MenuItem("Import 3D Model...", {.disabled = !window})) BrowseForModel(window);
         ImGui::Separator();
-        if (ImGui::MenuItem("Close Project")) RequestExit(Exit::ToHub);
+        if (MenuItem("Close Project")) RequestExit(Exit::ToHub);
     });
     menu("Edit", [&] {
-        if (ImGui::MenuItem("Undo", "Cmd/Ctrl+Z", false, editor_.CanUndo())) editor_.Undo();
-        if (ImGui::MenuItem("Redo", "Cmd/Ctrl+Shift+Z", false, editor_.CanRedo())) editor_.Redo();
+        if (MenuItem("Undo", {.shortcut = "Cmd/Ctrl+Z", .disabled = !editor_.CanUndo()})) editor_.Undo();
+        if (MenuItem("Redo", {.shortcut = "Cmd/Ctrl+Shift+Z", .disabled = !editor_.CanRedo()})) editor_.Redo();
     });
     menu("View", [&] {
         const bool edit = editor_.mode == StudioMode::Edit;
-        if (ImGui::MenuItem("3D Viewport", nullptr, edit && editor_.view == WorkspaceView::Scene)) show(StudioMode::Edit, WorkspaceView::Scene);
-        if (ImGui::MenuItem("NN Blueprint", nullptr, edit && editor_.view == WorkspaceView::Blueprint)) show(StudioMode::Edit, WorkspaceView::Blueprint);
+        if (MenuItem("3D Viewport", {.selected = edit && editor_.view == WorkspaceView::Scene})) show(StudioMode::Edit, WorkspaceView::Scene);
+        if (MenuItem("NN Blueprint", {.selected = edit && editor_.view == WorkspaceView::Blueprint})) show(StudioMode::Edit, WorkspaceView::Blueprint);
         ImGui::Separator();
-        ImGui::MenuItem("Content Browser", nullptr, &show_browser_);
+        if (MenuItem("Content Browser", {.selected = show_browser_})) show_browser_ = !show_browser_;
     });
     menu("Simulation", [&] {
-        if (ImGui::MenuItem("Edit Mode")) editor_.mode = StudioMode::Edit;
-        if (ImGui::MenuItem("Preview Mode")) editor_.mode = StudioMode::Preview;
-        if (ImGui::MenuItem("Train Mode")) editor_.mode = StudioMode::Train;
+        if (MenuItem("Edit Mode")) editor_.mode = StudioMode::Edit;
+        if (MenuItem("Preview Mode")) editor_.mode = StudioMode::Preview;
+        if (MenuItem("Train Mode")) editor_.mode = StudioMode::Train;
     });
     menu("Help", [&] {
         ImGui::TextDisabled("Autobot Lab v%.*s", static_cast<int>(info_.version.size()), info_.version.data());
         ImGui::TextDisabled("Docs: ai/ARCHITECTURE.md, ai/CONTEXT.md");
     });
-    ImGui::PopStyleVar(2);
-    ImGui::SameLine(0, 0);
     ImGui::Dummy(ImVec2(1, 1));
 }
 
@@ -231,8 +209,8 @@ void Dock(const char* id, ImVec2 size, const std::function<void()>& body) {
 }
 
 void PaddedScroll(const char* id, const std::function<void()>& body) {
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 8));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, 6));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tokens::SpaceMd, tokens::SpaceMd));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(tokens::SpaceSm, tokens::SpaceSm));
     ImGui::BeginChild(id, ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding);
     body();
     ImGui::EndChild();
@@ -317,7 +295,7 @@ void StudioWorkspace::RenderViewport() {
     static constexpr const char* kToolNames[] = {"Move", "Rotate", "Scale", "Raise", "Lower", "Smooth", "Place Tree", "Trigger Volume"};
     static constexpr const char* kGlyphs[] = {"M", "R", "S", "+", "-", "~", "T", "V"};
 
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, 3));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(tokens::SpaceSm, 3));
     ImGui::SetCursorScreenPos(ImVec2(origin.x + 8, origin.y + 8));
     HudPill("##hud_mode", [&] {
         TextColored(TextVariant::Control, tokens::AccentHover, "Edit Mode");
@@ -330,7 +308,7 @@ void StudioWorkspace::RenderViewport() {
 
     ImGui::SetCursorScreenPos(ImVec2(origin.x + 8, origin.y + 48));
     ImGui::PushStyleColor(ImGuiCol_ChildBg, tokens::FloatOverlayBg);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(4, 4));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tokens::SpaceXs, tokens::SpaceXs));
     ImGui::BeginChild("##tools", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY);
     for (int i = 0; i < 8; ++i) {
         const auto t = static_cast<EditTool>(i);
@@ -339,7 +317,7 @@ void StudioWorkspace::RenderViewport() {
         if (ToolButton(kToolNames[i], kGlyphs[i], editor_.tool == t, kToolNames[i])) editor_.tool = t;
         ImGui::EndDisabled();
     }
-    ImGui::Dummy(ImVec2(0, 4));
+    Gap(tokens::SpaceXs);
     static constexpr const char* kMirror[] = {"|", "X", "Y", "Z"};
     if (ToolButton("mirror", kMirror[editor_.mirror_axis + 1], editor_.mirror_axis >= 0,
                    "Mirror plane used by right-click > Mirror (default Y)")) {

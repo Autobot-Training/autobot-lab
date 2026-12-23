@@ -20,8 +20,6 @@ using core::PinKind;
 
 namespace {
 
-constexpr float kBarHeight = 34.0f, kHeaderHeight = 24.0f, kRowHeight = 19.0f, kNodePad = 9.0f, kDotSpace = 15.0f;
-
 NodeCategory CategoryOf(NodeType type) {
     switch (type) {
         case NodeType::RobotInput: return NodeCategory::Inputs;
@@ -41,15 +39,15 @@ std::string ShapeText(const std::vector<int>& shape) {
     return "[" + out + "]";
 }
 
-struct Row {
-    const core::GraphPin* in = nullptr;
-    const core::GraphPin* out = nullptr;
-    std::string text;
-};
-
 struct NodeView {
     std::string title, size;
-    std::vector<Row> rows;
+    std::vector<BlueprintNodeRow> rows;
+    std::vector<std::pair<int, int>> pins;  // the input and output pin of each row, 0 = none
+
+    void Add(std::string text, const core::GraphPin* in = nullptr, const core::GraphPin* out = nullptr) {
+        rows.push_back({std::move(text), in != nullptr, out != nullptr});
+        pins.push_back({in ? in->id : 0, out ? out->id : 0});
+    }
 };
 
 NodeView Describe(const core::ProjectData& p, const core::GraphNode& node, const core::GraphReport& report) {
@@ -66,64 +64,35 @@ NodeView Describe(const core::ProjectData& p, const core::GraphNode& node, const
     if (node.type == NodeType::RobotInput) {
         int total = 0;
         for (const auto* pin : out) {
-            v.rows.push_back({nullptr, pin, core::PinLabel(p, *pin) + " " + shape(pin)});
+            v.Add(core::PinLabel(p, *pin) + " " + shape(pin), nullptr, pin);
             total += report.SizeOf(pin->id);
         }
         v.size = "[" + std::to_string(total) + "]";
     } else if (node.type == NodeType::EngineOutput) {
         v.size = "[" + std::to_string(p.engines.size()) + "]";
-        v.rows.push_back({in.empty() ? nullptr : in.front(), nullptr, "in"});
-        for (const auto& e : p.engines) v.rows.push_back({nullptr, nullptr, e.name + " [1]"});
+        v.Add("in", in.empty() ? nullptr : in.front());
+        for (const auto& e : p.engines) v.Add(e.name + " [1]");
     } else {
         const auto* from = in.empty() ? nullptr : in.front();
         for (size_t i = 0; i < std::max<size_t>(1, out.size()); ++i) {
             const auto* to = i < out.size() ? out[i] : nullptr;
-            const std::string size = out.size() > 1 ? to->name + " " + shape(to) : shape(from) + " > " + shape(to);
-            v.rows.push_back({i == 0 ? from : nullptr, to, size});
+            std::string size = out.size() > 1 ? to->name + " " + shape(to) : shape(from) + " > " + shape(to);
+            v.Add(std::move(size), i == 0 ? from : nullptr, to);
         }
     }
     return v;
 }
 
 void DrawNode(const core::GraphNode& node, const NodeView& v) {
-    const NodeCategoryColors colors = GetNodeCategoryColors(CategoryOf(node.type));
-    const ImVec2 title = MeasureText(TextVariant::Control, v.title), size = MeasureText(TextVariant::MonoChip, v.size);
-    float w = title.x + size.x + kNodePad * 2 + 14;
-    for (const auto& row : v.rows) w = std::max(w, MeasureText(TextVariant::MonoChip, row.text).x + (kNodePad + kDotSpace) * 2);
-    w = std::ceil(std::max(110.0f, w));
-    const float h = kHeaderHeight + 10 + kRowHeight * static_cast<float>(v.rows.size());
-
     ed_::BeginNode(node.id);
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(at, ImVec2(at.x + w, at.y + kHeaderHeight), ToImU32(colors.header), 3.0f, ImDrawFlags_RoundCornersTop);
-    const float ty = std::floor(at.y + (kHeaderHeight - title.y) * 0.5f);
-    DrawTextShadowed(dl, TextVariant::Control, ImVec2(at.x + kNodePad, ty), ImVec4(1, 1, 1, 1), v.title, false);
-    DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(at.x + w - kNodePad - size.x, std::floor(at.y + (kHeaderHeight - size.y) * 0.5f)),
-                     ImVec4(1, 1, 1, 1), v.size, false);
-
-    float y = at.y + kHeaderHeight + 5;
-    for (const auto& row : v.rows) {
-        const float mid = y + kRowHeight * 0.5f;
-        const ImVec2 sz = MeasureText(TextVariant::MonoChip, row.text);
-        const float x = row.out && !row.in ? at.x + w - kNodePad - kDotSpace - sz.x : at.x + kNodePad + (row.in ? kDotSpace : 0);
-        DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(std::floor(x), std::floor(mid - sz.y * 0.5f)), tokens::TextPrimary, row.text, false);
-        const auto dot = [&](const core::GraphPin* pin, float cx) {
-            if (!pin) return;
-            const ImVec2 a(cx - kRowHeight * 0.5f, y), b(cx + kRowHeight * 0.5f, y + kRowHeight);
-            ed_::BeginPin(pin->id, pin->kind == PinKind::Input ? ed_::PinKind::Input : ed_::PinKind::Output);
-            ed_::PinRect(a, b);
-            ed_::PinPivotRect(ImVec2(cx, mid), ImVec2(cx, mid));
-            ImGui::SetCursorScreenPos(ImVec2(cx - tokens::PinDotDiameter * 0.5f, mid - tokens::PinDotDiameter * 0.5f));
-            BlueprintPinDot(colors.pin);
-            ed_::EndPin();
-        };
-        dot(row.in, at.x + kNodePad + 3);
-        dot(row.out, at.x + w - kNodePad - 3);
-        y += kRowHeight;
-    }
-    ImGui::SetCursorScreenPos(at);
-    ImGui::Dummy(ImVec2(w, h));
+    BlueprintNode({.title = v.title, .size = v.size, .category = CategoryOf(node.type), .rows = v.rows, .frame = false},
+                  [&](size_t row, bool input, ImVec2 a, ImVec2 b) {
+                      const ImVec2 mid((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
+                      ed_::BeginPin(input ? v.pins[row].first : v.pins[row].second, input ? ed_::PinKind::Input : ed_::PinKind::Output);
+                      ed_::PinRect(a, b);
+                      ed_::PinPivotRect(mid, mid);
+                      ed_::EndPin();
+                  });
     ed_::EndNode();
 }
 
@@ -177,34 +146,28 @@ void BlueprintPanel::Render(Editor& ed) {
 }
 
 void BlueprintPanel::Toolbar() {
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    const float w = ImGui::GetContentRegionAvail().x;
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(at, ImVec2(at.x + w, at.y + kBarHeight), ToImU32(tokens::BgPanel));
-    dl->AddLine(ImVec2(at.x, at.y + kBarHeight - 1), ImVec2(at.x + w, at.y + kBarHeight - 1), ToImU32(tokens::Border));
-
-    const float button_h = MeasureText(TextVariant::Control, "F").y + 6;
-    const float y = std::floor(at.y + (kBarHeight - button_h) * 0.5f);
-    ImGui::SetCursorScreenPos(ImVec2(at.x + 10, y));
+    const BarArea bar = DrawBar(tokens::BlueprintBarHeight);
+    const float y = bar.CenterY(MeasureText(TextVariant::Control, "F").y + 6);
+    ImGui::SetCursorScreenPos(ImVec2(bar.min.x + 10, y));
     for (const char* label : {"+ Add Node", "Auto-Layout", "Validate Graph", "Compile to PyTorch"}) {
         Button(label, {.size = ButtonSize::Sm, .disabled = true, .tooltip = "Arrives with the node editor"});
-        ImGui::SameLine(0, 6);
+        ImGui::SameLine(0, tokens::SpaceSm);
     }
 
     const std::string percent = std::to_string(static_cast<int>(std::lround(zoom_ * 100))) + "%";
     const float label_w = MeasureText(TextVariant::MonoValue, "100%").x + 12;
     const float right_w = label_w + 24 * 2 + MeasureText(TextVariant::Control, "Fit").x + 16 + 12;
-    ImGui::SetCursorScreenPos(ImVec2(at.x + w - right_w - 10, y));
+    ImGui::SetCursorScreenPos(ImVec2(bar.Right() - right_w - 10, y));
     if (Button("-", {.size = ButtonSize::Sm, .width = 24, .tooltip = "Zoom out"})) wanted_zoom_ = zoom_ / 1.1f;
     const ImVec2 text = MeasureText(TextVariant::MonoValue, percent);
-    const float label_x = at.x + w - right_w - 10 + 24;
-    DrawTextShadowed(dl, TextVariant::MonoValue, ImVec2(std::floor(label_x + (label_w - text.x) * 0.5f), std::floor(at.y + (kBarHeight - text.y) * 0.5f)),
-                     tokens::TextSecondary, percent, false);
+    const float label_x = bar.Right() - right_w - 10 + 24;
+    DrawTextShadowed(ImGui::GetWindowDrawList(), TextVariant::MonoValue,
+                     ImVec2(std::floor(label_x + (label_w - text.x) * 0.5f), bar.CenterY(text.y)), tokens::TextSecondary, percent, false);
     ImGui::SetCursorScreenPos(ImVec2(label_x + label_w, y));
     if (Button("+", {.size = ButtonSize::Sm, .width = 24, .tooltip = "Zoom in"})) wanted_zoom_ = zoom_ * 1.1f;
-    ImGui::SameLine(0, 6);
+    ImGui::SameLine(0, tokens::SpaceSm);
     if (Button("Fit", {.size = ButtonSize::Sm, .tooltip = "Show every node"})) fit_in_ = 1;
-    ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + kBarHeight));
+    ImGui::SetCursorScreenPos(bar.Below());
 }
 
 // Brings the canvas in line with the project after an edit made elsewhere, such as undo.
@@ -322,7 +285,7 @@ void BlueprintPanel::Fit(const Editor& ed) {
 ImVec2 BlueprintPanel::HeaderOf(int node_id) const {
     ed_::SetCurrentEditor(canvas_.get());
     const ImVec2 at = ed_::GetNodePosition(node_id);
-    const ImVec2 out = ed_::CanvasToScreen(ImVec2(at.x + 30, at.y + kHeaderHeight * 0.5f));
+    const ImVec2 out = ed_::CanvasToScreen(ImVec2(at.x + 30, at.y + tokens::NodeHeaderHeight * 0.5f));
     ed_::SetCurrentEditor(nullptr);
     return out;
 }
@@ -339,7 +302,7 @@ bool SignalPicker(core::ProjectData& p) {
     for (const auto& part : p.parts) sources.push_back(part.id);
     for (const auto& e : p.engines) sources.push_back(e.id);
 
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, 3));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(tokens::SpaceSm, 3));
     for (const auto& id : sources) {
         const auto ref = core::FindEntity(p, id);
         const auto signals = core::SignalsOf(p, id);

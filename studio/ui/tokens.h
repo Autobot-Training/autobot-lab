@@ -94,6 +94,7 @@ inline constexpr ImVec4 GridMajor     = ColorFromHex("#384150");  // Grid Major
 inline constexpr ImVec4 TextPrimary   = ColorFromHex("#E6EAF0");  // Text Primary
 inline constexpr ImVec4 TextSecondary = ColorFromHex("#8E98A8");  // Text Secondary
 inline constexpr ImVec4 TextDisabled  = ColorFromHex("#586272");  // Text Disabled
+inline constexpr ImVec4 TextOnColor   = ColorFromHex("#FFFFFF");  // On accent buttons and node headers
 
 // 2. Modes & Status (lines 22-27, 112-153, 292-295, 2320-2323)
 inline constexpr ImVec4 Accent        = ColorFromHex("#3B8EEA");  // Primary Accent / Edit Mode
@@ -202,6 +203,7 @@ inline constexpr float DockTabBarHeight    = 29.0f;
 inline constexpr float ModalHeaderHeight   = 38.0f;
 inline constexpr float TrainBannerHeight   = 32.0f;
 inline constexpr float BlueprintBarHeight  = 38.0f;
+inline constexpr float NodeHeaderHeight    = 24.0f;
 inline constexpr float ScrollbarWidth      = 8.0f;
 
 inline constexpr float HubSidebarWidth     = 236.0f;

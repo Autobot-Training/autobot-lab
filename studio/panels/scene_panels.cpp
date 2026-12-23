@@ -225,7 +225,7 @@ bool SensorDetails(const core::ProjectData& p, core::SensorMount& s, std::string
             }
             c |= PropertySliderFloat("fov", "Field of View", &s.fov_deg, 1, 360, "%.0f deg");
         }
-        ImGui::Dummy(ImVec2(0, 2));
+        Gap(2);
         Text(TextVariant::Label, TextTone::Secondary, "GeomGroup Mask");
         c |= GeomGroupMaskRow("mask", &s.geomgroup_mask);
         Text(TextVariant::Label, TextTone::Disabled, "0 terrain, 1 obstacles, 2 robot");
@@ -506,7 +506,7 @@ void DrawDropMark(const DropSpot& spot, const HierarchyRow& row, ImVec2 a, ImVec
 void RenderHierarchyPanel(Editor& ed) {
     auto& p = ed.project;
     PanelHeader("Hierarchy", p.name);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 8));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tokens::SpaceMd, tokens::SpaceMd));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 1));
     ImGui::BeginChild("##tree", ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding);
 
@@ -565,17 +565,17 @@ void RenderHierarchyPanel(Editor& ed) {
             }
             ImGui::EndDragDropTarget();
         }
-        if (ref && ImGui::BeginPopupContextItem("##ctx")) {
+        if (ref) ContextMenu("##ctx", [&] {
             ed.Select(row.id);
             ed.revealed = row.id;
-            if (ImGui::MenuItem("Rename")) {
+            if (MenuItem("Rename")) {
                 action = [&ed, id = row.id, name = core::EntityName(p, *ref)] {
                     ed.renaming = id;
                     ed.rename_text = name;
                     ed.rename_focus = true;
                 };
             }
-            if (ref->kind >= EntityKind::Part && ImGui::MenuItem("Mirror")) {
+            if (ref->kind >= EntityKind::Part && MenuItem("Mirror")) {
                 action = [&ed, id = row.id] {
                     const std::string twin = core::MirrorEntity(ed.project, id, ed.mirror_axis < 0 ? 1 : ed.mirror_axis);
                     if (twin.empty()) {
@@ -586,9 +586,8 @@ void RenderHierarchyPanel(Editor& ed) {
                     }
                 };
             }
-            if (ImGui::MenuItem("Delete")) action = [&ed] { DeleteSelected(ed); };
-            ImGui::EndPopup();
-        }
+            if (MenuItem("Delete")) action = [&ed] { DeleteSelected(ed); };
+        });
         if (renaming) {
             rename_shown = true;
             const ImVec2 next = ImGui::GetCursorScreenPos();
