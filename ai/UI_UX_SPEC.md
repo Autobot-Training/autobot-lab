@@ -6,7 +6,30 @@
 >
 > If the two disagree on a size, the product UI wins. Find things by CSS selector or section heading, not by line number.
 >
-> **Engineering Rule:** No screen/window panel may scatter raw colors, ad-hoc font pushes, or one-off widget styling. All UI screens MUST be composed strictly out of the tested reusable design system in `studio/ui/` (`tokens.h`, `typography.h`, `theme.h`, `components.h`).
+> **Before writing any UI, follow the [Design Rules](#design-rules) below.**
+
+---
+
+## Design Rules
+
+These apply to every screen, panel and dialog in `studio/`:
+
+1. **Use shared components.** Build screens from `studio/ui/components.h` (listed in section 3). Look there before drawing anything by hand.
+2. **Share what repeats.** When a second panel needs the same pattern, move it into `studio/ui/`, add a test in `tests/test_ui_components.cpp`, and list it in section 3.
+3. **Colours come from `tokens.h`.** No hex or RGB values in panels. Text on coloured buttons and node headers is `TextOnColor`.
+4. **Text goes through `typography.h`.** Pick a `TextVariant` and `TextTone` instead of pushing fonts.
+5. **Spacing uses the scale:** `SpaceXs` 4, `SpaceSm` 6, `SpaceMd` 8, `SpaceLg` 12, `SpaceXl` 18, `Space2Xl` 24. Use it for padding and gaps, with `ui::Gap(...)` for vertical space. Pick the nearest step instead of a value in between.
+6. **Sizes used by more than one place are tokens:** bar heights, panel widths, corner radii (`RadiusXs` to `RadiusGroup`). Use the token, never a copy of its number. A size that only one component needs stays inside that component.
+7. **Menus use `ui::MenuBarMenu`, `ui::ContextMenu` or `ui::MenuPopup`,** filled with `ui::MenuItem`. Do not call `ImGui::BeginPopup` or `ImGui::MenuItem` in panels.
+8. **Toolbars and top bars use `ui::DrawBar`.**
+9. **Text fields:** `ui::TextField` for names and paths, `ui::SearchInput` only for searching, `ui::PropertyString` in the Inspector.
+10. **Icons are Tabler SVGs** drawn with `ui::DrawIcon`. Never draw an icon in code.
+11. **`tokens.h` wins over the HTML files on size.** The app is deliberately a little larger to suit its fonts.
+
+**Older code that does not follow these yet.** Fix it when you work on that screen, and do not copy it:
+* Some gaps are off the scale (such as 3, 10, 14, 16 and 20), mostly on the Welcome screen.
+* Viewport tools, Content Browser arrows and the blueprint zoom buttons use letters or symbols instead of icons.
+* The Content Browser list, tooltips, "Unsaved changes" and "Take it out of the robot?" prompts, and centred empty messages are built by hand.
 
 ---
 
@@ -90,8 +113,7 @@ Matches the `:root` variables of both design files. `BgProto` is only used by th
   * Heights: title bar `28px` | menu bar `38px` | status bar `24px` | `.panel-hdr`: `27px` | `.dock-tab`: `25px` | `.modal-hdr`: `35px` | `.train-banner`: `30px` | `.bp-bar`: `34px`
   * Widths: `.hub-sidebar`: `220px` | `.hierarchy`: `225px` | `.inspector`: `290px` | `.train-left`: `256px` | `.train-right`: `292px`
   * `.cb-dock`: `200px` H (`.cb-tree`: `168px` W, `.cb-toolbar`: `30px` H, `.cb-tile`: `112px` min W) | `.mini-bp`: `142px` H | `.scrubber`: `138px` H (`.scrub-track`: `24px` H) | `.tool-btn`: `28x26`
-* **Spacing:** use `SpaceXs` 4, `SpaceSm` 6, `SpaceMd` 8, `SpaceLg` 12, `SpaceXl` 18 and `Space2Xl` 24 for padding and gaps, and `ui::Gap(...)` for vertical space. Older layouts still have a few values between these; do not add more.
-* **The app is deliberately a little larger** to suit its enlarged fonts (for example menu bar `40px`, panel header `31px`, Content Browser `220px`). `studio/ui/tokens.h` holds the real values; do not shrink them to match the HTML.
+* **The app is deliberately a little larger** to suit its enlarged fonts (for example menu bar `40px`, blueprint bar `38px`, panel header `31px`, Content Browser `220px`). `studio/ui/tokens.h` holds the real values; do not shrink them to match the HTML.
 
 ---
 
@@ -100,10 +122,11 @@ Matches the `:root` variables of both design files. `BgProto` is only used by th
 All Studio views assemble exclusively from these tested building blocks:
 
 1. **Buttons & Tool Controls:**
-   * `ui::Button(label, ButtonOptions)` — Variants: `Secondary` (default dark), `Primary` (blue), `Success` (green), `Warning` (amber), `Danger` (red), `ToggleOn` (translucent accent), `Ghost`; sizes: `Md` (`5px 10px`), `Sm` (`3px 8px`), `FullWidth`; respects `disabled` (`0.45` opacity) and `ue4_bevel`.
+   * `ui::Button(label, ButtonProps)` — Variants: `Secondary` (default dark), `Primary` (blue), `Success` (green), `Warning` (amber), `Danger` (red), `ToggleOn` (translucent accent), `Ghost`; sizes: `Md` (`5px 10px`), `Sm` (`3px 8px`), `FullWidth`; respects `disabled` (`0.45` opacity) and `ue4_bevel`.
    * `ui::ToolButton(id, glyph, active, tooltip)` — `28x26` floating viewport tool button.
 2. **Mode Switchers, Filter Bars & Bitmasks:**
    * `ui::ModePills(&active_mode)` — Segmented, centered in the menu bar: `EDIT` / `PREVIEW` / `TRAIN` pill.
+   * `ui::DockTabs(id, labels, &active_index)` — `.dock-tab-bar`, the `3D Viewport` / `NN Blueprint` tabs.
    * `ui::FilterPills(id, labels, &selected_idx)` — Segmented `.filter-bar` (`All | Local | Imported`).
    * `ui::GeomGroupMaskRow(id, &mask_bits, bit_count)` — 5-button `.mask-row` (`0..4`) with teal `.on` state.
 3. **Chips & Readout Pills:**
@@ -115,11 +138,11 @@ All Studio views assemble exclusively from these tested building blocks:
    * `ui::DashedActionCard(id, size, icon, icon_col, title, subtitle)` — `.proj-dashed` dashed border card.
    * `ui::ModalCard(id, title, &open, width, body_fn, footer_fn)` — `.modal-card`.
    * `ui::DrawBar(height, fill)` — the strip across the top of a panel or window. Returns its area to place the controls in.
-   * **Menus:** `ui::MenuBarMenu` (menu bar), `ui::ContextMenu` (right-click on the item before it) and `ui::MenuPopup` (opened by hand), all filled with `ui::MenuItem`. Do not call `ImGui::BeginPopup` or `ImGui::MenuItem` in panels.
+   * **Menus:** `ui::MenuBarMenu` (menu bar), `ui::ContextMenu` (right-click on the item before it) and `ui::MenuPopup` (opened by hand), all filled with `ui::MenuItem`.
 5. **Inspector Property Rows & Inputs:**
    * `ui::PropertySliderFloat` / `ui::PropertySliderInt` — 3-column `.row` (`.lbl` + slim `4px` slider with `11x11` accent thumb + right-aligned mono `.val`).
    * `ui::TextField` — text without a label, for names and paths. `ui::SearchInput` is only for searching.
-   * `ui::PropertyInputText`, `ui::PropertySelect`, `ui::PropertyValue` — Mono `.input`/`select`/read-only `.row` controls.
+   * `ui::PropertyString`, `ui::PropertyInputText`, `ui::PropertySelect`, `ui::PropertyVec3`, `ui::PropertyToggle`, `ui::PropertyValue` — label with a mono `.input`/`select`/read-only `.row` controls.
 6. **Navigation, Hierarchy, Assets, Blueprint & Scrubber Primitives:**
    * `ui::HubNavItem(label, active)` — `.hub-nav` with `3px` left accent bar.
    * `ui::HierarchyTreeRow(id, label, indent_level, dot_color, selected, arrow)` — `.tree-row` with `8x8` colored `.t-dot` and `2px` active left bar.

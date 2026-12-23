@@ -20,7 +20,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 > * **`docs/design/autobot_lab_product_ui.html`** — **Authoritative product UI prototype**: every screen, menu, dialog and workflow.
 > * **`docs/design/autobot_lab_component_library_design_system.html`** — **Authoritative component library**: design tokens, typography, UE4 Slate chrome and every reusable element. A build reference, not a page in the app. All Studio UI code MUST match both files via `studio/ui/`, except icons, which come from Tabler Icons.
 > * See `ai/CONTEXT.md` for settled architectural decisions, rejected alternatives, physics/RL math, and implementation gotchas.
-> * See `ai/UI_UX_SPEC.md` for the detailed screen-by-screen mapping to the design files, reusable `studio/ui/` component architecture, precision rigging, and Blueprint pin catalog.
+> * See `ai/UI_UX_SPEC.md` for the **design rules every screen must follow**, the detailed screen-by-screen mapping to the design files, reusable `studio/ui/` component architecture, precision rigging, and Blueprint pin catalog.
 
 ---
 
