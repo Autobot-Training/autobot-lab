@@ -613,3 +613,133 @@ TEST_CASE("The Inspector picks what the network reads") {
     CHECK(ed.Revision() == rev);
     std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("The blueprint editor adds nodes, draws wires and shows problems") {
+    tests::HeadlessUiHarness ui(ImVec2(1440, 880));
+    const auto dir = TempPath();
+    studio::AppConfigManager config;
+    studio::StudioWorkspace ws(MakeProject(dir), config, core::GetBuildInfo());
+    auto& ed = ws.State();
+    auto& g = ed.project.blueprint;
+    auto& io = ImGui::GetIO();
+    const auto draw = [&] { ws.Render(nullptr, "headless"); };
+    const auto frames = [&](int n) { for (int i = 0; i < n; ++i) ui.RunRootFrame(draw); };
+    const auto hold = [&](ImVec2 from, ImVec2 to) {
+        io.AddMousePosEvent(from.x, from.y);
+        frames(2);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        frames(1);
+        for (const float t : {0.3f, 0.7f, 1.0f}) {
+            io.AddMousePosEvent(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+            frames(2);
+        }
+    };
+    const auto release = [&] {
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        frames(4);
+    };
+    const auto pick = [&](const char* name) {
+        io.AddInputCharactersUTF8(name);
+        frames(2);
+        io.AddKeyEvent(ImGuiKey_Enter, true);
+        frames(1);
+        io.AddKeyEvent(ImGuiKey_Enter, false);
+        frames(4);
+    };
+    const auto pin = [&](int node, core::PinKind kind) {
+        for (const auto& q : g.pins) if (q.node_id == node && q.kind == kind) return q.id;
+        return 0;
+    };
+    const auto at = [&](int id) { return ws.Blueprint().PinOf(id); };
+    const auto undo_step = [&] {
+        ed.Undo();
+        frames(3);
+    };
+    ed.view = studio::WorkspaceView::Blueprint;
+    frames(5);
+    const int inputs = g.nodes[0].id, outputs = g.nodes[1].id;
+    const int fan = core::FindSignalPin(ed.project, "sens_nose_rayfan", "reading");
+    REQUIRE(ws.Blueprint().Zoom() == doctest::Approx(1));
+
+    // Right-click on the canvas opens the list; the picked node appears there, selected.
+    const ImVec2 spot(690, 300);
+    io.AddMousePosEvent(spot.x, spot.y);
+    frames(2);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
+    frames(1);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
+    frames(4);
+    pick("relu");
+    REQUIRE(g.nodes.size() == 3);
+    const int relu = g.nodes[2].id;
+    CHECK(g.nodes[2].op == "ReLU");
+    CHECK(ed.graph_focus);
+    CHECK(ed.graph_nodes == std::vector<int>{relu});
+    CHECK(std::abs(ws.Blueprint().HeaderOf(relu).x - 30 - spot.x) <= 16);
+
+    // A wire from the ray fan to the new node, dragged backwards. One undo step.
+    hold(at(pin(relu, core::PinKind::Input)), at(fan));
+    CHECK(g.links.empty());
+    release();
+    REQUIRE(g.links.size() == 1);
+    CHECK(g.links[0].start_pin_id == fan);
+    CHECK(g.links[0].end_pin_id == pin(relu, core::PinKind::Input));
+    undo_step();
+    CHECK(g.links.empty());
+    CHECK(g.nodes.size() == 3);
+    ed.Redo();
+    frames(3);
+    CHECK(g.links.size() == 1);
+
+    // Output to output is refused.
+    hold(at(pin(relu, core::PinKind::Output)), at(fan));
+    release();
+    CHECK(g.links.size() == 1);
+
+    // Dropping a wire on empty space adds a node that is already connected, in one undo step.
+    const ImVec2 out = at(pin(relu, core::PinKind::Output));
+    hold(out, ImVec2(out.x + 40, out.y + 320));
+    release();
+    pick("linear");
+    REQUIRE(g.nodes.size() == 4);
+    const int linear = g.nodes[3].id;
+    CHECK(g.nodes[3].type == core::NodeType::Linear);
+    const ImVec2 landed = at(pin(linear, core::PinKind::Input));
+    CHECK(std::abs(landed.x - out.x - 40) <= 16);
+    CHECK(std::abs(landed.y - out.y - 320) <= 16);
+    REQUIRE(g.links.size() == 2);
+    CHECK(g.links[1].start_pin_id == pin(relu, core::PinKind::Output));
+    undo_step();
+    CHECK(g.nodes.size() == 3);
+    CHECK(g.links.size() == 1);
+    ed.Redo();
+    frames(3);
+    REQUIRE(g.nodes.size() == 4);
+
+    // 64 values for 4 engines: Validate goes to the engine node.
+    hold(at(pin(linear, core::PinKind::Output)), at(pin(outputs, core::PinKind::Input)));
+    release();
+    REQUIRE(g.links.size() == 3);
+    const ImVec2 validate(studio::ui::tokens::HierarchyWidth + 215, studio::ui::tokens::MenuBarHeight + studio::ui::tokens::DockTabBarHeight + 19);
+    ui.ClickAtRoot(validate, draw);
+    frames(3);
+    CHECK(ed.graph_nodes == std::vector<int>{outputs});
+    CHECK(ed.toast.CurrentMessage().find("one value per engine") != std::string::npos);
+    core::FindNode(g, linear)->params["out_features"] = 4;
+    ed.Changed();
+    frames(2);
+    ui.ClickAtRoot(validate, draw);
+    frames(3);
+    CHECK(ed.toast.CurrentMessage() == "No problems found");
+
+    // Auto-layout is one undo step.
+    const auto before = core::FindNode(g, linear)->editor_pos;
+    ui.ClickAtRoot(ImVec2(studio::ui::tokens::HierarchyWidth + 125, validate.y), draw);
+    frames(3);
+    CHECK(core::FindNode(g, linear)->editor_pos != before);
+    CHECK(core::FindNode(g, inputs)->editor_pos[0] < core::FindNode(g, relu)->editor_pos[0]);
+    CHECK(core::FindNode(g, linear)->editor_pos[0] < core::FindNode(g, outputs)->editor_pos[0]);
+    undo_step();
+    CHECK(core::FindNode(g, linear)->editor_pos == before);
+    std::filesystem::remove_all(dir);
+}

@@ -472,8 +472,8 @@ std::optional<DropSpot> FindDropSpot(const core::ProjectData& p, const Hierarchy
 void ShowWhyNot(const Dragged& drag, const std::string& row) {
     if (drag.id == row && !drag.asset) return;  // still over itself
     ImGui::SetMouseCursor(ImGuiMouseCursor_NotAllowed);
-    if (drag.kind == EntityKind::Trigger) ImGui::SetTooltip("Triggers go in the Environment, or in a Container there");
-    if (drag.kind >= EntityKind::Engine) ImGui::SetTooltip("Engines and sensors go on an object inside the Robot");
+    if (drag.kind == EntityKind::Trigger) Tooltip("Triggers go in the Environment, or in a Container there");
+    if (drag.kind >= EntityKind::Engine) Tooltip("Engines and sensors go on an object inside the Robot");
 }
 
 // Carries out a drop. Runs after the rows are drawn.

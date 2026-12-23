@@ -393,6 +393,86 @@ bool GraphReport::HasIssue(int node_id) const {
     return std::any_of(issues.begin(), issues.end(), [&](const auto& i) { return i.node_id == node_id; });
 }
 
+bool ArrangeNodes(BlueprintGraph& g, const std::map<int, std::array<float, 2>>& sizes) {
+    constexpr float kLeft = 32, kTop = 96, kGapX = 64, kGapY = 32, kPinStep = 0.01f;
+    const auto size_of = [&](int id) {
+        const auto it = sizes.find(id);
+        return it == sizes.end() ? std::array<float, 2>{160, 80} : it->second;
+    };
+    std::map<int, std::vector<int>> next;
+    std::map<int, std::vector<std::pair<int, float>>> from;  // the node a wire comes from, and how far down its pin is
+    std::map<int, int> waiting, column;
+    std::set<int> wired;
+    for (const auto& l : g.links) {
+        const int a = FindPin(g, l.start_pin_id)->node_id, b = FindPin(g, l.end_pin_id)->node_id;
+        next[a].push_back(b);
+        from[b].emplace_back(a, static_cast<float>(l.start_pin_id - a) * kPinStep);
+        ++waiting[b];
+        wired.insert({a, b});
+    }
+
+    // A node stands one column after the furthest node it reads from.
+    std::vector<int> ready, loose;
+    int outputs = 0;
+    for (const auto& n : g.nodes) {
+        if (n.type == NodeType::EngineOutput) outputs = n.id;
+        if (!IsRobotNode(n.type) && !wired.contains(n.id)) loose.push_back(n.id);
+        else if (waiting[n.id] == 0) {
+            column[n.id] = n.type == NodeType::RobotInput ? 0 : 1;
+            ready.push_back(n.id);
+        }
+    }
+    for (size_t i = 0; i < ready.size(); ++i) {
+        for (const int id : next[ready[i]]) {
+            column[id] = std::max(column[id], column[ready[i]] + 1);
+            if (--waiting[id] == 0) ready.push_back(id);
+        }
+    }
+    if (outputs) {  // always last
+        for (const auto& [id, c] : column) if (id != outputs) column[outputs] = std::max(column[outputs], c + 1);
+    }
+
+    std::map<int, std::vector<int>> columns;
+    for (const int id : ready) columns[column[id]].push_back(id);
+    std::map<int, std::array<float, 2>> place;
+    float x = kLeft, top = 0, bottom = 0;
+    for (auto& [index, ids] : columns) {
+        // Nodes keep the order of what they read, so wires cross less.
+        std::map<int, float> order;
+        float width = 0, height = -kGapY;
+        for (const int id : ids) {
+            for (const auto& [source, pin] : from[id]) order[id] += place[source][1] + size_of(source)[1] * 0.5f + pin;
+            if (!from[id].empty()) order[id] /= static_cast<float>(from[id].size());
+            width = std::max(width, size_of(id)[0]);
+            height += size_of(id)[1] + kGapY;
+        }
+        std::stable_sort(ids.begin(), ids.end(), [&](int a, int b) { return order[a] < order[b]; });
+        float y = -height * 0.5f;
+        top = std::min(top, y);
+        for (const int id : ids) {
+            place[id] = {x, y};
+            y += size_of(id)[1] + kGapY;
+        }
+        bottom = std::max(bottom, y);
+        x += width + kGapX;
+    }
+    x = kLeft;
+    for (const int id : loose) {
+        place[id] = {x, bottom + kGapY};
+        x += size_of(id)[0] + kGapX;
+    }
+
+    bool moved = false;
+    for (auto& n : g.nodes) {
+        const auto& at = place[n.id];
+        const auto snap = [](float v) { return std::floor(v / kNodeSnap) * kNodeSnap; };
+        const std::array<float, 2> to = {snap(at[0]), snap(at[1] - top + kTop)};
+        moved = moved || n.editor_pos != to;
+        n.editor_pos = to;
+    }
+    return moved;
+}
+
 GraphReport CheckGraph(const ProjectData& p) {
     const auto& g = p.blueprint;
     GraphReport report;

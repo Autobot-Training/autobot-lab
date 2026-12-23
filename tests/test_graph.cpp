@@ -271,3 +271,37 @@ TEST_CASE("Older and damaged graphs are repaired when a project is opened") {
     RepairGraph(b.p);
     CHECK(!NodeId(g, NodeType::RobotInput));
 }
+
+TEST_CASE("Auto-layout follows the wires from left to right") {
+    Bot b;
+    const int inputs = NodeId(b.g, NodeType::RobotInput), outputs = NodeId(b.g, NodeType::EngineOutput);
+    const int fan = FindSignalPin(b.p, b.fan, "reading"), speed = AddSignal(b.p, b.body, "velocity");
+    const int low = AddNode(b.g, NodeType::Linear, {0, 0}), high = AddNode(b.g, NodeType::Linear, {0, 0});
+    const int join = AddNode(b.g, NodeType::Concat, {0, 0}), loose = AddNode(b.g, NodeType::Dropout, {0, 0});
+    REQUIRE(Connect(b.g, speed, In(b.g, low)));
+    REQUIRE(Connect(b.g, fan, In(b.g, high)));
+    REQUIRE(Connect(b.g, Out(b.g, low), In(b.g, join)));
+    REQUIRE(Connect(b.g, Out(b.g, high), In(b.g, join)));
+    REQUIRE(Connect(b.g, fan, In(b.g, join)));  // a shortcut does not pull the node forward
+    REQUIRE(Connect(b.g, Out(b.g, join), In(b.g, outputs)));
+
+    std::map<int, std::array<float, 2>> sizes;
+    for (const auto& n : b.g.nodes) sizes[n.id] = {150, n.id == inputs ? 300.0f : 60.0f};
+    CHECK(ArrangeNodes(b.g, sizes));
+    const auto at = [&](int id) { return FindNode(b.g, id)->editor_pos; };
+    CHECK(at(low)[0] == at(high)[0]);
+    CHECK(at(low)[0] >= at(inputs)[0] + 150);
+    CHECK(at(join)[0] >= at(low)[0] + 150);
+    CHECK(at(outputs)[0] >= at(join)[0] + 150);
+    CHECK(at(high)[1] + 60 <= at(low)[1]);  // the fan's pin is above the speed's
+    CHECK(at(loose)[1] >= at(inputs)[1] + 300);
+    for (const auto& n : b.g.nodes) {
+        CHECK(std::fmod(n.editor_pos[0], kNodeSnap) == 0);
+        CHECK(std::fmod(n.editor_pos[1], kNodeSnap) == 0);
+        CHECK(n.editor_pos[1] >= 0);
+    }
+    CHECK(!ArrangeNodes(b.g, sizes));
+
+    BlueprintGraph empty;
+    CHECK(!ArrangeNodes(empty, {}));
+}

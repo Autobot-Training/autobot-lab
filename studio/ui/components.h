@@ -163,6 +163,20 @@ bool MenuItem(const char* label, const MenuItemProps& props = {});
 void MenuPopup(const char* id, const std::function<void()>& items);
 // Right-click menu of the item drawn just before.
 void ContextMenu(const char* id, const std::function<void()>& items);
+// A list to pick from, with a search field that is ready for typing. Use it inside MenuPopup. Up, Down
+// and Enter work too. Returns the index of the picked item and closes the menu, or -1.
+struct SearchMenuItem {
+    std::string_view label;
+    std::string_view group;               // items of a group stand together under its name
+    std::string_view hint;                // what it does, also searched
+};
+struct SearchMenuState {
+    char text[64] = "";
+    int highlighted = 0;
+};
+int SearchMenu(const char* placeholder, std::span<const SearchMenuItem> items, SearchMenuState* state);
+// Text next to the mouse, such as why something cannot be dropped here.
+void Tooltip(const char* text);
 // A button in the menu bar with its menu below. While one menu is open, hovering another switches to it,
 // unless `can_switch` is false.
 void MenuBarMenu(const char* label, const std::function<void()>& items, bool can_switch = true);
@@ -293,17 +307,20 @@ void BlueprintPinDot(const ImVec4& pin_color, bool is_error = false);
 struct BlueprintNodeRow {
     std::string text;
     bool input = false, output = false;  // pin dots on the left and right edge
+    bool problem = false;                // red text and dots
 };
 struct BlueprintNodeProps {
     std::string_view title;
     std::string_view size;                // right side of the header, such as "[64]"
     NodeCategory category = NodeCategory::CoreLayers;
     std::span<const BlueprintNodeRow> rows;
+    bool problem = false;                 // "!" mark on the corner and a red border
     bool frame = true;                    // false when the canvas draws the body and border
 };
 // `on_pin` is called for every pin with the rectangle that should react to the mouse.
 void BlueprintNode(const BlueprintNodeProps& props,
                    const std::function<void(size_t row, bool input, ImVec2 min, ImVec2 max)>& on_pin = nullptr);
+// Long messages wrap.
 void ValidationBanner(bool is_valid, std::string_view message);
 void TrainLockBanner(std::string_view message, const std::function<void()>& right_actions = nullptr);
 

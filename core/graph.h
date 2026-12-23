@@ -74,6 +74,12 @@ bool CanConnect(const BlueprintGraph& g, int pin_a, int pin_b, std::string* why 
 int Connect(BlueprintGraph& g, int pin_a, int pin_b);
 bool RemoveLink(BlueprintGraph& g, int id);
 
+inline constexpr float kNodeSnap = 16;  // nodes stand on multiples of this
+
+// Lines the nodes up from left to right, following the wires. `sizes` is each node's width and height.
+// Nodes without any wire go in a row below. Returns whether anything moved.
+bool ArrangeNodes(BlueprintGraph& g, const std::map<int, std::array<float, 2>>& sizes);
+
 // ---- Keeping the graph in step with the robot ----
 
 // Adds the robot's two nodes when there is a robot, and removes them when there is none.

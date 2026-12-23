@@ -433,3 +433,72 @@ TEST_CASE("DrawBar, TextField and BlueprintNode") {
         CHECK(small.y > large.y);
     }
 }
+
+TEST_CASE("SearchMenu filters by name and description and picks with the keyboard or mouse") {
+    HeadlessUiHarness ui;
+    auto& io = ImGui::GetIO();
+    static constexpr SearchMenuItem kItems[] = {
+        {"Linear", "LAYERS", "Learned weights"}, {"SiLU", "ACTIVATIONS", "Smooth version of ReLU"}, {"ReLU", "ACTIVATIONS", "No negative values"}};
+    SearchMenuState state;
+    int picked = -1;
+    bool open = true, shown = false;
+    ImVec2 at{};
+    const auto render = [&] {
+        if (std::exchange(open, false)) ImGui::OpenPopup("##menu");
+        shown = false;
+        MenuPopup("##menu", [&] {
+            shown = true;
+            at = ImGui::GetCursorScreenPos();
+            if (const int i = SearchMenu("Search...", kItems, &state); i >= 0) picked = i;
+        });
+    };
+    const auto frames = [&](int n) { for (int i = 0; i < n; ++i) ui.RunFrame(render); };
+    const auto press = [&](ImGuiKey key) {
+        io.AddKeyEvent(key, true);
+        frames(1);
+        io.AddKeyEvent(key, false);
+        frames(2);
+    };
+    frames(3);
+    REQUIRE(shown);
+
+    SUBCASE("Enter picks the item whose name matches, before one that only mentions it") {
+        io.AddInputCharactersUTF8("relu");
+        frames(2);
+        CHECK(std::string(state.text) == "relu");
+        press(ImGuiKey_Enter);
+        CHECK(picked == 2);
+        CHECK(!shown);
+    }
+    SUBCASE("The arrow keys move through the list") {
+        press(ImGuiKey_DownArrow);
+        press(ImGuiKey_DownArrow);
+        press(ImGuiKey_UpArrow);
+        press(ImGuiKey_Enter);
+        CHECK(picked == 1);
+    }
+    SUBCASE("A click picks") {
+        ui.ClickAt(ImVec2(at.x + 30, at.y + ImGui::GetFrameHeight() + 45), render);
+        CHECK(picked == 0);
+    }
+    SUBCASE("Nothing matches, and Escape closes") {
+        io.AddInputCharactersUTF8("zzz");
+        frames(2);
+        press(ImGuiKey_Enter);
+        CHECK(picked == -1);
+        press(ImGuiKey_Escape);
+        CHECK(!shown);
+    }
+}
+
+TEST_CASE("A long validation message wraps") {
+    HeadlessUiHarness ui(ImVec2(260, 400));
+    float one = 0, many = 0;
+    ui.RunFrame([&] {
+        ValidationBanner(false, "Short");
+        one = ImGui::GetItemRectSize().y;
+        ValidationBanner(false, "All inputs must have the same size (now 21, 3, 64, 128)");
+        many = ImGui::GetItemRectSize().y;
+    });
+    CHECK(many > one + 8);
+}

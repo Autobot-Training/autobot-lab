@@ -29,7 +29,7 @@ These apply to every screen, panel and dialog in `studio/`:
 **Older code that does not follow these yet.** Fix it when you work on that screen, and do not copy it:
 * Some gaps are off the scale (such as 3, 10, 14, 16 and 20), mostly on the Welcome screen.
 * Viewport tools, Content Browser arrows and the blueprint zoom buttons use letters or symbols instead of icons.
-* The Content Browser list, tooltips, "Unsaved changes" and "Take it out of the robot?" prompts, and centred empty messages are built by hand.
+* The Content Browser list, "Unsaved changes" and "Take it out of the robot?" prompts, and centred empty messages are built by hand.
 
 ---
 
@@ -43,7 +43,7 @@ These apply to every screen, panel and dialog in `studio/`:
 | **Project Hub** | `#screen-hub`, `.hub-sidebar`, `.hub-nav`, `.filter-bar`, `.proj-grid`, `.proj-card`, `.proj-dashed`, `.tpl-grid` | `studio/panels/welcome_panel.h` |
 | **Edit Mode** | `#screen-edit`, `.hierarchy`, `.dock-tab-bar`, `.vp-hud`, `.float-tools`, `.inspector`, `.mask-row` | `studio/panels/scene_panels.h`, `studio/view/viewport.h` |
 | **Content Browser** (in Edit Mode) | `#cb-dock`, `.cb-tree`, `.cb-toolbar`, `.cb-crumbs`, `.cb-grid`, `.cb-tile`, `.cb-table` | `studio/panels/content_browser.h` |
-| **NN Blueprint** (center tab in Edit Mode) | `#view-blueprint`, `.bp-bar`, `.bp-canvas`, `.bp-group`, `.bp-node`, `.pin-row` | `studio/panels/blueprint_panel.h` (canvas and Inspector; adding nodes and wires is planned) |
+| **NN Blueprint** (center tab in Edit Mode) | `#view-blueprint`, `.bp-bar`, `.bp-canvas`, `.bp-group`, `.bp-node`, `.pin-row` | `studio/panels/blueprint_panel.h` (groups, custom code and compiling are planned) |
 | **Preview Mode** | `#screen-preview`, `.mini-bp` | planned |
 | **Train Mode & Scrubber** | `#screen-train`, `.train-banner`, `.train-left`, `.headless-cover`, `.scrubber`, `.scrub-track`, `.train-right` | `studio/panels/training_panel.h` (planned) |
 | **Import 3D Model dialog** | `#import-modal` | `studio/panels/model_panel.h` |
@@ -139,6 +139,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * `ui::ModalCard(id, title, &open, width, body_fn, footer_fn)` — `.modal-card`.
    * `ui::DrawBar(height, fill)` — the strip across the top of a panel or window. Returns its area to place the controls in.
    * **Menus:** `ui::MenuBarMenu` (menu bar), `ui::ContextMenu` (right-click on the item before it) and `ui::MenuPopup` (opened by hand), all filled with `ui::MenuItem`.
+   * `ui::SearchMenu(placeholder, items, &state)` — searchable list with groups and descriptions, used inside `ui::MenuPopup`. `ui::Tooltip(text)` shows text next to the mouse.
 5. **Inspector Property Rows & Inputs:**
    * `ui::PropertySliderFloat` / `ui::PropertySliderInt` — 3-column `.row` (`.lbl` + slim `4px` slider with `11x11` accent thumb + right-aligned mono `.val`).
    * `ui::TextField` — text without a label, for names and paths. `ui::SearchInput` is only for searching.
@@ -153,7 +154,7 @@ All Studio views assemble exclusively from these tested building blocks:
      * Icons take their colour from the design tokens and are sharp up to `ui::kIconSize` (26 px).
      * The viewport tools (`M`, `R`, `S`...) and arrow buttons still use letters and should move to Tabler later. The icons in the design HTML files are older and no longer followed.
    * `ui::HorizontalSplitter(...)` — drag bar that resizes a bottom panel; double-click restores the default height. Not in the design files.
-   * `ui::BlueprintNode(props, on_pin)` — `.bp-node` with coloured header and pin rows. It knows nothing about the canvas library, so the Preview mini-blueprint can use it too.
+   * `ui::BlueprintNode(props, on_pin)` — `.bp-node` with coloured header and pin rows, and a red mark when it has a problem. It knows nothing about the canvas library, so the Preview mini-blueprint can use it too.
    * `ui::BlueprintPinDot(pin_color, is_error)` & `ui::ValidationBanner(is_ok, message)` — `9x9` `.pin-dot` and `.banner-err` / `.banner-ok`.
    * `ui::TrainLockBanner(...)`, `ui::ScrubberTrack(...)`, `ui::StatusBar(...)`, and `ui::ToastManager`.
 
@@ -191,7 +192,12 @@ All Studio views assemble exclusively from these tested building blocks:
      * Edits apply to the same component in the scene; it is not a copy.
      * To decide: how it opens and closes (double-click, right-click `Focus`, or a tab beside `3D Viewport`), whether it covers every component or only robot parts, and whether child parts are shown. The rule that engines and sensors go only on objects inside the robot still applies. `F` already means "move the camera to the selection", so this needs another shortcut or name.
 4. **NN Blueprint tab (`#view-blueprint`) & Node Code Editor (`#code-modal`):** `+ Add Node`, `Auto-Layout`, `Validate Graph`, `Compile to PyTorch`, a shape-error chip, zoom controls (`- / 100% / + / Fit`), `24px`/`120px` dual grid, trainable/frozen Group Boxes (`Navigation Core [TRAINABLE]`, `Wing Stabilizer [FROZEN]`), category-colored nodes, red shape-mismatch wires, and a one-way Python editor with inline error-line highlighting.
-   * **Built so far:** the tab, the canvas with the robot's two nodes, zoom and `Fit`, and moving, selecting and deleting nodes. `+ Add Node`, `Auto-Layout`, `Validate Graph` and `Compile to PyTorch` are greyed out until the visual editor is built.
+   * **Built so far:** everything except group boxes, custom code nodes and `Compile to PyTorch` (greyed out).
+   * **Adding nodes:** `+ Add Node` or a right-click on the canvas opens a searchable list. Enter adds the highlighted node, and the new node is selected.
+   * **Wires** are dragged from pin to pin, in either direction. A wire that is not allowed turns red and a tooltip says why. Dropping a wire on empty space opens the list and connects the picked node.
+   * **Problems:** the node gets a red border and a `!` mark, wires into it turn red, and the Inspector explains it. The bar shows how many there are. Clicking that count or `Validate Graph` goes to the first one.
+   * **Auto-Layout** lines the nodes up in columns along the wires; nodes without wires go in a row below.
+   * Every change is one undo step.
    * The Hierarchy and Inspector stay visible in both tabs; the Content Browser is only under the 3D Viewport.
    * Delete and the Inspector follow whatever was clicked last, a node or something in the scene, and only that is highlighted. Leaving the tab ends the node selection.
    * Clicking `State & Sensors` lists everything the robot offers in the Inspector, grouped by source, with a checkbox each.

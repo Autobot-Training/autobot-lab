@@ -534,7 +534,7 @@ bool Button(const char* label, const ButtonProps& props) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     }
     if (props.tooltip && props.tooltip[0] != '\0' && hovered) {
-        ImGui::SetTooltip("%s", props.tooltip);
+        Tooltip(props.tooltip);
     }
 
     const bool bevel_on = GetChromeConfig().ue4_bevel_enabled;
@@ -1531,6 +1531,88 @@ void MenuPopup(const char* id, const std::function<void()>& items) {
     ImGui::PopStyleVar(2);
 }
 
+void Tooltip(const char* text) { ImGui::SetTooltip("%s", text); }
+
+int SearchMenu(const char* placeholder, std::span<const SearchMenuItem> items, SearchMenuState* state) {
+    constexpr float kWidth = 340.0f, kMaxHeight = 330.0f, kRowH = 23.0f, kGroupH = 24.0f, kHintX = 112.0f;
+    if (ImGui::IsWindowAppearing()) {
+        *state = {};
+        ImGui::SetKeyboardFocusHere();
+    }
+    if (SearchInput("##search", placeholder, state->text, sizeof(state->text), kWidth)) state->highlighted = 0;
+
+    const auto contains = [&](std::string_view text) {
+        const std::string_view want = state->text;
+        return std::search(text.begin(), text.end(), want.begin(), want.end(), [](unsigned char a, unsigned char b) {
+                   return std::tolower(a) == std::tolower(b);
+               }) != text.end() || want.empty();
+    };
+    std::vector<int> shown;
+    for (int i = 0; i < static_cast<int>(items.size()); ++i) {
+        const auto& item = items[static_cast<size_t>(i)];
+        if (contains(item.label) || contains(item.group) || contains(item.hint)) shown.push_back(i);
+    }
+    // A match in the name comes before one in the description when Enter is pressed.
+    if (state->text[0] && state->highlighted == 0) {
+        for (size_t i = 0; i < shown.size(); ++i) {
+            if (contains(items[static_cast<size_t>(shown[i])].label)) {
+                state->highlighted = static_cast<int>(i);
+                break;
+            }
+        }
+    }
+    const int count = static_cast<int>(shown.size());
+    int step = 0;
+    if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) step = 1;
+    if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) step = -1;
+    state->highlighted = std::clamp(state->highlighted + step, 0, std::max(0, count - 1));
+    int picked = -1;
+    if (count > 0 && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))) {
+        picked = shown[static_cast<size_t>(state->highlighted)];
+    }
+
+    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+    ImGui::BeginChild("##items", ImVec2(kWidth, kMaxHeight));
+    if (count == 0) Text(TextVariant::Label, TextTone::Secondary, "Nothing found");
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    std::string_view group;
+    for (int i = 0; i < count; ++i) {
+        const int index = shown[static_cast<size_t>(i)];
+        const auto& item = items[static_cast<size_t>(index)];
+        if (item.group != group) {
+            group = item.group;
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const ImVec2 sz = MeasureText(TextVariant::CardTitle, group);
+            DrawTextShadowed(dl, TextVariant::CardTitle, ImVec2(at.x + tokens::SpaceSm, std::floor(at.y + (kGroupH - sz.y) * 0.5f)),
+                             tokens::TextDisabled, group, false);
+            ImGui::Dummy(ImVec2(1, kGroupH));
+        }
+        ImGui::PushID(index);
+        const ImVec2 a = ImGui::GetCursorScreenPos();
+        const float w = ImGui::GetContentRegionAvail().x;
+        if (ImGui::InvisibleButton("##item", ImVec2(w, kRowH))) picked = index;
+        const ImVec2 moved = ImGui::GetIO().MouseDelta;
+        if (ImGui::IsItemHovered() && (moved.x != 0 || moved.y != 0)) state->highlighted = i;
+        if (i == state->highlighted) {
+            dl->AddRectFilled(a, ImVec2(a.x + w, a.y + kRowH), ToImU32(tokens::BgHover), tokens::RadiusSm);
+            if (step != 0) ImGui::SetScrollHereY(0.5f);
+        }
+        const auto draw = [&](TextVariant variant, float x, const ImVec4& color, std::string_view text) {
+            const ImVec2 sz = MeasureText(variant, text);
+            DrawTextShadowed(dl, variant, ImVec2(a.x + x, std::floor(a.y + (kRowH - sz.y) * 0.5f)), color, text, false);
+        };
+        draw(TextVariant::Body, tokens::SpaceSm, tokens::TextPrimary, item.label);
+        draw(TextVariant::Label, kHintX, tokens::TextSecondary, item.hint);
+        ImGui::PopID();
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    ImGui::PopItemFlag();
+    if (picked >= 0 || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ImGui::CloseCurrentPopup();
+    return picked;
+}
+
 void ContextMenu(const char* id, const std::function<void()>& items) {
     ImGui::OpenPopupOnItemClick(id, ImGuiPopupFlags_MouseButtonRight);
     MenuPopup(id, items);
@@ -1914,7 +1996,7 @@ void BlueprintNode(const BlueprintNodeProps& props,
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (props.frame) dl->AddRectFilled(at, end, ToImU32(tokens::BgPanel), tokens::RadiusMd);
     dl->AddRectFilled(at, ImVec2(end.x, at.y + kHeaderH), ToImU32(colors.header), tokens::RadiusSm, ImDrawFlags_RoundCornersTop);
-    if (props.frame) dl->AddRect(at, end, ToImU32(tokens::Border), tokens::RadiusMd);
+    if (props.frame) dl->AddRect(at, end, ToImU32(props.problem ? tokens::Danger : tokens::Border), tokens::RadiusMd);
     DrawTextShadowed(dl, TextVariant::Control, ImVec2(at.x + kPad, std::floor(at.y + (kHeaderH - title.y) * 0.5f)),
                      tokens::TextOnColor, props.title, false);
     DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(end.x - kPad - size.x, std::floor(at.y + (kHeaderH - size.y) * 0.5f)),
@@ -1925,14 +2007,20 @@ void BlueprintNode(const BlueprintNodeProps& props,
         const float y = at.y + kHeaderH + 5 + kRowH * static_cast<float>(i), mid = y + kRowH * 0.5f;
         const ImVec2 text = MeasureText(TextVariant::MonoChip, row.text);
         const float x = row.output && !row.input ? end.x - kPad - kDotSpace - text.x : at.x + kPad + (row.input ? kDotSpace : 0);
-        DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(std::floor(x), std::floor(mid - text.y * 0.5f)), tokens::TextPrimary, row.text, false);
+        DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(std::floor(x), std::floor(mid - text.y * 0.5f)),
+                         row.problem ? tokens::BannerErrorText : tokens::TextPrimary, row.text, false);
         const auto pin = [&](bool input, float cx) {
             ImGui::SetCursorScreenPos(ImVec2(cx - tokens::PinDotDiameter * 0.5f, mid - tokens::PinDotDiameter * 0.5f));
-            BlueprintPinDot(colors.pin);
+            BlueprintPinDot(colors.pin, row.problem);
             if (on_pin) on_pin(i, input, ImVec2(cx - kRowH * 0.5f, y), ImVec2(cx + kRowH * 0.5f, y + kRowH));
         };
         if (row.input) pin(true, at.x + kPad + 3);
         if (row.output) pin(false, end.x - kPad - 3);
+    }
+    if (props.problem) {
+        const ImVec2 mark = MeasureText(TextVariant::MonoChip, "!");
+        dl->AddCircleFilled(ImVec2(end.x, at.y), 7.5f, ToImU32(tokens::Danger), 20);
+        DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(end.x - mark.x * 0.5f, at.y - mark.y * 0.5f), tokens::TextOnColor, "!", false);
     }
     ImGui::SetCursorScreenPos(at);
     ImGui::Dummy(ImVec2(w, h));
@@ -1940,8 +2028,10 @@ void BlueprintNode(const BlueprintNodeProps& props,
 
 void ValidationBanner(bool is_valid, std::string_view message) {
     const float w = std::max(100.0f, ImGui::GetContentRegionAvail().x);
-    const ImVec2 txt_sz = MeasureText(TextVariant::MonoValue, message);
-    const float h = txt_sz.y + 14.0f;
+    ImFont* font = ResolveFont(TextVariant::MonoValue);
+    if (font) ImGui::PushFont(font);
+    const float wrap = w - 20.0f;
+    const float h = ImGui::CalcTextSize(message.data(), message.data() + message.size(), false, wrap).y + 14.0f;
 
     const ImVec2 p_min = ImGui::GetCursorScreenPos();
     const ImVec2 p_max(p_min.x + w, p_min.y + h);
@@ -1954,13 +2044,9 @@ void ValidationBanner(bool is_valid, std::string_view message) {
 
     dl->AddRectFilled(p_min, p_max, ToImU32(fill), tokens::RadiusSm);
     dl->AddRect(p_min, p_max, ToImU32(border), tokens::RadiusSm);
-    DrawTextShadowed(
-        dl,
-        TextVariant::MonoValue,
-        ImVec2(p_min.x + 10.0f, std::floor(p_min.y + 7.0f)),
-        text_col,
-        message,
-        false);
+    dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(p_min.x + 10.0f, std::floor(p_min.y + 7.0f)), ToImU32(text_col),
+                message.data(), message.data() + message.size(), wrap);
+    if (font) ImGui::PopFont();
 }
 
 void TrainLockBanner(std::string_view message, const std::function<void()>& right_actions) {

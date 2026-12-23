@@ -44,11 +44,15 @@ struct NodeView {
     std::vector<BlueprintNodeRow> rows;
     std::vector<std::pair<int, int>> pins;  // the input and output pin of each row, 0 = none
 
-    void Add(std::string text, const core::GraphPin* in = nullptr, const core::GraphPin* out = nullptr) {
-        rows.push_back({std::move(text), in != nullptr, out != nullptr});
+    void Add(std::string text, const core::GraphPin* in = nullptr, const core::GraphPin* out = nullptr, bool problem = false) {
+        rows.push_back({std::move(text), in != nullptr, out != nullptr, problem});
         pins.push_back({in ? in->id : 0, out ? out->id : 0});
     }
 };
+
+bool PinHasIssue(const core::GraphReport& report, int pin_id) {
+    return std::any_of(report.issues.begin(), report.issues.end(), [&](const auto& i) { return pin_id != 0 && i.pin_id == pin_id; });
+}
 
 NodeView Describe(const core::ProjectData& p, const core::GraphNode& node, const core::GraphReport& report) {
     NodeView v;
@@ -64,36 +68,57 @@ NodeView Describe(const core::ProjectData& p, const core::GraphNode& node, const
     if (node.type == NodeType::RobotInput) {
         int total = 0;
         for (const auto* pin : out) {
-            v.Add(core::PinLabel(p, *pin) + " " + shape(pin), nullptr, pin);
+            v.Add(core::PinLabel(p, *pin) + " " + shape(pin), nullptr, pin, PinHasIssue(report, pin->id));
             total += report.SizeOf(pin->id);
         }
         v.size = "[" + std::to_string(total) + "]";
     } else if (node.type == NodeType::EngineOutput) {
         v.size = "[" + std::to_string(p.engines.size()) + "]";
-        v.Add("in", in.empty() ? nullptr : in.front());
+        v.Add("in", in.empty() ? nullptr : in.front(), nullptr, !in.empty() && PinHasIssue(report, in.front()->id));
         for (const auto& e : p.engines) v.Add(e.name + " [1]");
     } else {
         const auto* from = in.empty() ? nullptr : in.front();
         for (size_t i = 0; i < std::max<size_t>(1, out.size()); ++i) {
             const auto* to = i < out.size() ? out[i] : nullptr;
             std::string size = out.size() > 1 ? to->name + " " + shape(to) : shape(from) + " > " + shape(to);
-            v.Add(std::move(size), i == 0 ? from : nullptr, to);
+            v.Add(std::move(size), i == 0 ? from : nullptr, to, i == 0 && from && PinHasIssue(report, from->id));
         }
     }
     return v;
 }
 
-void DrawNode(const core::GraphNode& node, const NodeView& v) {
-    ed_::BeginNode(node.id);
-    BlueprintNode({.title = v.title, .size = v.size, .category = CategoryOf(node.type), .rows = v.rows, .frame = false},
-                  [&](size_t row, bool input, ImVec2 a, ImVec2 b) {
-                      const ImVec2 mid((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
-                      ed_::BeginPin(input ? v.pins[row].first : v.pins[row].second, input ? ed_::PinKind::Input : ed_::PinKind::Output);
-                      ed_::PinRect(a, b);
-                      ed_::PinPivotRect(mid, mid);
-                      ed_::EndPin();
-                  });
-    ed_::EndNode();
+// What "+ Add Node" offers. Custom code nodes come later.
+struct NodeChoice {
+    NodeType type;
+    SearchMenuItem item;
+};
+constexpr NodeChoice kChoices[] = {
+    {NodeType::Linear, {"Linear", "LAYERS", "Learned weights, the main building block"}},
+    {NodeType::LayerNorm, {"LayerNorm", "LAYERS", "Keeps values in a steady range"}},
+    {NodeType::RunningNorm, {"RunningNorm", "LAYERS", "Scales sensor data as it learns"}},
+    {NodeType::Dropout, {"Dropout", "LAYERS", "Drops random values while training"}},
+    {NodeType::HistoryStack, {"HistoryStack", "MEMORY", "Remembers the last few steps"}},
+    {NodeType::GRU, {"GRU", "MEMORY", "Learned memory, light"}},
+    {NodeType::LSTM, {"LSTM", "MEMORY", "Learned memory, stronger and slower"}},
+    {NodeType::Activation, {"Tanh", "ACTIVATIONS", "Output between -1 and 1"}},
+    {NodeType::Activation, {"SiLU", "ACTIVATIONS", "Smooth version of ReLU"}},
+    {NodeType::Activation, {"ReLU", "ACTIVATIONS", "Turns negative values into 0"}},
+    {NodeType::Activation, {"GELU", "ACTIVATIONS", "Smooth, common in large networks"}},
+    {NodeType::Activation, {"Sigmoid", "ACTIVATIONS", "Output between 0 and 1"}},
+    {NodeType::Concat, {"Concat", "COMBINE", "Joins inputs into one list"}},
+    {NodeType::Split, {"Split", "COMBINE", "Divides a list in two"}},
+    {NodeType::MathOp, {"Add", "COMBINE", "Adds inputs of the same size"}},
+    {NodeType::MathOp, {"Multiply", "COMBINE", "Multiplies inputs of the same size"}},
+};
+constexpr auto kChoiceItems = [] {
+    std::array<SearchMenuItem, std::size(kChoices)> items;
+    for (size_t i = 0; i < items.size(); ++i) items[i] = kChoices[i].item;
+    return items;
+}();
+
+int FirstPin(const core::BlueprintGraph& g, int node_id, PinKind kind) {
+    for (const auto& pin : g.pins) if (pin.node_id == node_id && pin.kind == kind) return pin.id;
+    return 0;
 }
 
 // The design's 24 / 120 px grid. Call right after ed_::Begin(), in canvas coordinates.
@@ -140,18 +165,36 @@ void BlueprintPanel::Render(Editor& ed) {
         style.Colors[ed_::StyleColor_SelLinkBorder] = tokens::AccentHover;
     }
     ed_::SetCurrentEditor(canvas_.get());
-    Toolbar();
-    Canvas(ed);
+    const auto report = core::CheckGraph(ed.project);
+    Toolbar(ed, report);
+    Canvas(ed, report);
     ed_::SetCurrentEditor(nullptr);
 }
 
-void BlueprintPanel::Toolbar() {
+void BlueprintPanel::Toolbar(Editor& ed, const core::GraphReport& report) {
     const BarArea bar = DrawBar(tokens::BlueprintBarHeight);
     const float y = bar.CenterY(MeasureText(TextVariant::Control, "F").y + 6);
     ImGui::SetCursorScreenPos(ImVec2(bar.min.x + 10, y));
-    for (const char* label : {"+ Add Node", "Auto-Layout", "Validate Graph", "Compile to PyTorch"}) {
-        Button(label, {.size = ButtonSize::Sm, .disabled = true, .tooltip = "Arrives with the node editor"});
-        ImGui::SameLine(0, tokens::SpaceSm);
+    const bool empty = ed.project.blueprint.nodes.empty();
+    if (Button("+ Add Node", {.size = ButtonSize::Sm, .tooltip = "Or right-click on the canvas"})) {
+        // Into the middle of the view, beside anything that is there already.
+        const auto view = ed_::GetViewState();
+        ImVec2 at((view.VisibleMin.x + view.VisibleMax.x) * 0.5f - 60, (view.VisibleMin.y + view.VisibleMax.y) * 0.5f - 30);
+        const auto taken = [&](const auto& n) { return std::abs(n.editor_pos[0] - at.x) < 24 && std::abs(n.editor_pos[1] - at.y) < 24; };
+        while (std::any_of(ed.project.blueprint.nodes.begin(), ed.project.blueprint.nodes.end(), taken)) at = ImVec2(at.x + 32, at.y + 32);
+        OpenAddMenu(ImVec2(ImGui::GetItemRectMin().x, bar.Below().y), at);
+    }
+    ImGui::SameLine(0, tokens::SpaceSm);
+    if (Button("Auto-Layout", {.size = ButtonSize::Sm, .disabled = empty, .tooltip = "Line the nodes up from left to right"})) AutoLayout(ed);
+    ImGui::SameLine(0, tokens::SpaceSm);
+    if (Button("Validate Graph", {.size = ButtonSize::Sm, .disabled = empty, .tooltip = "Go to the first problem"})) Validate(ed, report);
+    ImGui::SameLine(0, tokens::SpaceSm);
+    Button("Compile to PyTorch", {.size = ButtonSize::Sm, .disabled = true, .tooltip = "Arrives with training"});
+    if (!report.issues.empty()) {
+        ImGui::SameLine(0, tokens::SpaceLg);
+        const std::string count = std::to_string(report.issues.size()) + (report.issues.size() == 1 ? " Problem" : " Problems");
+        ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, bar.CenterY(MeasureText(TextVariant::MonoChip, count).y + 4)));
+        if (Chip(count, ChipTone::Red, true)) Validate(ed, report);
     }
 
     const std::string percent = std::to_string(static_cast<int>(std::lround(zoom_ * 100))) + "%";
@@ -188,7 +231,111 @@ void BlueprintPanel::TakeProjectChanges(const Editor& ed) {
     }
 }
 
-void BlueprintPanel::Canvas(Editor& ed) {
+void BlueprintPanel::DrawNode(const core::ProjectData& p, const core::GraphNode& node, const core::GraphReport& report) {
+    const NodeView v = Describe(p, node, report);
+    const bool problem = report.HasIssue(node.id);
+    if (problem) {
+        ed_::PushStyleColor(ed_::StyleColor_NodeBorder, tokens::Danger);
+        ed_::PushStyleColor(ed_::StyleColor_HovNodeBorder, tokens::Danger);
+    }
+    ed_::BeginNode(node.id);
+    BlueprintNode({.title = v.title, .size = v.size, .category = CategoryOf(node.type), .rows = v.rows, .problem = problem, .frame = false},
+                  [&](size_t row, bool input, ImVec2 a, ImVec2 b) {
+                      const ImVec2 mid((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
+                      const int pin = input ? v.pins[row].first : v.pins[row].second;
+                      ed_::BeginPin(pin, input ? ed_::PinKind::Input : ed_::PinKind::Output);
+                      ed_::PinRect(a, b);
+                      ed_::PinPivotRect(mid, mid);
+                      ed_::EndPin();
+                      pin_at_[pin] = mid;
+                  });
+    ed_::EndNode();
+    if (problem) ed_::PopStyleColor(2);
+}
+
+// Answers a wire being dragged: over a pin it connects, over empty space it offers the nodes to add.
+void BlueprintPanel::CreateWires(Editor& ed) {
+    if (!ed_::BeginCreate(tokens::AccentHover, 2.0f)) return;
+    auto& g = ed.project.blueprint;
+    ed_::PinId from, to;
+    // Both queries suspend the canvas: from here to EndCreate the mouse is in screen coordinates.
+    if (ed_::QueryNewLink(&from, &to)) {
+        std::string why;
+        if (!core::CanConnect(g, static_cast<int>(from.Get()), static_cast<int>(to.Get()), &why)) {
+            ed_::RejectNewItem(tokens::Danger, 2.0f);
+            Tooltip(why.c_str());
+        } else if (ed_::AcceptNewItem(tokens::Success, 2.0f)) {
+            core::Connect(g, static_cast<int>(from.Get()), static_cast<int>(to.Get()));
+            ed.Changed();
+        }
+    }
+    ed_::PinId pin;
+    if (ed_::QueryNewNode(&pin) && ed_::AcceptNewItem(tokens::AccentHover, 2.0f)) {
+        const ImVec2 mouse = ImGui::GetMousePos(), drop = ed_::ScreenToCanvas(mouse);
+        const auto* start = core::FindPin(g, static_cast<int>(pin.Get()));
+        // The new node's pin lands about where the wire was dropped.
+        const ImVec2 at(drop.x - (start && start->kind == PinKind::Input ? 120.0f : 12.0f), drop.y - 38);
+        OpenAddMenu(mouse, at, static_cast<int>(pin.Get()));
+    }
+    ed_::EndCreate();
+}
+
+void BlueprintPanel::OpenAddMenu(ImVec2 screen, ImVec2 canvas, int from_pin) {
+    menu_.open = true;
+    menu_.screen = screen;
+    menu_.canvas = canvas;
+    menu_.from_pin = from_pin;
+}
+
+void BlueprintPanel::AddMenu(Editor& ed) {
+    if (std::exchange(menu_.open, false)) ImGui::OpenPopup("##add_node");
+    ImGui::SetNextWindowPos(menu_.screen, ImGuiCond_Appearing);
+    MenuPopup("##add_node", [&] {
+        const int picked = SearchMenu("Search nodes...", kChoiceItems, &menu_.search);
+        if (picked < 0) return;
+        const NodeChoice& choice = kChoices[static_cast<size_t>(picked)];
+        auto& g = ed.project.blueprint;
+        const auto snap = [](float v) { return std::floor(v / core::kNodeSnap) * core::kNodeSnap; };
+        const int id = core::AddNode(g, choice.type, {snap(menu_.canvas.x), snap(menu_.canvas.y)});
+        if (choice.type == NodeType::Activation || choice.type == NodeType::MathOp) core::FindNode(g, id)->op = choice.item.label;
+        if (const auto* from = core::FindPin(g, menu_.from_pin)) {
+            core::Connect(g, from->id, FirstPin(g, id, from->kind == PinKind::Input ? PinKind::Output : PinKind::Input));
+        }
+        ed.Changed();
+        SelectNode(ed, id);
+    });
+}
+
+void BlueprintPanel::AutoLayout(Editor& ed) {
+    std::map<int, std::array<float, 2>> sizes;
+    for (const auto& n : ed.project.blueprint.nodes) {
+        const ImVec2 size = ed_::GetNodeSize(n.id);
+        sizes[n.id] = {size.x, size.y};
+    }
+    if (core::ArrangeNodes(ed.project.blueprint, sizes)) ed.Changed();
+    fit_in_ = 1;
+}
+
+void BlueprintPanel::Validate(Editor& ed, const core::GraphReport& report) {
+    if (report.issues.empty()) {
+        const bool robot = std::any_of(ed.project.blueprint.nodes.begin(), ed.project.blueprint.nodes.end(), [](const auto& n) { return core::IsRobotNode(n.type); });
+        ed.toast.Show(robot ? "No problems found" : "Add a Robot in the 3D Viewport first", 3.0f);
+        return;
+    }
+    const auto& first = report.issues.front();
+    SelectNode(ed, first.node_id);
+    CenterOn(first.node_id);
+    ed.toast.Show(core::NodeTitle(*core::FindNode(ed.project.blueprint, first.node_id)) + ": " + first.text, 4.0f);
+}
+
+void BlueprintPanel::SelectNode(Editor& ed, int id) {
+    ed.graph_focus = true;
+    ed.graph_nodes = {id};
+    ed.graph_links.clear();
+    select_ = id;
+}
+
+void BlueprintPanel::Canvas(Editor& ed, const core::GraphReport& report) {
     const auto& p = ed.project;
     const auto& g = p.blueprint;
     const ImVec2 a = ImGui::GetCursorScreenPos(), area = ImGui::GetContentRegionAvail();
@@ -202,21 +349,30 @@ void BlueprintPanel::Canvas(Editor& ed) {
     if (fit_in_ > 0 && --fit_in_ == 0) Fit(ed);
     if (wanted_zoom_ > 0) SetZoom(std::exchange(wanted_zoom_, 0.0f));
 
-    const auto report = core::CheckGraph(p);
+    pin_at_.clear();
     ed_::Begin("##blueprint", area);
     zoom_ = ed_::GetCurrentZoom();
     DrawGrid(a, b, zoom_);
-    for (const auto& node : g.nodes) DrawNode(node, Describe(p, node, report));
+    for (const auto& node : g.nodes) DrawNode(p, node, report);
+    if (core::FindNode(g, select_)) ed_::SelectNode(std::exchange(select_, 0));
     for (const auto& l : g.links) {
         const auto* from = core::FindPin(g, l.start_pin_id);
         const auto* node = from ? core::FindNode(g, from->node_id) : nullptr;
-        if (node) ed_::Link(l.id, l.start_pin_id, l.end_pin_id, GetNodeCategoryColors(CategoryOf(node->type)).pin, 2.0f);
+        if (!node) continue;
+        const bool problem = PinHasIssue(report, l.start_pin_id) || PinHasIssue(report, l.end_pin_id);
+        ed_::Link(l.id, l.start_pin_id, l.end_pin_id, problem ? tokens::Danger : GetNodeCategoryColors(CategoryOf(node->type)).pin, 2.0f);
+    }
+    CreateWires(ed);
+    if (ed_::ShowBackgroundContextMenu()) {
+        const ImVec2 mouse = ImGui::GetMousePos();
+        OpenAddMenu(ed_::CanvasToScreen(mouse), mouse);
     }
     ed_::End();
     const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
                          ImGui::IsMouseHoveringRect(a, b);
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) ed.graph_focus = true;
     ReportEdits(ed);
+    AddMenu(ed);
 
     if (g.nodes.empty()) {
         const char* hint = "Add a Robot in the 3D Viewport. Its sensors and engines appear here.";
@@ -265,6 +421,14 @@ void BlueprintPanel::SetZoom(float zoom) {
     ed_::SetViewState({ImVec2(mid.x - half.x, mid.y - half.y), ImVec2(mid.x + half.x, mid.y + half.y)});
 }
 
+void BlueprintPanel::CenterOn(int node_id) {
+    const auto view = ed_::GetViewState();
+    const ImVec2 at = ed_::GetNodePosition(node_id), size = ed_::GetNodeSize(node_id);
+    const ImVec2 mid(at.x + size.x * 0.5f, at.y + size.y * 0.5f);
+    const ImVec2 half((view.VisibleMax.x - view.VisibleMin.x) * 0.5f, (view.VisibleMax.y - view.VisibleMin.y) * 0.5f);
+    ed_::SetViewState({ImVec2(mid.x - half.x, mid.y - half.y), ImVec2(mid.x + half.x, mid.y + half.y)});
+}
+
 // Shows every node, never larger than 100%.
 void BlueprintPanel::Fit(const Editor& ed) {
     const auto& nodes = ed.project.blueprint.nodes;
@@ -286,6 +450,14 @@ ImVec2 BlueprintPanel::HeaderOf(int node_id) const {
     ed_::SetCurrentEditor(canvas_.get());
     const ImVec2 at = ed_::GetNodePosition(node_id);
     const ImVec2 out = ed_::CanvasToScreen(ImVec2(at.x + 30, at.y + tokens::NodeHeaderHeight * 0.5f));
+    ed_::SetCurrentEditor(nullptr);
+    return out;
+}
+
+ImVec2 BlueprintPanel::PinOf(int pin_id) const {
+    ed_::SetCurrentEditor(canvas_.get());
+    const auto it = pin_at_.find(pin_id);
+    const ImVec2 out = ed_::CanvasToScreen(it == pin_at_.end() ? ImVec2(0, 0) : it->second);
     ed_::SetCurrentEditor(nullptr);
     return out;
 }
@@ -400,6 +572,11 @@ void RenderNodeDetails(Editor& ed) {
     if (nodes.size() == 1) {
         core::GraphNode& node = *core::FindNode(g, nodes.front());
         ImGui::PushID(node.id);
+        for (const auto& issue : core::CheckGraph(p).issues) {
+            if (issue.node_id != node.id) continue;
+            ValidationBanner(false, issue.text);
+            Gap(tokens::SpaceSm);
+        }
         if (node.type == NodeType::RobotInput) {
             CardBox("##inputs", "What the network reads", [&] { changed = SignalPicker(p); });
         } else if (node.type == NodeType::EngineOutput) {
