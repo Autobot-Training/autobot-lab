@@ -228,7 +228,7 @@ TEST_CASE("Cards, Panels, Inspector Sliders, Scrubber, Modals, and Toasts work e
         CHECK(sb_sz.y   == doctest::Approx(tokens::StatusBarHeight));
     }
 
-    SUBCASE("PropertySliderFloat and ScrubberTrack update values accurately on mouse interaction") {
+    SUBCASE("PropertyNumber and ScrubberTrack update values accurately on mouse interaction") {
         float max_range = 20.0f;
         int scrub_step = 10;
         ImVec2 slider_min{}, slider_max{};
@@ -236,7 +236,7 @@ TEST_CASE("Cards, Panels, Inspector Sliders, Scrubber, Modals, and Toasts work e
 
         auto render = [&] {
             CardBox("sensor_card", "Sensor - Doppler_Radar", [&] {
-                PropertySliderFloat("max_range", "Max Range", &max_range, 0.0f, 100.0f, "%.0f m");
+                PropertyNumber("max_range", "Max Range", &max_range, {.max = 500, .slider_max = 100, .unit = "m"});
                 slider_min = ImGui::GetItemRectMin();
                 slider_max = ImGui::GetItemRectMax();
             });
@@ -252,7 +252,7 @@ TEST_CASE("Cards, Panels, Inspector Sliders, Scrubber, Modals, and Toasts work e
         const float slider_y = (slider_min.y + slider_max.y) * 0.5f;
         ui.DragMouse(
             ImVec2(slider_min.x + 110.0f, slider_y),
-            ImVec2(slider_max.x - 60.0f, slider_y),
+            ImVec2(slider_max.x - 95.0f, slider_y),
             render);
         CHECK(max_range > 70.0f);
 
@@ -512,9 +512,9 @@ TEST_CASE("Number fields take typed values and keep them inside the limits") {
     const auto render = [&] {
         const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x - 20;
         first = ImVec2(right, ImGui::GetCursorScreenPos().y + 8);
-        PropertyInt("out", "Outputs", &whole, 1, 4096);
+        PropertyNumber("out", "Outputs", &whole, {.min = 1, .max = 4096});
         second = ImVec2(right, ImGui::GetCursorScreenPos().y + 8);
-        PropertyFloat("p", "Probability", &fraction, 0, 0.9f);
+        PropertyNumber("p", "Probability", &fraction, {.max = 0.9, .slider_max = 0.9});
     };
     const auto type = [&](ImVec2 at, const char* text) {
         ui.ClickAt(at, render);
@@ -564,4 +564,122 @@ TEST_CASE("A node can have a pin in its header") {
         });
     });
     CHECK(pins == std::vector<size_t>{kNodeHeaderRow, 0});
+}
+
+TEST_CASE("Only text that is clearly one number is read as one") {
+    CHECK(ParseNumber("0.25") == 0.25);
+    CHECK(ParseNumber("  -3\n") == -3);
+    CHECK(ParseNumber("+7") == 7);
+    CHECK(ParseNumber("0,25") == 0.25);
+    CHECK(ParseNumber("0,125") == 0.125);
+    CHECK(ParseNumber("12,5") == 12.5);
+    CHECK(ParseNumber("3e-4") == 3e-4);
+    CHECK(ParseNumber("0.25 kg", "kg") == 0.25);
+    CHECK(ParseNumber("0.25KG", "kg") == 0.25);
+    CHECK(ParseNumber("5 m2", "m2") == 5);
+    for (const char* text : {"", " ", "abc", "12abc34", "1 2", "1.2.3", "1,500", "1,234.5", "1.234,5", "0.25 g", "kg", "--1", "-", ".", "nan", "inf", "0x10", "1e999", "3e"}) {
+        CAPTURE(text);
+        CHECK(!ParseNumber(text, "kg"));
+    }
+}
+
+TEST_CASE("Numbers are written short and without an exponent") {
+    CHECK(FormatNumber(0) == "0");
+    CHECK(FormatNumber(20) == "20");
+    CHECK(FormatNumber(-0.5) == "-0.5");
+    CHECK(FormatNumber(0.3f) == "0.3");
+    CHECK(FormatNumber(3e-4f) == "0.0003");
+    CHECK(FormatNumber(1e-7f) == "0.0000001");
+    CHECK(FormatNumber(1000000) == "1000000");
+    CHECK(FormatNumber(0.9999f) == "0.9999");
+    CHECK(FormatNumber(9.99999999) == "10");
+}
+
+TEST_CASE("Number settings filter typing and paste, and keep slider and typing limits apart") {
+    HeadlessUiHarness ui(ImVec2(300, 300));
+    auto& io = ImGui::GetIO();
+    static std::string clipboard;
+    ImGui::GetPlatformIO().Platform_GetClipboardTextFn = [](ImGuiContext*) { return clipboard.c_str(); };
+    float mass = 5, vec[3] = {1, 2, 3};
+    uint32_t rays = 16;
+    int changes = 0;
+    ImVec2 mass_at{}, rays_at{}, vec_at{};
+    const auto render = [&] {
+        const auto field = [] { return ImVec2(ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x - 60, ImGui::GetCursorScreenPos().y + 9); };
+        mass_at = field();
+        changes += PropertyNumber("mass", "Mass", &mass, {.min = 0.001, .max = 1000, .slider_min = 0.001, .slider_max = 20, .unit = "kg"});
+        rays_at = field();
+        changes += PropertyNumber("rays", "Rays", &rays, {.min = 1, .max = 1024});
+        PropertyVec3("pos", "Position", vec);
+        vec_at = ImVec2(ImGui::GetItemRectMin().x + 20, ImGui::GetItemRectMax().y - 8);
+    };
+    const auto key = [&](ImGuiKey k, ImGuiKey mod = ImGuiKey_None) {
+        for (const bool down : {true, false}) {
+            // Dear ImGui swaps Cmd and Ctrl on a Mac.
+            if (mod != ImGuiKey_None) io.AddKeyEvent(io.ConfigMacOSXBehaviors ? ImGuiMod_Super : ImGuiMod_Ctrl, down);
+            io.AddKeyEvent(k, down);
+            ui.RunFrame(render);
+            ui.RunFrame(render);
+        }
+    };
+    const auto paste = [&](const char* text) {
+        clipboard = text;
+        key(ImGuiKey_V, ImGuiKey_LeftCtrl);
+    };
+    const auto type = [&](const char* text) {
+        io.AddInputCharactersUTF8(text);
+        ui.RunFrame(render);
+        ui.RunFrame(render);
+    };
+    ui.RunFrame(render);
+    ui.RunFrame(render);
+    CHECK(changes == 0);
+
+    // Typing goes past the slider, up to the hard limit.
+    ui.ClickAt(mass_at, render);
+    type("50");
+    CHECK(mass == 50);
+    key(ImGuiKey_Enter);
+    CHECK(mass == 50);
+    ui.ClickAt(mass_at, render);
+    type("k7,g5");  // letters are left out, and a comma works as a point
+    CHECK(mass == 7.5f);
+
+    // Paste takes one clear number, whole.
+    paste("0.25 kg");
+    CHECK(mass == 0.25f);
+    paste("12abc34");
+    CHECK(mass == 0.25f);
+    paste("9999");
+    CHECK(mass == 1000);
+    key(ImGuiKey_Enter);
+    CHECK(mass == 1000);
+
+    // Whole numbers stay whole.
+    ui.ClickAt(rays_at, render);
+    paste("2.5");
+    CHECK(rays == 16);
+    paste("64");
+    CHECK(rays == 64);
+    type("3.2");
+    CHECK(rays == 32);
+    key(ImGuiKey_Enter);
+
+    // Position fields follow the same paste rule.
+    ui.ClickAt(vec_at, render);
+    ui.ClickAt(vec_at, render);
+    ui.RunFrame(render);
+    paste("1x2");
+    CHECK(vec[0] == 1);
+    paste("-4,5");
+    CHECK(vec[0] == -4.5f);
+    key(ImGuiKey_Enter);
+    CHECK(vec[0] == -4.5f);
+    CHECK(vec[1] == 2);
+
+    // Dragging gives round numbers inside the slider's range.
+    ui.DragMouse(ImVec2(mass_at.x - 60, mass_at.y), ImVec2(mass_at.x - 77, mass_at.y), render);
+    CHECK(mass < 20);
+    CHECK(mass > 0);
+    CHECK(std::abs(mass * 10 - std::round(mass * 10)) < 1e-3f);
 }

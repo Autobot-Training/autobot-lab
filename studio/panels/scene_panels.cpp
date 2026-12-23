@@ -120,8 +120,8 @@ bool TriggerDetails(const core::ProjectData& p, core::TriggerVolume& t) {
         c |= PropertyVec3("pos", "Position (m)", t.pos.data(), 0.05f);
         c |= ExtentRows("Half Extents (m)", t.half_extents);
         if (t.kind == TriggerKind::SpawnPoint) {
-            c |= PropertySliderFloat("yaw", "Yaw Jitter", &t.yaw_jitter_deg, 0, 180, "%.0f deg");
-            c |= PropertySliderFloat("spd", "Start Speed", &t.initial_speed, 0, 30, "%.1f m/s");
+            c |= PropertyNumber("yaw", "Yaw Jitter", &t.yaw_jitter_deg, {.max = 180, .slider_max = 180, .unit = "deg"});
+            c |= PropertyNumber("spd", "Start Speed", &t.initial_speed, {.max = 500, .unit = "m/s"});
         }
     });
     return c;
@@ -139,7 +139,7 @@ bool ObstacleDetails(const core::ProjectData& p, core::Obstacle& o) {
         c |= EnumSelect("shape", "Shape", &o.shape, kShapeNames);
         c |= ExtentRows(ExtentsLabel(o.transform), o.half_extents);
         c |= PropertyVec3("pc", CenterLabel(o.transform), o.proxy_center.data());
-        c |= PropertySliderFloat("mass", "Mass", &o.mass, 0, 100, "%.1f kg");
+        c |= PropertyNumber("mass", "Mass", &o.mass, {.max = 100000, .unit = "kg"});
         Text(TextVariant::Label, TextTone::Disabled, o.mass > 0 ? "Moves and falls" : "0 kg = fixed in place");
     });
     return c;
@@ -154,7 +154,7 @@ bool PartDetails(const core::ProjectData& p, core::RobotPart& part, std::string*
         if (!part.glb_relpath.empty()) PropertyValue("Mesh", std::filesystem::path(part.glb_relpath).filename().string());
     });
     CardBox("##partphys", "Mass & Collision", [&] {
-        c |= PropertySliderFloat("mass", "Mass", &part.mass, 0.001f, 20, "%.3f kg");
+        c |= PropertyNumber("mass", "Mass", &part.mass, {.min = 0.0001, .max = 10000, .unit = "kg"});
         c |= EnumSelect("shape", "Shape", &part.shape, kShapeNames);
         c |= ExtentRows(ExtentsLabel(part.transform), part.half_extents);
         c |= PropertyVec3("pc", CenterLabel(part.transform), part.proxy_center.data());
@@ -163,11 +163,11 @@ bool PartDetails(const core::ProjectData& p, core::RobotPart& part, std::string*
         auto& a = part.aero;
         c |= PropertyToggle("on", "Generates Lift", &a.enabled);
         if (!a.enabled) return;
-        c |= PropertySliderFloat("area", "Area", &a.area, 0.001f, 2, "%.3f m2");
-        c |= PropertySliderFloat("cl0", "CL at 0 deg", &a.cl0, -1, 1);
-        c |= PropertySliderFloat("cla", "CL Slope", &a.cl_alpha, 0, 7, "%.2f /rad");
-        c |= PropertySliderFloat("cd0", "CD Base", &a.cd0, 0, 0.3f, "%.3f");
-        c |= PropertySliderFloat("st", "Stall Angle", &a.stall_deg, 5, 30, "%.0f deg");
+        c |= PropertyNumber("area", "Area", &a.area, {.min = 0.0001, .max = 1000, .unit = "m2"});
+        c |= PropertyNumber("cl0", "CL at 0 deg", &a.cl0, {.min = -3, .max = 3, .slider_min = -1, .slider_max = 1});
+        c |= PropertyNumber("cla", "CL Slope", &a.cl_alpha, {.max = 20, .slider_max = 7, .unit = "/rad"});
+        c |= PropertyNumber("cd0", "CD Base", &a.cd0, {.max = 3, .slider_max = 0.3});
+        c |= PropertyNumber("st", "Stall Angle", &a.stall_deg, {.min = 1, .max = 90, .slider_min = 5, .slider_max = 30, .unit = "deg"});
         c |= PropertyVec3("ctr", "Aero Center (m)", a.center.data());
         c |= PropertyVec3("chd", "Chord Direction", a.chord_dir.data());
         c |= PropertyVec3("nrm", "Lift Direction", a.normal_dir.data());
@@ -185,12 +185,14 @@ bool EngineDetails(const core::ProjectData& p, core::EngineMount& e, std::string
         }
         ParentSelect(e.kind == EngineKind::Thruster ? "Pushes" : "Moves", p, e.id, new_parent);
         const bool hinge = e.kind == EngineKind::Hinge;
-        c |= PropertySliderFloat("fmax", hinge ? "Max Torque" : "Max Force", &e.max_force, 0.1f, 200, hinge ? "%.1f Nm" : "%.1f N");
-        c |= PropertySliderFloat("lag", "Response Lag", &e.lag_alpha, 0.001f, 0.5f, "%.3f s");
+        c |= PropertyNumber("fmax", hinge ? "Max Torque" : "Max Force", &e.max_force, {.min = 0.001, .max = hinge ? 10000.0 : 100000.0, .unit = hinge ? "Nm" : "N"});
+        c |= PropertyNumber("lag", "Response Lag", &e.lag_alpha, {.min = 0.001, .max = 5, .slider_min = 0.001, .slider_max = 0.5, .unit = "s"});
         if (e.kind != EngineKind::Thruster) {
-            c |= PropertySliderFloat("rmin", "Min", &e.range_min, hinge ? -180.f : -2.f, 0, hinge ? "%.0f deg" : "%.2f m");
-            c |= PropertySliderFloat("rmax", "Max", &e.range_max, 0, hinge ? 180.f : 2.f, hinge ? "%.0f deg" : "%.2f m");
-            c |= PropertySliderFloat("dmp", "Damping", &e.damping, 0, 2, "%.3f");
+            const double most = hinge ? 360 : 100, usual = hinge ? 180 : 0;  // a piston has no slider
+            const char* unit = hinge ? "deg" : "m";
+            c |= PropertyNumber("rmin", "Min", &e.range_min, {.min = -most, .max = 0, .slider_min = -usual, .unit = unit});
+            c |= PropertyNumber("rmax", "Max", &e.range_max, {.max = most, .slider_max = usual, .unit = unit});
+            c |= PropertyNumber("dmp", "Damping", &e.damping, {.max = 1000, .slider_max = 2});
             if (e.range_min >= e.range_max) Text(TextVariant::Label, TextTone::Disabled, "Min = Max: no limit");
             const auto* part = core::OwningPart(p, e.id);
             // What it moves takes along everything below, so something must stay behind.
@@ -212,21 +214,14 @@ bool SensorDetails(const core::ProjectData& p, core::SensorMount& s, std::string
         c |= PropertyString("name", "Name", &s.name);
         c |= EnumSelect("kind", "Kind", &s.kind, std::array{"RayFan", "ConeSonar", "DopplerRadar", "Altimeter"});
         ParentSelect("Mounted On", p, s.id, new_parent);
-        c |= PropertySliderFloat("rng", "Max Range", &s.max_range, 0.5f, 200, "%.1f m");
-        c |= PropertySliderFloat("bz", "Blind Zone", &s.min_range, 0, 5, "%.2f m");
-        c |= PropertySliderFloat("ns", "Noise Std", &s.noise_std, 0, 0.5f, "%.3f");
-        c |= PropertySliderFloat("dr", "Dropout", &s.dropout, 0, 1, "%.2f");
-        int hz = static_cast<int>(s.update_hz), rays = static_cast<int>(s.num_rays);
-        if (PropertySliderInt("hz", "Update Hz", &hz, 1, 200, "%d Hz")) {
-            s.update_hz = static_cast<uint32_t>(hz);
-            c = true;
-        }
+        c |= PropertyNumber("rng", "Max Range", &s.max_range, {.min = std::max(0.01, static_cast<double>(s.min_range)), .max = 2000, .unit = "m"});
+        c |= PropertyNumber("bz", "Blind Zone", &s.min_range, {.max = s.max_range, .unit = "m"});
+        c |= PropertyNumber("ns", "Noise Std", &s.noise_std, {.max = 10, .slider_max = 0.5});
+        c |= PropertyNumber("dr", "Dropout", &s.dropout, {.slider_max = 1});
+        c |= PropertyNumber("hz", "Update Rate", &s.update_hz, {.min = 1, .max = 1000, .unit = "Hz"});
         if (s.kind != SensorKind::Altimeter) {
-            if (PropertySliderInt("rays", "Rays", &rays, 1, 128)) {
-                s.num_rays = static_cast<uint32_t>(rays);
-                c = true;
-            }
-            c |= PropertySliderFloat("fov", "Field of View", &s.fov_deg, 1, 360, "%.0f deg");
+            c |= PropertyNumber("rays", "Rays", &s.num_rays, {.min = 1, .max = 1024});
+            c |= PropertyNumber("fov", "Field of View", &s.fov_deg, {.min = 1, .max = 360, .slider_min = 1, .slider_max = 360, .unit = "deg"});
         }
         Gap(2);
         Text(TextVariant::Label, TextTone::Secondary, "GeomGroup Mask");
@@ -249,10 +244,10 @@ void TerrainCard(const Editor& ed) {
 void EnvironmentCard(Editor& ed) {
     CardBox("##env", "Environment Fields", [&] {
         auto& s = ed.project.sim;
-        bool c = PropertySliderFloat("grav", "Gravity", &s.gravity[2], -25, 0, "%.2f");
+        bool c = PropertyNumber("grav", "Gravity", &s.gravity[2], {.min = -100, .max = 0, .slider_min = -25, .unit = "m/s2"});
         c |= PropertyVec3("wind", "Wind (m/s)", s.base_wind.data(), 0.1f, "%.1f");
-        c |= PropertySliderFloat("gust", "Gusts", &s.wind_gust_amplitude, 0, 15, "%.1f m/s");
-        c |= PropertySliderFloat("temp", "Temp", &s.ambient_temp_celsius, -15, 45, "%.0f C");
+        c |= PropertyNumber("gust", "Gusts", &s.wind_gust_amplitude, {.max = 60, .slider_max = 15, .unit = "m/s"});
+        c |= PropertyNumber("temp", "Temp", &s.ambient_temp_celsius, {.min = -100, .max = 100, .slider_min = -15, .slider_max = 45, .unit = "C"});
         if (c) ed.Changed();
     });
 }
@@ -663,22 +658,15 @@ void RenderDetailsPanel(Editor& ed) {
 void RenderSettingsPanel(Editor& ed) {
     auto& p = ed.project;
     bool c = false;
-    const auto slider_u = [&](const char* id, const char* label, uint32_t* v, int lo, int hi, const char* fmt = "%d") {
-        int i = static_cast<int>(*v);
-        if (PropertySliderInt(id, label, &i, lo, hi, fmt)) {
-            *v = static_cast<uint32_t>(i);
-            c = true;
-        }
-    };
     CardBox("##compute", "Compute", [&] {
         const int cores = static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
-        slider_u("n", "Instances", &p.sim.parallel_instances, 1, cores * 4);
+        c |= PropertyNumber("n", "Instances", &p.sim.parallel_instances, {.min = 1, .max = 256, .slider_min = 1, .slider_max = std::min(256.0, cores * 4.0)});
         c |= PropertyToggle("prio", "Keep UI Smooth", &p.sim.ui_friendly_priority);
-        slider_u("phz", "Physics Hz", &p.sim.physics_hz, 50, 2000);
-        slider_u("bhz", "Brain Hz", &p.sim.brain_hz, 1, 200);
-        p.sim.brain_hz = std::min(p.sim.brain_hz, p.sim.physics_hz);
+        // Each of the two limits the other, so typing one never changes the other.
+        c |= PropertyNumber("phz", "Physics Rate", &p.sim.physics_hz, {.min = std::max(50.0, static_cast<double>(p.sim.brain_hz)), .max = 10000, .unit = "Hz"});
+        c |= PropertyNumber("bhz", "Brain Rate", &p.sim.brain_hz, {.min = 1, .max = static_cast<double>(p.sim.physics_hz), .unit = "Hz"});
         PropertyValue("Steps per Action", std::to_string(p.sim.physics_hz / std::max(1u, p.sim.brain_hz)));
-        c |= PropertySliderFloat("ep", "Max Episode", &p.sim.max_episode_sec, 1, 300, "%.0f s");
+        c |= PropertyNumber("ep", "Max Episode", &p.sim.max_episode_sec, {.min = 1, .max = 3600, .unit = "s"});
     });
     CardBox("##ppo", "Trainer", [&] {
         auto& t = p.trainer;
@@ -692,24 +680,24 @@ void RenderSettingsPanel(Editor& ed) {
             t.optimizer = opt ? "AdamW" : "Adam";
             c = true;
         }
-        slider_u("bs", "Batch Size", &t.batch_size, 64, 16384);
-        slider_u("mb", "Mini-Batch", &t.mini_batch, 16, 2048);
-        slider_u("epc", "Epochs", &t.epochs, 1, 20);
-        c |= PropertySliderFloat("lr", "Learn Rate", &t.learning_rate, 1e-5f, 1e-2f, "%.5f");
-        c |= PropertySliderFloat("gam", "Gamma", &t.gamma, 0.8f, 0.9999f, "%.4f");
-        c |= PropertySliderFloat("ent", "Entropy", &t.entropy_coef, 0, 0.1f, "%.4f");
+        c |= PropertyNumber("bs", "Batch Size", &t.batch_size, {.min = std::max(32.0, static_cast<double>(t.mini_batch)), .max = 1000000});
+        c |= PropertyNumber("mb", "Mini-Batch", &t.mini_batch, {.min = 16, .max = static_cast<double>(t.batch_size)});
+        c |= PropertyNumber("epc", "Epochs", &t.epochs, {.min = 1, .max = 100, .slider_min = 1, .slider_max = 10});
+        c |= PropertyNumber("lr", "Learn Rate", &t.learning_rate, {.min = 1e-7, .max = 1, .scientific = true});
+        c |= PropertyNumber("gam", "Gamma", &t.gamma, {.max = 0.9999, .slider_min = 0.8, .slider_max = 0.999});
+        c |= PropertyNumber("ent", "Entropy", &t.entropy_coef, {.max = 1, .scientific = true});
     });
     CardBox("##rew", "Reward Tuner", [&] {
         auto& r = p.rewards;
-        c |= PropertySliderFloat("prog", "Progress", &r.progress, 0, 5);
-        c |= PropertySliderFloat("goal", "Goal Bonus", &r.goal_bonus, 0, 200, "+%.0f");
-        c |= PropertySliderFloat("alive", "Alive", &r.alive, 0, 1);
-        c |= PropertySliderFloat("crash", "Crash Pen", &r.crash_penalty, 0, 100, "-%.0f");
-        c |= PropertySliderFloat("clr", "Clearance", &r.clearance, 0, 1);
-        c |= PropertySliderFloat("att", "Attitude Pen", &r.attitude_penalty, 0, 1, "-%.2f");
-        c |= PropertySliderFloat("eff", "Effort Pen", &r.effort_penalty, 0, 0.2f, "-%.3f");
-        c |= PropertySliderFloat("smo", "Smoothness", &r.smoothness_penalty, 0, 0.2f, "-%.3f");
-        c |= PropertySliderFloat("tim", "Time Pen", &r.time_penalty, 0, 0.1f, "-%.3f");
+        c |= PropertyNumber("prog", "Progress", &r.progress, {.max = 500, .slider_max = 5});
+        c |= PropertyNumber("goal", "Goal Bonus", &r.goal_bonus, {.max = 20000, .slider_max = 200});
+        c |= PropertyNumber("alive", "Alive", &r.alive, {.max = 100, .slider_max = 1});
+        c |= PropertyNumber("crash", "Crash Pen", &r.crash_penalty, {.max = 10000, .slider_max = 100});
+        c |= PropertyNumber("clr", "Clearance", &r.clearance, {.max = 100, .slider_max = 1});
+        c |= PropertyNumber("att", "Attitude Pen", &r.attitude_penalty, {.max = 100, .slider_max = 1});
+        c |= PropertyNumber("eff", "Effort Pen", &r.effort_penalty, {.max = 20, .slider_max = 0.2});
+        c |= PropertyNumber("smo", "Smoothness", &r.smoothness_penalty, {.max = 20, .slider_max = 0.2});
+        c |= PropertyNumber("tim", "Time Pen", &r.time_penalty, {.max = 10, .slider_max = 0.1});
         c |= PropertyToggle("cot", "Crash on Terrain", &r.crash_on_terrain);
     });
     if (c) ed.Changed();

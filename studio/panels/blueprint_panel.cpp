@@ -522,9 +522,10 @@ bool EngineChoice(core::EngineMount& e) {
     if (!e.in_network) {
         ImGui::Indent(tokens::SpaceLg);
         const auto [lo, hi] = core::HoldLimits(e);
-        const char* label = e.kind == core::EngineKind::Thruster ? "Fixed Power (%)" : e.kind == core::EngineKind::Hinge ? "Stays At (deg)" : "Stays At (m)";
+        const bool thruster = e.kind == core::EngineKind::Thruster, piston = e.kind == core::EngineKind::Piston;
+        const NumberProps props = {.min = lo, .max = hi, .slider_min = piston ? 0 : lo, .slider_max = piston ? 0 : hi, .unit = thruster ? "%" : piston ? "m" : "deg"};
         float hold = core::HoldValue(e);
-        if (PropertyFloat("hold", label, &hold, lo, hi, e.kind == core::EngineKind::Piston ? "%.3f" : "%.1f")) {
+        if (PropertyNumber("hold", thruster ? "Fixed Power" : "Stays At", &hold, props)) {
             e.hold = hold;
             changed = true;
         }
@@ -534,7 +535,8 @@ bool EngineChoice(core::EngineMount& e) {
     return changed;
 }
 
-bool LayerDetails(core::GraphNode& node) {
+// `inputs` is how many values reach the node, 0 = not known.
+bool LayerDetails(core::GraphNode& node, int inputs) {
     bool changed = false;
     const core::NodeSpec& spec = core::SpecOf(node.type);
     CardBox("##node", spec.name, [&] {
@@ -555,10 +557,12 @@ bool LayerDetails(core::GraphNode& node) {
                 edited = PropertyToggle(param.key, param.label, &on);
                 value = on ? 1.0f : 0.0f;
             } else if (param.fraction) {
-                edited = PropertyFloat(param.key, param.label, &value, param.min, param.max);
+                edited = PropertyNumber(param.key, param.label, &value, {.min = param.min, .max = param.max, .slider_min = param.min, .slider_max = param.max});
             } else {
+                // A split must leave something for its second part.
+                const double most = node.type == NodeType::Split && inputs > 1 ? std::min(param.max, static_cast<float>(inputs - 1)) : param.max;
                 int whole = static_cast<int>(value);
-                edited = PropertyInt(param.key, param.label, &whole, static_cast<int>(param.min), static_cast<int>(param.max));
+                edited = PropertyNumber(param.key, param.label, &whole, {.min = param.min, .max = most});
                 value = static_cast<float>(whole);
             }
             if (edited) node.params[param.key] = value;
@@ -599,7 +603,8 @@ void RenderNodeDetails(Editor& ed) {
     if (nodes.size() == 1) {
         core::GraphNode& node = *core::FindNode(g, nodes.front());
         ImGui::PushID(node.id);
-        for (const auto& issue : core::CheckGraph(p).issues) {
+        const auto report = core::CheckGraph(p);
+        for (const auto& issue : report.issues) {
             if (issue.node_id != node.id) continue;
             ValidationBanner(false, issue.text);
             Gap(tokens::SpaceSm);
@@ -612,7 +617,7 @@ void RenderNodeDetails(Editor& ed) {
                 for (auto& e : p.engines) changed |= EngineChoice(e);
             });
         } else {
-            changed = LayerDetails(node);
+            changed = LayerDetails(node, report.SizeOf(FirstPin(g, node.id, PinKind::Input)));
             can_delete = true;
         }
         ImGui::PopID();

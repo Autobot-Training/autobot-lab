@@ -46,7 +46,7 @@ These apply to every screen, panel and dialog in `studio/`:
 | **NN Blueprint** (center tab in Edit Mode) | `#view-blueprint`, `.bp-bar`, `.bp-canvas`, `.bp-group`, `.bp-node`, `.pin-row` | `studio/panels/blueprint_panel.h` (groups, custom code and compiling are planned) |
 | **Preview Mode** | `#screen-preview`, `.mini-bp` | planned |
 | **Train Mode & Scrubber** | `#screen-train`, `.train-banner`, `.train-left`, `.headless-cover`, `.scrubber`, `.scrub-track`, `.train-right` | `studio/panels/training_panel.h` (planned) |
-| **Import 3D Model dialog** | `#import-modal` | `studio/panels/model_panel.h` |
+| **Add 3D Model dialog** | `#import-modal` | `studio/panels/model_panel.h` |
 | **Package, Export & Reuse dialog** | `#export-modal`, `.tree-box`, `.exp-grid`, `.reuse-item` | `studio/panels/export_panel.h`, `studio/package.h` |
 | **Node code and reward script dialogs** | `#code-modal`, `#reward-modal`, `.code-shell`, `.banner-err`, `.banner-ok` | planned |
 
@@ -141,8 +141,12 @@ All Studio views assemble exclusively from these tested building blocks:
    * **Menus:** `ui::MenuBarMenu` (menu bar), `ui::ContextMenu` (right-click on the item before it) and `ui::MenuPopup` (opened by hand), all filled with `ui::MenuItem`.
    * `ui::SearchMenu(placeholder, items, &state)` — searchable list with groups and descriptions, used inside `ui::MenuPopup`. `ui::Tooltip(text)` shows text next to the mouse.
 5. **Inspector Property Rows & Inputs:**
-   * `ui::PropertySliderFloat` / `ui::PropertySliderInt` — 3-column `.row` (`.lbl` + slim `4px` slider with `11x11` accent thumb + right-aligned mono `.val`).
-   * `ui::PropertyInt` / `ui::PropertyFloat` — a field for typing an exact number, kept inside its limits.
+   * `ui::PropertyNumber(id, label, &value, NumberProps)` — every single number setting. It has two forms:
+     * **Slider + field** (give a slider range) for values tuned by feel or with natural ends: angles, shares, reward weights.
+     * **Field only** for values that are measured, come from a datasheet or vary hugely in size: mass, force, range, rates, batch size, learn rate, layer sizes.
+     * The slider covers the usual values; typing allows a wider hard limit, shown when hovering the field. A value past the slider leaves its thumb at the end.
+     * Only numbers can be typed. Pasting replaces the whole number and accepts `0.25`, `0,25`, `3e-4` and `0.25 kg` (the field's own unit); anything that is not clearly one number is ignored. `ui::PropertyVec3` follows the same paste rule.
+     * When one setting limits another (Brain and Physics Rate, Mini-Batch and Batch Size, Blind Zone and Max Range), pass the other's value as the limit. Never change it silently.
    * `ui::TextField` — text without a label, for names and paths. `ui::SearchInput` is only for searching.
    * `ui::PropertyString`, `ui::PropertyInputText`, `ui::PropertySelect`, `ui::PropertyVec3`, `ui::PropertyToggle`, `ui::PropertyValue` — label with a mono `.input`/`select`/read-only `.row` controls.
 6. **Navigation, Hierarchy, Assets, Blueprint & Scrubber Primitives:**
@@ -153,8 +157,8 @@ All Studio views assemble exclusively from these tested building blocks:
      * The SVG files in use are in `assets/icons/` with Tabler's licence. They are built into the program and need no files at run time.
      * To add one, copy its SVG there and call `ui::DrawIcon(dl, "file-name", center, size, color)`. To swap an asset's icon, change `ui::AssetIconName`.
      * Icons take their colour from the design tokens and are sharp up to `ui::kIconSize` (26 px).
-     * The viewport tools (`M`, `R`, `S`...) and arrow buttons still use letters and should move to Tabler later. The icons in the design HTML files are older and no longer followed.
-   * `ui::HorizontalSplitter(...)` — drag bar that resizes a bottom panel; double-click restores the default height. Not in the design files.
+     * The viewport tools (`M`, `R`, `S`...) and arrow buttons still use letters and should move to Tabler later. The design HTML files show the same icons.
+   * `ui::HorizontalSplitter(...)` — drag bar that resizes a bottom panel; double-click restores the default height.
    * `ui::BlueprintNode(props, on_pin)` — `.bp-node` with coloured header and pin rows, and a red mark when it has a problem. It knows nothing about the canvas library, so the Preview mini-blueprint can use it too.
    * `ui::BlueprintPinDot(pin_color, is_error)` & `ui::ValidationBanner(is_ok, message)` — `9x9` `.pin-dot` and `.banner-err` / `.banner-ok`.
    * `ui::TrainLockBanner(...)`, `ui::ScrubberTrack(...)`, `ui::StatusBar(...)`, and `ui::ToastManager`.
@@ -178,7 +182,7 @@ All Studio views assemble exclusively from these tested building blocks:
      * Clicking the empty space in the Hierarchy selects nothing.
      * App additions: resizable by its top edge (the height is remembered), List view also shows folders, and search and the type filter always look inside subfolders.
    * **Inspector:** context cards for the selection: Sensor (with `GeomGroup Mask`), Engine, Robot, Part, 3D Object, `Terrain Brush`, `Environment Fields` or Transform.
-   * **Building a robot** (app rules, not drawn in the design files):
+   * **Building a robot** (app rules; the design files show the result, not every rule):
      * `Robot` is an item added from the Content Browser. A scene holds at most one; its tile is greyed out while one exists. Blank projects start without it.
      * Imported models and built-in shapes are always plain 3D objects. Dragging one under `Robot` in the Hierarchy makes it a part with an editable starting mass; dragging it out makes it a plain object again. If it carries engines or sensors, the app asks before removing them.
      * Importing only puts the model in `Content/Imported`. The user then drags it into the 3D view or onto `Robot`, and the units dialog opens at that point.
@@ -198,7 +202,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * **Wires** are dragged from pin to pin, in either direction. A wire that is not allowed turns red and a tooltip says why. Dropping a wire on empty space opens the list and connects the picked node.
    * **Everything at once:** the dot at the right end of the `State & Sensors` header is one output with every chosen signal. Signals chosen later join its wires by themselves. Connecting it replaces single signal wires into the same input.
    * Clicking `Engine Outputs` lists the engines with a checkbox each. An unticked engine leaves the node and gets a fixed value instead (`Fixed Power` or `Stays At`). Mirrored engines are chosen separately.
-   * Node settings such as `Outputs` are number fields, not sliders.
+   * Node sizes such as `Outputs` are fields without a slider. Dropout's `Probability`, `Fixed Power` and a hinge's `Stays At` also have one.
    * **Problems:** the node gets a red border and a `!` mark, wires into it turn red, and the Inspector explains it. The bar shows how many there are. Clicking that count or `Validate Graph` goes to the first one.
    * **Auto-Layout** lines the nodes up in columns along the wires; nodes without wires go in a row below.
    * Every change is one undo step.
@@ -209,14 +213,14 @@ All Studio views assemble exclusively from these tested building blocks:
    * Text looks slightly soft above 100% until Dear ImGui is updated to 1.92.
 5. **Preview Mode (`#screen-preview`):** Real-time 1-fork `500 Hz` MuJoCo physics (`Pause` / `Reset`), clickable `Blueprint Preview` strip, and live `ImPlot` telemetry + `2D Polar Radar Scope` in the Inspector.
 6. **Train Mode (`#screen-train`):** Amber lock banner (`Scene Editing Locked During Training · N Forks (N-1 Headless + 1 Live Watch) | 500 Hz` with `Pause`, `Stop`, `Live Watch: ON/OFF`), left `Reward & RL Settings` (PPO hyperparameters, Reward Tuner, `Open Reward Script` → `#reward-modal`), center viewport (`Headless Mode Active` cover when Live Watch is off) + `Trajectory Scrubber` (`Best Episode` / `Worst Crash`, `Step- / Play / Step+ / Loop`), and right `Telemetry` (`Mean Reward & Episode Length`, `Action Distribution & Losses`, `2D Polar Radar Scope`).
-7. **Import 3D Model dialog (`#import-modal`):** Asset name, target folder `Content/Imported`, and collision proxy (`Auto Bounding Box`, `Cylinder`, `Capsule`).
-8. **Package, Export & Reuse dialog (`#export-modal`):** Project folder tree, `.alab` / `.zip` and MuJoCo `.mjz` / `.xml` export, and `Import Environment` / `Import Robot Rig` from another project.
+7. **Add 3D Model dialog (`#import-modal`):** Opens when an imported model is put in the scene. Shows the file, its contents and its size, and asks for the model's units and whether to keep its pieces separate. Collision boxes are fitted automatically. `+ Import...` itself opens the system file picker and has no dialog.
+8. **Package, Export & Reuse dialog (`#export-modal`):** Project folder tree, `Studio Package` (`.alab`), `Native MuJoCo` (`.mjz`) and `Standalone Brain` export, and `Import Environment` / `Import Robot Rig` from another project.
 
 ### Known differences between the design files and the rest of the plan
 These are not decided. Keep the plan as written until they are.
-* **Brain export** (`policy.py`, `weights.pt`, `policy.onnx`, `io_manifest.json`) is in `ARCHITECTURE.md` and `CONTEXT.md`, but the export dialog has no control for it.
-* **Settings:** the plan and the app have a `Details | Settings` switch in the right dock. The design has only `Edit > Project Settings...` (which opens the Environment card) and the Train Mode panel, and no controls for instance count, Physics/Brain Hz or SAC.
-* **Import dialog:** when a model is added to the scene, the app asks for the model's units and whether to keep its pieces separate, and fits collision boxes automatically. The design asks for a name and a collision shape instead. The app imports `.glb`, `.gltf`, `.obj` and `.stl`. The viewport shows the base colors and textures a model comes with; there are no controls to edit them. A missing texture or `.mtl` file is a warning in the dialog, not an error. `.stl` files store no units, so the dialog starts at millimetres and asks the user to check the size. They come in without colors, with +Z up; each solid of a text `.stl` is a separate piece, and a binary `.stl` is always one piece.
+* **Ahead of the app:** the design also shows Preview and Train Mode, terrain sculpting, group boxes, custom code nodes and `Compile to PyTorch`, which are planned.
+* **Settings:** Train Mode repeats the trainer and reward cards from `Details | Settings`. Whether both stay is open.
+* **Model files:** the app imports `.glb`, `.gltf`, `.obj` and `.stl`. The viewport shows the base colors and textures a model comes with; there are no controls to edit them. A missing texture or `.mtl` file is a warning in the dialog, not an error. `.stl` files store no units, so the dialog starts at millimetres and asks the user to check the size. They come in without colors, with +Z up; each solid of a text `.stl` is a separate piece, and a binary `.stl` is always one piece.
 * **MuJoCo version:** the design shows `libmujoco 4.2`; the plan says `3.2.x / 3.3.x+`.
 * **Terrain size:** the design shows a `256×256` heightfield; new projects use `128×128`.
 
