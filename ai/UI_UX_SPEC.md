@@ -119,7 +119,12 @@ All Studio views assemble exclusively from these tested building blocks:
 6. **Navigation, Hierarchy, Assets, Blueprint & Scrubber Primitives:**
    * `ui::HubNavItem(label, active)` — `.hub-nav` with `3px` left accent bar.
    * `ui::HierarchyTreeRow(id, label, indent_level, dot_color, selected, arrow)` — `.tree-row` with `8x8` colored `.t-dot` and `2px` active left bar.
-   * `ui::AssetTile(id, icon, color, name, type, selected)`, `ui::FolderTreeRow(...)`, `ui::Breadcrumbs(...)` — `.cb-tile`, `.cb-tree-item`, `.cb-crumbs` (product UI), with `ui::DrawAssetIcon` for the line icons.
+   * `ui::AssetTile(id, icon, color, name, type, selected)`, `ui::FolderTreeRow(...)`, `ui::Breadcrumbs(...)` — `.cb-tile`, `.cb-tree-item`, `.cb-crumbs` (product UI), with icons from `ui::DrawIcon`.
+   * **Icons:** all icons are **Tabler Icons** (outline style, MIT, v3.61.0). Do not draw icons in code or make our own; pick one from tabler.io/icons.
+     * The SVG files in use are in `assets/icons/` with Tabler's licence. They are built into the program and need no files at run time.
+     * To add one, copy its SVG there and call `ui::DrawIcon(dl, "file-name", center, size, color)`. To swap an asset's icon, change `ui::AssetIconName`.
+     * Icons take their colour from the design tokens and are sharp up to `ui::kIconSize` (26 px).
+     * The viewport tools (`M`, `R`, `S`...) and arrow buttons still use letters and should move to Tabler later. The icons in the design HTML files are older and no longer followed.
    * `ui::HorizontalSplitter(...)` — drag bar that resizes a bottom panel; double-click restores the default height. Not in the design files.
    * `ui::BlueprintPinDot(pin_color, is_error)` & `ui::ValidationBanner(is_ok, message)` — `9x9` `.pin-dot` and `.banner-err` / `.banner-ok`.
    * `ui::TrainLockBanner(...)`, `ui::ScrubberTrack(...)`, `ui::StatusBar(...)`, and `ui::ToastManager`.

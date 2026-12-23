@@ -217,9 +217,10 @@ float HierarchyLabelOffset(int indent_level);  // from the left edge of the row
 // Line icons for the Content Browser (cbIconSvg in autobot_lab_product_ui.html).
 enum class AssetIcon : uint8_t {
     Folder, Mesh, Thruster, Hinge, Piston, RayFan, Sonar, Radar, Altimeter,
-    Volume, Terrain, Cylinder, Sphere, Box, Blueprint, Checkpoint, Container, Robot,
+    Spawn, Goal, Kill, Terrain, Cylinder, Sphere, Box, Blueprint, Checkpoint, Container, Robot,
 };
-void DrawAssetIcon(ImDrawList* dl, AssetIcon icon, ImVec2 center, float size, const ImVec4& color);
+// The file in assets/icons that stands for an asset type.
+std::string_view AssetIconName(AssetIcon icon) noexcept;
 
 // Thumbnail, colour stripe, name and type. Long names are shortened with "...". `dimmed` is for
 // assets that cannot be added right now.

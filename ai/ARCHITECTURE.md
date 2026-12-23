@@ -10,6 +10,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 | **Window, Dialogs & 3D RHI** | **SDL3 + `SDL_GPU` (Metal on macOS, Vulkan on Linux & Windows)** + GLM | Unified modern GPU backend (`imgui_impl_sdl3` + `imgui_impl_sdlgpu3`), native OS file/folder pickers, dynamic transfer-buffer terrain sculpting, offscreen viewport render target & engineering HUD overlays |
 | **3D Asset Loader** | `tinygltf` + own `.stl` and `.obj` readers | Imports `.glb`, `.gltf`, `.obj` and `.stl` models. A `.gltf` or `.obj` is converted on import (`studio/model_convert.h`) to one `.glb` in `assets/`, with its data, colors and textures inside, so projects and `.alab` packages never depend on loose files; retains triangle data for precision surface/edge snapping |
 | **Studio UI & Design System** | Dear ImGui (`docking`), Reusable `studio/ui/` Component System, ImGuizmo, ImPlot | Token-driven UE4 Slate components matching the design files in `docs/design/`, 3D gizmos, 60 FPS plots |
+| **Icons** | Tabler Icons (SVG, MIT) + NanoSVG | SVG files in `assets/icons/`, built into the program by CMake and drawn into the ImGui font atlas at startup |
 | **Testing Suite** | `doctest` + Headless Dear ImGui UI Harness (`ctest`) | Fast C++20 unit tests (`core`, `serializer`) + deterministic headless UI token, layout, style-stack & click interaction tests |
 | **NN Blueprint & Code UI** | `imgui-node-editor` (maintained fork) + `ImGuiColorTextEdit` | UE4-style visual NN wiring (drag-from-Outliner part nodes, pin splitting, zoom/pan, group boxes, pulsing wires) + embedded Python code editor |
 | **Serialization & Export** | `nlohmann/json` + raw binary (`.bin`) + `miniz` + `stb_image_write` | Self-contained 1-scene project folders, viewport `thumbnail.png`, `.alab`/`.zip` archives, MuJoCo `.mjz`/`.xml`, and standalone Brain bundles (`.py` + `.pt` + `.onnx` + `io_manifest.json`) |
@@ -17,7 +18,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 
 > **Companion Specifications & Authoritative Visual Reference:**
 > * **`docs/design/autobot_lab_product_ui.html`** — **Authoritative product UI prototype**: every screen, menu, dialog and workflow.
-> * **`docs/design/autobot_lab_component_library_design_system.html`** — **Authoritative component library**: design tokens, typography, UE4 Slate chrome and every reusable element. A build reference, not a page in the app. All Studio UI code MUST match both files via `studio/ui/`.
+> * **`docs/design/autobot_lab_component_library_design_system.html`** — **Authoritative component library**: design tokens, typography, UE4 Slate chrome and every reusable element. A build reference, not a page in the app. All Studio UI code MUST match both files via `studio/ui/`, except icons, which come from Tabler Icons.
 > * See `ai/CONTEXT.md` for settled architectural decisions, rejected alternatives, physics/RL math, and implementation gotchas.
 > * See `ai/UI_UX_SPEC.md` for the detailed screen-by-screen mapping to the design files, reusable `studio/ui/` component architecture, precision rigging, and Blueprint pin catalog.
 
@@ -53,6 +54,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── ui/                       # Web-style Design System & Reusable Component Library (built BEFORE panel screens)
 │   │   ├── tokens.h              # Exact #HEX color, spacing, radius, bevel & syntax tokens from docs/design/
 │   │   ├── typography.h/.cpp     # Sans & Mono font scale, weights (400/500/600/700), shadowed text & key-value text helpers
+│   │   ├── icons.h/.cpp          # Draws the Tabler SVG icons in `assets/icons/`
 │   │   ├── theme.h/.cpp          # Applies tokens & UE4 Slate metrics to ImGuiStyle
 │   │   └── components.h/.cpp     # Reusable widgets: UE4 Bevel Buttons, ModePills, FilterPills, Chips, CardBox, PanelHeader, PropertyRows, MaskRow, TreeRow, AssetTile, FolderTreeRow, Breadcrumbs, HorizontalSplitter, Modal, ScrubberTrack, Toast
 │   ├── shaders/                  # Embedded header shaders (MSL for macOS Metal + SPIR-V bytecode for Linux/Win Vulkan)
@@ -84,6 +86,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── rl_loop.py                # CPU-first batched PPO / SAC loop driving py_bridge.ParallelRunner
 │   └── brain_exporter.py         # Exports standalone deployment bundle (policy.py, weights.pt, policy.onnx, io_manifest.json)
 └── assets/                       # Built-in starter RC plane (.glb) and procedural obstacle templates
+    └── icons/                    # Tabler Icons in use (.svg) and their MIT licence
 ```
 
 ---

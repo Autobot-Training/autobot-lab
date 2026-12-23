@@ -1,5 +1,7 @@
 #include "studio/ui/components.h"
 
+#include "studio/ui/icons.h"
+
 #include <imgui_internal.h>
 
 #include <algorithm>
@@ -1619,125 +1621,30 @@ std::string FitText(TextVariant variant, std::string_view text, float max_w) {
 
 }  // namespace
 
-void DrawAssetIcon(ImDrawList* dl, AssetIcon icon, ImVec2 center, float size, const ImVec4& color) {
-    // Coordinates below are in the 24 x 24 box of the SVG icons.
-    const float k = size / 24.0f;
-    const float w = 1.6f * k;
-    const ImU32 c = ToImU32(color);
-    const auto at = [&](float x, float y) { return ImVec2(center.x + (x - 12) * k, center.y + (y - 12) * k); };
-    const auto line = [&](std::initializer_list<ImVec2> pts, bool closed = false) {
-        for (const ImVec2& p : pts) dl->PathLineTo(at(p.x, p.y));
-        dl->PathStroke(c, closed ? ImDrawFlags_Closed : ImDrawFlags_None, w);
-    };
-    const auto rect = [&](float x, float y, float rw, float rh, float r = 0) {
-        dl->AddRect(at(x, y), at(x + rw, y + rh), c, r * k, 0, w);
-    };
-    const auto ring = [&](float x, float y, float r) { dl->AddCircle(at(x, y), r * k, c, 0, w); };
-    const auto dot = [&](float x, float y, float r, ImU32 col) { dl->AddCircleFilled(at(x, y), r * k, col); };
-    const auto oval = [&](float x, float y, float rx, float ry) { dl->AddEllipse(at(x, y), ImVec2(rx * k, ry * k), c, 0, 0, w); };
-
+std::string_view AssetIconName(AssetIcon icon) noexcept {
     switch (icon) {
-        case AssetIcon::Folder:
-            for (const ImVec2 p : {ImVec2(2, 5), ImVec2(9.5f, 5), ImVec2(12, 7.5f), ImVec2(22, 7.5f), ImVec2(22, 19.5f), ImVec2(2, 19.5f)}) {
-                dl->PathLineTo(at(p.x, p.y));
-            }
-            dl->PathFillConcave(ToImU32(tokens::BgElevated));
-            line({{2, 5}, {9.5f, 5}, {12, 7.5f}, {22, 7.5f}, {22, 19.5f}, {2, 19.5f}}, true);
-            break;
-        case AssetIcon::Mesh:
-            line({{12, 3}, {21, 8}, {21, 16}, {12, 21}, {3, 16}, {3, 8}}, true);
-            break;
-        case AssetIcon::Thruster:
-            rect(4, 8, 11, 8, 1.5f);
-            line({{15, 9}, {19, 7}, {19, 17}, {15, 15}});
-            line({{4, 12}, {1, 12}});
-            break;
-        case AssetIcon::Hinge:
-            ring(12, 12, 3);
-            line({{3, 12}, {9, 12}});
-            line({{15, 12}, {21, 12}});
-            line({{12, 3}, {12, 9}});
-            break;
-        case AssetIcon::Piston:
-            rect(3, 9, 10, 6);
-            line({{13, 12}, {21, 12}});
-            line({{21, 8}, {21, 16}});
-            break;
-        case AssetIcon::RayFan:
-            dot(5, 12, 2, c);
-            line({{7, 12}, {20, 5}});
-            line({{7, 12}, {21, 9.5f}});
-            line({{7, 12}, {21, 14.5f}});
-            line({{7, 12}, {20, 19}});
-            break;
-        case AssetIcon::Sonar:
-            dot(6, 12, 2, c);
-            for (const float r : {6.5f, 11.5f}) {
-                dl->PathArcTo(at(6, 12), r * k, -0.7f, 0.7f);
-                dl->PathStroke(c, ImDrawFlags_None, w);
-            }
-            break;
-        case AssetIcon::Radar:
-            ring(12, 12, 8);
-            line({{12, 12}, {18, 8}});
-            dot(16, 9, 1.4f, ToImU32(tokens::Danger));
-            break;
-        case AssetIcon::Altimeter:
-            line({{12, 4}, {12, 18}});
-            line({{8, 14}, {12, 18}, {16, 14}});
-            line({{4, 20}, {20, 20}});
-            break;
-        case AssetIcon::Volume:
-            for (const float v : {4.0f, 10.0f, 16.0f}) {
-                line({{v, 4}, {v + 4, 4}});
-                line({{v, 20}, {v + 4, 20}});
-                line({{4, v}, {4, v + 4}});
-                line({{20, v}, {20, v + 4}});
-            }
-            break;
-        case AssetIcon::Terrain:
-            line({{2, 18}, {8, 9}, {13, 15}, {17, 10}, {22, 18}}, true);
-            break;
-        case AssetIcon::Cylinder:
-            oval(12, 6, 6, 2.5f);
-            line({{6, 6}, {6, 18}});
-            line({{18, 6}, {18, 18}});
-            dl->PathEllipticalArcTo(at(12, 18), ImVec2(6 * k, 2.5f * k), 0, 0, IM_PI);
-            dl->PathStroke(c, ImDrawFlags_None, w);
-            break;
-        case AssetIcon::Sphere:
-            ring(12, 12, 8);
-            oval(12, 12, 8, 3);
-            break;
-        case AssetIcon::Box:
-            line({{12, 3}, {20, 7.5f}, {20, 16.5f}, {12, 21}, {4, 16.5f}, {4, 7.5f}}, true);
-            line({{4, 7.5f}, {12, 12}, {20, 7.5f}});
-            line({{12, 12}, {12, 21}});
-            break;
-        case AssetIcon::Blueprint:
-            rect(2, 5, 7, 6, 1);
-            rect(15, 13, 7, 6, 1);
-            line({{9, 8}, {12, 8}, {12, 16}, {15, 16}});
-            break;
-        case AssetIcon::Container:
-            rect(3, 3, 18, 18, 2);
-            rect(7, 7, 4, 4);
-            rect(13, 13, 4, 4);
-            break;
-        case AssetIcon::Robot:
-            rect(4, 8, 16, 12, 2);
-            dot(9, 14, 1.6f, c);
-            dot(15, 14, 1.6f, c);
-            line({{12, 8}, {12, 4}});
-            dot(12, 3.5f, 1.6f, c);
-            line({{1.5f, 12}, {1.5f, 16}});
-            line({{22.5f, 12}, {22.5f, 16}});
-            break;
-        case AssetIcon::Checkpoint:
-            line({{12, 3}, {20, 7.5f}, {20, 16.5f}, {12, 21}, {4, 16.5f}, {4, 7.5f}}, true);
-            line({{9, 12}, {11, 14}, {15, 10}});
-            break;
+        case AssetIcon::Folder:     return "folder";
+        case AssetIcon::Mesh:       return "hexagon-3d";
+        case AssetIcon::Thruster:   return "rocket";
+        case AssetIcon::Hinge:      return "angle";
+        case AssetIcon::Piston:     return "arrow-bar-both";
+        case AssetIcon::RayFan:     return "topology-star-3";
+        case AssetIcon::Sonar:      return "volume";
+        case AssetIcon::Radar:      return "radar";
+        case AssetIcon::Altimeter:  return "arrow-bar-to-down";
+        case AssetIcon::Spawn:      return "map-pin";
+        case AssetIcon::Goal:       return "target";
+        case AssetIcon::Kill:       return "skull";
+        case AssetIcon::Terrain:    return "mountain";
+        case AssetIcon::Cylinder:   return "cylinder";
+        case AssetIcon::Sphere:     return "sphere";
+        case AssetIcon::Box:        return "cube";
+        case AssetIcon::Blueprint:  return "schema";
+        case AssetIcon::Checkpoint: return "bookmark-check";
+        case AssetIcon::Container:  return "box-multiple";
+        case AssetIcon::Robot:      return "robot";
     }
+    return "cube";
 }
 
 bool AssetTile(
@@ -1759,7 +1666,7 @@ bool AssetTile(
     dl->AddRectFilled(a, b, ToImU32(hovered ? tokens::BgElevated : tokens::BgPanel), tokens::RadiusSm);
     dl->AddRectFilled(a, ImVec2(b.x, thumb_y), ToImU32(tokens::BgInset), tokens::RadiusSm, ImDrawFlags_RoundCornersTop);
     dl->AddRectFilled(ImVec2(a.x, thumb_y), ImVec2(b.x, thumb_y + 3), ToImU32(dimmed ? tokens::Border : color));
-    DrawAssetIcon(dl, icon, ImVec2((a.x + b.x) * 0.5f, (a.y + thumb_y) * 0.5f), 26.0f, dimmed ? tokens::TextDisabled : color);
+    DrawIcon(dl, AssetIconName(icon), ImVec2((a.x + b.x) * 0.5f, (a.y + thumb_y) * 0.5f), kIconSize, dimmed ? tokens::TextDisabled : color);
     if (selected) {
         dl->AddRect(ImVec2(a.x - 1, a.y - 1), ImVec2(b.x + 1, b.y + 1), ToImU32(tokens::Accent, 0.45f), tokens::RadiusSm);
     }

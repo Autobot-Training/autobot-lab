@@ -1,4 +1,5 @@
 #include "studio/ui/components.h"
+#include "studio/ui/icons.h"
 #include "studio/ui/typography.h"
 #include "tests/ui_test_harness.h"
 
@@ -282,4 +283,30 @@ TEST_CASE("Cards, Panels, Inspector Sliders, Scrubber, Modals, and Toasts work e
         });
         CHECK(!toast.IsVisible());
     }
+}
+
+TEST_CASE("Every asset type has an icon that draws something") {
+    HeadlessUiHarness ui(ImVec2(400, 300));
+    unsigned char* px = nullptr;
+    int w = 0, h = 0;
+    ImGui::GetIO().Fonts->GetTexDataAsAlpha8(&px, &w, &h);
+    for (int i = 0; i <= static_cast<int>(AssetIcon::Robot); ++i) {
+        const auto name = AssetIconName(static_cast<AssetIcon>(i));
+        CAPTURE(name);
+        REQUIRE(HasIcon(name));
+        ImVec2 a, b;
+        ui.RunFrame([&] {
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            DrawIcon(dl, name, {100, 100}, kIconSize, tokens::Accent);
+            a = dl->VtxBuffer[dl->VtxBuffer.Size - 4].uv;
+            b = dl->VtxBuffer[dl->VtxBuffer.Size - 2].uv;
+        });
+        int inked = 0;
+        for (int y = static_cast<int>(a.y * h); y < static_cast<int>(b.y * h); ++y) {
+            for (int x = static_cast<int>(a.x * w); x < static_cast<int>(b.x * w); ++x) inked += px[y * w + x] > 128;
+        }
+        CHECK(inked > 40);
+        CHECK(inked < 500);
+    }
+    CHECK(!HasIcon("no-such-icon"));
 }
