@@ -229,28 +229,27 @@ bool LoadOther(const fs::path& source_dir, const core::ProjectData& project, cor
     return true;
 }
 
-// Copies the environment's or the robot's containers over. Ids already used in `project` are renamed,
-// so `src` is changed too and must be taken over afterwards.
-void TakeContainers(core::ProjectData& src, core::ProjectData& project, bool robot) {
+// Gives everything on one side of `src` (the robot or the environment) an id that `project` does not use.
+void AvoidIdClashes(core::ProjectData& src, const core::ProjectData& project, bool robot) {
     std::vector<std::string> ids;
-    for (const auto& c : src.containers) {
-        if (core::InRobot(src, c.id) == robot) ids.push_back(c.id);
+    const auto collect = [&](const auto& items) {
+        for (const auto& e : items) if (core::InRobot(src, e.id) == robot && core::FindEntity(project, e.id)) ids.push_back(e.id);
+    };
+    collect(src.containers);
+    collect(src.triggers);
+    collect(src.obstacles);
+    collect(src.parts);
+    collect(src.engines);
+    collect(src.sensors);
+    for (const std::string& id : ids) {
+        std::string next;
+        for (int n = 2; next.empty() || core::FindEntity(project, next) || core::FindEntity(src, next); ++n) next = id + "_" + std::to_string(n);
+        core::ReplaceId(src, id, next);
     }
-    for (const std::string& old_id : ids) {
-        std::string id = old_id;
-        for (int n = 1; core::FindEntity(project, id); ++n) {
-            const std::string next = "container_" + std::to_string(n);
-            if (!core::FindEntity(src, next)) id = next;
-        }
-        const auto rename = [&](std::string& ref) { if (ref == old_id) ref = id; };
-        for (auto& c : src.containers) { rename(c.id); rename(c.parent_id); }
-        for (auto& t : src.triggers) rename(t.parent_id);
-        for (auto& o : src.obstacles) rename(o.parent_id);
-        for (auto& part : src.parts) rename(part.parent_id);
-        for (auto& e : src.engines) rename(e.part_id);
-        for (auto& s : src.sensors) rename(s.part_id);
-        project.containers.push_back(*std::find_if(src.containers.begin(), src.containers.end(), [&](const auto& c) { return c.id == id; }));
-    }
+}
+
+void TakeContainers(const core::ProjectData& src, core::ProjectData& project, bool robot) {
+    for (const auto& c : src.containers) if (core::InRobot(src, c.id) == robot) project.containers.push_back(c);
 }
 
 }  // namespace
@@ -283,15 +282,6 @@ std::vector<std::string> MissingModels(const core::ProjectData& project) {
     return out;
 }
 
-void ClearRobot(core::ProjectData& project) {
-    const auto clear = [&](auto& items) {
-        while (!items.empty()) core::RemoveEntity(project, std::string(items.front().id));
-    };
-    clear(project.parts);
-    clear(project.engines);
-    clear(project.sensors);
-}
-
 bool ImportEnvironmentFrom(const fs::path& source_dir, core::ProjectData& project, std::string& out_error) {
     core::ProjectData src;
     if (!LoadOther(source_dir, project, src, out_error)) return false;
@@ -303,8 +293,8 @@ bool ImportEnvironmentFrom(const fs::path& source_dir, core::ProjectData& projec
     project.terrain_cell_size = src.terrain_cell_size;
     project.terrain_heights = std::move(src.terrain_heights);
     // Remove first, so blueprint nodes reading the old triggers go with them.
-    while (!project.triggers.empty()) core::RemoveEntity(project, std::string(project.triggers.front().id));
-    std::erase_if(project.containers, [&, all = project](const auto& c) { return !core::InRobot(all, c.id); });
+    for (const auto& id : core::ChildrenOf(project, "")) core::RemoveEntity(project, id);
+    AvoidIdClashes(src, project, false);
     TakeContainers(src, project, false);
     project.triggers = std::move(src.triggers);
     project.obstacles = std::move(src.obstacles);
@@ -318,11 +308,18 @@ bool ImportEnvironmentFrom(const fs::path& source_dir, core::ProjectData& projec
 bool ImportRobotRigFrom(const fs::path& source_dir, core::ProjectData& project, std::string& out_error) {
     core::ProjectData src;
     if (!LoadOther(source_dir, project, src, out_error)) return false;
+    if (!src.has_robot) {
+        out_error = "That project has no robot";
+        return false;
+    }
     for (auto& part : src.parts) {
         if (!CopyAsset(src.project_dir, project.project_dir, part.glb_relpath, out_error)) return false;
     }
-    ClearRobot(project);
+    if (!project.has_robot) project.robot_pose = src.robot_pose;
+    core::RemoveEntity(project, core::kRobotId);
+    AvoidIdClashes(src, project, true);
     TakeContainers(src, project, true);
+    project.has_robot = true;
     project.robot_name = src.robot_name;
     project.parts = std::move(src.parts);
     project.engines = std::move(src.engines);

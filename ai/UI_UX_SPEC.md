@@ -134,11 +134,17 @@ All Studio views assemble exclusively from these tested building blocks:
 3. **Edit Mode (`#screen-edit`):** `Hierarchy` on the left, `Inspector` on the right, and a center column with two tabs, `3D Viewport` and `NN Blueprint`.
    * **3D Viewport:** `.vp-hud` on top and vertical `.float-tools` (`Move`, `Rotate`, `Scale`, `Raise`, `Lower`, `Smooth`, `Place Tree`, `Trigger Volume`).
    * **Content Browser**, docked under the 3D Viewport:
-     * Folder tree with item counts: `Imported`, `Engines`, `Sensors`, `Triggers`, `Environment`, `Blueprints`, `Checkpoints`. A generic `Container` sits at the top level. Folders inside the project's `assets/` appear under `Imported`.
+     * Folder tree with item counts: `Imported`, `Engines`, `Sensors`, `Triggers`, `Environment`, `Blueprints`, `Checkpoints`. `Container` and `Robot` sit at the top level. Folders inside the project's `assets/` appear under `Imported`.
      * `+ Import...`, `Save All`, `Grid` / `List`, back / forward / up, breadcrumbs, `Recursive`, search and a type filter. List columns sort.
      * Click selects, double-click adds to the scene (or opens a folder), and dragging places the asset in the 3D view.
      * App additions: resizable by its top edge (the height is remembered), List view also shows folders, and search and the type filter always look inside subfolders.
-   * **Inspector:** context cards for the selection: Sensor (with `GeomGroup Mask`), Just Engine, `Terrain Brush`, `Environment Fields` or Transform.
+   * **Inspector:** context cards for the selection: Sensor (with `GeomGroup Mask`), Engine, Robot, Part, 3D Object, `Terrain Brush`, `Environment Fields` or Transform.
+   * **Building a robot** (app rules, not drawn in the design files):
+     * `Robot` is an item added from the Content Browser. A scene holds at most one; its tile is greyed out while one exists. Blank projects start without it.
+     * Imported models and built-in shapes are always plain 3D objects. Dragging one under `Robot` in the Hierarchy makes it a part with an editable starting mass; dragging it out makes it a plain object again. If it carries engines or sensors, the app asks before removing them.
+     * `Robot` can hold several objects directly. They are fixed together unless a hinge or piston moves them.
+     * Engines and sensors go only on objects inside the robot. Otherwise their tiles are greyed out with a hint.
+     * Deleting `Robot` deletes everything in it (undo restores it). Training starts the robot at the spawn point, wherever it was built.
    * **Precision Rigging Extensions** (not drawn in the design files): Triangle surface/edge/vertex snapping, Planar/Radial **Mirror Symmetry** (`Wing_L` $\leftrightarrow$ `Wing_R`), and toggleable CoM / Thrust Line-of-Action / Aero Lift HUD overlays.
 4. **NN Blueprint tab (`#view-blueprint`) & Node Code Editor (`#code-modal`):** `+ Add Node`, `Auto-Layout`, `Validate Graph`, `Compile to PyTorch`, a shape-error chip, zoom controls (`- / 100% / + / Fit`), `24px`/`120px` dual grid, trainable/frozen Group Boxes (`Navigation Core [TRAINABLE]`, `Wing Stabilizer [FROZEN]`), category-colored nodes, red shape-mismatch wires, and a one-way Python editor with inline error-line highlighting.
 5. **Preview Mode (`#screen-preview`):** Real-time 1-fork `500 Hz` MuJoCo physics (`Pause` / `Reset`), clickable `Blueprint Preview` strip, and live `ImPlot` telemetry + `2D Polar Radar Scope` in the Inspector.
@@ -150,12 +156,14 @@ All Studio views assemble exclusively from these tested building blocks:
 These are not decided. Keep the plan as written until they are.
 * **Brain export** (`policy.py`, `weights.pt`, `policy.onnx`, `io_manifest.json`) is in `ARCHITECTURE.md` and `CONTEXT.md`, but the export dialog has no control for it.
 * **Settings:** the plan and the app have a `Details | Settings` switch in the right dock. The design has only `Edit > Project Settings...` (which opens the Environment card) and the Train Mode panel, and no controls for instance count, Physics/Brain Hz or SAC.
-* **Import dialog:** the app asks how to add the model (robot, part or scenery) and its units, and fits collision boxes automatically. The design asks for a name and a collision shape instead, and also lists `.gltf`, which the app does not load yet.
+* **Import dialog:** the app asks for the model's units and whether to keep its pieces separate, and fits collision boxes automatically. The design asks for a name and a collision shape instead, and also lists `.gltf`, which the app does not load yet.
 * **MuJoCo version:** the design shows `libmujoco 4.2`; the plan says `3.2.x / 3.3.x+`.
 * **Terrain size:** the design shows a `256×256` heightfield; new projects use `128×128`.
 
 ### B. Physical Feature Pin Catalog (Left Side of Blueprint)
-Dragging a robot part, sensor, or trigger onto the Blueprint canvas exposes body-frame physical pins:
+The Blueprint shows only the robot's data (parts, engines, sensors) plus goal direction and distance measured from the robot. Users choose which features go into training. Deleting the robot removes its inputs and outputs but keeps the network layers.
+
+Dragging a part or sensor onto the Blueprint canvas exposes body-frame physical pins:
 * **Kinematics & IMU:** `Local Linear Vel [3]`, `Angular Vel (Gyro) [3]`, `Local Accel (IMU) [3]`, `Gravity Dir (Local) [3]`, `Altitude [2]`.
 * **Aerodynamics:** `Local Airflow [3]`, `Angle of Attack (α) [1]`, `Sideslip (β) [1]`, `Dynamic Pressure (q) [1]`.
 * **Joints, Actuators & Contacts:** `Joint Pos [1]`, `Joint Vel [1]`, `Actuator Current Force [1]`, `In Contact [1]`, `Contact Normal Force [1]`.

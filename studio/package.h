@@ -35,9 +35,6 @@ bool CopyIntoAssets(const std::filesystem::path& file, const std::filesystem::pa
 // Model files the project uses that are not in its folder.
 std::vector<std::string> MissingModels(const core::ProjectData& project);
 
-// Removes every part, engine and sensor, and the blueprint nodes that used them.
-void ClearRobot(core::ProjectData& project);
-
 // Replaces terrain, triggers, obstacles, gravity, wind and temperature with those of another project
 // folder. `project` is unchanged on failure; the caller saves.
 bool ImportEnvironmentFrom(
@@ -45,8 +42,8 @@ bool ImportEnvironmentFrom(
     core::ProjectData& project,
     std::string& out_error);
 
-// Replaces robot parts, engines and sensors with those of another project folder and drops blueprint
-// nodes that pointed at the old robot. `project` is unchanged on failure; the caller saves.
+// Replaces the robot with the one of another project folder, in the same place, and drops blueprint
+// nodes that pointed at the old one. `project` is unchanged on failure; the caller saves.
 bool ImportRobotRigFrom(
     const std::filesystem::path& source_dir,
     core::ProjectData& project,

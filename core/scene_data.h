@@ -59,15 +59,17 @@ inline constexpr int kGeomGroupRobot = 2;
 inline constexpr int kGeomGroupTrigger = 4;
 
 // The hierarchy: every entity names its parent and has a position (`order`) among its siblings.
-//   Environment: triggers, obstacles and containers. Only containers have children.
-//   Robot: parts and containers have children; engines and sensors hang off one through `part_id`.
-// Positions are relative to the parent. An empty parent is the environment, or the robot for parts.
+//   Environment: triggers, 3D objects (obstacles) and containers. Triggers have no children.
+//   Robot: at most one. What is directly below it has the parent kRobotId. Objects inside it are
+//   parts, held together by the robot; engines and sensors hang off one through `part_id`.
+// Positions are relative to the parent. An empty parent is the environment.
+inline constexpr const char* kRobotId = "@robot";
 
 // Groups other entities and moves them together. It has no geometry, mass or collision.
 struct Container {
     std::string id;
     std::string name;
-    std::string parent_id;         // empty, another container, or a robot part
+    std::string parent_id;         // empty, kRobotId, or anything that can have children
     Transform transform;           // scale is unused
     int order = 0;
 };
@@ -84,16 +86,20 @@ struct TriggerVolume {
     int order = 0;
 };
 
+// A 3D object outside the robot. Moving it into the robot turns it into a RobotPart and back.
 struct Obstacle {
     std::string id;
     std::string name;
-    std::string glb_relpath;       // optional visual mesh, centred on the proxy shape, which is what collides
+    std::string glb_relpath;       // optional visual mesh; the proxy shape is what collides
+    int glb_node = -1;             // -1 = whole file, otherwise a node index
+    bool mesh_centered = false;    // from before schema 4: the mesh is centred on `transform`
     ProxyShape shape = ProxyShape::Cylinder;
     Transform transform;
     Vec3 half_extents = {0.4f, 0.4f, 3.0f};  // Sphere: x = radius. Capsule/Cylinder: x = radius, z = half length
+    Vec3 proxy_center = {0.0f, 0.0f, 0.0f};
     float mass = 0.0f;             // 0 = static scenery, > 0 = free rigid body
     int geomgroup = kGeomGroupObstacle;
-    std::string parent_id;         // a container, or empty
+    std::string parent_id;         // a container, another object, or empty
     int order = 0;
 };
 
@@ -112,7 +118,7 @@ struct AeroSurface {
 struct RobotPart {
     std::string id;
     std::string name;
-    std::string parent_id;         // a part or a container in the robot; empty = root part
+    std::string parent_id;         // kRobotId, or a part or container in the robot
     std::string glb_relpath;       // e.g. "assets/robot.glb"; empty = draw the proxy shape
     int glb_node = -1;             // -1 = whole file, otherwise a node index
     Transform transform;           // relative to the parent part
@@ -257,7 +263,9 @@ struct ProjectData {
     std::vector<Container> containers;   // of the environment and of the robot
     std::vector<TriggerVolume> triggers;
     std::vector<Obstacle> obstacles;
+    bool has_robot = false;
     std::string robot_name = "Robot";
+    Transform robot_pose;                // where it is built; episodes start at the spawn point. Scale is unused
     std::vector<RobotPart> parts;
     std::vector<EngineMount> engines;
     std::vector<SensorMount> sensors;
@@ -269,7 +277,7 @@ struct ProjectData {
         const auto count = [](size_t n, const char* noun) {
             return std::to_string(n) + " " + noun + (n == 1 ? "" : "s");
         };
-        return (parts.empty() ? std::string("No Robot") : count(parts.size(), "Part")) + " • " +
+        return (has_robot ? count(parts.size(), "Part") : std::string("No Robot")) + " • " +
                count(engines.size(), "Engine") + " • " + count(sensors.size(), "Sensor");
     }
 };

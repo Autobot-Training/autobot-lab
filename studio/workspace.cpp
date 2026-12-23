@@ -1,5 +1,6 @@
 #include "studio/workspace.h"
 
+#include "studio/model_import.h"
 #include "studio/package.h"
 #include "core/scene_ops.h"
 #include "studio/panels/export_panel.h"
@@ -103,6 +104,7 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
     if (confirm_open_) {
         export_open_ = false;
         model_dialog_.Close();
+        editor_.pending_move.reset();
     }
     const std::string start = config_.DefaultProjectsDir();
     const auto browse = [&](DialogTag tag) {
@@ -113,6 +115,7 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
     RenderExportModal(editor_, &export_open_,
                       {[&] { ExportAlab(window); }, browse(kImportEnvironment), browse(kImportRobot)});
     model_dialog_.Render(editor_);
+    RenderMovePrompt(editor_);
     RenderConfirmExit();
     editor_.toast.Render(ImGui::GetIO().DeltaTime);
     ImGui::End();
@@ -282,7 +285,7 @@ void StudioWorkspace::RenderSceneView(SDL_Window* window) {
     });
     ImGui::PopStyleVar();
 
-    if (!ImGui::GetIO().WantTextInput && !confirm_open_ && !export_open_ && !model_dialog_.IsOpen() &&
+    if (!ImGui::GetIO().WantTextInput && !confirm_open_ && !export_open_ && !model_dialog_.IsOpen() && !editor_.pending_move &&
         !(show_browser_ && browser_.HasKeyFocus()) &&
         (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false))) {
         DeleteSelected(editor_);
@@ -366,10 +369,12 @@ void StudioWorkspace::ImportModel(const std::filesystem::path& file) {
         return;
     }
     viewport_.Models().Forget(rel);  // it may have been missing until now
+    UncenterMeshes(editor_.project);
     browser_.Refresh(editor_.project);
     browser_.Reveal(rel);
     editor_.pending_model = rel;
     editor_.pending_model_pos = editor_.view_ground;
+    editor_.pending_model_parent = core::ParentForNew(editor_.project, core::EntityKind::Obstacle, editor_.selected);
 }
 
 void StudioWorkspace::OpenPendingModel() {
@@ -379,7 +384,7 @@ void StudioWorkspace::OpenPendingModel() {
         export_open_ = false;
         editor_.mode = StudioMode::Edit;
         editor_.view = WorkspaceView::Scene;
-        model_dialog_.Open(editor_, rel, model, editor_.pending_model_pos);
+        model_dialog_.Open(rel, model, editor_.pending_model_pos, editor_.pending_model_parent);
     } else {
         editor_.toast.Show("Could not read " + rel, 6.0f);
     }
@@ -407,7 +412,7 @@ void StudioWorkspace::RenderConfirmExit() {
 }
 
 void StudioWorkspace::HandleShortcuts() {
-    if (confirm_open_ || model_dialog_.IsOpen()) return;
+    if (confirm_open_ || model_dialog_.IsOpen() || editor_.pending_move) return;
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_S)) editor_.Save();
     if (ImGui::GetIO().WantTextInput) return;
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z)) editor_.Undo();

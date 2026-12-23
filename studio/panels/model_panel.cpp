@@ -15,15 +15,13 @@ constexpr std::array<float, 3> kUnits = {1.0f, 0.01f, 0.001f};
 constexpr size_t kMaxAutoSplit = 32;
 }  // namespace
 
-void AddModelDialog::Open(Editor& ed, std::string relpath, std::shared_ptr<const GlbModel> model, const core::Vec3& ground_pos) {
+void AddModelDialog::Open(std::string relpath, std::shared_ptr<const GlbModel> model, const core::Vec3& ground_pos, const std::string& parent) {
     relpath_ = std::move(relpath);
     model_ = std::move(model);
-    ground_pos_ = ground_pos;
     open_ = model_ != nullptr;
     if (!open_) return;
-    parent_id_ = core::ParentForNew(ed.project, core::EntityKind::Part, ed.selected);
-    container_id_ = core::ParentForNew(ed.project, core::EntityKind::Obstacle, ed.selected);
-    role = static_cast<int>(ed.project.parts.empty() ? ModelRole::Robot : ModelRole::Part);
+    parent_id_ = parent;
+    ground_pos_ = ground_pos;
     unit = 0;
     split = model_->nodes.size() > 1 && model_->nodes.size() <= kMaxAutoSplit;
 }
@@ -31,12 +29,14 @@ void AddModelDialog::Open(Editor& ed, std::string relpath, std::shared_ptr<const
 void AddModelDialog::Confirm(Editor& ed) {
     if (!open_) return;
     AddModelOptions opt;
-    opt.role = static_cast<ModelRole>(role);
     opt.unit_scale = kUnits[static_cast<size_t>(unit)];
     opt.split = split;
-    opt.parent_id = opt.role == ModelRole::Scenery ? container_id_ : parent_id_;
+    opt.parent_id = parent_id_;
     opt.ground_pos = ground_pos_;
     ed.selected = AddModel(ed.project, *model_, relpath_, opt);
+    if (core::InRobot(ed.project, ed.selected)) {  // dropped on the robot: start at what it was dropped on
+        core::SetEntityFrame(ed.project, ed.selected, *core::EntityFrame(ed.project, core::ParentOf(ed.project, ed.selected)));
+    }
     ed.project.pending_glb_import = false;
     ed.Changed();
     ed.toast.Show("Added " + std::filesystem::path(relpath_).filename().string());
@@ -53,20 +53,13 @@ void AddModelDialog::Render(Editor& ed) {
             PropertyValue("File", std::filesystem::path(relpath_).filename().string());
             PropertyValue("Contents", std::to_string(model_->nodes.size()) + " meshes, " + std::to_string(model_->triangles) + " triangles");
 
-            static constexpr std::array<const char*, 3> kRoles = {"Robot", "Robot part", "Scenery"};
-            PropertySelect("role", "Add as", &role, kRoles, 170);
             static constexpr std::array<const char*, 3> kUnitNames = {"Metres", "Centimetres", "Millimetres"};
             PropertySelect("unit", "Model units", &unit, kUnitNames, 170);
             PropertyValue("Size (L x W x H)", buf);
-            const auto kind = static_cast<ModelRole>(role);
-            if (kind != ModelRole::Scenery && model_->nodes.size() > 1) PropertyToggle("split", "One part per mesh", &split);
-
-            if (kind == ModelRole::Robot && !ed.project.parts.empty()) {
-                Text(TextVariant::Label, TextTone::Warning, "Replaces the current robot. You can undo it.");
-            }
-            if (kind == ModelRole::Part) {
-                const auto parent = core::FindEntity(ed.project, parent_id_);
-                Text(TextVariant::Label, TextTone::Secondary, parent ? "Attaches to " + core::EntityName(ed.project, *parent) : "Becomes the robot body");
+            if (model_->nodes.size() > 1) PropertyToggle("split", "Keep pieces separate", &split);
+            if (const auto parent = core::FindEntity(ed.project, parent_id_)) PropertyValue("Goes into", core::EntityName(ed.project, *parent));
+            if (!core::InRobot(ed.project, parent_id_)) {
+                Text(TextVariant::Label, TextTone::Secondary, "To make it part of the robot, drag it onto Robot in the Hierarchy.");
             }
             if (model_->missing_textures) {
                 Text(TextVariant::Label, TextTone::Warning, "Some textures are not inside the file and will not show.");

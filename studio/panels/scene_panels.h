@@ -14,4 +14,8 @@ void EntityEdited(Editor& ed);
 
 void DeleteSelected(Editor& ed);
 
+// Moves an entity in the hierarchy. Asks first when leaving the robot would remove engines or sensors.
+void RequestMove(Editor& ed, const PendingMove& move);
+void RenderMovePrompt(Editor& ed);
+
 }  // namespace autobot::studio

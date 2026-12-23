@@ -16,9 +16,9 @@ struct AssetDrop {
 };
 inline constexpr const char* kAssetPayload = "AUTOBOT_ASSET";
 
-// Creates the dropped or double-clicked asset at `ground_pos` and selects it. It goes under the
-// selected part or container when that can hold it.
-void PlaceAsset(Editor& ed, const AssetDrop& asset, const core::Vec3& ground_pos);
+// Creates the dropped or double-clicked asset at `ground_pos` and selects it. `onto` is the hierarchy
+// row it was dropped on, if any; otherwise core::ParentForNew() picks the place from the selection.
+void PlaceAsset(Editor& ed, const AssetDrop& asset, const core::Vec3& ground_pos, const std::string& onto = {});
 
 struct ContentFolder {
     std::string path;  // "Content/Sensors"

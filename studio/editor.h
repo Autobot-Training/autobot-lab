@@ -4,6 +4,7 @@
 #include "studio/ui/components.h"
 
 #include <cstdint>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -13,10 +14,14 @@ namespace autobot::studio {
 enum class EditTool : uint8_t { Move, Rotate, Scale, Raise, Lower, Smooth, PlaceTree, Trigger };
 enum class WorkspaceView : uint8_t { Scene, Blueprint };
 
-// Selection ids that are not scene entities.
+// Selection ids. Only the robot is a scene entity.
 inline constexpr const char* kSelectEnvironment = "@environment";
 inline constexpr const char* kSelectTerrain = "@terrain";
-inline constexpr const char* kSelectRobot = "@robot";
+inline constexpr const char* kSelectRobot = core::kRobotId;
+
+struct PendingMove {
+    std::string id, parent, before;
+};
 
 // Everything the panels share: the open project, selection, tool and undo history.
 class Editor {
@@ -41,6 +46,8 @@ public:
     float brush_strength = 2.0f;   // m/s
     std::string pending_model;     // project .glb waiting to be added, relative to the project
     core::Vec3 pending_model_pos = {0, 0, 0};
+    std::string pending_model_parent;
+    std::optional<PendingMove> pending_move;  // out of the robot, waiting for the user to confirm
     core::Vec3 view_ground = {0, 0, 0};  // terrain point at the centre of the 3D view
 
     // Call after every edit to `project`.

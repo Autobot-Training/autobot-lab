@@ -217,11 +217,12 @@ float HierarchyLabelOffset(int indent_level);  // from the left edge of the row
 // Line icons for the Content Browser (cbIconSvg in autobot_lab_product_ui.html).
 enum class AssetIcon : uint8_t {
     Folder, Mesh, Thruster, Hinge, Piston, RayFan, Sonar, Radar, Altimeter,
-    Volume, Terrain, Cylinder, Sphere, Box, Blueprint, Checkpoint, Container,
+    Volume, Terrain, Cylinder, Sphere, Box, Blueprint, Checkpoint, Container, Robot,
 };
 void DrawAssetIcon(ImDrawList* dl, AssetIcon icon, ImVec2 center, float size, const ImVec4& color);
 
-// Thumbnail, colour stripe, name and type. Long names are shortened with "...".
+// Thumbnail, colour stripe, name and type. Long names are shortened with "...". `dimmed` is for
+// assets that cannot be added right now.
 bool AssetTile(
     const char* id,
     AssetIcon icon,
@@ -229,7 +230,8 @@ bool AssetTile(
     std::string_view name,
     std::string_view type,
     bool selected = false,
-    ImVec2 size = ImVec2(tokens::AssetTileMinWidth, tokens::AssetTileHeight));
+    ImVec2 size = ImVec2(tokens::AssetTileMinWidth, tokens::AssetTileHeight),
+    bool dimmed = false);
 
 // One row of the folder tree. A click on the arrow sets `*arrow_clicked` instead of returning true.
 bool FolderTreeRow(

@@ -89,6 +89,16 @@ TEST_CASE("Every asset can be added, inspected, deleted and undone") {
     tests::HeadlessUiHarness ui(ImVec2(400, 2000));
     const auto dir = TempPath();
     studio::Editor ed(MakeProject(dir));
+    core::RemoveEntity(ed.project, core::kRobotId);
+    for (const int kind : {7, 10, 14}) {  // an engine, a sensor, the Robot
+        studio::PlaceAsset(ed, {kind, {}}, {1, 2, 0});
+    }
+    CHECK(ed.project.engines.empty());  // no robot yet
+    CHECK(ed.project.sensors.empty());
+    CHECK(ed.selected == studio::kSelectRobot);
+    ed.TickHistory(false);
+    ed.Undo();
+    REQUIRE(ed.project.engines.size() == 4);
     for (int kind = 0; kind < 14; ++kind) {
         const std::string before = ed.selected;
         studio::PlaceAsset(ed, {kind, {}}, {1, 2, 0});
@@ -135,7 +145,7 @@ TEST_CASE("Hierarchy rows can be dragged, collapsed and added to") {
     ui.RunFrame(draw);
     float top = 0;
     ui.RunFrame([&] {
-        top = ImGui::GetCursorScreenPos().y + studio::ui::tokens::PanelHeaderHeight + 8;
+        top = ImGui::GetCursorScreenPos().y + studio::ui::tokens::PanelHeaderHeight + ImGui::GetStyle().ItemSpacing.y + 8;
         draw();
     });
     const auto row = [&](int i, float f = 0.5f) { return ImVec2(150, top + static_cast<float>(i) * 28 + 27 * f); };
@@ -180,9 +190,37 @@ TEST_CASE("Hierarchy rows can be dragged, collapsed and added to") {
     ui.RunFrame(draw);
     CHECK(!ed.collapsed.contains(box));
 
-    // Scenery cannot be dropped into the robot: row 5 is the robot, row 6 its root part.
-    drag(row(4), row(6));
-    CHECK(core::ChildrenOf(p, box) == Ids{b, a});
+    // Dropped on the robot (row 5), a becomes a part. Its first child row is the old fuselage.
+    const size_t parts = p.parts.size();
+    drag(row(4), row(5));
+    CHECK(core::ChildrenOf(p, box) == Ids{b});
+    CHECK(p.parts.size() == parts + 1);
+    CHECK(core::ParentOf(p, a) == core::kRobotId);
+
+    // Taking out something that carries engines asks first. Rows: 3 b, 4 robot, 5 fuselage.
+    const std::string body = core::ChildrenOf(p, core::kRobotId).front();
+    const size_t engines = p.engines.size();
+    REQUIRE(!core::MountsWithin(p, body).empty());
+    drag(row(5), row(0));
+    CHECK(ed.pending_move);
+    CHECK(core::InRobot(p, body));
+    CHECK(p.engines.size() == engines);
+    const auto prompt = [&] { studio::RenderMovePrompt(ed); };
+    ui.RunFrame(prompt);
+    ui.RunFrame(prompt);
+    CHECK(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel));
+    io.AddKeyEvent(ImGuiKey_Escape, true);
+    for (int i = 0; i < 3; ++i) ui.RunFrame(prompt);
+    io.AddKeyEvent(ImGuiKey_Escape, false);
+    ed.pending_move.reset();
+    ui.RunFrame(draw);
+    CHECK(core::InRobot(p, body));
+
+    // An asset dropped on a robot row joins the robot there.
+    studio::PlaceAsset(ed, {1, {}}, {50, 50, 0}, body);
+    CHECK(core::ParentOf(p, ed.selected) == body);
+    CHECK(core::EntityFrame(p, ed.selected)->pos == core::EntityFrame(p, body)->pos);
+    CHECK(!core::FindPart(p, ed.selected)->parent_id.empty());
 
     // A double-clicked tile lands under the selected part.
     const std::string part = p.parts.back().id;

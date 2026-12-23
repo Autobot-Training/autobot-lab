@@ -103,7 +103,7 @@ TEST_CASE("Content Browser navigation, search and type filter") {
     CHECK(b.Folder() == "Content");
 
     CHECK(!b.recursive);
-    CHECK(Names(b) == Strings{"Container"});
+    CHECK(Names(b) == Strings{"Container", "Robot"});
     b.SetSearch("RADAR");  // looks in subfolders even when Recursive is off
     CHECK(Names(b) == Strings{"Doppler_Radar"});
     CHECK(b.VisibleFolders().empty());

@@ -6,6 +6,7 @@
 #include "studio/serializer.h"
 #include "studio/view/viewport.h"
 #include "studio/workspace.h"
+#include "tests/robot_helpers.h"
 #include "tests/ui_test_harness.h"
 
 #include <ImGuizmo.h>
@@ -170,41 +171,80 @@ TEST_CASE("Damaged and unsupported models are refused with a reason") {
     CHECK(!ImportGlbFile(tmp.path / "model.obj", tmp.path.string(), rel, err));
 }
 
-TEST_CASE("Split robots keep every mesh exactly where the file put it") {
+TEST_CASE("Imported models keep every mesh where the file put it, in and out of the robot") {
     TempDir tmp;
     GlbModel m;
     std::string err;
     REQUIRE(LoadGlb(MakeBot(tmp.path), m, err));
     core::ProjectData p;
-    core::AddPart(p, "");
-    core::AddEngine(p, core::EngineKind::Thruster, "");
     AddModelOptions opt;
     opt.unit_scale = 0.1f;
     opt.split = true;
-    const std::string body = AddModel(p, m, "assets/bot.glb", opt);
-    REQUIRE(p.parts.size() == 2);  // the old part and engine were replaced
-    CHECK(p.engines.empty());
-    CHECK(p.robot_name == "bot");
-    CHECK(p.parts[0].id == body);
-    CHECK(p.parts[1].parent_id == body);
-
-    for (size_t i = 0; i < 2; ++i) {
-        const auto pose = core::PartInRoot(p, p.parts[i]);
-        CheckVec(ToGlm(pose.pos), (ToGlm(m.nodes[i].pose.pos) - m.Center()) * 0.1f);  // origin is below the model, so it is recentred
-        for (size_t r = 0; r < 3; ++r) CheckVec(ToGlm(pose.rot[r]), ToGlm(m.nodes[i].pose.rot[r]));
-        CHECK(p.parts[i].glb_node == m.nodes[i].index);
-    }
-
-    opt.role = ModelRole::Scenery;
     opt.ground_pos = {5, 6, 2};
+    const std::string top = AddModel(p, m, "assets/bot.glb", opt);
+    REQUIRE(p.obstacles.size() == 2);
+    CHECK(!p.has_robot);
+    CHECK(p.parts.empty());
+    CHECK(core::ParentOf(p, p.obstacles[1].id) == (p.containers.empty() ? top : p.obstacles[0].parent_id));
+
+    const auto check = [&](const std::string& id, int node) {
+        const auto* n = m.FindNode(node);
+        REQUIRE(n);
+        const auto pose = *core::EntityFrame(p, id);
+        // The file's origin is below the model, so it is recentred; its lowest point is on the ground.
+        const glm::vec3 lift(5, 6, 2 + (m.Center().z - m.lo.z) * 0.1f);
+        CheckVec(ToGlm(pose.pos), (ToGlm(n->pose.pos) - m.Center()) * 0.1f + lift);
+        for (size_t r = 0; r < 3; ++r) CheckVec(ToGlm(pose.rot[r]), ToGlm(n->pose.rot[r]));
+    };
+    for (const auto& o : p.obstacles) check(o.id, o.glb_node);
+    core::AddRobot(p, {1, 2, 3});
+    REQUIRE(core::MoveEntity(p, top, core::kRobotId));
+    REQUIRE(p.parts.size() == 2);
+    for (const auto& part : p.parts) check(part.id, part.glb_node);
+
+    opt.split = false;
     AddModel(p, m, "assets/bot.glb", opt);
-    CHECK(p.obstacles.back().transform.pos[2] == doctest::Approx(2.05));  // stands on the ground
+    const auto& o = p.obstacles.back();
+    CHECK(o.transform.pos[2] + (o.proxy_center[2] - o.half_extents[2]) * 0.1f == doctest::Approx(2));  // stands on the ground
+
+    // A second model with two top-level meshes arrives as a container.
+    GlbModel two = m;
+    for (auto& n : two.nodes) n.parent = -1;
+    opt.split = true;
+    const std::string group = AddModel(p, two, "assets/bot.glb", opt);
+    CHECK(core::FindEntity(p, group)->kind == core::EntityKind::Container);
+    CHECK(core::ChildrenOf(p, group).size() == 2);
+    for (const auto& id : core::ChildrenOf(p, group)) check(id, p.obstacles[core::FindEntity(p, id)->index].glb_node);
+}
+
+TEST_CASE("Objects from older projects look the same after conversion") {
+    TempDir tmp;
+    GlbModel m;
+    std::string err;
+    core::ProjectData p = NewProject(tmp.path / "p");
+    std::string rel;
+    REQUIRE(ImportGlbFile(MakeBot(tmp.path), p.project_dir, rel, err));
+    REQUIRE(LoadGlb(tmp.path / "bot.glb", m, err));
+    core::Obstacle o;
+    o.id = "old";
+    o.glb_relpath = rel;
+    o.mesh_centered = true;
+    o.transform = {{1, 2, 3}, {10, 20, 30}, {0.5f, 0.5f, 0.5f}};
+    p.obstacles = {o};
+    REQUIRE(SaveProjectToDisk(p, err));
+    core::ProjectData q;
+    REQUIRE_MESSAGE(LoadProjectFromDisk(p.project_dir, q, err), err);
+    CHECK(!q.obstacles[0].mesh_centered);
+    // The middle of the mesh and of the collision box stays where the object was.
+    const auto frame = *core::EntityFrame(q, "old");
+    CheckVec(ToGlm(frame.Apply(FromGlm(m.Center() * 0.5f))), {1, 2, 3});
+    CheckVec(ToGlm(q.obstacles[0].proxy_center), m.Center());
 }
 
 TEST_CASE("Mirroring a part with a mesh mirrors the mesh too") {
     core::ProjectData p;
-    const auto root = core::AddPart(p, "");
-    const auto wing = core::AddPart(p, root);
+    const auto root = tests::AddPart(p);
+    const auto wing = tests::AddPart(p, root);
     auto* part = core::FindPart(p, wing);
     part->glb_relpath = "assets/a.glb";
     part->transform.pos = {0.1f, 0.5f, 0};
@@ -319,11 +359,15 @@ TEST_CASE("Create, import a model, save, export, re-import: nothing is lost") {
         CHECK(ws.ModelDialog().split);
         ws.ModelDialog().unit = 1;
         ws.ModelDialog().Confirm(ed);
+        REQUIRE(ed.project.obstacles.size() == 2);
+        const std::string model = ed.selected;
+        core::AddRobot(ed.project, {0, 0, 1});
+        REQUIRE(core::MoveEntity(ed.project, model, core::kRobotId));
         REQUIRE(ed.project.parts.size() == 2);
 
         ws.ImportModel(MakeBot(tmp.path, "rock.glb"));
         ui.RunRootFrame(draw);
-        ws.ModelDialog().role = static_cast<int>(ModelRole::Scenery);
+        ws.ModelDialog().split = false;
         ws.ModelDialog().Confirm(ed);
         REQUIRE(ed.project.obstacles.size() == 1);
 

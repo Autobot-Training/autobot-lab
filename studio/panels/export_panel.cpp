@@ -141,7 +141,7 @@ void RenderExportModal(Editor& ed, bool* open, const ExportActions& actions) {
                          ChipTone::Teal) && actions.import_environment) {
                 actions.import_environment();
             }
-            if (ReuseRow("rig", "Import Robot Rig from Project...", {"Parts", "Just Engine", "Just Sensor"},
+            if (ReuseRow("rig", "Import Robot Rig from Project...", {"Parts", "Engine", "Sensor"},
                          ChipTone::Orange) && actions.import_robot) {
                 actions.import_robot();
             }

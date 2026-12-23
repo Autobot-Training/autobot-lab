@@ -30,7 +30,7 @@ auto& ParentRef(E& e) {
     else return e.parent_id;
 }
 
-// Something that can have children: a part or a container.
+// Something that can have children.
 struct Node {
     const Transform* transform = nullptr;
     const std::string* parent = nullptr;
@@ -41,12 +41,13 @@ Node FindNode(const ProjectData& p, std::string_view id) {
     if (id.empty()) return {};
     if (const auto it = FindIn(p.parts, id); it != p.parts.end()) return {&it->transform, &it->parent_id, &*it};
     if (const auto it = FindIn(p.containers, id); it != p.containers.end()) return {&it->transform, &it->parent_id, nullptr};
+    if (const auto it = FindIn(p.obstacles, id); it != p.obstacles.end()) return {&it->transform, &it->parent_id, nullptr};
+    static const std::string kTop;
+    if (id == kRobotId && p.has_robot) return {&p.robot_pose, &kTop, nullptr};
     return {};
 }
 
-size_t NodeCount(const ProjectData& p) { return p.parts.size() + p.containers.size(); }
-
-bool IsRobotNode(const ProjectData& p, std::string_view id) { return FindNode(p, id).transform && InRobot(p, id); }
+size_t NodeCount(const ProjectData& p) { return p.parts.size() + p.containers.size() + p.obstacles.size() + 1; }
 
 // True when `id` is `ancestor` or below it.
 bool IsWithin(const ProjectData& p, std::string_view id, std::string_view ancestor) {
@@ -82,21 +83,23 @@ std::string PartnerOrSelf(const ProjectData& p, const std::string& part_id) {
     return part && !part->symmetry_partner_id.empty() ? part->symmetry_partner_id : part_id;
 }
 
-// Pose of a part or container relative to the top of its tree: the robot root or the world.
-Rigid FrameOf(const ProjectData& p, std::string_view id) {
+// Pose of something that can have children, in the world or relative to `base` above it.
+Rigid FrameOf(const ProjectData& p, std::string_view id, std::string_view base = {}) {
     Rigid pose;
-    Node node = FindNode(p, id);
-    for (size_t depth = 0; node.transform && depth <= NodeCount(p); ++depth) {
+    std::string at(id);
+    for (size_t depth = 0; at != base && depth <= NodeCount(p); ++depth) {
+        const Node node = FindNode(p, at);
+        if (!node.transform) break;
         pose = RigidFrom(*node.transform) * pose;
-        node = FindNode(p, *node.parent);
+        at = *node.parent;
     }
     return pose;
 }
 
 // Mirrors a pose given in `from_part` space into `to_part` space.
 Rigid MirrorPose(const ProjectData& p, const Rigid& local, std::string_view from, std::string_view to, int axis) {
-    const Rigid mirrored = Reflect(FrameOf(p, from) * local, axis);
-    const Rigid target = FrameOf(p, to);
+    const Rigid mirrored = Reflect(FrameOf(p, from, kRobotId) * local, axis);
+    const Rigid target = FrameOf(p, to, kRobotId);
     return {Transposed(target.rot) * mirrored.rot, target.ApplyInverse(mirrored.pos)};
 }
 
@@ -132,9 +135,9 @@ void CopyMirrored(const ProjectData& p, const EngineMount& src, EngineMount& dst
     dst.order = order;
     dst.part_id = PartnerOrSelf(p, src.part_id);
     dst.pos = MirrorPose(p, {{}, src.pos}, src.part_id, dst.part_id, axis).pos;
-    const Vec3 dir = Reflect(FrameOf(p, src.part_id).rot * src.axis, axis);
+    const Vec3 dir = Reflect(FrameOf(p, src.part_id, kRobotId).rot * src.axis, axis);
     // Hinge axes are pseudovectors: negate so equal commands move both sides symmetrically.
-    dst.axis = Transposed(FrameOf(p, dst.part_id).rot) * (src.kind == EngineKind::Hinge ? dir * -1.0f : dir);
+    dst.axis = Transposed(FrameOf(p, dst.part_id, kRobotId).rot) * (src.kind == EngineKind::Hinge ? dir * -1.0f : dir);
 }
 
 void CopyMirrored(const ProjectData& p, const SensorMount& src, SensorMount& dst, int axis) {
@@ -178,9 +181,87 @@ void SyncIn(const ProjectData& p, std::vector<T>& items, size_t index, int axis)
     if (twin != items.end()) CopyMirrored(p, items[index], *twin, axis);
 }
 
-std::string EnsurePart(ProjectData& p, std::string_view part_id) {
-    if (IsRobotNode(p, part_id)) return std::string(part_id);
-    return p.parts.empty() ? AddPart(p, "") : p.parts.front().id;
+// The part a new engine or sensor goes on: `near` when it is on or in one, else a part below it,
+// else the robot's first part.
+std::string MountParent(const ProjectData& p, const std::string& near) {
+    if (OwningPart(p, near)) return near;
+    for (const auto& part : p.parts) if (IsWithin(p, part.id, near)) return part.id;
+    return p.parts.empty() ? std::string() : p.parts.front().id;
+}
+
+// Drops partner links and blueprint nodes that refer to any of `gone`.
+void ForgetIds(ProjectData& p, const std::set<std::string, std::less<>>& gone) {
+    const auto unlink = [&](auto& items) {
+        for (auto& e : items) if (gone.contains(e.symmetry_partner_id)) e.symmetry_partner_id.clear();
+    };
+    unlink(p.parts);
+    unlink(p.engines);
+    unlink(p.sensors);
+
+    auto& g = p.blueprint;
+    std::set<int> nodes, pins;
+    for (const auto& n : g.nodes) if (gone.contains(n.source_entity_id)) nodes.insert(n.id);
+    for (const auto& pin : g.pins) if (nodes.contains(pin.node_id)) pins.insert(pin.id);
+    std::erase_if(g.nodes, [&](const auto& n) { return nodes.contains(n.id); });
+    std::erase_if(g.pins, [&](const auto& pin) { return pins.contains(pin.id); });
+    std::erase_if(g.links, [&](const auto& l) { return pins.contains(l.start_pin_id) || pins.contains(l.end_pin_id); });
+}
+
+constexpr float kFirstPartMass = 1.0f, kPartMass = 0.1f;  // kg, for objects that had none
+
+RobotPart PartFrom(const Obstacle& o) {
+    RobotPart part;
+    part.id = o.id;
+    part.name = o.name;
+    part.parent_id = o.parent_id;
+    part.glb_relpath = o.glb_relpath;
+    part.glb_node = o.glb_node;
+    part.transform = o.transform;
+    part.shape = o.shape;
+    part.half_extents = o.half_extents;
+    part.proxy_center = o.proxy_center;
+    part.mass = o.mass;
+    part.order = o.order;
+    return part;
+}
+
+// As fixed scenery: a mass would make it fall over.
+Obstacle ObstacleFrom(const RobotPart& part) {
+    Obstacle o;
+    o.id = part.id;
+    o.name = part.name;
+    o.parent_id = part.parent_id;
+    o.glb_relpath = part.glb_relpath;
+    o.glb_node = part.glb_node;
+    o.transform = part.transform;
+    o.shape = part.shape;
+    o.half_extents = part.half_extents;
+    o.proxy_center = part.proxy_center;
+    o.order = part.order;
+    return o;
+}
+
+// Converts every object at or below `id` for its new side of the hierarchy.
+void ConvertObjects(ProjectData& p, const std::string& id, bool to_robot) {
+    std::set<std::string, std::less<>> ids;
+    const auto collect = [&](const auto& items) {
+        for (const auto& e : items) if (IsWithin(p, e.id, id)) ids.insert(e.id);
+    };
+    if (to_robot) {
+        collect(p.obstacles);
+        for (const auto& o : p.obstacles) {
+            if (!ids.contains(o.id)) continue;
+            p.parts.push_back(PartFrom(o));
+            if (o.mass <= 0) p.parts.back().mass = p.parts.size() == 1 ? kFirstPartMass : kPartMass;
+        }
+        std::erase_if(p.obstacles, [&](const auto& o) { return ids.contains(o.id); });
+        return;
+    }
+    for (const auto& mount : MountsWithin(p, id)) RemoveEntity(p, mount);
+    collect(p.parts);
+    for (const auto& part : p.parts) if (ids.contains(part.id)) p.obstacles.push_back(ObstacleFrom(part));
+    std::erase_if(p.parts, [&](const auto& part) { return ids.contains(part.id); });
+    ForgetIds(p, ids);
 }
 
 }  // namespace
@@ -192,6 +273,7 @@ std::optional<EntityRef> FindEntity(const ProjectData& p, std::string_view id) {
         const auto it = FindIn(items, id);
         if (!found && it != items.end()) found = EntityRef{kind, static_cast<size_t>(it - items.begin())};
     });
+    if (!found && p.has_robot && id == kRobotId) found = EntityRef{EntityKind::Robot, 0};
     return found;
 }
 
@@ -200,6 +282,7 @@ const std::string& EntityName(const ProjectData& p, EntityRef ref) {
         case EntityKind::Container: return p.containers[ref.index].name;
         case EntityKind::Trigger: return p.triggers[ref.index].name;
         case EntityKind::Obstacle: return p.obstacles[ref.index].name;
+        case EntityKind::Robot: return p.robot_name;
         case EntityKind::Part: return p.parts[ref.index].name;
         case EntityKind::Engine: return p.engines[ref.index].name;
         case EntityKind::Sensor: break;
@@ -238,10 +321,10 @@ std::string MakeUniqueName(const ProjectData& p, std::string_view base) {
 }
 
 Rigid PartInRoot(const ProjectData& p, const RobotPart& part) {
-    return FrameOf(p, part.parent_id) * RigidFrom(part.transform);
+    return FrameOf(p, part.parent_id, kRobotId) * RigidFrom(part.transform);
 }
 
-Rigid RobotRootPose(const ProjectData& p) {
+Rigid SpawnPose(const ProjectData& p) {
     for (const auto& t : p.triggers) {
         if (t.kind == TriggerKind::SpawnPoint) return {{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}}, FrameOf(p, t.parent_id).Apply(t.pos)};
     }
@@ -268,73 +351,42 @@ Mat3 BasisFromX(const Vec3& x) {
 std::optional<Rigid> EntityFrame(const ProjectData& p, std::string_view id) {
     const auto ref = FindEntity(p, id);
     if (!ref) return std::nullopt;
-    const Rigid root = RobotRootPose(p);
+    const Rigid parent = FrameOf(p, ParentOf(p, id));
     switch (ref->kind) {
-        case EntityKind::Container: return InRobot(p, id) ? root * FrameOf(p, id) : FrameOf(p, id);
-        case EntityKind::Trigger: {
-            const auto& t = p.triggers[ref->index];
-            return Rigid{Rigid{}.rot, FrameOf(p, t.parent_id).Apply(t.pos)};
-        }
-        case EntityKind::Obstacle: {
-            const auto& o = p.obstacles[ref->index];
-            return FrameOf(p, o.parent_id) * RigidFrom(o.transform);
-        }
-        case EntityKind::Part: return root * PartInRoot(p, p.parts[ref->index]);
-        case EntityKind::Engine: {
-            const auto& e = p.engines[ref->index];
-            return root * FrameOf(p, e.part_id) * Rigid{BasisFromX(e.axis), e.pos};
-        }
+        case EntityKind::Container: return parent * RigidFrom(p.containers[ref->index].transform);
+        case EntityKind::Trigger: return Rigid{Rigid{}.rot, parent.Apply(p.triggers[ref->index].pos)};
+        case EntityKind::Obstacle: return parent * RigidFrom(p.obstacles[ref->index].transform);
+        case EntityKind::Robot: return RigidFrom(p.robot_pose);
+        case EntityKind::Part: return parent * RigidFrom(p.parts[ref->index].transform);
+        case EntityKind::Engine: return parent * Rigid{BasisFromX(p.engines[ref->index].axis), p.engines[ref->index].pos};
         case EntityKind::Sensor: break;
     }
     const auto& s = p.sensors[ref->index];
-    return root * FrameOf(p, s.part_id) * Rigid{MatFromEulerDeg(s.rot_deg), s.pos};
+    return parent * Rigid{MatFromEulerDeg(s.rot_deg), s.pos};
 }
 
 void SetEntityFrame(ProjectData& p, std::string_view id, const Rigid& world) {
     const auto ref = FindEntity(p, id);
     if (!ref) return;
-    const auto in_part = [&](std::string_view part_id) { return Inverse(RobotRootPose(p) * FrameOf(p, part_id)) * world; };
+    const Rigid local = Inverse(FrameOf(p, ParentOf(p, id))) * world;
+    const auto place = [&](Transform& t) {
+        t.pos = local.pos;
+        t.rot_deg = EulerDegFromMat(local.rot);
+    };
     switch (ref->kind) {
-        case EntityKind::Container: {
-            auto& c = p.containers[ref->index];
-            const Rigid local = InRobot(p, id) ? in_part(c.parent_id) : Inverse(FrameOf(p, c.parent_id)) * world;
-            c.transform.pos = local.pos;
-            c.transform.rot_deg = EulerDegFromMat(local.rot);
+        case EntityKind::Container: place(p.containers[ref->index].transform); break;
+        case EntityKind::Trigger: p.triggers[ref->index].pos = local.pos; break;
+        case EntityKind::Obstacle: place(p.obstacles[ref->index].transform); break;
+        case EntityKind::Robot: place(p.robot_pose); break;
+        case EntityKind::Part: place(p.parts[ref->index].transform); break;
+        case EntityKind::Engine:
+            p.engines[ref->index].pos = local.pos;
+            p.engines[ref->index].axis = local.rot * Vec3{1, 0, 0};
             break;
-        }
-        case EntityKind::Trigger: {
-            auto& t = p.triggers[ref->index];
-            t.pos = FrameOf(p, t.parent_id).ApplyInverse(world.pos);
+        case EntityKind::Sensor:
+            p.sensors[ref->index].pos = local.pos;
+            p.sensors[ref->index].rot_deg = EulerDegFromMat(local.rot);
             break;
-        }
-        case EntityKind::Obstacle: {
-            auto& o = p.obstacles[ref->index];
-            const Rigid local = Inverse(FrameOf(p, o.parent_id)) * world;
-            o.transform.pos = local.pos;
-            o.transform.rot_deg = EulerDegFromMat(local.rot);
-            break;
-        }
-        case EntityKind::Part: {
-            auto& part = p.parts[ref->index];
-            const Rigid local = in_part(part.parent_id);
-            part.transform.pos = local.pos;
-            part.transform.rot_deg = EulerDegFromMat(local.rot);
-            break;
-        }
-        case EntityKind::Engine: {
-            auto& e = p.engines[ref->index];
-            const Rigid local = in_part(e.part_id);
-            e.pos = local.pos;
-            e.axis = local.rot * Vec3{1, 0, 0};
-            break;
-        }
-        case EntityKind::Sensor: {
-            auto& s = p.sensors[ref->index];
-            const Rigid local = in_part(s.part_id);
-            s.pos = local.pos;
-            s.rot_deg = EulerDegFromMat(local.rot);
-            break;
-        }
     }
 }
 
@@ -348,6 +400,11 @@ bool RenameEntity(ProjectData& p, std::string_view id, std::string_view name) {
     const std::string clean = TrimName(name);
     bool changed = false;
     if (clean.empty()) return false;
+    if (id == kRobotId) {
+        if (!p.has_robot || p.robot_name == clean) return false;
+        p.robot_name = clean;
+        return true;
+    }
     ForEachList(p, [&](EntityKind, auto& items) {
         if (const auto it = FindIn(items, id); it != items.end() && it->name != clean) {
             it->name = clean;
@@ -367,31 +424,24 @@ std::string ParentOf(const ProjectData& p, std::string_view id) {
 }
 
 bool InRobot(const ProjectData& p, std::string_view id) {
-    std::string at(id);
-    for (size_t i = 0; i <= NodeCount(p); ++i) {
-        const auto ref = FindEntity(p, at);
-        if (!ref) return false;
-        if (ref->kind >= EntityKind::Part) return true;
-        at = ParentOf(p, at);
-    }
-    return false;
+    return p.has_robot && IsWithin(p, id, kRobotId);
 }
 
-std::vector<std::string> ChildrenOf(const ProjectData& p, std::string_view parent_id, bool robot) {
+std::vector<std::string> ChildrenOf(const ProjectData& p, std::string_view parent_id) {
     std::vector<std::pair<int, std::string>> found;
-    ForEachList(p, [&](EntityKind kind, const auto& items) {
-        const bool is_robot = kind >= EntityKind::Part;
-        for (const auto& e : items) {
-            const std::string& parent = ParentRef(e);
-            // Mounts whose part is missing are listed at the top of the robot.
-            const bool hit = !parent_id.empty() ? parent == parent_id
-                                                : is_robot == robot && (parent.empty() || (is_robot && !FindNode(p, parent).transform));
-            if (hit) found.emplace_back(e.order, e.id);
-        }
+    ForEachList(p, [&](EntityKind, const auto& items) {
+        for (const auto& e : items) if (ParentRef(e) == parent_id) found.emplace_back(e.order, e.id);
     });
     std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
     std::vector<std::string> out;
     for (auto& [order, id] : found) out.push_back(std::move(id));
+    return out;
+}
+
+std::vector<std::string> MountsWithin(const ProjectData& p, std::string_view id) {
+    std::vector<std::string> out;
+    for (const auto& e : p.engines) if (IsWithin(p, e.id, id)) out.push_back(e.id);
+    for (const auto& s : p.sensors) if (IsWithin(p, s.id, id)) out.push_back(s.id);
     return out;
 }
 
@@ -409,39 +459,39 @@ const RobotPart* OwningPart(const ProjectData& p, std::string_view id, Rigid* of
 }
 
 std::string ParentForNew(const ProjectData& p, EntityKind kind, std::string_view selected) {
-    const std::string near = FindNode(p, selected).transform ? std::string(selected) : ParentOf(p, selected);
-    if (kind == EntityKind::Container) return FindNode(p, near).transform ? near : std::string();
-    const bool robot = kind >= EntityKind::Part;
-    if (!near.empty() && FindNode(p, near).transform && InRobot(p, near) == robot) return near;
-    return robot && !p.parts.empty() ? p.parts.front().id : std::string();
+    std::string at = FindNode(p, selected).transform ? std::string(selected) : ParentOf(p, selected);
+    if (kind == EntityKind::Container) return at;
+    if (kind >= EntityKind::Part) return MountParent(p, at);
+    // The nearest container, so that adding several objects in a row does not nest them.
+    if (InRobot(p, at)) return {};
+    while (!at.empty() && FindIn(p.containers, at) == p.containers.end()) at = ParentOf(p, at);
+    return at;
 }
 
 bool CanMove(const ProjectData& p, std::string_view id, std::string_view new_parent) {
     const auto ref = FindEntity(p, id);
-    if (!ref || (!new_parent.empty() && !FindNode(p, new_parent).transform) || IsWithin(p, new_parent, id)) return false;
-    const bool to_robot = !new_parent.empty() && InRobot(p, new_parent);
-    switch (ref->kind) {
-        case EntityKind::Trigger:
-        case EntityKind::Obstacle: return !to_robot;
-        case EntityKind::Part: return to_robot || (new_parent.empty() && p.parts[ref->index].parent_id.empty());
-        case EntityKind::Engine:
-        case EntityKind::Sensor: return to_robot;
-        case EntityKind::Container: break;
+    if (!ref || ref->kind == EntityKind::Robot) return false;
+    if ((!new_parent.empty() && !FindNode(p, new_parent).transform) || IsWithin(p, new_parent, id)) return false;
+    const bool to_robot = InRobot(p, new_parent);
+    if (ref->kind == EntityKind::Trigger) {
+        return new_parent.empty() || (!to_robot && FindIn(p.containers, new_parent) != p.containers.end());
     }
-    // A container can change trees only if nothing inside it belongs to the old one.
-    bool fits = true;
-    ForEachList(p, [&](EntityKind kind, const auto& items) {
-        if (kind == EntityKind::Container || (kind >= EntityKind::Part) == to_robot) return;
-        for (const auto& e : items) fits = fits && !IsWithin(p, e.id, id);
+    if (ref->kind >= EntityKind::Engine) return OwningPart(p, new_parent) != nullptr;
+    if (!to_robot) return true;
+    // A container cannot bring triggers along, nor leave the engines in it without an object.
+    for (const auto& t : p.triggers) if (IsWithin(p, t.id, id)) return false;
+    if (OwningPart(p, new_parent)) return true;
+    const auto mounts = MountsWithin(p, id);
+    return std::all_of(mounts.begin(), mounts.end(), [&](const auto& m) {
+        const RobotPart* part = OwningPart(p, m);
+        return part && IsWithin(p, part->id, id);
     });
-    return fits;
 }
 
 bool MoveEntity(ProjectData& p, std::string_view id_view, std::string_view new_parent_view, std::string_view before) {
     const std::string id(id_view), new_parent(new_parent_view);  // the views may point into `p`
     if (!CanMove(p, id, new_parent) || before == id) return false;
-    const bool robot = FindEntity(p, id)->kind >= EntityKind::Part;
-    const auto old_siblings = ChildrenOf(p, new_parent, robot);
+    const auto old_siblings = ChildrenOf(p, new_parent);
     auto siblings = old_siblings;
     std::erase(siblings, id);
     siblings.insert(std::find(siblings.begin(), siblings.end(), before), id);
@@ -449,6 +499,7 @@ bool MoveEntity(ProjectData& p, std::string_view id_view, std::string_view new_p
     if (same_parent && siblings == old_siblings) return false;
 
     const auto world = EntityFrame(p, id);
+    if (const bool to_robot = InRobot(p, new_parent); to_robot != InRobot(p, id)) ConvertObjects(p, id, to_robot);
     ForEachList(p, [&](EntityKind, auto& items) {
         for (auto& e : items) {
             if (e.id == id) ParentRef(e) = new_parent;
@@ -460,7 +511,21 @@ bool MoveEntity(ProjectData& p, std::string_view id_view, std::string_view new_p
     return true;
 }
 
+void ReplaceId(ProjectData& p, std::string_view from_view, std::string_view to_view) {
+    const std::string from(from_view), to(to_view);
+    const auto swap = [&](std::string& id) { if (id == from) id = to; };
+    ForEachList(p, [&](EntityKind, auto& items) {
+        for (auto& e : items) {
+            swap(e.id);
+            swap(ParentRef(e));
+            if constexpr (requires { e.symmetry_partner_id; }) swap(e.symmetry_partner_id);
+        }
+    });
+    for (auto& n : p.blueprint.nodes) swap(n.source_entity_id);
+}
+
 void RepairHierarchy(ProjectData& p) {
+    if (!p.parts.empty() || !p.engines.empty() || !p.sensors.empty()) p.has_robot = true;
     // A parent chain longer than the number of nodes never ends.
     const auto endless = [&](std::string at) {
         for (size_t i = 0; i <= NodeCount(p); ++i) {
@@ -470,21 +535,31 @@ void RepairHierarchy(ProjectData& p) {
         }
         return true;
     };
-    const auto fix_nodes = [&](auto& items) {
+    const auto fix_nodes = [&](auto& items, const char* top) {
         for (auto& e : items) {
-            if (!e.parent_id.empty() && (!FindNode(p, e.parent_id).transform || endless(e.id))) e.parent_id.clear();
+            if (!FindNode(p, e.parent_id).transform || endless(e.id)) e.parent_id = top;
         }
     };
-    fix_nodes(p.parts);
-    fix_nodes(p.containers);
-    ForEachList(p, [&](EntityKind kind, auto& items) {
-        if (kind == EntityKind::Container) return;
-        for (auto& e : items) {
-            std::string& parent = ParentRef(e);
-            const bool ok = FindNode(p, parent).transform && InRobot(p, parent) == (kind >= EntityKind::Part);
-            if (!ok) parent.clear();
-        }
-    });
+    fix_nodes(p.parts, kRobotId);
+    fix_nodes(p.containers, "");
+    fix_nodes(p.obstacles, "");
+    for (auto& part : p.parts) if (!InRobot(p, part.id)) part.parent_id = kRobotId;
+    for (auto& o : p.obstacles) if (InRobot(p, o.id)) o.parent_id.clear();
+    for (auto& t : p.triggers) {
+        if (InRobot(p, t.parent_id) || FindIn(p.containers, t.parent_id) == p.containers.end()) t.parent_id.clear();
+    }
+    if (p.parts.empty() && (!p.engines.empty() || !p.sensors.empty())) {
+        RobotPart body;
+        body.id = MakeUniqueId(p, "part");
+        body.name = MakeUniqueName(p, "Chassis");
+        body.parent_id = kRobotId;
+        p.parts.push_back(body);
+    }
+    const auto fix_mounts = [&](auto& items) {
+        for (auto& e : items) if (!OwningPart(p, e.part_id)) e.part_id = p.parts.front().id;
+    };
+    fix_mounts(p.engines);
+    fix_mounts(p.sensors);
 }
 
 int NextOrder(const ProjectData& p) {
@@ -534,29 +609,20 @@ std::string AddObstacle(ProjectData& p, ProxyShape shape, const Vec3& ground_pos
     return o.id;
 }
 
-std::string AddPart(ProjectData& p, std::string_view parent_id) {
-    RobotPart part;
-    part.id = MakeUniqueId(p, "part");
-    part.name = MakeUniqueName(p, p.parts.empty() ? "Chassis" : "Part");
-    if (IsRobotNode(p, parent_id)) {
-        part.parent_id = parent_id;
-    } else if (!p.parts.empty()) {
-        part.parent_id = p.parts.front().id;
-    }
-    if (!part.parent_id.empty()) {
-        part.half_extents = {0.1f, 0.1f, 0.1f};
-        part.transform.pos = {0, 0, 0.35f};
-        part.mass = 0.2f;
-    }
-    part.order = NextOrder(p);
-    p.parts.push_back(part);
-    return part.id;
+std::string AddRobot(ProjectData& p, const Vec3& pos) {
+    if (p.has_robot) return {};
+    p.robot_name = MakeUniqueName(p, "Robot");
+    p.robot_pose = {};
+    p.robot_pose.pos = pos;
+    p.has_robot = true;
+    return kRobotId;
 }
 
 std::string AddEngine(ProjectData& p, EngineKind kind, std::string_view part_id) {
     static constexpr const char* kNames[] = {"Thruster", "Hinge", "Piston"};
+    if (!OwningPart(p, part_id)) return {};
     EngineMount e;
-    e.part_id = EnsurePart(p, part_id);
+    e.part_id = part_id;
     e.id = MakeUniqueId(p, "eng");
     e.name = MakeUniqueName(p, kNames[static_cast<size_t>(kind)]);
     e.kind = kind;
@@ -574,8 +640,9 @@ std::string AddEngine(ProjectData& p, EngineKind kind, std::string_view part_id)
 
 std::string AddSensor(ProjectData& p, SensorKind kind, std::string_view part_id) {
     static constexpr const char* kNames[] = {"RayFan", "ConeSonar", "Doppler_Radar", "Altimeter"};
+    if (!OwningPart(p, part_id)) return {};
     SensorMount s;
-    s.part_id = EnsurePart(p, part_id);
+    s.part_id = part_id;
     s.id = MakeUniqueId(p, "sens");
     s.name = MakeUniqueName(p, kNames[static_cast<size_t>(kind)]);
     s.kind = kind;
@@ -599,8 +666,7 @@ std::string AddSensor(ProjectData& p, SensorKind kind, std::string_view part_id)
 }
 
 bool RemoveEntity(ProjectData& p, std::string_view id) {
-    const auto ref = FindEntity(p, id);
-    if (!ref) return false;
+    if (!FindEntity(p, id)) return false;
 
     std::set<std::string, std::less<>> gone = {std::string(id)};
     for (bool grew = true; grew;) {
@@ -615,20 +681,8 @@ bool RemoveEntity(ProjectData& p, std::string_view id) {
     ForEachList(p, [&](EntityKind, auto& items) {
         std::erase_if(items, [&](const auto& e) { return gone.contains(e.id); });
     });
-    const auto unlink = [&](auto& items) {
-        for (auto& e : items) if (gone.contains(e.symmetry_partner_id)) e.symmetry_partner_id.clear();
-    };
-    unlink(p.parts);
-    unlink(p.engines);
-    unlink(p.sensors);
-
-    auto& g = p.blueprint;
-    std::set<int> nodes, pins;
-    for (const auto& n : g.nodes) if (gone.contains(n.source_entity_id)) nodes.insert(n.id);
-    for (const auto& pin : g.pins) if (nodes.contains(pin.node_id)) pins.insert(pin.id);
-    std::erase_if(g.nodes, [&](const auto& n) { return nodes.contains(n.id); });
-    std::erase_if(g.pins, [&](const auto& pin) { return pins.contains(pin.id); });
-    std::erase_if(g.links, [&](const auto& l) { return pins.contains(l.start_pin_id) || pins.contains(l.end_pin_id); });
+    if (gone.contains(kRobotId)) p.has_robot = false;
+    ForgetIds(p, gone);
     return true;
 }
 
@@ -636,10 +690,7 @@ std::string MirrorEntity(ProjectData& p, std::string_view id, int axis) {
     const auto ref = FindEntity(p, id);
     if (!ref || axis < 0 || axis > 2) return {};
     switch (ref->kind) {
-        case EntityKind::Part:
-            // Mirroring the root would create a second robot.
-            if (p.parts[ref->index].parent_id.empty()) return {};
-            return MirrorIn(p, p.parts, ref->index, "part", axis);
+        case EntityKind::Part: return MirrorIn(p, p.parts, ref->index, "part", axis);
         case EntityKind::Engine: return MirrorIn(p, p.engines, ref->index, "eng", axis);
         case EntityKind::Sensor: return MirrorIn(p, p.sensors, ref->index, "sens", axis);
         default: return {};

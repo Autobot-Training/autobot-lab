@@ -18,14 +18,14 @@ bool IsGlb(const fs::path& file) {
     return ext == ".glb";
 }
 
-void FitBox(core::RobotPart& part, const glm::vec3& lo, const glm::vec3& hi, float unit) {
-    part.shape = core::ProxyShape::Box;
-    // Half extents are scaled by the part, so the 1 mm floor for flat meshes is in model units.
-    part.half_extents = FromGlm(glm::max((hi - lo) * 0.5f, glm::vec3(0.001f / unit)));
-    part.proxy_center = FromGlm((lo + hi) * 0.5f);
+void FitBox(core::Obstacle& o, const glm::vec3& lo, const glm::vec3& hi, float unit) {
+    o.shape = core::ProxyShape::Box;
+    // Half extents are scaled by the object, so the 1 mm floor for flat meshes is in model units.
+    o.half_extents = FromGlm(glm::max((hi - lo) * 0.5f, glm::vec3(0.001f / unit)));
+    o.proxy_center = FromGlm((lo + hi) * 0.5f);
 }
 
-// Keeps the author's origin unless it lies outside the model, which would put it far from the robot.
+// Keeps the author's origin unless it lies outside the model, which would put its handles far away.
 glm::vec3 Recenter(const GlbModel& m) {
     const glm::vec3 margin = (m.hi - m.lo) * 0.05f + glm::vec3(1e-4f);
     const bool inside = glm::all(glm::lessThanEqual(m.lo - margin, glm::vec3(0))) && glm::all(glm::greaterThanEqual(m.hi + margin, glm::vec3(0)));
@@ -64,74 +64,75 @@ std::vector<std::string> ListModels(const std::string& project_dir) {
 std::string AddModel(core::ProjectData& p, const GlbModel& model, const std::string& relpath, const AddModelOptions& opt) {
     const float unit = std::max(opt.unit_scale, 1e-6f);
     const std::string stem = fs::path(relpath).stem().string();
-
-    if (opt.role == ModelRole::Scenery) {
-        const std::string id = core::AddObstacle(p, core::ProxyShape::Box, opt.ground_pos);
-        core::Obstacle& o = p.obstacles.back();
-        o.name = core::MakeUniqueName(p, stem);
-        o.glb_relpath = relpath;
-        o.half_extents = FromGlm(glm::max((model.hi - model.lo) * 0.5f, glm::vec3(0.001f / unit)));
-        o.transform.scale = {unit, unit, unit};
-        o.transform.pos = {opt.ground_pos[0], opt.ground_pos[1], opt.ground_pos[2] + o.half_extents[2] * unit};
-        core::MoveEntity(p, id, opt.parent_id);
-        return id;
-    }
-
-    if (opt.role == ModelRole::Robot) {
-        ClearRobot(p);
-        p.robot_name = stem;
-    }
     const glm::vec3 shift = Recenter(model);
-    const bool new_robot = p.parts.empty();
-    std::string attach;
-    if (!new_robot) attach = core::FindEntity(p, opt.parent_id) && core::InRobot(p, opt.parent_id) ? opt.parent_id : p.parts.front().id;
+    const core::Vec3 base = {opt.ground_pos[0], opt.ground_pos[1], opt.ground_pos[2] - (model.lo.z + shift.z) * unit};
+    const auto scaled = [&](const core::Rigid& r) { return core::Rigid{r.rot, FromGlm(ToGlm(r.pos) * unit)}; };
 
     const auto add = [&](const std::string& name, const std::string& parent, const core::Rigid& pose, int node,
                          const glm::vec3& lo, const glm::vec3& hi) {
-        core::RobotPart part;
-        part.id = core::MakeUniqueId(p, "part");
-        part.name = core::MakeUniqueName(p, name);
-        part.parent_id = parent;
-        part.glb_relpath = relpath;
-        part.glb_node = node;
-        part.transform.pos = {pose.pos[0] * unit, pose.pos[1] * unit, pose.pos[2] * unit};
-        part.transform.rot_deg = core::EulerDegFromMat(pose.rot);
-        part.transform.scale = {unit, unit, unit};
-        part.mass = parent.empty() ? 1.0f : 0.1f;
-        FitBox(part, lo, hi, unit);
-        part.order = core::NextOrder(p);
-        p.parts.push_back(part);
-        return part.id;
+        core::Obstacle o;
+        o.id = core::MakeUniqueId(p, "obs");
+        o.name = core::MakeUniqueName(p, name);
+        o.parent_id = parent;
+        o.glb_relpath = relpath;
+        o.glb_node = node;
+        o.transform = {pose.pos, core::EulerDegFromMat(pose.rot), {unit, unit, unit}};
+        FitBox(o, lo, hi, unit);
+        o.order = core::NextOrder(p);
+        p.obstacles.push_back(o);
+        return o.id;
     };
-
+    const auto finish = [&](const std::string& id) {
+        core::MoveEntity(p, id, opt.parent_id);
+        return id;
+    };
+    const auto in_world = [&](const core::Rigid& pose) {  // of a top-level piece
+        core::Rigid r = scaled({pose.rot, FromGlm(ToGlm(pose.pos) + shift)});
+        r.pos = FromGlm(ToGlm(r.pos) + ToGlm(base));
+        return r;
+    };
     if (!opt.split || model.nodes.size() < 2) {
-        return add(stem, attach, {{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}}, FromGlm(shift)}, -1, model.lo, model.hi);
+        return finish(add(stem, "", in_world({}), -1, model.lo, model.hi));
     }
 
-    // The largest top-level mesh becomes the body; other top-level meshes hang off it.
-    size_t body = 0;
-    float best = -1;
-    for (size_t i = 0; i < model.nodes.size(); ++i) {
-        if (model.nodes[i].parent < 0 && Volume(model.nodes[i]) > best) {
-            best = Volume(model.nodes[i]);
-            body = i;
-        }
+    // Biggest top-level mesh first: it is most likely the body, and leads the list.
+    std::vector<size_t> top;
+    for (size_t i = 0; i < model.nodes.size(); ++i) if (model.nodes[i].parent < 0) top.push_back(i);
+    std::stable_sort(top.begin(), top.end(), [&](size_t a, size_t b) { return Volume(model.nodes[a]) > Volume(model.nodes[b]); });
+    std::string group;
+    if (top.size() > 1) {
+        group = core::AddContainer(p, "");
+        p.containers.back().name = core::MakeUniqueName(p, stem);
+        p.containers.back().transform.pos = base;
     }
     std::vector<std::string> ids(model.nodes.size());
-    const auto add_node = [&](size_t i, const std::string& parent, core::Rigid local) {
-        ids[i] = add(model.nodes[i].name, parent, local, model.nodes[i].index, model.nodes[i].lo, model.nodes[i].hi);
-    };
-    core::Rigid root = model.nodes[body].pose;
-    root.pos = FromGlm(ToGlm(root.pos) + shift);
-    add_node(body, attach, root);
-    for (size_t i = 0; i < model.nodes.size(); ++i) {
-        if (i == body) continue;
-        const size_t up = model.nodes[i].parent < 0 ? body : static_cast<size_t>(model.nodes[i].parent);
-        const core::Rigid& base = model.nodes[up].pose;
-        const core::Rigid& pose = model.nodes[i].pose;
-        add_node(i, ids[up], {core::operator*(core::Transposed(base.rot), pose.rot), base.ApplyInverse(pose.pos)});
+    for (size_t i : top) {
+        const GlbNode& n = model.nodes[i];
+        ids[i] = add(n.name, group, in_world(n.pose), n.index, n.lo, n.hi);
+        if (!group.empty()) core::SetEntityFrame(p, ids[i], in_world(n.pose));
     }
-    return ids[body];
+    for (size_t i = 0; i < model.nodes.size(); ++i) {
+        const GlbNode& n = model.nodes[i];
+        if (n.parent < 0) continue;
+        const size_t up = static_cast<size_t>(n.parent);
+        const core::Rigid& from = model.nodes[up].pose;
+        ids[i] = add(n.name, ids[up], scaled({core::operator*(core::Transposed(from.rot), n.pose.rot), from.ApplyInverse(n.pose.pos)}), n.index, n.lo, n.hi);
+    }
+    return finish(group.empty() ? ids[top.front()] : group);
+}
+
+void UncenterMeshes(core::ProjectData& p) {
+    ModelCache models;
+    for (auto& o : p.obstacles) {
+        if (!o.mesh_centered || !IsSafeRelativePath(o.glb_relpath)) continue;
+        const auto model = models.Get(p.project_dir, o.glb_relpath);
+        if (!model) continue;
+        const glm::vec3 c = model->Center();
+        const core::Vec3 offset = FromGlm(c * ToGlm(o.transform.scale));
+        o.transform.pos = core::operator-(o.transform.pos, core::operator*(core::MatFromEulerDeg(o.transform.rot_deg), offset));
+        o.proxy_center = FromGlm(c);
+        o.mesh_centered = false;
+    }
 }
 
 }  // namespace autobot::studio

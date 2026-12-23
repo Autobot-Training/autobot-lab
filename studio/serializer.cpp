@@ -2,6 +2,7 @@
 
 #include "core/scene_json.h"
 #include "core/scene_ops.h"
+#include "studio/model_import.h"
 
 #include <nlohmann/json.hpp>
 
@@ -150,7 +151,7 @@ void ApplyTemplate(core::ProjectTemplateKind kind, core::ProjectData& p) {
 
         const core::Vec3 up = {0, 0, 1};
         p.parts = {
-            MakePart("part_fuselage", "Fuselage", "", {0, 0, 0}, {0.55f, 0.06f, 0.07f}, 0.9f),
+            MakePart("part_fuselage", "Fuselage", core::kRobotId, {0, 0, 0}, {0.55f, 0.06f, 0.07f}, 0.9f),
             MakePart("part_wing_l", "Wing_L", "part_fuselage", {0.06f, 0.42f, 0.05f}, {0.12f, 0.36f, 0.01f}, 0.15f),
             MakePart("part_wing_r", "Wing_R", "part_fuselage", {0.06f, -0.42f, 0.05f}, {0.12f, 0.36f, 0.01f}, 0.15f),
             MakePart("part_aileron_l", "Aileron_L_Flap", "part_wing_l", {-0.15f, 0.12f, 0}, {0.03f, 0.2f, 0.006f}, 0.02f),
@@ -217,7 +218,7 @@ void ApplyTemplate(core::ProjectTemplateKind kind, core::ProjectData& p) {
         p.robot_name = "Rover_v1";
         p.triggers[0].pos[2] = 0.3f;
         p.parts = {
-            MakePart("part_chassis", "Chassis", "", {0, 0, 0}, {0.3f, 0.2f, 0.07f}, 4.0f),
+            MakePart("part_chassis", "Chassis", core::kRobotId, {0, 0, 0}, {0.3f, 0.2f, 0.07f}, 4.0f),
             MakePart("part_wheel_l", "Wheel_L", "part_chassis", {0.12f, 0.25f, -0.05f}, {0.12f, 0.12f, 0.03f}, 0.4f),
             MakePart("part_wheel_r", "Wheel_R", "part_chassis", {0.12f, -0.25f, -0.05f}, {0.12f, 0.12f, 0.03f}, 0.4f),
             MakePart("part_caster", "Caster", "part_chassis", {-0.22f, 0, -0.11f}, {0.06f, 0.06f, 0.06f}, 0.2f),
@@ -340,6 +341,8 @@ bool CreateNewProjectOnDisk(
         proj.terrain_width, proj.terrain_height, template_kind);
 
     ApplyTemplate(template_kind, proj);
+    proj.has_robot = !proj.parts.empty();
+    if (proj.has_robot) proj.robot_pose.pos = core::SpawnPose(proj).pos;
 
     if (!SaveProjectToDisk(proj, out_error)) {
         return false;
@@ -448,6 +451,7 @@ bool LoadProjectFromDisk(
         return false;
     }
 
+    UncenterMeshes(proj);
     out_project = std::move(proj);
     return true;
 }

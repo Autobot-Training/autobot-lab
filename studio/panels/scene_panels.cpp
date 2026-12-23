@@ -41,7 +41,7 @@ bool EnumSelect(const char* id, const char* label, E* value, const std::array<co
     return true;
 }
 
-// Lists every part or robot container that `id` can move to. The choice goes to `out_parent`.
+// Lists everything in the robot that `id` can move to. The choice goes to `out_parent`.
 void ParentSelect(const char* label, const core::ProjectData& p, const std::string& id, std::string* out_parent) {
     std::vector<const char*> names;
     std::vector<std::string> ids;
@@ -53,6 +53,10 @@ void ParentSelect(const char* label, const core::ProjectData& p, const std::stri
             }
         }
     };
+    if (core::CanMove(p, id, core::kRobotId)) {
+        names.push_back(p.robot_name.c_str());
+        ids.emplace_back(core::kRobotId);
+    }
     add(p.parts);
     add(p.containers);
     const auto at = std::find(ids.begin(), ids.end(), core::ParentOf(p, id));
@@ -71,6 +75,10 @@ void InsideRow(const core::ProjectData& p, const std::string& id) {
 
 const char* ExtentsLabel(const core::Transform& t) {
     return t.scale == core::Vec3{1, 1, 1} ? "Half Extents (m)" : "Half Extents (before scale)";
+}
+
+const char* CenterLabel(const core::Transform& t) {
+    return t.scale == core::Vec3{1, 1, 1} ? "Shape Center (m)" : "Shape Center (before scale)";
 }
 
 constexpr std::array<const char*, 4> kShapeNames = {"Box", "Sphere", "Capsule", "Cylinder"};
@@ -121,7 +129,7 @@ bool TriggerDetails(const core::ProjectData& p, core::TriggerVolume& t) {
 
 bool ObstacleDetails(const core::ProjectData& p, core::Obstacle& o) {
     bool c = false;
-    CardBox("##obs", "Obstacle", [&] {
+    CardBox("##obs", "3D Object", [&] {
         c |= PropertyString("name", "Name", &o.name);
         InsideRow(p, o.id);
         c |= TransformRows(o.transform);
@@ -130,6 +138,7 @@ bool ObstacleDetails(const core::ProjectData& p, core::Obstacle& o) {
     CardBox("##obsphys", "Collision Proxy", [&] {
         c |= EnumSelect("shape", "Shape", &o.shape, kShapeNames);
         c |= ExtentRows(ExtentsLabel(o.transform), o.half_extents);
+        c |= PropertyVec3("pc", CenterLabel(o.transform), o.proxy_center.data());
         c |= PropertySliderFloat("mass", "Mass", &o.mass, 0, 100, "%.1f kg");
         Text(TextVariant::Label, TextTone::Disabled, o.mass > 0 ? "Moves and falls" : "0 kg = fixed in place");
     });
@@ -138,9 +147,9 @@ bool ObstacleDetails(const core::ProjectData& p, core::Obstacle& o) {
 
 bool PartDetails(const core::ProjectData& p, core::RobotPart& part, std::string* new_parent) {
     bool c = false;
-    CardBox("##part", "Robot Part", [&] {
+    CardBox("##part", "Part", [&] {
         c |= PropertyString("name", "Name", &part.name);
-        if (!part.parent_id.empty()) ParentSelect("Parent", p, part.id, new_parent);
+        ParentSelect("Parent", p, part.id, new_parent);
         c |= TransformRows(part.transform);
         if (!part.glb_relpath.empty()) PropertyValue("Mesh", std::filesystem::path(part.glb_relpath).filename().string());
     });
@@ -148,7 +157,7 @@ bool PartDetails(const core::ProjectData& p, core::RobotPart& part, std::string*
         c |= PropertySliderFloat("mass", "Mass", &part.mass, 0.001f, 20, "%.3f kg");
         c |= EnumSelect("shape", "Shape", &part.shape, kShapeNames);
         c |= ExtentRows(ExtentsLabel(part.transform), part.half_extents);
-        c |= PropertyVec3("pc", part.transform.scale == core::Vec3{1, 1, 1} ? "Shape Center (m)" : "Shape Center (before scale)", part.proxy_center.data());
+        c |= PropertyVec3("pc", CenterLabel(part.transform), part.proxy_center.data());
     });
     CardBox("##aero", "Aero Surface", [&] {
         auto& a = part.aero;
@@ -168,7 +177,7 @@ bool PartDetails(const core::ProjectData& p, core::RobotPart& part, std::string*
 
 bool EngineDetails(const core::ProjectData& p, core::EngineMount& e, std::string* new_parent) {
     bool c = false;
-    CardBox("##eng", "Just Engine", [&] {
+    CardBox("##eng", "Engine", [&] {
         c |= PropertyString("name", "Name", &e.name);
         c |= EnumSelect("kind", "Kind", &e.kind, std::array{"Thruster", "Hinge", "Piston"});
         ParentSelect(e.kind == EngineKind::Thruster ? "Pushes" : "Moves", p, e.id, new_parent);
@@ -181,9 +190,12 @@ bool EngineDetails(const core::ProjectData& p, core::EngineMount& e, std::string
             c |= PropertySliderFloat("dmp", "Damping", &e.damping, 0, 2, "%.3f");
             if (e.range_min >= e.range_max) Text(TextVariant::Label, TextTone::Disabled, "Min = Max: no limit");
             const auto* part = core::OwningPart(p, e.id);
-            if (part && part->parent_id.empty()) {
-                Text(TextVariant::Label, TextTone::Warning, "Needs a child part to move");
-            }
+            // What it moves takes along everything below, so something must stay behind.
+            const bool alone = part && std::none_of(p.parts.begin(), p.parts.end(), [&](const auto& other) {
+                for (std::string at = other.id; !at.empty(); at = core::ParentOf(p, at)) if (at == part->id) return false;
+                return true;
+            });
+            if (alone) Text(TextVariant::Label, TextTone::Warning, "Needs a second object in the robot to move against");
         }
         c |= PropertyVec3("pos", "Mount Position (m)", e.pos.data());
         if (PropertyVec3("axis", "Axis", e.axis.data())) c = true;
@@ -193,7 +205,7 @@ bool EngineDetails(const core::ProjectData& p, core::EngineMount& e, std::string
 
 bool SensorDetails(const core::ProjectData& p, core::SensorMount& s, std::string* new_parent) {
     bool c = false;
-    CardBox("##sens", "Just Sensor", [&] {
+    CardBox("##sens", "Sensor", [&] {
         c |= PropertyString("name", "Name", &s.name);
         c |= EnumSelect("kind", "Kind", &s.kind, std::array{"RayFan", "ConeSonar", "DopplerRadar", "Altimeter"});
         ParentSelect("Mounted On", p, s.id, new_parent);
@@ -242,11 +254,77 @@ void EnvironmentCard(Editor& ed) {
     });
 }
 
+bool RobotDetails(core::ProjectData& p) {
+    bool c = false;
+    CardBox("##robot", "Robot", [&] {
+        c |= PropertyString("name", "Name", &p.robot_name);
+        c |= TransformRows(p.robot_pose, false);
+        float mass = 0;
+        for (const auto& part : p.parts) mass += part.mass;
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%.3f kg", mass);
+        PropertyValue("Total Mass", buf);
+        PropertyValue("Parts", std::to_string(p.parts.size()));
+        PropertyValue("Engines", std::to_string(p.engines.size()));
+        PropertyValue("Sensors", std::to_string(p.sensors.size()));
+        if (p.parts.empty()) Text(TextVariant::Label, TextTone::Warning, "Drag 3D objects onto it in the Hierarchy");
+        else Text(TextVariant::Label, TextTone::Disabled, "Training starts at the spawn point");
+    });
+    return c;
+}
+
 }  // namespace
 
 void EntityEdited(Editor& ed) {
     core::SyncPartner(ed.project, ed.selected, ed.mirror_axis < 0 ? 1 : ed.mirror_axis);
     ed.Changed();
+}
+
+void RequestMove(Editor& ed, const PendingMove& move) {
+    auto& p = ed.project;
+    if (core::CanMove(p, move.id, move.parent) && core::InRobot(p, move.id) && !core::InRobot(p, move.parent) &&
+        !core::MountsWithin(p, move.id).empty()) {
+        ed.pending_move = move;
+    } else if (core::MoveEntity(p, move.id, move.parent, move.before)) {
+        EntityEdited(ed);
+    }
+}
+
+void RenderMovePrompt(Editor& ed) {
+    if (!ed.pending_move) return;
+    const auto& p = ed.project;
+    const PendingMove move = *ed.pending_move;
+    const auto ref = core::FindEntity(p, move.id);
+    const auto mounts = core::MountsWithin(p, move.id);
+    if (!ref || mounts.empty()) {  // changed meanwhile
+        ed.pending_move.reset();
+        return;
+    }
+    size_t engines = 0;
+    for (const auto& m : mounts) engines += core::FindEntity(p, m)->kind == EntityKind::Engine;
+    const auto count = [](size_t n, const char* noun) { return std::to_string(n) + " " + noun + (n == 1 ? "" : "s"); };
+    const size_t sensors = mounts.size() - engines;
+    const std::string what = !sensors ? count(engines, "engine") : !engines ? count(sensors, "sensor")
+                                      : count(engines, "engine") + " and " + count(sensors, "sensor");
+    bool open = true;
+    ModalCard("##leave_robot", "Take it out of the robot?", &open, 420,
+        [&] {
+            Text(TextVariant::Body, core::EntityName(p, *ref) + " has " + what + ".");
+            Text(TextVariant::Body, TextTone::Secondary, "Engines and sensors only work on the robot. Taking it out removes them.");
+        },
+        [&] {
+            if (Button("Take Out", {.variant = ButtonVariant::Danger})) {
+                if (core::MoveEntity(ed.project, move.id, move.parent, move.before)) EntityEdited(ed);
+                open = false;
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine();
+            if (Button("Cancel")) {
+                open = false;
+                ImGui::CloseCurrentPopup();
+            }
+        });
+    if (!open) ed.pending_move.reset();
 }
 
 void DeleteSelected(Editor& ed) {
@@ -265,8 +343,7 @@ struct HierarchyRow {
     std::string label;
     ImVec4 dot;
     int depth = 0;
-    bool robot = false;
-    std::string parent;       // empty at the top of the environment or robot
+    std::string parent;       // empty at the top of the environment
     std::string next;         // the sibling below, empty if last
     std::string first_child;  // empty unless the children are showing
     FolderArrow arrow = FolderArrow::None;
@@ -281,6 +358,7 @@ HierarchyRow EntityRow(const core::ProjectData& p, const std::string& id) {
         case EntityKind::Container: row.dot = tokens::Warning; break;
         case EntityKind::Trigger: row.dot = TriggerColor(p.triggers[ref.index].kind); break;
         case EntityKind::Obstacle: row.dot = tokens::TextDisabled; break;
+        case EntityKind::Robot: row.dot = tokens::AccentHover; break;
         case EntityKind::Part: row.dot = tokens::TextPrimary; break;
         case EntityKind::Engine: row.dot = tokens::NodeEnginePin; break;
         case EntityKind::Sensor: row.dot = tokens::NodeInputsPin; break;
@@ -289,18 +367,17 @@ HierarchyRow EntityRow(const core::ProjectData& p, const std::string& id) {
 }
 
 // Adds the children of `parent`, and theirs, in display order. Returns how many direct ones there are.
-size_t AddRows(const Editor& ed, std::vector<HierarchyRow>& rows, const std::string& parent, bool robot, int depth) {
-    const auto children = core::ChildrenOf(ed.project, parent, robot);
+size_t AddRows(const Editor& ed, std::vector<HierarchyRow>& rows, const std::string& parent, int depth) {
+    const auto children = core::ChildrenOf(ed.project, parent);
     for (size_t i = 0; i < children.size(); ++i) {
         const size_t at = rows.size();
         rows.push_back(EntityRow(ed.project, children[i]));
         rows[at].depth = depth;
-        rows[at].robot = robot;
         rows[at].parent = parent;
         rows[at].next = i + 1 < children.size() ? children[i + 1] : "";
         if (ed.collapsed.contains(children[i])) {
             if (!core::ChildrenOf(ed.project, children[i]).empty()) rows[at].arrow = FolderArrow::Closed;
-        } else if (AddRows(ed, rows, children[i], robot, depth + 1) > 0) {
+        } else if (AddRows(ed, rows, children[i], depth + 1) > 0) {
             rows[at].arrow = FolderArrow::Open;
             rows[at].first_child = rows[at + 1].id;
         }
@@ -309,26 +386,28 @@ size_t AddRows(const Editor& ed, std::vector<HierarchyRow>& rows, const std::str
 }
 
 std::vector<HierarchyRow> BuildRows(const Editor& ed) {
-    const auto top = [&](const char* id, std::string label, const ImVec4& dot, bool robot) {
+    const auto top = [&](const char* id, std::string label, const ImVec4& dot) {
         HierarchyRow row;
         row.id = id;
         row.label = std::move(label);
         row.dot = dot;
-        row.robot = robot;
         row.arrow = ed.collapsed.contains(id) ? FolderArrow::Closed : FolderArrow::Open;
         return row;
     };
-    std::vector<HierarchyRow> rows = {top(kSelectEnvironment, "Environment", tokens::GroupFrozenBorder, false)};
+    std::vector<HierarchyRow> rows = {top(kSelectEnvironment, "Environment", tokens::GroupFrozenBorder)};
     if (rows[0].arrow == FolderArrow::Open) {
-        rows.push_back(top(kSelectTerrain, "Terrain", tokens::GridMajor, false));
+        rows.push_back(top(kSelectTerrain, "Terrain", tokens::GridMajor));
         rows.back().depth = 1;
         rows.back().arrow = FolderArrow::None;
-        AddRows(ed, rows, "", false, 1);
+        AddRows(ed, rows, "", 1);
     }
-    const size_t robot = rows.size();
-    rows.push_back(top(kSelectRobot, "Robot " + ed.project.robot_name, tokens::TextPrimary, true));
-    if (core::ChildrenOf(ed.project, "", true).empty()) rows[robot].arrow = FolderArrow::None;
-    else if (rows[robot].arrow == FolderArrow::Open) AddRows(ed, rows, "", true, 1);
+    if (ed.project.has_robot) {
+        const size_t robot = rows.size();
+        const std::string& name = ed.project.robot_name;
+        rows.push_back(top(kSelectRobot, name == "Robot" ? name : "Robot " + name, tokens::AccentHover));
+        if (core::ChildrenOf(ed.project, kSelectRobot).empty()) rows[robot].arrow = FolderArrow::None;
+        else if (rows[robot].arrow == FolderArrow::Open) AddRows(ed, rows, kSelectRobot, 1);
+    }
     return rows;
 }
 
@@ -343,20 +422,15 @@ struct DropSpot {
 // or inside it. Falls back to a neighbouring choice when the obvious one is not possible.
 std::optional<DropSpot> FindDropSpot(const core::ProjectData& p, const HierarchyRow& row, const std::string& id, float f) {
     using Mark = DropSpot::Mark;
-    const auto allowed = [&](const DropSpot& s) {
-        if (s.parent.empty()) {  // the top of the environment and of the robot are different places
-            const bool part = core::FindEntity(p, id)->kind == EntityKind::Part;
-            if (row.robot != part) return false;
-        }
-        return core::CanMove(p, id, s.parent);
-    };
     std::vector<DropSpot> options;
     if (row.id == kSelectEnvironment || row.id == kSelectTerrain) {
-        const auto first = core::ChildrenOf(p, "", false);
+        const auto first = core::ChildrenOf(p, "");
         if (row.id == kSelectTerrain) options = {{"", first.empty() ? "" : first.front(), Mark::After}};
         else options = {{"", "", Mark::Inside}};
     } else if (row.id == kSelectRobot) {
-        if (!p.parts.empty()) options = {{core::ChildrenOf(p, "", true).front(), "", Mark::Inside}};
+        options = {{kSelectRobot, "", Mark::Inside}};
+        // An engine or sensor needs an object to sit on.
+        if (!p.parts.empty()) options.push_back({core::ParentForNew(p, EntityKind::Engine, kSelectRobot), "", Mark::Inside});
     } else {
         const DropSpot above{row.parent, row.id, Mark::Before}, inside{row.id, "", Mark::Inside};
         const DropSpot below = row.first_child.empty() ? DropSpot{row.parent, row.next, Mark::After}
@@ -365,7 +439,7 @@ std::optional<DropSpot> FindDropSpot(const core::ProjectData& p, const Hierarchy
         else if (f > 0.75f) options = {below, inside};
         else options = {inside, f < 0.5f ? above : below};
     }
-    for (const auto& s : options) if (allowed(s)) return s;
+    for (const auto& s : options) if (core::CanMove(p, id, s.parent)) return s;
     return std::nullopt;
 }
 
@@ -420,7 +494,7 @@ void RenderHierarchyPanel(Editor& ed) {
         const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
         const auto ref = core::FindEntity(p, row.id);
 
-        if (ref && !renaming && ImGui::BeginDragDropSource()) {
+        if (ref && ref->kind != EntityKind::Robot && !renaming && ImGui::BeginDragDropSource()) {
             ImGui::SetDragDropPayload(kEntityPayload, row.id.c_str(), row.id.size() + 1);
             ImGui::TextUnformatted(row.label.c_str());
             ImGui::EndDragDropSource();
@@ -436,7 +510,7 @@ void RenderHierarchyPanel(Editor& ed) {
                         action = [&ed, id, spot = *spot] {
                             ed.selected = id;
                             ed.revealed.clear();  // show it in its new place
-                            if (core::MoveEntity(ed.project, id, spot.parent, spot.before)) EntityEdited(ed);
+                            RequestMove(ed, {id, spot.parent, spot.before});
                         };
                     }
                 } else if (id != row.id) {
@@ -444,34 +518,32 @@ void RenderHierarchyPanel(Editor& ed) {
                 }
             } else if (const ImGuiPayload* asset = ImGui::AcceptDragDropPayload(kAssetPayload)) {
                 action = [&ed, id = row.id, drop = *static_cast<const AssetDrop*>(asset->Data)] {
-                    ed.selected = id;
-                    PlaceAsset(ed, drop, ed.view_ground);
+                    PlaceAsset(ed, drop, ed.view_ground, id);
                 };
             }
             ImGui::EndDragDropTarget();
         }
-        const bool is_robot = row.id == kSelectRobot;
-        if ((ref || is_robot) && ImGui::BeginPopupContextItem("##ctx")) {
+        if (ref && ImGui::BeginPopupContextItem("##ctx")) {
             ed.selected = ed.revealed = row.id;
             if (ImGui::MenuItem("Rename")) {
-                action = [&ed, id = row.id, is_robot, name = row.label] {
+                action = [&ed, id = row.id, name = core::EntityName(p, *ref)] {
                     ed.renaming = id;
-                    ed.rename_text = is_robot ? ed.project.robot_name : name;
+                    ed.rename_text = name;
                     ed.rename_focus = true;
                 };
             }
-            if (ref && ref->kind >= EntityKind::Part && ImGui::MenuItem("Mirror")) {
+            if (ref->kind >= EntityKind::Part && ImGui::MenuItem("Mirror")) {
                 action = [&ed, id = row.id] {
                     const std::string twin = core::MirrorEntity(ed.project, id, ed.mirror_axis < 0 ? 1 : ed.mirror_axis);
                     if (twin.empty()) {
-                        ed.toast.Show("Already mirrored, or the root part");
+                        ed.toast.Show("Already mirrored");
                     } else {
                         ed.selected = twin;
                         ed.Changed();
                     }
                 };
             }
-            if (ref && ImGui::MenuItem("Delete")) action = [&ed] { DeleteSelected(ed); };
+            if (ImGui::MenuItem("Delete")) action = [&ed] { DeleteSelected(ed); };
             ImGui::EndPopup();
         }
         if (renaming) {
@@ -480,14 +552,9 @@ void RenderHierarchyPanel(Editor& ed) {
             const float x = a.x + HierarchyLabelOffset(row.depth) - 4;  // clear of the dot
             ImGui::SetCursorScreenPos(ImVec2(x, std::floor((a.y + b.y - ImGui::GetFrameHeight()) * 0.5f)));
             if (InlineRename("##rename", &ed.rename_text, &ed.rename_focus, std::max(60.0f, b.x - x))) {
-                action = [&ed, id = row.id, is_robot] {
+                action = [&ed, id = row.id] {
                     ed.renaming.clear();
-                    if (!is_robot) {
-                        if (core::RenameEntity(ed.project, id, ed.rename_text)) ed.Changed();
-                    } else if (const auto name = core::TrimName(ed.rename_text); !name.empty() && name != ed.project.robot_name) {
-                        ed.project.robot_name = name;
-                        ed.Changed();
-                    }
+                    if (core::RenameEntity(ed.project, id, ed.rename_text)) ed.Changed();
                 };
             }
             ImGui::SetCursorScreenPos(next);
@@ -505,19 +572,6 @@ void RenderDetailsPanel(Editor& ed) {
     auto& p = ed.project;
     const auto ref = core::FindEntity(p, ed.selected);
     if (!ref) {
-        if (ed.selected == kSelectRobot) {
-            CardBox("##robot", "Robot", [&] {
-                if (PropertyString("name", "Name", &p.robot_name)) ed.Changed();
-                float mass = 0;
-                for (const auto& part : p.parts) mass += part.mass;
-                char buf[32];
-                std::snprintf(buf, sizeof(buf), "%.3f kg", mass);
-                PropertyValue("Total Mass", buf);
-                PropertyValue("Parts", std::to_string(p.parts.size()));
-                PropertyValue("Engines", std::to_string(p.engines.size()));
-                PropertyValue("Sensors", std::to_string(p.sensors.size()));
-            });
-        }
         if (ed.selected == kSelectTerrain) TerrainCard(ed);
         EnvironmentCard(ed);
         return;
@@ -530,6 +584,7 @@ void RenderDetailsPanel(Editor& ed) {
         case EntityKind::Container: changed = ContainerDetails(p, p.containers[ref->index]); break;
         case EntityKind::Trigger: changed = TriggerDetails(p, p.triggers[ref->index]); break;
         case EntityKind::Obstacle: changed = ObstacleDetails(p, p.obstacles[ref->index]); break;
+        case EntityKind::Robot: changed = RobotDetails(p); break;
         case EntityKind::Part: changed = PartDetails(p, p.parts[ref->index], &new_parent); break;
         case EntityKind::Engine: changed = EngineDetails(p, p.engines[ref->index], &new_parent); break;
         case EntityKind::Sensor: changed = SensorDetails(p, p.sensors[ref->index], &new_parent); break;

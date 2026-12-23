@@ -1724,6 +1724,15 @@ void DrawAssetIcon(ImDrawList* dl, AssetIcon icon, ImVec2 center, float size, co
             rect(7, 7, 4, 4);
             rect(13, 13, 4, 4);
             break;
+        case AssetIcon::Robot:
+            rect(4, 8, 16, 12, 2);
+            dot(9, 14, 1.6f, c);
+            dot(15, 14, 1.6f, c);
+            line({{12, 8}, {12, 4}});
+            dot(12, 3.5f, 1.6f, c);
+            line({{1.5f, 12}, {1.5f, 16}});
+            line({{22.5f, 12}, {22.5f, 16}});
+            break;
         case AssetIcon::Checkpoint:
             line({{12, 3}, {20, 7.5f}, {20, 16.5f}, {12, 21}, {4, 16.5f}, {4, 7.5f}}, true);
             line({{9, 12}, {11, 14}, {15, 10}});
@@ -1738,18 +1747,19 @@ bool AssetTile(
     std::string_view name,
     std::string_view type,
     bool selected,
-    ImVec2 size) {
+    ImVec2 size,
+    bool dimmed) {
     const bool clicked = ImGui::InvisibleButton(id, ImVec2(std::max(60.0f, size.x), std::max(70.0f, size.y)));
     const bool hovered = ImGui::IsItemHovered();
-    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    if (hovered) ImGui::SetMouseCursor(dimmed ? ImGuiMouseCursor_NotAllowed : ImGuiMouseCursor_Hand);
 
     const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float thumb_y = a.y + tokens::AssetThumbHeight;
     dl->AddRectFilled(a, b, ToImU32(hovered ? tokens::BgElevated : tokens::BgPanel), tokens::RadiusSm);
     dl->AddRectFilled(a, ImVec2(b.x, thumb_y), ToImU32(tokens::BgInset), tokens::RadiusSm, ImDrawFlags_RoundCornersTop);
-    dl->AddRectFilled(ImVec2(a.x, thumb_y), ImVec2(b.x, thumb_y + 3), ToImU32(color));
-    DrawAssetIcon(dl, icon, ImVec2((a.x + b.x) * 0.5f, (a.y + thumb_y) * 0.5f), 26.0f, color);
+    dl->AddRectFilled(ImVec2(a.x, thumb_y), ImVec2(b.x, thumb_y + 3), ToImU32(dimmed ? tokens::Border : color));
+    DrawAssetIcon(dl, icon, ImVec2((a.x + b.x) * 0.5f, (a.y + thumb_y) * 0.5f), 26.0f, dimmed ? tokens::TextDisabled : color);
     if (selected) {
         dl->AddRect(ImVec2(a.x - 1, a.y - 1), ImVec2(b.x + 1, b.y + 1), ToImU32(tokens::Accent, 0.45f), tokens::RadiusSm);
     }
@@ -1757,10 +1767,10 @@ bool AssetTile(
 
     const float text_w = b.x - a.x - 12;
     const float name_y = thumb_y + 7;
-    DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(a.x + 6, name_y), tokens::TextPrimary,
+    DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(a.x + 6, name_y), dimmed ? tokens::TextDisabled : tokens::TextPrimary,
                      FitText(TextVariant::MonoChip, name, text_w), false);
     DrawTextShadowed(dl, TextVariant::Label, ImVec2(a.x + 6, name_y + MeasureText(TextVariant::MonoChip, "A").y + 2),
-                     tokens::TextSecondary, FitText(TextVariant::Label, type, text_w), false);
+                     dimmed ? tokens::TextDisabled : tokens::TextSecondary, FitText(TextVariant::Label, type, text_w), false);
     return clicked;
 }
 

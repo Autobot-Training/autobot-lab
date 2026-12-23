@@ -10,11 +10,11 @@ The goal is a lightweight, cross-platform (**Linux, macOS, Windows**) native **C
 
 ### End-to-End User Workflow
 1. **Welcome Hub (Android Studio Style):** Launch into a clean Project Hub showing recent bot projects (with 3D thumbnails and rig summaries), Python/PyTorch readiness, and one-click **`+ New Bot Project`** or **`Open Folder / .alab`**. Creating a project immediately creates its self-contained directory on disk.
-2. **Design World & Rig Precisely (Edit Mode):** Sculpt 3D terrain, drop props and A-to-B Trigger Volumes, import a single-mesh or hierarchical `.glb` model, and snap on motor-agnostic **"Just Engine"** actuators, **"Just Sensor"** modules, and **Aero Surfaces** using triangle surface/edge snapping, **Planar/Radial Mirror Symmetry**, and live **CoM / Lift / Thrust vector overlays**.
+2. **Design World & Rig Precisely (Edit Mode):** Sculpt 3D terrain, drop props and A-to-B Trigger Volumes, import any number of `.glb` models as plain objects, add a `Robot` and drag objects under it to make them its parts, and snap on motor-agnostic **Engine** actuators, **Sensor** modules, and **Aero Surfaces** using triangle surface/edge snapping, **Planar/Radial Mirror Symmetry**, and live **CoM / Lift / Thrust vector overlays**.
 3. **Wire Brain & Configure Compute (Blueprint + `⚙ Settings`):** Drag robot parts straight from the Scene Outliner onto the UE4-style Blueprint canvas, expose rich body-frame physical pins, wire layers (`RunningNorm`, `HistoryStack`, `Linear`, custom Python overrides), set **`Parallel Instances (N)`**, **`Physics Hz`**, and **`Brain Hz`** in the right-hand `⚙ Settings` tab, preview live, train in the background without dropping 60 FPS UI smoothness, and click **`Export Brain`** for standalone deployment.
 
 ### Scope Boundaries
-* **In Scope (v0.1):** Android Studio-style Welcome Hub, distilled UE4-style 3D Studio Editor, precision symmetry rigging & CoM/Aero overlays, self-contained single-scene save/`.alab` packaging, native C++ multi-threaded MuJoCo physics core (`Physics Hz` / `Brain Hz` sub-stepping), "Just Engine" & "Just Sensor" suites, crash-isolated Python subprocess worker over Shared Memory IPC, UE4-style Blueprint with part drag-and-drop & one-way Python overrides, 2-Tier (C++ stack + custom Python) rewards, batched PyTorch PPO/SAC training, telemetry/scrubber UI, and standalone Brain export (`.py` + `.pt` + `.onnx` + `io_manifest.json`).
+* **In Scope (v0.1):** Android Studio-style Welcome Hub, distilled UE4-style 3D Studio Editor, precision symmetry rigging & CoM/Aero overlays, self-contained single-scene save/`.alab` packaging, native C++ multi-threaded MuJoCo physics core (`Physics Hz` / `Brain Hz` sub-stepping), Engine & Sensor suites, crash-isolated Python subprocess worker over Shared Memory IPC, UE4-style Blueprint with part drag-and-drop & one-way Python overrides, 2-Tier (C++ stack + custom Python) rewards, batched PyTorch PPO/SAC training, telemetry/scrubber UI, and standalone Brain export (`.py` + `.pt` + `.onnx` + `io_manifest.json`).
 * **Out of Scope (Phase 2 — leave clean hooks, do not build in v0.1):**
   * Hardware-specific mid-layer translator mapping abstract policies to physical ESCs/servos/PWM or ROS 2 hardware drivers.
   * BYO-API Frontier LLM Supervisor (`llm_panel.h`) operating outside the real-time loop for zero-shot Tier-2 Python reward generation, post-run reflection, and curriculum scaling.
@@ -76,11 +76,11 @@ Injected natively in C++ (`mjcb_passive`) without expensive CFD:
   $$\mathbf{v}_{\text{rel}} = \mathbf{v}_{\text{surf}} - \mathbf{v}_{\text{wind}}, \quad q = \frac{1}{2}\rho \|\mathbf{v}_{\text{rel}}\|^2$$
   Decomposes $\mathbf{v}_{\text{rel}}$ into the wing's chord/normal frame to compute Angle of Attack $\alpha$ and Sideslip $\beta$, applying analytical lift $L = q S C_L(\alpha)$ (with post-stall drop-off) and drag $D = q S C_D(\alpha)$ directly at the wing's aerodynamic center site—and caching $(\alpha, \beta, q, \mathbf{v}_{\text{rel}})$ so the engineer can wire them straight into the Blueprint!
 
-### "Just Engine" & "Just Sensor" Hardware Guardrails
-* **"Just Engine" (`Hinge`, `Piston`, `Thruster`):** Enforces `[-F_max, F_max]` saturation and first-order lag integrated at `Physics Hz`:
+### Engine & Sensor Hardware Guardrails
+* **Engine (`Hinge`, `Piston`, `Thruster`):** Enforces `[-F_max, F_max]` saturation and first-order lag integrated at `Physics Hz`:
   $$\dot{f} = \frac{f_{\text{desired}} - f}{\alpha}$$
   Exposes current lagged state $f$ as an optional Blueprint input pin so policies can compensate for spool-up/servo transit delay.
-* **"Just Sensor" (`RayFan`, `ConeSonar`, `DopplerRadar`, `Altimeter`):** Uses native `mj_multiRay(..., normal, ...)` (MuJoCo 3.2.x/3.3.x+) with `bodyexclude`, `geomgroup` bitmask (ignoring Trigger Volumes), `min_range` blind zone, `max_range` cutoff, Gaussian noise, random dropout, and `update_hz` decimation.
+* **Sensor (`RayFan`, `ConeSonar`, `DopplerRadar`, `Altimeter`):** Uses native `mj_multiRay(..., normal, ...)` (MuJoCo 3.2.x/3.3.x+) with `bodyexclude`, `geomgroup` bitmask (ignoring Trigger Volumes), `min_range` blind zone, `max_range` cutoff, Gaussian noise, random dropout, and `update_hz` decimation.
 
 ---
 

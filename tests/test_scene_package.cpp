@@ -8,6 +8,7 @@
 #include <miniz.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -75,6 +76,26 @@ TEST_CASE("Schema v1 projects migrate; newer or malformed ones are rejected") {
     CHECK(p.engines.at(0).kind == core::EngineKind::Hinge);
     CHECK(p.engines.at(0).part_id == p.parts.at(0).id);
     CHECK(p.rewards.crash_penalty == 25.0f);
+    CHECK(p.has_robot);
+
+    // Before v4 the robot stood at the spawn point, had one root part, and meshes were centred.
+    const auto v3 = nlohmann::json::parse(R"({
+        "schema_version": 3,
+        "environment": {"triggers": [{"id": "s", "kind": "SpawnPoint", "pos": [4, 5, 6]}],
+                        "obstacles": [{"id": "o", "glb_relpath": "assets/a.glb"}, {"id": "t"}]},
+        "robot_rig": {"name": "Bot", "containers": [{"id": "c", "parent_id": "root"}],
+                      "parts": [{"id": "root", "parent_id": ""}, {"id": "arm", "parent_id": "c", "transform": {"pos": [1, 0, 0]}}]}})");
+    core::ProjectData old;
+    REQUIRE_MESSAGE(core::ProjectFromJson(v3, old, err), err);
+    CHECK(old.has_robot);
+    CHECK(old.robot_name == "Bot");
+    CHECK(old.parts[0].parent_id == core::kRobotId);
+    CHECK(core::EntityFrame(old, "arm")->pos == core::Vec3{5, 5, 6});
+    CHECK(old.obstacles[0].mesh_centered);
+    CHECK(!old.obstacles[1].mesh_centered);
+    core::ProjectData blank;
+    REQUIRE(core::ProjectFromJson({{"schema_version", 3}}, blank, err));
+    CHECK(!blank.has_robot);
 
     CHECK(!core::ProjectFromJson({{"schema_version", 99}}, p, err));
     CHECK(!core::ProjectFromJson({{"metadata", {{"name", 5}}}}, p, err));
@@ -154,6 +175,11 @@ TEST_CASE("Environment and robot rig import from another project") {
     CHECK(rover.sim.base_wind == plane.sim.base_wind);
 
     CHECK(!studio::ImportRobotRigFrom(rover.project_dir, rover, err));
+    core::ProjectData empty;
+    REQUIRE(studio::CreateNewProjectOnDisk(tmp.path / "empty", "Empty", core::ProjectTemplateKind::EmptyArena, 4, empty, err));
+    CHECK(!empty.has_robot);
+    CHECK(!studio::ImportRobotRigFrom(empty.project_dir, rover, err));
+    CHECK(rover.has_robot);
     CHECK(!studio::ImportEnvironmentFrom(tmp.path / "missing", rover, err));
     plane.parts[0].glb_relpath = "../secret.glb";
     REQUIRE(studio::SaveProjectToDisk(plane, err));
@@ -203,4 +229,12 @@ TEST_CASE("The hierarchy survives save, export and import, and joins another pro
     const auto rack_b = core::ParentOf(other, other.sensors.back().id);
     CHECK(core::InRobot(other, rack_b));
     CHECK(core::OwningPart(other, rack_b)->id == other.parts.front().id);
+
+    // An object keeps its id when it joins the robot, so it can clash with one in the other scene.
+    const std::string obj = other.obstacles.front().id;
+    REQUIRE(core::MoveEntity(other, obj, core::kRobotId));
+    REQUIRE_MESSAGE(studio::ImportEnvironmentFrom(p.project_dir, other, err), err);
+    CHECK(other.obstacles.size() == p.obstacles.size());
+    CHECK(core::FindPart(other, obj));
+    CHECK(std::none_of(other.obstacles.begin(), other.obstacles.end(), [&](const auto& o) { return o.id == obj; }));
 }

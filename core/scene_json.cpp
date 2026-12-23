@@ -36,7 +36,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     TriggerVolume, id, name, kind, pos, half_extents, yaw_jitter_deg, initial_speed, parent_id, order)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
-    Obstacle, id, name, glb_relpath, shape, transform, half_extents, mass, geomgroup, parent_id, order)
+    Obstacle, id, name, glb_relpath, glb_node, mesh_centered, shape, transform, half_extents, proxy_center,
+    mass, geomgroup, parent_id, order)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     AeroSurface, enabled, area, center, chord_dir, normal_dir, cl0, cl_alpha, cd0, stall_deg)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
@@ -97,7 +98,9 @@ json ProjectToJson(const ProjectData& p) {
         {"obstacles", p.obstacles},
     };
     j["robot_rig"] = {
+        {"exists", p.has_robot},
         {"name", p.robot_name},
+        {"transform", p.robot_pose},
         {"containers", robot_containers},
         {"parts", p.parts},
         {"engines", p.engines},
@@ -145,15 +148,6 @@ void MigrateV1(const json& doc, ProjectData& p) {
     Read(r, "tier1_crash_penalty", p.rewards.crash_penalty);
     Read(r, "tier2_custom_enabled", p.rewards.custom_enabled);
     Read(r, "tier2_custom_python", p.rewards.custom_python);
-
-    if (p.parts.empty() && (!p.engines.empty() || !p.sensors.empty())) {
-        RobotPart root;
-        root.id = "part_root";
-        root.name = "Chassis";
-        p.parts.push_back(root);
-        for (auto& e : p.engines) e.part_id = root.id;
-        for (auto& s : p.sensors) s.part_id = root.id;
-    }
 }
 
 }  // namespace
@@ -205,7 +199,9 @@ bool ProjectFromJson(const json& doc, ProjectData& out_project, std::string& out
         Read(env, "obstacles", p.obstacles);
 
         const json& rig = Section(doc, "robot_rig");
+        Read(rig, "exists", p.has_robot);
         Read(rig, "name", p.robot_name);
+        Read(rig, "transform", p.robot_pose);
         std::vector<Container> robot_containers;
         Read(rig, "containers", robot_containers);
         p.containers.insert(p.containers.end(), robot_containers.begin(), robot_containers.end());
@@ -221,6 +217,11 @@ bool ProjectFromJson(const json& doc, ProjectData& out_project, std::string& out
             MigrateV1(doc, p);
         }
         RepairHierarchy(p);
+        if (version < 4) {
+            // The robot used to stand at the spawn point, and meshes of objects were centred.
+            if (p.has_robot) p.robot_pose.pos = SpawnPose(p).pos;
+            for (auto& o : p.obstacles) o.mesh_centered = !o.glb_relpath.empty();
+        }
         out_project = std::move(p);
         return true;
     } catch (const json::exception& ex) {
