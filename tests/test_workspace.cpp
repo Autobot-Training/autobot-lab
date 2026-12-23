@@ -751,3 +751,30 @@ TEST_CASE("The blueprint editor adds nodes, draws wires and shows problems") {
     CHECK(core::FindNode(g, linear)->editor_pos == before);
     std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("The Inspector picks which engines the network controls") {
+    tests::HeadlessUiHarness ui(ImVec2(300, 600));
+    const auto dir = TempPath();
+    studio::Editor ed(MakeProject(dir));
+    const auto draw = [&] { studio::RenderNodeDetails(ed); };
+    ed.graph_nodes = {ed.project.blueprint.nodes[1].id};
+    ed.graph_focus = true;
+    ui.RunFrame(draw);
+    ui.RunFrame(draw);
+    REQUIRE(ed.project.engines.size() == 4);
+    CHECK(core::NetworkEngines(ed.project).size() == 4);
+    float y = 20;
+    for (; y < 200 && !ed.Dirty(); y += 6) ui.ClickAt({275, y}, draw);
+    CHECK(ed.Dirty());
+    CHECK(!ed.project.engines[0].in_network);
+    CHECK(core::NetworkEngines(ed.project).size() == 3);
+
+    // Its fixed value appears right below and takes typing.
+    ui.ClickAt({270, y + 20}, draw);
+    ImGui::GetIO().AddInputCharactersUTF8("50");
+    ui.RunFrame(draw);
+    ui.RunFrame(draw);
+    CHECK(ed.project.engines[0].hold == 50);
+    CHECK(core::NetworkEngines(ed.project).size() == 3);
+    std::filesystem::remove_all(dir);
+}

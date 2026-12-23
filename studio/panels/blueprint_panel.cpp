@@ -76,9 +76,10 @@ NodeView Describe(const core::ProjectData& p, const core::GraphNode& node, const
         }
         v.size = "[" + std::to_string(total) + "]";
     } else if (node.type == NodeType::EngineOutput) {
-        v.size = "[" + std::to_string(p.engines.size()) + "]";
+        const auto engines = core::NetworkEngines(p);
+        v.size = "[" + std::to_string(engines.size()) + "]";
         v.Add("in", in.empty() ? nullptr : in.front(), nullptr, !in.empty() && PinHasIssue(report, in.front()->id));
-        for (const auto& e : p.engines) v.Add(e.name + " [1]");
+        for (const auto* e : engines) v.Add(e->name + " [1]");
     } else {
         const auto* from = in.empty() ? nullptr : in.front();
         for (size_t i = 0; i < std::max<size_t>(1, out.size()); ++i) {
@@ -514,6 +515,25 @@ bool SignalPicker(core::ProjectData& p) {
     return changed;
 }
 
+// Whether the network controls an engine, and what the engine does otherwise.
+bool EngineChoice(core::EngineMount& e) {
+    ImGui::PushID(e.id.c_str());
+    bool changed = PropertyToggle("on", e.name, &e.in_network);
+    if (!e.in_network) {
+        ImGui::Indent(tokens::SpaceLg);
+        const auto [lo, hi] = core::HoldLimits(e);
+        const char* label = e.kind == core::EngineKind::Thruster ? "Fixed Power (%)" : e.kind == core::EngineKind::Hinge ? "Stays At (deg)" : "Stays At (m)";
+        float hold = core::HoldValue(e);
+        if (PropertyFloat("hold", label, &hold, lo, hi, e.kind == core::EngineKind::Piston ? "%.3f" : "%.1f")) {
+            e.hold = hold;
+            changed = true;
+        }
+        ImGui::Unindent(tokens::SpaceLg);
+    }
+    ImGui::PopID();
+    return changed;
+}
+
 bool LayerDetails(core::GraphNode& node) {
     bool changed = false;
     const core::NodeSpec& spec = core::SpecOf(node.type);
@@ -589,9 +609,7 @@ void RenderNodeDetails(Editor& ed) {
         } else if (node.type == NodeType::EngineOutput) {
             CardBox("##outputs", "What the network controls", [&] {
                 if (p.engines.empty()) Text(TextVariant::Label, TextTone::Secondary, "The robot has no engines yet.");
-                for (size_t i = 0; i < p.engines.size(); ++i) {
-                    PropertyValue(p.engines[i].name, "value " + std::to_string(i + 1), tokens::NodeEnginePin);
-                }
+                for (auto& e : p.engines) changed |= EngineChoice(e);
             });
         } else {
             changed = LayerDetails(node);

@@ -179,7 +179,10 @@ bool EngineDetails(const core::ProjectData& p, core::EngineMount& e, std::string
     bool c = false;
     CardBox("##eng", "Engine", [&] {
         c |= PropertyString("name", "Name", &e.name);
-        c |= EnumSelect("kind", "Kind", &e.kind, std::array{"Thruster", "Hinge", "Piston"});
+        if (EnumSelect("kind", "Kind", &e.kind, std::array{"Thruster", "Hinge", "Piston"})) {
+            e.hold = 0;  // its unit is different now
+            c = true;
+        }
         ParentSelect(e.kind == EngineKind::Thruster ? "Pushes" : "Moves", p, e.id, new_parent);
         const bool hinge = e.kind == EngineKind::Hinge;
         c |= PropertySliderFloat("fmax", hinge ? "Max Torque" : "Max Force", &e.max_force, 0.1f, 200, hinge ? "%.1f Nm" : "%.1f N");

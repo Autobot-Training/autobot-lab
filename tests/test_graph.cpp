@@ -346,3 +346,59 @@ TEST_CASE("One wire can carry everything the robot offers") {
     RemoveEntity(b.p, kRobotId);
     CHECK(!AllSignalsPin(b.g));
 }
+
+TEST_CASE("Engines can be taken out of the network and stay on the robot") {
+    Bot b;
+    const int linear = AddNode(b.g, NodeType::Linear, {0, 0}), outputs = NodeId(b.g, NodeType::EngineOutput);
+    FindNode(b.g, linear)->params["out_features"] = 2;
+    REQUIRE(Connect(b.g, AllSignalsPin(b.g), In(b.g, linear)));
+    REQUIRE(Connect(b.g, Out(b.g, linear), In(b.g, outputs)));
+    CHECK(Issues(b.p).empty());
+
+    EngineMount& hinge = b.p.engines[0];
+    hinge.in_network = false;
+    CHECK(b.p.engines.size() == 2);
+    REQUIRE(NetworkEngines(b.p).size() == 1);
+    CHECK(NetworkEngines(b.p)[0] == &b.p.engines[1]);
+    CHECK(Issues(b.p).find("one value per engine: 1, not 2") != std::string::npos);
+    FindNode(b.g, linear)->params["out_features"] = 1;
+    CHECK(Issues(b.p).empty());
+    CHECK(AddSignal(b.p, b.hinge, "position"));  // it can still be read
+    b.p.engines[1].in_network = false;
+    CHECK(Issues(b.p).find("Choose at least one engine") != std::string::npos);
+
+    // The fixed value stays inside what the engine can do.
+    CHECK(HoldValue(hinge) == 0);
+    hinge.range_min = -10;
+    hinge.range_max = 20;
+    hinge.hold = 45;
+    CHECK(HoldValue(hinge) == 20);
+    hinge.range_min = hinge.range_max = 0;  // no limit
+    CHECK(HoldValue(hinge) == 45);
+    b.p.engines[1].hold = -300;
+    CHECK(HoldValue(b.p.engines[1]) == -100);
+}
+
+TEST_CASE("Each side of a mirrored pair is chosen on its own, and the choice is saved") {
+    Bot b;
+    const std::string thruster = b.p.engines[1].id, twin = MirrorEntity(b.p, thruster, 1);
+    REQUIRE(!twin.empty());
+    b.p.engines[1].in_network = false;
+    b.p.engines[1].hold = 50;
+    b.p.engines[1].max_force = 33;
+    SyncPartner(b.p, thruster, 1);
+    CHECK(b.p.engines[2].max_force == 33);
+    CHECK(b.p.engines[2].in_network);
+    CHECK(b.p.engines[2].hold == 0);
+
+    auto saved = ProjectToJson(b.p);
+    ProjectData back;
+    std::string error;
+    REQUIRE(ProjectFromJson(saved, back, error));
+    CHECK(!back.engines[1].in_network);
+    CHECK(back.engines[1].hold == 50);
+    for (auto& e : saved["robot_rig"]["engines"]) e.erase("in_network");  // from before this choice
+    ProjectData older;
+    REQUIRE(ProjectFromJson(saved, older, error));
+    CHECK(NetworkEngines(older).size() == 3);
+}

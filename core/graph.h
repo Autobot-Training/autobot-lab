@@ -35,6 +35,15 @@ int FindSignalPin(const ProjectData& p, std::string_view source_id, std::string_
 // later join it by themselves. 0 without a robot.
 int AllSignalsPin(const BlueprintGraph& g);
 
+// ---- Engines ----
+
+// The engines the network controls, in the order of its output values.
+std::vector<const EngineMount*> NetworkEngines(const ProjectData& p);
+// What an engine does while the network does not control it, and the limits of that value. A thruster
+// pushes with a fixed share of its force; a hinge or piston stays at a position.
+std::array<float, 2> HoldLimits(const EngineMount& e);
+float HoldValue(const EngineMount& e);
+
 // ---- Node types ----
 
 struct NodeParam {

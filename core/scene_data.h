@@ -144,6 +144,9 @@ struct EngineMount {
     float range_min = -30.0f;      // Hinge: degrees. Piston: metres. min == max means unlimited
     float range_max = 30.0f;
     float damping = 0.05f;
+    bool in_network = true;        // whether the network controls it
+    float hold = 0.0f;             // what it does otherwise. Thruster: % of max_force. Hinge: degrees.
+                                   // Piston: metres. Read it with HoldValue()
     std::string symmetry_partner_id;
     int order = 0;
 };

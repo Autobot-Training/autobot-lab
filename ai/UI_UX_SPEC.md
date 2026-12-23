@@ -197,6 +197,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * **Adding nodes:** `+ Add Node` or a right-click on the canvas opens a searchable list. Enter adds the highlighted node, and the new node is selected.
    * **Wires** are dragged from pin to pin, in either direction. A wire that is not allowed turns red and a tooltip says why. Dropping a wire on empty space opens the list and connects the picked node.
    * **Everything at once:** the dot at the right end of the `State & Sensors` header is one output with every chosen signal. Signals chosen later join its wires by themselves. Connecting it replaces single signal wires into the same input.
+   * Clicking `Engine Outputs` lists the engines with a checkbox each. An unticked engine leaves the node and gets a fixed value instead (`Fixed Power` or `Stays At`). Mirrored engines are chosen separately.
    * Node settings such as `Outputs` are number fields, not sliders.
    * **Problems:** the node gets a red border and a `!` mark, wires into it turn red, and the Inspector explains it. The bar shows how many there are. Clicking that count or `Validate Graph` goes to the first one.
    * **Auto-Layout** lines the nodes up in columns along the wires; nodes without wires go in a row below.

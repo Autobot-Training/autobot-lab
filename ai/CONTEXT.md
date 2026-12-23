@@ -81,6 +81,7 @@ Injected natively in C++ (`mjcb_passive`) without expensive CFD:
 * **Engine (`Hinge`, `Piston`, `Thruster`):** Enforces `[-F_max, F_max]` saturation and first-order lag integrated at `Physics Hz`:
   $$\dot{f} = \frac{f_{\text{desired}} - f}{\alpha}$$
   Exposes current lagged state $f$ as an optional Blueprint input pin so policies can compensate for spool-up/servo transit delay.
+* **Engines outside the network:** `EngineMount::in_network = false` takes an engine out of the network; it stays on the robot. The physics then applies `HoldValue()`: a thruster pushes with that share of `max_force` (%), and a hinge or piston is **held at that position** (degrees or metres) with up to `max_force`. Zero force would not hold a hinge, so this needs a position controller. Planned with the physics.
 * **Sensor (`RayFan`, `ConeSonar`, `DopplerRadar`, `Altimeter`):** Uses native `mj_multiRay(..., normal, ...)` (MuJoCo 3.2.x/3.3.x+) with `bodyexclude`, `geomgroup` bitmask (ignoring Trigger Volumes), `min_range` blind zone, `max_range` cutoff, Gaussian noise, random dropout, and `update_hz` decimation.
 
 ---
@@ -116,7 +117,7 @@ Independent of `imgui-node-editor` headers. The rules live in `core/graph.h` and
 * **`GraphNode`:** `id`, `type` (`RobotInput`, `RunningNorm`, `HistoryStack`, `Linear`, `LayerNorm`, `Dropout`, `GRU`, `LSTM`, `Activation`, `MathOp`, `Concat`, `Split`, `CustomCode`, `EngineOutput`), `title`, `params`, `op`, `editor_pos`, `code_body`, `is_custom_override`.
 * **`GraphPin`:** `id`, `node_id`, `name`, `kind` (`Input`/`Output`), `split_parent_id`, and on `RobotInput` the `source_id` and `feature` it reads. So one node reads from many sources, and labels follow the robot's names.
 * **`GraphLink`:** `id`, `start_pin_id`, `end_pin_id`.
-* **Robot nodes:** `RobotInput` ("State & Sensors") and `EngineOutput` ("Engine Outputs") exist exactly while there is a robot. Sensors are read by default; the user switches every other signal on or off. `RobotInput` also has an `all` pin (no `source_id` or `feature`) that carries every chosen signal as one list, in pin order. `EngineOutput` takes one wire with one value per engine, in the order of `ProjectData::engines`.
+* **Robot nodes:** `RobotInput` ("State & Sensors") and `EngineOutput` ("Engine Outputs") exist exactly while there is a robot. Sensors are read by default; the user switches every other signal on or off. `RobotInput` also has an `all` pin (no `source_id` or `feature`) that carries every chosen signal as one list, in pin order. `EngineOutput` takes one wire with one value per engine the network controls (`NetworkEngines()`), in the order of `ProjectData::engines`.
 * **Wires:** output to input, no loops. `Concat` and `MathOp` inputs take any number of wires in the order they were added; other inputs take one, and a new wire replaces it.
 * **Sizes** are never stored. `CheckGraph()` works them out and reports problems. Layers read their input as one flat list, so `[8, 2]` counts as 16. At most 65,536 values per pin.
 * **Robot changes:** deleting an entity removes only its own pins and wires. A signal a part no longer offers keeps its pin and is reported, so no wire disappears silently.

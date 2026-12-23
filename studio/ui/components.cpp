@@ -1403,11 +1403,11 @@ static bool PropertyNumber(const char* id, std::string_view label, T* value, T v
     if (mono) ImGui::PushFont(mono);
     ImGui::SetNextItemWidth(input_width);
     T typed = *value;
-    ImGui::InputScalar("##number", type, &typed, nullptr, nullptr, fmt, ImGuiInputTextFlags_AutoSelectAll);
+    const bool edited = ImGui::InputScalar("##number", type, &typed, nullptr, nullptr, fmt, ImGuiInputTextFlags_AutoSelectAll);
     if (mono) ImGui::PopFont();
     ImGui::PopID();
     typed = std::clamp(typed, v_min, v_max);
-    if (typed == *value || !std::isfinite(static_cast<double>(typed))) return false;
+    if (!edited || typed == *value || !std::isfinite(static_cast<double>(typed))) return false;
     *value = typed;
     return true;
 }

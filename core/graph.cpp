@@ -216,6 +216,23 @@ bool RemoveSignal(ProjectData& p, std::string_view source_id, std::string_view k
 
 // ---- Nodes ----
 
+std::vector<const EngineMount*> NetworkEngines(const ProjectData& p) {
+    std::vector<const EngineMount*> out;
+    for (const auto& e : p.engines) if (e.in_network) out.push_back(&e);
+    return out;
+}
+
+std::array<float, 2> HoldLimits(const EngineMount& e) {
+    if (e.kind == EngineKind::Thruster) return {-100, 100};
+    if (e.range_min < e.range_max) return {e.range_min, e.range_max};
+    return e.kind == EngineKind::Hinge ? std::array<float, 2>{-180, 180} : std::array<float, 2>{-10, 10};  // no limit set
+}
+
+float HoldValue(const EngineMount& e) {
+    const auto [lo, hi] = HoldLimits(e);
+    return std::clamp(e.hold, lo, hi);
+}
+
 const NodeSpec& SpecOf(NodeType type) { return kSpecs[static_cast<size_t>(type)]; }
 
 float ParamOf(const GraphNode& node, std::string_view key) {
@@ -562,8 +579,9 @@ GraphReport CheckGraph(const ProjectData& p) {
         set("in", n);
         switch (node.type) {
             case NodeType::EngineOutput: {
-                const auto engines = static_cast<int64_t>(p.engines.size());
-                if (engines == 0) issue("The robot has no engines");
+                const auto engines = static_cast<int64_t>(NetworkEngines(p).size());
+                if (p.engines.empty()) issue("The robot has no engines");
+                else if (engines == 0) issue("Choose at least one engine for the network to control");
                 else if (n != engines) issue("Needs one value per engine: " + std::to_string(engines) + ", not " + std::to_string(n), in);
                 break;
             }
