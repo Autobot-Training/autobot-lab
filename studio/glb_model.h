@@ -40,13 +40,13 @@ struct GlbModel {
     std::vector<GlbImage> images;
     glm::vec3 lo{0.0f}, hi{0.0f};  // bounds in the model frame
     size_t triangles = 0;
-    bool missing_textures = false;
+    bool missing_textures = false;  // or colors
 
     glm::vec3 Center() const { return (lo + hi) * 0.5f; }
     const GlbNode* FindNode(int index) const;
 };
 
-// The file types that can be imported, judged by extension.
+// The file types a project keeps, judged by extension. Other formats are converted to .glb on import.
 bool IsGlbFile(const std::filesystem::path& file);
 bool IsStlFile(const std::filesystem::path& file);
 inline bool IsModelFile(const std::filesystem::path& file) { return IsGlbFile(file) || IsStlFile(file); }

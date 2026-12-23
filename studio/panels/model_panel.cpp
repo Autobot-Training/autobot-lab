@@ -63,7 +63,7 @@ void AddModelDialog::Render(Editor& ed) {
                 Text(TextVariant::Label, TextTone::Secondary, "To make it part of the robot, drag it onto Robot in the Hierarchy.");
             }
             if (model_->missing_textures) {
-                Text(TextVariant::Label, TextTone::Warning, "Some textures are not inside the file and will not show.");
+                Text(TextVariant::Label, TextTone::Warning, "Some colors or textures could not be found and will not show.");
             }
         },
         [&] {

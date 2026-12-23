@@ -8,7 +8,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 | **Build & Language** | C++20, CMake (`FetchContent` + prebuilt MuJoCo) | Core physics engine wrapper, shared-memory IPC, and native 60 FPS Studio UI |
 | **Physics Engine** | **Native C++ `libmujoco` (3.2.x / 3.3.x+ prebuilt binaries)** *(NOT Python `mujoco`)* | Headless rigid-body/articulated dynamics, heightfields, `mjSpec` in-memory compilation, `mjsSite` off-center force/wrench application, native C++ aero/wind callbacks, thread-safe CPU raycasting (`mj_multiRay` / `mj_ray` with surface normals), and lock-free multi-threaded `mjData` forking |
 | **Window, Dialogs & 3D RHI** | **SDL3 + `SDL_GPU` (Metal on macOS, Vulkan on Linux & Windows)** + GLM | Unified modern GPU backend (`imgui_impl_sdl3` + `imgui_impl_sdlgpu3`), native OS file/folder pickers, dynamic transfer-buffer terrain sculpting, offscreen viewport render target & engineering HUD overlays |
-| **3D Asset Loader** | `tinygltf` + own `.stl` reader | Imports single-mesh and hierarchical `.glb` models and binary or text `.stl` files (`.gltf` is not loaded yet); retains triangle data for precision surface/edge snapping |
+| **3D Asset Loader** | `tinygltf` + own `.stl` and `.obj` readers | Imports `.glb`, `.gltf`, `.obj` and `.stl` models. A `.gltf` or `.obj` is converted on import (`studio/model_convert.h`) to one `.glb` in `assets/`, with its data, colors and textures inside, so projects and `.alab` packages never depend on loose files; retains triangle data for precision surface/edge snapping |
 | **Studio UI & Design System** | Dear ImGui (`docking`), Reusable `studio/ui/` Component System, ImGuizmo, ImPlot | Token-driven UE4 Slate components matching the design files in `docs/design/`, 3D gizmos, 60 FPS plots |
 | **Testing Suite** | `doctest` + Headless Dear ImGui UI Harness (`ctest`) | Fast C++20 unit tests (`core`, `serializer`) + deterministic headless UI token, layout, style-stack & click interaction tests |
 | **NN Blueprint & Code UI** | `imgui-node-editor` (maintained fork) + `ImGuiColorTextEdit` | UE4-style visual NN wiring (drag-from-Outliner part nodes, pin splitting, zoom/pan, group boxes, pulsing wires) + embedded Python code editor |
@@ -64,7 +64,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │       ├── welcome_panel.h       # Project Hub (`#screen-hub`): 3-col Project Grid, Local/Imported filter, dashed cards, Starter Templates
 │       ├── scene_panels.h        # Edit Mode docks: `.hierarchy` scene tree, `.inspector` property cards & GeomGroup mask, Settings (instances, Physics/Brain Hz, trainer, Reward Tuner)
 │       ├── content_browser.h     # `#cb-dock`: folder tree, breadcrumbs, search, type filter, Grid/List of built-in and project assets
-│       ├── model_panel.h         # `#import-modal`: how to add an imported .glb or .stl
+│       ├── model_panel.h         # `#import-modal`: how to add an imported model
 │       ├── export_panel.h        # `#export-modal`: project package, export & reuse
 │       ├── blueprint_panel.h     # NN Blueprint center tab (`#view-blueprint` + `#code-modal`): category-colored nodes, group freeze, ImGuiColorTextEdit modal
 │       ├── reward_panel.h        # `#reward-modal`: Tier-2 Custom Python Reward script editor & live term breakdown preview

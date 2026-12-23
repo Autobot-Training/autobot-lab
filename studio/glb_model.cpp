@@ -339,6 +339,7 @@ private:
         if (index < 0 || static_cast<size_t>(index) >= src_.materials.size()) return;
         const auto& mat = src_.materials[static_cast<size_t>(index)];
         const auto& pbr = mat.pbrMetallicRoughness;
+        if (mat.extras.IsObject() && mat.extras.Has("missing")) out_.missing_textures = true;  // from ConvertObj
         if (pbr.baseColorFactor.size() == 4) {
             for (int i = 0; i < 3; ++i) out.color[i] = ToSrgb(static_cast<float>(pbr.baseColorFactor[static_cast<size_t>(i)]));
         }

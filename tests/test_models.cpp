@@ -169,7 +169,7 @@ TEST_CASE("Damaged and unsupported models are refused with a reason") {
     std::ofstream(tmp.path / "text.glb") << "hello, not a model";
     CHECK(!LoadGlb(tmp.path / "text.glb", m, err));
     std::string rel;
-    CHECK(!ImportModelFile(tmp.path / "model.obj", tmp.path.string(), rel, err));
+    CHECK(!ImportModelFile(tmp.path / "model.fbx", tmp.path.string(), rel, err));
 }
 
 TEST_CASE("Imported models keep every mesh where the file put it, in and out of the robot") {
@@ -588,4 +588,145 @@ TEST_CASE("An .stl can be imported in millimetres, put in the robot, saved and e
         REQUIRE(m);
         CHECK(m->FindNode(part.glb_node));
     }
+}
+
+namespace {
+void Write(const fs::path& file, const std::string& bytes) {
+    fs::create_directories(file.parent_path());
+    std::ofstream(file, std::ios::binary) << bytes;
+}
+
+// Two pixels: red above blue, as an uncompressed 24-bit .tga, which is simple to write by hand.
+std::string TwoPixels() {
+    std::string s(18, '\0');
+    s[2] = 2;
+    s[12] = 1;
+    s[14] = 2;
+    s[16] = 24;
+    s[17] = 0x20;  // top row first
+    return s + std::string("\x00\x00\xff\xff\x00\x00", 6);  // blue, green, red
+}
+
+float Area(const GlbNode& n) {
+    float sum = 0;
+    for (const auto& prim : n.primitives) {
+        const auto& mesh = prim.mesh;
+        for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+            const glm::vec3 a = mesh.vertices[mesh.indices[i]].pos;
+            sum += glm::length(glm::cross(mesh.vertices[mesh.indices[i + 1]].pos - a, mesh.vertices[mesh.indices[i + 2]].pos - a)) / 2;
+        }
+    }
+    return sum;
+}
+}  // namespace
+
+TEST_CASE("An .obj keeps its pieces, colors and textures in one project file") {
+    TempDir tmp;
+    const fs::path project = tmp.path / "p", src = tmp.path / "src";
+    Write(src / "my colors.mtl", "newmtl Red paint\nKd 0.8 0.1 0.2\nnewmtl Wood\nKd 0 0 0\nmap_Kd -s 1 1 1 -clamp on C:\\Users\\me\\two px.tga\n");
+    Write(src / "two px.tga", TwoPixels());
+    // An L shape, so a simple fan would cover the missing corner. Then a textured triangle.
+    Write(src / "Shape.OBJ",
+          "# comment\r\nmtllib my colors.mtl\r\no Plate\r\nv 0 0 0\r\nv 2 0 0\r\nv 2 1 0\r\nv 1 1 0\r\nv 1 2 0\r\nv 0 2 0\r\n"
+          "usemtl Red paint\r\nf 6 1 2 \\\r\n 3 4 5\r\n"
+          "o Leaf\r\nv 0 0 1\r\nv 1 0 1\r\nv 0 1 1\r\nvt 0 0\r\nvt 1 0\r\nvt 0 1\r\nvn 0 0 1\r\nusemtl Wood\r\nf -3/1/1 -2/2/1 -1/3/1\r\n");
+    std::string rel, err;
+    REQUIRE_MESSAGE(ImportModelFile(src / "Shape.OBJ", project, rel, err), err);
+    CHECK(rel == "assets/Shape.glb");
+    REQUIRE(ImportModelFile(src / "Shape.OBJ", project, rel, err));
+    CHECK(rel == "assets/Shape.glb");  // the same model is reused
+    fs::remove_all(src);               // nothing outside the project is needed any more
+
+    GlbModel m;
+    REQUIRE_MESSAGE(LoadModel(project / rel, m, err), err);
+    CHECK(!m.missing_textures);
+    REQUIRE(m.nodes.size() == 2);
+    CHECK(m.nodes[0].name == "Plate");
+    CHECK(Area(m.nodes[0]) == doctest::Approx(3));
+    const auto& plate = m.nodes[0].primitives.at(0);
+    CheckVec(plate.color, {0.8f, 0.1f, 0.2f});
+    CHECK(plate.image == -1);
+    CheckVec(plate.mesh.vertices[0].normal, {1, 0, 0});  // +Z in the file is our forward
+    const auto& leaf = m.nodes[1].primitives.at(0);
+    CheckVec(leaf.color, {1, 1, 1});  // black Kd must not hide the texture
+    CHECK(leaf.mesh.vertices[0].uv == glm::vec2(0, 1));
+    REQUIRE(leaf.image == 0);
+    REQUIRE(m.images[0].rgba.size() == 8);
+    CHECK(m.images[0].rgba[0] == 255);
+    CHECK(m.images[0].rgba[6] == 255);
+
+    // Per-point colors, groups instead of objects, and a material file that was left behind.
+    Write(src / "g.obj", "mtllib gone.mtl\nv 0 0 0 1 0 0\nv 1 0 0 1 0 0\nv 0 1 0 1 0 0\ng A\nusemtl X\nf 1 2 3\ng B\nf 1 3 2\ng A\nf 1 2 3\n");
+    REQUIRE_MESSAGE(ImportModelFile(src / "g.obj", project, rel, err), err);
+    REQUIRE(LoadModel(project / rel, m, err));
+    CHECK(m.missing_textures);
+    CHECK(m.nodes.size() == 2);
+    CHECK((m.nodes[0].primitives.at(0).mesh.vertices[0].rgba & 0xFFFFFF) == 0xFF);
+
+    for (const char* bad : {"", "hello", "v 0 0\n", "v 0 0 nan\n", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 4\n", "v 0 0 0\nf 1 1 0\n", "v 0 0 0\nv 1 0 0\nf 1 2\n",
+                            "v 0 0 0\nf 1 -2 1\n", "v 0 0 0\nf a b c\n", "v 1 1 1\nf 1/9 1/9 1/9\n"}) {
+        Write(src / "bad.obj", bad);
+        err.clear();
+        CHECK(!ImportModelFile(src / "bad.obj", project, rel, err));
+        CHECK(!err.empty());
+    }
+}
+
+TEST_CASE("A .gltf is packed into one file with its data and textures") {
+    TempDir tmp;
+    const fs::path project = tmp.path / "p", src = tmp.path / "src";
+    std::string bin, err, rel;
+    json doc = BoxDocument(bin);
+    doc["buffers"] = {{{"byteLength", 96}, {"uri", "data%20files/points.bin"}},
+                      {{"byteLength", 72}, {"uri", "faces.bin"}}};
+    doc["bufferViews"][1] = {{"buffer", 1}, {"byteLength", 72}};
+    doc["images"] = {{{"uri", "wood.tga"}}, {{"uri", "../secret.tga"}}};
+    doc["textures"] = {{{"source", 0}}, {{"source", 1}}};
+    doc["materials"] = {{{"pbrMetallicRoughness", {{"baseColorTexture", {{"index", 0}}}}}}};
+    Write(src / "data files/points.bin", bin.substr(0, 96));
+    Write(src / "faces.bin", bin.substr(96));
+    Write(src / "wood.tga", TwoPixels());
+    Write(tmp.path / "secret.tga", TwoPixels());
+    Write(src / "bot.gltf", doc.dump());
+    REQUIRE_MESSAGE(ImportModelFile(src / "bot.gltf", project, rel, err), err);
+    CHECK(rel == "assets/bot.glb");
+
+    GlbModel packed, plain;
+    REQUIRE_MESSAGE(LoadModel(project / rel, packed, err), err);
+    REQUIRE(LoadGlb(MakeBot(tmp.path), plain, err));
+    CHECK(packed.nodes.size() == plain.nodes.size());
+    CheckVec(packed.lo, plain.lo);
+    CheckVec(packed.hi, plain.hi);
+    REQUIRE(packed.images.size() == 2);
+    CHECK(packed.images[0].rgba.size() == 8);
+    CHECK(packed.images[1].rgba.empty());  // files outside the model's folder are never read
+
+    // A missing texture is only a warning, missing geometry is not.
+    doc["meshes"][0]["primitives"][0]["material"] = 0;
+    Write(src / "bot.gltf", doc.dump());
+    fs::remove(src / "wood.tga");
+    REQUIRE_MESSAGE(ImportModelFile(src / "bot.gltf", project, rel, err), err);
+    REQUIRE(LoadModel(project / rel, packed, err));
+    CHECK(packed.missing_textures);
+    fs::remove(src / "faces.bin");
+    CHECK(!ImportModelFile(src / "bot.gltf", project, rel, err));
+    CHECK(err.find("faces.bin") != std::string::npos);
+    Write(src / "faces.bin", "short");
+    CHECK(!ImportModelFile(src / "bot.gltf", project, rel, err));
+
+    // Everything inside the .gltf itself.
+    json one = {{"asset", {{"version", "2.0"}}}, {"scenes", {{{"nodes", {0}}}}}, {"nodes", {{{"mesh", 0}}}},
+                {"meshes", {{{"primitives", {{{"attributes", {{"POSITION", 0}}}}}}}}},
+                {"accessors", {{{"bufferView", 0}, {"componentType", 5121}, {"count", 3}, {"type", "VEC3"}}}},
+                {"bufferViews", {{{"buffer", 0}, {"byteLength", 9}}}},
+                {"buffers", {{{"byteLength", 9}, {"uri", "data:application/octet-stream;base64,AAAAAQAAAAEA"}}}}};
+    Write(src / "one.gltf", one.dump());
+    REQUIRE_MESSAGE(ImportModelFile(src / "one.gltf", project, rel, err), err);
+    for (const char* bad : {"{", "[]", "{}", R"({"asset":1,"buffers":3})", R"({"asset":{"version":"2.0"},"bufferViews":[{"buffer":7}]})"}) {
+        Write(src / "bad.gltf", bad);
+        err.clear();
+        CHECK(!ImportModelFile(src / "bad.gltf", project, rel, err));
+        CHECK(!err.empty());
+    }
+    CHECK(ListModels(project.string()).size() == 3);  // failed imports leave nothing behind
 }

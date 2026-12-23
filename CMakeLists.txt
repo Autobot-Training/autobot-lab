@@ -216,6 +216,7 @@ add_executable(autobot_studio
     studio/workspace.cpp
     studio/glb_model.cpp
     studio/stl_model.cpp
+    studio/model_convert.cpp
     studio/model_import.cpp
     studio/panels/model_panel.cpp
     studio/view/mesh.cpp
@@ -280,6 +281,7 @@ if(BUILD_TESTING)
         studio/workspace.cpp
         studio/glb_model.cpp
         studio/stl_model.cpp
+        studio/model_convert.cpp
         studio/model_import.cpp
         studio/panels/model_panel.cpp
         studio/view/mesh.cpp

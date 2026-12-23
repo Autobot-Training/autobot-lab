@@ -192,7 +192,7 @@ void StudioWorkspace::RenderMenus(SDL_Window* window) {
         if (ImGui::MenuItem("Export .alab Package...", nullptr, false, window != nullptr)) ExportAlab(window);
         if (ImGui::MenuItem("Project Package, Export & Reuse...")) export_open_ = true;
         ImGui::Separator();
-        if (ImGui::MenuItem("Import 3D Model (.glb, .stl)...", nullptr, false, window != nullptr)) BrowseForModel(window);
+        if (ImGui::MenuItem("Import 3D Model...", nullptr, false, window != nullptr)) BrowseForModel(window);
         ImGui::Separator();
         if (ImGui::MenuItem("Close Project")) RequestExit(Exit::ToHub);
     });
@@ -359,7 +359,7 @@ void StudioWorkspace::ExportAlab(SDL_Window* window) {
 }
 
 void StudioWorkspace::BrowseForModel(SDL_Window* window) {
-    if (window) dialogs_.OpenFile(window, kImportModel, {{"3D model (.glb, .stl)", "glb;stl"}}, "");
+    if (window) dialogs_.OpenFile(window, kImportModel, {{"3D model (.glb, .gltf, .obj, .stl)", "glb;gltf;obj;stl"}}, "");
 }
 
 void StudioWorkspace::ImportModel(const std::filesystem::path& file) {

@@ -8,7 +8,8 @@
 
 namespace autobot::studio {
 
-// Checks that a .glb or .stl is usable and copies it into <project>/assets/. `out_relpath` is relative to
+// Checks that a .glb, .gltf, .obj or .stl is usable and copies it into <project>/assets/. A .gltf or .obj
+// becomes one .glb there, with its textures inside. `out_relpath` is relative to
 // the project. A different file with the same name is kept, and the new one gets a suffix.
 bool ImportModelFile(const std::filesystem::path& source, const std::string& project_dir, std::string& out_relpath, std::string& out_error);
 
