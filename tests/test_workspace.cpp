@@ -1,5 +1,7 @@
+#include "core/graph.h"
 #include "studio/serializer.h"
 #include "studio/panels/content_browser.h"
+#include "studio/panels/blueprint_panel.h"
 #include "studio/panels/scene_panels.h"
 #include "studio/workspace.h"
 #include "tests/ui_test_harness.h"
@@ -89,9 +91,21 @@ TEST_CASE("Every asset can be added, inspected, deleted and undone") {
     tests::HeadlessUiHarness ui(ImVec2(400, 2000));
     const auto dir = TempPath();
     studio::Editor ed(MakeProject(dir));
+    core::RemoveEntity(ed.project, core::kRobotId);
+    for (const int kind : {7, 10, 14}) {  // an engine, a sensor, the Robot
+        ed.Select(studio::kSelectEnvironment);
+        studio::AddAsset(ed, {kind, {}});
+    }
+    CHECK(ed.project.engines.empty());  // no robot yet
+    CHECK(ed.project.sensors.empty());
+    CHECK(ed.selected == studio::kSelectRobot);
+    ed.TickHistory(false);
+    ed.Undo();
+    REQUIRE(ed.project.engines.size() == 4);
     for (int kind = 0; kind < 14; ++kind) {
         const std::string before = ed.selected;
-        studio::PlaceAsset(ed, {kind, {}}, {1, 2, 0});
+        ed.Select(studio::kSelectEnvironment);
+        studio::AddAsset(ed, {kind, {}});
         CHECK(ed.selected != before);
         ui.RunFrame([&] { studio::RenderDetailsPanel(ed); });
         ui.RunFrame([&] { studio::RenderHierarchyPanel(ed); });
@@ -125,7 +139,7 @@ TEST_CASE("Hierarchy rows can be dragged, collapsed and added to") {
     const auto a = core::AddObstacle(p, core::ProxyShape::Box, {1, 0, 0});
     const auto b = core::AddObstacle(p, core::ProxyShape::Box, {2, 0, 0});
     ed.selected = studio::kSelectEnvironment;
-    studio::PlaceAsset(ed, {6, {}}, {0, 0, 0});  // the Container tile
+    studio::AddAsset(ed, {6, {}});  // the Container tile
     const std::string box = ed.selected;
     REQUIRE(p.containers.size() == 1);
     ed.TickHistory(false);
@@ -135,7 +149,7 @@ TEST_CASE("Hierarchy rows can be dragged, collapsed and added to") {
     ui.RunFrame(draw);
     float top = 0;
     ui.RunFrame([&] {
-        top = ImGui::GetCursorScreenPos().y + studio::ui::tokens::PanelHeaderHeight + 8;
+        top = ImGui::GetCursorScreenPos().y + studio::ui::tokens::PanelHeaderHeight + ImGui::GetStyle().ItemSpacing.y + 8;
         draw();
     });
     const auto row = [&](int i, float f = 0.5f) { return ImVec2(150, top + static_cast<float>(i) * 28 + 27 * f); };
@@ -180,14 +194,42 @@ TEST_CASE("Hierarchy rows can be dragged, collapsed and added to") {
     ui.RunFrame(draw);
     CHECK(!ed.collapsed.contains(box));
 
-    // Scenery cannot be dropped into the robot: row 5 is the robot, row 6 its root part.
-    drag(row(4), row(6));
-    CHECK(core::ChildrenOf(p, box) == Ids{b, a});
+    // Dropped on the robot (row 5), a becomes a part. Its first child row is the old fuselage.
+    const size_t parts = p.parts.size();
+    drag(row(4), row(5));
+    CHECK(core::ChildrenOf(p, box) == Ids{b});
+    CHECK(p.parts.size() == parts + 1);
+    CHECK(core::ParentOf(p, a) == core::kRobotId);
+
+    // Taking out something that carries engines asks first. Rows: 3 b, 4 robot, 5 fuselage.
+    const std::string body = core::ChildrenOf(p, core::kRobotId).front();
+    const size_t engines = p.engines.size();
+    REQUIRE(!core::MountsWithin(p, body).empty());
+    drag(row(5), row(0));
+    CHECK(ed.pending_move);
+    CHECK(core::InRobot(p, body));
+    CHECK(p.engines.size() == engines);
+    const auto prompt = [&] { studio::RenderMovePrompt(ed); };
+    ui.RunFrame(prompt);
+    ui.RunFrame(prompt);
+    CHECK(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel));
+    io.AddKeyEvent(ImGuiKey_Escape, true);
+    for (int i = 0; i < 3; ++i) ui.RunFrame(prompt);
+    io.AddKeyEvent(ImGuiKey_Escape, false);
+    ed.pending_move.reset();
+    ui.RunFrame(draw);
+    CHECK(core::InRobot(p, body));
+
+    // An asset dropped on a robot row joins the robot there.
+    studio::PlaceAsset(ed, {1, {}}, {body, {}, {}});
+    CHECK(core::ParentOf(p, ed.selected) == body);
+    CHECK(core::EntityFrame(p, ed.selected)->pos == core::EntityFrame(p, body)->pos);
+    CHECK(!core::FindPart(p, ed.selected)->parent_id.empty());
 
     // A double-clicked tile lands under the selected part.
     const std::string part = p.parts.back().id;
     ed.selected = part;
-    studio::PlaceAsset(ed, {8, {}}, {0, 0, 0});
+    studio::AddAsset(ed, {8, {}});
     CHECK(p.engines.back().kind == core::EngineKind::Hinge);
     CHECK(p.engines.back().part_id == part);
     CHECK(core::ChildrenOf(p, part).back() == p.engines.back().id);
@@ -259,5 +301,480 @@ TEST_CASE("Right-click > Rename edits a hierarchy name in place") {
     ui.RunFrame(draw);
     CHECK(p.robot_name == "Rover Two");
     CHECK(!core::RenameEntity(p, other, "   "));
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Double-clicked assets go under the selected row, one after the other") {
+    const auto dir = TempPath();
+    studio::Editor ed(MakeProject(dir));
+    auto& p = ed.project;
+    core::RemoveEntity(p, core::kRobotId);
+    using Ids = std::vector<std::string>;
+    const auto add = [&](int kind) {
+        studio::AddAsset(ed, {kind, {}});
+        return ed.selected;
+    };
+    const auto parent = [&](const std::string& id) { return core::ParentOf(p, id); };
+
+    // Nothing selected: everything goes to the top, even right after another object.
+    for (const char* none : {studio::kSelectEnvironment, studio::kSelectTerrain}) {
+        ed.Select(none);
+        CHECK(parent(add(1)).empty());
+        CHECK(parent(add(0)).empty());
+        CHECK(parent(add(4)).empty());
+    }
+
+    // A new robot is filled right away. Objects go side by side in it, engines on the object just added.
+    REQUIRE(add(14) == core::kRobotId);
+    const auto body = add(1), wheel = add(0);
+    CHECK(core::ChildrenOf(p, core::kRobotId) == Ids{body, wheel});
+    const auto hinge = add(8), eye = add(10);
+    CHECK(parent(hinge) == wheel);
+    CHECK(parent(eye) == wheel);
+    const auto third = add(2);
+    CHECK(parent(third) == core::kRobotId);
+    CHECK(core::EntityFrame(p, third)->pos == core::EntityFrame(p, core::kRobotId)->pos);
+    CHECK(parent(add(5)).empty());  // a trigger cannot be in the robot
+
+    // The user picks a row: that row gets the next things, even if it is the one just added.
+    ed.Select(third);
+    const auto bolt = add(1);
+    CHECK(parent(bolt) == third);
+    CHECK(parent(add(1)) == third);
+
+    // Containers are filled, but do not end up inside each other.
+    ed.Select(studio::kSelectEnvironment);
+    const auto c1 = add(6), c2 = add(6);
+    CHECK(parent(c1).empty());
+    CHECK(parent(c2).empty());
+    const auto tree = add(0);
+    CHECK(parent(tree) == c2);
+    CHECK(parent(add(3)) == c2);
+    ed.Select(c1);
+    CHECK(parent(add(6)) == c1);
+
+    // In the 3D view it stays where it was dropped, and never hangs below a selected object.
+    ed.Select(tree);
+    studio::DropAssetInView(ed, {1, {}}, {7, 8, 0});
+    CHECK(parent(ed.selected).empty());
+    CHECK(core::EntityFrame(p, ed.selected)->pos == core::Vec3{7, 8, 1});
+    ed.Select(c1);
+    studio::DropAssetInView(ed, {1, {}}, {3, 4, 0});
+    CHECK(parent(ed.selected) == c1);
+    CHECK(core::EntityFrame(p, ed.selected)->pos == core::Vec3{3, 4, 1});
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Assets are dragged with the mouse from the Content Browser into the hierarchy") {
+    tests::HeadlessUiHarness ui(ImVec2(1440, 880));
+    const auto dir = TempPath();
+    studio::AppConfigManager config;
+    studio::StudioWorkspace ws(MakeProject(dir), config, core::GetBuildInfo());
+    auto& ed = ws.State();
+    auto& p = ed.project;
+    auto& io = ImGui::GetIO();
+    const auto draw = [&] { ws.Render(nullptr, "headless"); };
+    p.triggers.clear();
+    p.obstacles.clear();
+    core::RemoveEntity(p, core::kRobotId);
+    ed.Select(studio::kSelectEnvironment);
+    ui.RunRootFrame(draw);
+
+    const ImVec2 tile(461, 740);  // the only one left after searching
+    const auto show = [&](const char* name) {
+        ws.Browser().SetSearch(name);
+        REQUIRE(ws.Browser().VisibleItems().size() == 1);
+        for (int i = 0; i < 2; ++i) ui.RunRootFrame(draw);
+    };
+    const auto row = [&](int i, float f = 0.5f) { return ImVec2(150, 79 + static_cast<float>(i) * 28 + 27 * f); };
+    const auto drag = [&](ImVec2 to) {
+        for (int i = 0; i < 40; ++i) ui.RunRootFrame(draw);  // else it counts as a double-click
+        io.AddMousePosEvent(tile.x, tile.y);
+        ui.RunRootFrame(draw);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        ui.RunRootFrame(draw);
+        io.AddMousePosEvent(tile.x - 30, tile.y);
+        ui.RunRootFrame(draw);
+        io.AddMousePosEvent(to.x, to.y);
+        for (int i = 0; i < 3; ++i) ui.RunRootFrame(draw);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        for (int i = 0; i < 3; ++i) ui.RunRootFrame(draw);
+        return ed.selected;
+    };
+    const auto twice = [&] {
+        for (int i = 0; i < 2; ++i) ui.ClickAtRoot(tile, draw);
+        for (int i = 0; i < 40; ++i) ui.RunRootFrame(draw);  // not a third click
+        return ed.selected;
+    };
+    using Ids = std::vector<std::string>;
+
+    // Rows: 0 Environment, 1 Terrain.
+    show("Box_Proxy");
+    const auto a = drag(row(0));
+    CHECK(core::ChildrenOf(p, "") == Ids{a});
+    const auto b = drag(row(2, 0.1f));  // above a
+    CHECK(core::ChildrenOf(p, "") == Ids{b, a});
+    const auto c = drag(row(2));  // inside b
+    CHECK(core::ChildrenOf(p, b) == Ids{c});
+    const auto d = drag(ImVec2(150, 700));  // the empty space
+    CHECK(core::ChildrenOf(p, "") == Ids{b, a, d});
+
+    // The robot has one place, wherever it is dropped. Rows: 2 b, 3 c, 4 a, 5 d, 6 robot.
+    show("Robot");
+    CHECK(drag(row(3)) == core::kRobotId);
+    REQUIRE(p.has_robot);
+    show("Cylinder_Proxy");
+    const auto body = drag(row(6));
+    CHECK(core::ChildrenOf(p, core::kRobotId) == Ids{body});
+
+    // Row 7 is the body now. Engines only fit there.
+    show("Hinge_Engine");
+    drag(row(2));
+    CHECK(p.engines.empty());
+    drag(row(7));
+    REQUIRE(p.engines.size() == 1);
+    CHECK(p.engines[0].part_id == body);
+    show("Kill_Zone");
+    drag(row(6));
+    CHECK(p.triggers.empty());
+
+    // Click a row, then double-click a tile.
+    show("Box_Proxy");
+    ui.ClickAtRoot(row(6), draw);
+    REQUIRE(ed.selected == core::kRobotId);
+    const auto second = twice();
+    CHECK(core::ChildrenOf(p, core::kRobotId) == Ids{body, second});
+    const auto fourth = twice();  // beside the last one, not inside it
+    CHECK(core::ChildrenOf(p, core::kRobotId) == Ids{body, second, fourth});
+    ui.ClickAtRoot(ImVec2(150, 800), draw);  // the empty space selects nothing
+    CHECK(ed.selected == studio::kSelectEnvironment);
+    CHECK(core::ParentOf(p, twice()).empty());
+
+    // Holding a drag over a closed row opens it.
+    ed.Select(studio::kSelectEnvironment);
+    ed.collapsed.insert(b);
+    ui.RunRootFrame(draw);
+    io.AddMousePosEvent(tile.x, tile.y);
+    ui.RunRootFrame(draw);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    ui.RunRootFrame(draw);
+    io.AddMousePosEvent(row(2).x, row(2).y);
+    for (int i = 0; i < 20; ++i) ui.RunRootFrame(draw);
+    CHECK(ed.collapsed.contains(b));
+    for (int i = 0; i < 40; ++i) ui.RunRootFrame(draw);
+    CHECK(!ed.collapsed.contains(b));
+    const auto before = core::ChildrenOf(p, b);
+    io.AddMousePosEvent(tile.x, tile.y);
+    ui.RunRootFrame(draw);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    ui.RunRootFrame(draw);
+    CHECK(core::ChildrenOf(p, b) == before);
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("The NN Blueprint tab selects, moves and deletes nodes without touching the scene") {
+    tests::HeadlessUiHarness ui(ImVec2(1440, 880));
+    const auto dir = TempPath();
+    studio::AppConfigManager config;
+    studio::StudioWorkspace ws(MakeProject(dir), config, core::GetBuildInfo());
+    auto& ed = ws.State();
+    auto& io = ImGui::GetIO();
+    const auto draw = [&] { ws.Render(nullptr, "headless"); };
+    const auto frames = [&](int n) { for (int i = 0; i < n; ++i) ui.RunRootFrame(draw); };
+    const auto press = [&](ImGuiKey key) {
+        io.AddKeyEvent(key, true);
+        frames(1);
+        io.AddKeyEvent(key, false);
+        frames(2);
+    };
+    const auto click = [&](ImVec2 at) {
+        ui.ClickAtRoot(at, draw);
+        frames(2);
+    };
+    const auto drag = [&](ImVec2 from, ImVec2 to) {
+        io.AddMousePosEvent(from.x, from.y);
+        frames(2);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        frames(1);
+        for (const float t : {0.5f, 1.0f}) {
+            io.AddMousePosEvent(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+            frames(2);
+        }
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        frames(3);
+    };
+    const auto node = [&](int id) { return core::FindNode(ed.project.blueprint, id); };
+    const auto header = [&](int id) { return ws.Blueprint().HeaderOf(id); };
+
+    const int layer = core::AddNode(ed.project.blueprint, core::NodeType::Linear, {250, 200});
+    const int fan = core::FindSignalPin(ed.project, "sens_nose_rayfan", "reading");
+    REQUIRE(core::Connect(ed.project.blueprint, fan, ed.project.blueprint.pins.end()[-2].id));
+    ed.Changed();
+    frames(2);
+    click(ImVec2(studio::ui::tokens::HierarchyWidth + 130, studio::ui::tokens::MenuBarHeight + 15));
+    REQUIRE(ed.view == studio::WorkspaceView::Blueprint);
+    frames(3);
+    CHECK(ws.Blueprint().Zoom() == doctest::Approx(1));
+
+    // Delete removes the clicked node, not the part selected in the scene.
+    ed.Select("part_fin");
+    click(header(layer));
+    CHECK(ed.graph_focus);
+    CHECK(ed.graph_nodes == std::vector<int>{layer});
+    CHECK(ed.selected == "part_fin");
+    press(ImGuiKey_Delete);
+    CHECK(!node(layer));
+    CHECK(ed.project.blueprint.links.empty());
+    CHECK(core::FindPart(ed.project, "part_fin"));
+    ed.Undo();
+    frames(3);
+    REQUIRE(node(layer));
+    CHECK(ed.project.blueprint.links.size() == 1);
+
+    // Dragging a node is one undo step, and undo moves it back on the canvas too.
+    const ImVec2 before = header(layer);
+    drag(before, ImVec2(before.x + 60, before.y + 40));
+    const auto moved = node(layer)->editor_pos;  // snaps in steps of 16, so pins line up
+    CHECK(std::abs(moved[0] - 310) < 16);
+    CHECK(std::abs(moved[1] - 240) < 16);
+    CHECK(header(layer).x == doctest::Approx(before.x + moved[0] - 250));
+    ed.Undo();
+    frames(3);
+    CHECK(node(layer)->editor_pos == std::array<float, 2>{250, 200});
+    CHECK(header(layer).x == doctest::Approx(before.x));
+
+    // The robot's own nodes stay.
+    const int inputs = ed.project.blueprint.nodes[0].id;
+    click(header(inputs));
+    CHECK(ed.graph_nodes == std::vector<int>{inputs});
+    press(ImGuiKey_Delete);
+    CHECK(node(inputs));
+    CHECK(ed.toast.CurrentMessage().find("belongs to the robot") != std::string::npos);
+
+    // Clicking a hierarchy row moves the focus back: now Delete is about the part.
+    ed.Select("part_fin");
+    frames(2);
+    CHECK(ed.graph_nodes.empty());
+    press(ImGuiKey_Delete);
+    CHECK(!core::FindPart(ed.project, "part_fin"));
+    CHECK(node(layer));
+
+    // A focused node is forgotten when its tab is left.
+    click(header(layer));
+    CHECK(ed.graph_focus);
+    ed.view = studio::WorkspaceView::Scene;
+    frames(2);
+    CHECK(!ed.graph_focus);
+    press(ImGuiKey_Delete);
+    CHECK(node(layer));
+
+    // Without the robot only the layer is left, and drawing goes on.
+    ed.view = studio::WorkspaceView::Blueprint;
+    core::RemoveEntity(ed.project, core::kRobotId);
+    ed.Changed();
+    frames(3);
+    CHECK(ed.project.blueprint.nodes.size() == 1);
+    ed.Undo();
+    frames(3);
+    CHECK(ed.project.blueprint.nodes.size() == 3);
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("The Inspector picks what the network reads") {
+    tests::HeadlessUiHarness ui(ImVec2(300, 2000));
+    const auto dir = TempPath();
+    studio::Editor ed(MakeProject(dir));
+    const auto draw = [&] { studio::RenderNodeDetails(ed); };
+    ed.graph_nodes = {ed.project.blueprint.nodes[0].id};
+    ed.graph_focus = true;
+    ui.RunFrame(draw);
+    ui.RunFrame(draw);
+    CHECK(studio::GraphSelectionName(ed) == "State & Sensors");
+    CHECK(!ed.Dirty());
+
+    // Clicking down the right edge reaches the first few boxes, the goal's direction first.
+    CHECK(!core::FindSignalPin(ed.project, core::kRobotId, "goal_dir"));
+    for (float y = 20; y < 160 && !ed.Dirty(); y += 6) {
+        ui.ClickAt({265, y}, draw);
+        if (!ed.Dirty()) ui.ClickAt({265, y}, draw);  // that was the group's row: open it again
+    }
+    CHECK(core::FindSignalPin(ed.project, core::kRobotId, "goal_dir"));
+
+    for (const auto type : {core::NodeType::Linear, core::NodeType::Dropout, core::NodeType::GRU, core::NodeType::Activation,
+                            core::NodeType::MathOp, core::NodeType::Split, core::NodeType::EngineOutput}) {
+        core::AddNode(ed.project.blueprint, type, {0, 0});
+    }
+    const uint64_t rev = ed.Revision();
+    const auto nodes = ed.project.blueprint.nodes;
+    for (const auto& n : nodes) {
+        ed.graph_nodes = {n.id};
+        ui.RunFrame(draw);
+    }
+    CHECK(ed.Revision() == rev);
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("The blueprint editor adds nodes, draws wires and shows problems") {
+    tests::HeadlessUiHarness ui(ImVec2(1440, 880));
+    const auto dir = TempPath();
+    studio::AppConfigManager config;
+    studio::StudioWorkspace ws(MakeProject(dir), config, core::GetBuildInfo());
+    auto& ed = ws.State();
+    auto& g = ed.project.blueprint;
+    auto& io = ImGui::GetIO();
+    const auto draw = [&] { ws.Render(nullptr, "headless"); };
+    const auto frames = [&](int n) { for (int i = 0; i < n; ++i) ui.RunRootFrame(draw); };
+    const auto hold = [&](ImVec2 from, ImVec2 to) {
+        io.AddMousePosEvent(from.x, from.y);
+        frames(2);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        frames(1);
+        for (const float t : {0.3f, 0.7f, 1.0f}) {
+            io.AddMousePosEvent(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+            frames(2);
+        }
+    };
+    const auto release = [&] {
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        frames(4);
+    };
+    const auto pick = [&](const char* name) {
+        io.AddInputCharactersUTF8(name);
+        frames(2);
+        io.AddKeyEvent(ImGuiKey_Enter, true);
+        frames(1);
+        io.AddKeyEvent(ImGuiKey_Enter, false);
+        frames(4);
+    };
+    const auto pin = [&](int node, core::PinKind kind) {
+        for (const auto& q : g.pins) if (q.node_id == node && q.kind == kind) return q.id;
+        return 0;
+    };
+    const auto at = [&](int id) { return ws.Blueprint().PinOf(id); };
+    const auto undo_step = [&] {
+        ed.Undo();
+        frames(3);
+    };
+    ed.view = studio::WorkspaceView::Blueprint;
+    frames(5);
+    const int inputs = g.nodes[0].id, outputs = g.nodes[1].id;
+    const int fan = core::FindSignalPin(ed.project, "sens_nose_rayfan", "reading");
+    REQUIRE(ws.Blueprint().Zoom() == doctest::Approx(1));
+
+    // Right-click on the canvas opens the list; the picked node appears there, selected.
+    const ImVec2 spot(690, 300);
+    io.AddMousePosEvent(spot.x, spot.y);
+    frames(2);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
+    frames(1);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
+    frames(4);
+    pick("relu");
+    REQUIRE(g.nodes.size() == 3);
+    const int relu = g.nodes[2].id;
+    CHECK(g.nodes[2].op == "ReLU");
+    CHECK(ed.graph_focus);
+    CHECK(ed.graph_nodes == std::vector<int>{relu});
+    CHECK(std::abs(ws.Blueprint().HeaderOf(relu).x - 30 - spot.x) <= 16);
+
+    // A wire from the ray fan to the new node, dragged backwards. One undo step.
+    hold(at(pin(relu, core::PinKind::Input)), at(fan));
+    CHECK(g.links.empty());
+    release();
+    REQUIRE(g.links.size() == 1);
+    CHECK(g.links[0].start_pin_id == fan);
+    CHECK(g.links[0].end_pin_id == pin(relu, core::PinKind::Input));
+    undo_step();
+    CHECK(g.links.empty());
+    CHECK(g.nodes.size() == 3);
+    ed.Redo();
+    frames(3);
+    CHECK(g.links.size() == 1);
+
+    // The dot in the header connects everything, in place of the single wire.
+    const int all = core::AllSignalsPin(g);
+    hold(at(all), at(pin(relu, core::PinKind::Input)));
+    release();
+    REQUIRE(g.links.size() == 1);
+    CHECK(g.links[0].start_pin_id == all);
+    CHECK(core::CheckGraph(ed.project).SizeOf(pin(relu, core::PinKind::Input)) == 22);
+
+    // Output to output is refused.
+    hold(at(pin(relu, core::PinKind::Output)), at(fan));
+    release();
+    CHECK(g.links.size() == 1);
+
+    // Dropping a wire on empty space adds a node that is already connected, in one undo step.
+    const ImVec2 out = at(pin(relu, core::PinKind::Output));
+    hold(out, ImVec2(out.x + 40, out.y + 320));
+    release();
+    pick("linear");
+    REQUIRE(g.nodes.size() == 4);
+    const int linear = g.nodes[3].id;
+    CHECK(g.nodes[3].type == core::NodeType::Linear);
+    const ImVec2 landed = at(pin(linear, core::PinKind::Input));
+    CHECK(std::abs(landed.x - out.x - 40) <= 16);
+    CHECK(std::abs(landed.y - out.y - 320) <= 16);
+    REQUIRE(g.links.size() == 2);
+    CHECK(g.links[1].start_pin_id == pin(relu, core::PinKind::Output));
+    undo_step();
+    CHECK(g.nodes.size() == 3);
+    CHECK(g.links.size() == 1);
+    ed.Redo();
+    frames(3);
+    REQUIRE(g.nodes.size() == 4);
+
+    // 64 values for 4 engines: Validate goes to the engine node.
+    hold(at(pin(linear, core::PinKind::Output)), at(pin(outputs, core::PinKind::Input)));
+    release();
+    REQUIRE(g.links.size() == 3);
+    const ImVec2 validate(studio::ui::tokens::HierarchyWidth + 215, studio::ui::tokens::MenuBarHeight + studio::ui::tokens::DockTabBarHeight + 19);
+    ui.ClickAtRoot(validate, draw);
+    frames(3);
+    CHECK(ed.graph_nodes == std::vector<int>{outputs});
+    CHECK(ed.toast.CurrentMessage().find("one value per engine") != std::string::npos);
+    core::FindNode(g, linear)->params["out_features"] = 4;
+    ed.Changed();
+    frames(2);
+    ui.ClickAtRoot(validate, draw);
+    frames(3);
+    CHECK(ed.toast.CurrentMessage() == "No problems found");
+
+    // Auto-layout is one undo step.
+    const auto before = core::FindNode(g, linear)->editor_pos;
+    ui.ClickAtRoot(ImVec2(studio::ui::tokens::HierarchyWidth + 125, validate.y), draw);
+    frames(3);
+    CHECK(core::FindNode(g, linear)->editor_pos != before);
+    CHECK(core::FindNode(g, inputs)->editor_pos[0] < core::FindNode(g, relu)->editor_pos[0]);
+    CHECK(core::FindNode(g, linear)->editor_pos[0] < core::FindNode(g, outputs)->editor_pos[0]);
+    undo_step();
+    CHECK(core::FindNode(g, linear)->editor_pos == before);
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("The Inspector picks which engines the network controls") {
+    tests::HeadlessUiHarness ui(ImVec2(300, 600));
+    const auto dir = TempPath();
+    studio::Editor ed(MakeProject(dir));
+    const auto draw = [&] { studio::RenderNodeDetails(ed); };
+    ed.graph_nodes = {ed.project.blueprint.nodes[1].id};
+    ed.graph_focus = true;
+    ui.RunFrame(draw);
+    ui.RunFrame(draw);
+    REQUIRE(ed.project.engines.size() == 4);
+    CHECK(core::NetworkEngines(ed.project).size() == 4);
+    float y = 20;
+    for (; y < 200 && !ed.Dirty(); y += 6) ui.ClickAt({275, y}, draw);
+    CHECK(ed.Dirty());
+    CHECK(!ed.project.engines[0].in_network);
+    CHECK(core::NetworkEngines(ed.project).size() == 3);
+
+    // Its fixed value appears right below and takes typing.
+    ui.ClickAt({270, y + 20}, draw);
+    ImGui::GetIO().AddInputCharactersUTF8("50");
+    ui.RunFrame(draw);
+    ui.RunFrame(draw);
+    CHECK(ed.project.engines[0].hold == 50);
+    CHECK(core::NetworkEngines(ed.project).size() == 3);
     std::filesystem::remove_all(dir);
 }

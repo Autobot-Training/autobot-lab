@@ -88,6 +88,7 @@ TEST_CASE("Content Browser groups built-in assets and project files into folders
 
 TEST_CASE("Content Browser navigation, search and type filter") {
     ContentBrowser b;
+    CHECK(!b.recursive);  // off until the user turns it on
     CHECK(b.VisibleFolders().size() == 7);
     b.Open("Content/Sensors");
     b.Open("Content/Engines");
@@ -103,7 +104,7 @@ TEST_CASE("Content Browser navigation, search and type filter") {
     CHECK(b.Folder() == "Content");
 
     CHECK(!b.recursive);
-    CHECK(Names(b) == Strings{"Container"});
+    CHECK(Names(b) == Strings{"Container", "Robot"});
     b.SetSearch("RADAR");  // looks in subfolders even when Recursive is off
     CHECK(Names(b) == Strings{"Doppler_Radar"});
     CHECK(b.VisibleFolders().empty());
@@ -205,7 +206,7 @@ TEST_CASE("The Content Browser is resized by its top edge and the height is reme
 
     drag(edge(400), ImVec2(600, 5));  // stops while the 3D view is still usable
     const float tallest = config.ContentBrowserHeight();
-    CHECK(tallest == doctest::Approx(bottom - tokens::MenuBarHeight - 160));
+    CHECK(tallest == doctest::Approx(bottom - tokens::MenuBarHeight - tokens::DockTabBarHeight - 160));
     drag(edge(tallest), ImVec2(600, 878));
     CHECK(config.ContentBrowserHeight() == doctest::Approx(tokens::ContentBrowserMinHeight));
 

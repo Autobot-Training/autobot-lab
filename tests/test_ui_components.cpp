@@ -1,4 +1,5 @@
 #include "studio/ui/components.h"
+#include "studio/ui/icons.h"
 #include "studio/ui/typography.h"
 #include "tests/ui_test_harness.h"
 
@@ -282,4 +283,285 @@ TEST_CASE("Cards, Panels, Inspector Sliders, Scrubber, Modals, and Toasts work e
         });
         CHECK(!toast.IsVisible());
     }
+}
+
+TEST_CASE("Every asset type has an icon that draws something") {
+    HeadlessUiHarness ui(ImVec2(400, 300));
+    unsigned char* px = nullptr;
+    int w = 0, h = 0;
+    ImGui::GetIO().Fonts->GetTexDataAsAlpha8(&px, &w, &h);
+    for (int i = 0; i <= static_cast<int>(AssetIcon::Robot); ++i) {
+        const auto name = AssetIconName(static_cast<AssetIcon>(i));
+        CAPTURE(name);
+        REQUIRE(HasIcon(name));
+        ImVec2 a, b;
+        ui.RunFrame([&] {
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            DrawIcon(dl, name, {100, 100}, kIconSize, tokens::Accent);
+            a = dl->VtxBuffer[dl->VtxBuffer.Size - 4].uv;
+            b = dl->VtxBuffer[dl->VtxBuffer.Size - 2].uv;
+        });
+        int inked = 0;
+        for (int y = static_cast<int>(a.y * h); y < static_cast<int>(b.y * h); ++y) {
+            for (int x = static_cast<int>(a.x * w); x < static_cast<int>(b.x * w); ++x) inked += px[y * w + x] > 128;
+        }
+        CHECK(inked > 40);
+        CHECK(inked < 500);
+    }
+    CHECK(!HasIcon("no-such-icon"));
+}
+
+TEST_CASE("Menus open from the menu bar and by right-click") {
+    HeadlessUiHarness ui;
+    auto& io = ImGui::GetIO();
+    ImVec2 file{}, edit{}, target{}, item{};
+    int saved = 0, undone = 0, removed = 0;
+    std::string shown;
+    const auto centre = [] {
+        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        return ImVec2((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
+    };
+    // The button's place is known before its menu is drawn, so take it from the cursor.
+    const auto menu = [&](const char* label, ImVec2& at, const std::function<void()>& items) {
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        at = ImVec2(p.x + 8, p.y + 8);
+        MenuBarMenu(label, items);
+        ImGui::SameLine(0, 0);
+    };
+    const auto render = [&] {
+        shown.clear();
+        menu("File", file, [&] {
+            shown = "File";
+            if (MenuItem("Save")) ++saved;
+            item = centre();
+        });
+        menu("Edit", edit, [&] {
+            shown = "Edit";
+            if (MenuItem("Undo", {.shortcut = "Z", .disabled = true})) ++undone;
+            item = centre();
+        });
+        ImGui::NewLine();
+        ImGui::Button("Card", ImVec2(200, 60));
+        target = centre();
+        ContextMenu("##card", [&] {
+            shown = "Card";
+            if (MenuItem("Remove")) ++removed;
+            item = centre();
+        });
+    };
+    ui.RunFrame(render);
+    ui.ClickAt(file, render);
+    ui.RunFrame(render);
+    CHECK(shown == "File");
+    ui.ClickAt(item, render);
+    CHECK(saved == 1);
+    ui.RunFrame(render);
+    CHECK(shown.empty());
+
+    // With one menu open, hovering the next one switches to it. Its only entry is disabled.
+    ui.ClickAt(file, render);
+    io.AddMousePosEvent(edit.x, edit.y);
+    ui.RunFrame(render);
+    ui.RunFrame(render);
+    CHECK(shown == "Edit");
+    ui.ClickAt(item, render);
+    CHECK(undone == 0);
+    ui.ClickAt(ImVec2(900, 600), render);
+    ui.RunFrame(render);
+    CHECK(shown.empty());
+
+    io.AddMousePosEvent(target.x, target.y);
+    ui.RunFrame(render);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
+    ui.RunFrame(render);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
+    ui.RunFrame(render);
+    ui.RunFrame(render);
+    CHECK(shown == "Card");
+    ui.ClickAt(item, render);
+    CHECK(removed == 1);
+}
+
+TEST_CASE("DrawBar, TextField and BlueprintNode") {
+    HeadlessUiHarness ui;
+
+    SUBCASE("A bar fills the width and centers its controls") {
+        ui.RunFrame([&] {
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const float width = ImGui::GetContentRegionAvail().x;
+            const BarArea bar = DrawBar(tokens::BlueprintBarHeight);
+            CHECK(bar.width == width);
+            CHECK(bar.Right() == at.x + width);
+            CHECK(bar.CenterY(18) == at.y + 10);
+            CHECK(bar.Below().y == at.y + tokens::BlueprintBarHeight);
+        });
+    }
+
+    SUBCASE("Typing changes the text field's buffer") {
+        char text[32] = "";
+        ImVec2 centre{};
+        const auto render = [&] {
+            TextField("##name", "Name", text, sizeof(text), 200);
+            centre = ImVec2(ImGui::GetItemRectMin().x + 20, ImGui::GetItemRectMin().y + 8);
+        };
+        ui.RunFrame(render);
+        ui.ClickAt(centre, render);
+        ImGui::GetIO().AddInputCharactersUTF8("Rover");
+        ui.RunFrame(render);
+        ui.RunFrame(render);
+        CHECK(std::string(text) == "Rover");
+    }
+
+    SUBCASE("A node reports its pins on the edges and grows with its text") {
+        const std::vector<BlueprintNodeRow> rows = {{"[27] > [64]", true, true}, {"a note"}, {"rest [2]", false, true}};
+        std::vector<std::pair<size_t, bool>> pins;
+        ImVec2 small{}, large{};
+        const auto render = [&] {
+            pins.clear();
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            BlueprintNode({.title = "Linear", .size = "[64]", .rows = rows}, [&](size_t row, bool input, ImVec2 a, ImVec2 b) {
+                pins.emplace_back(row, input);
+                CHECK((input ? a.x < at.x + 20 : b.x > at.x + 90));
+            });
+            small = ImGui::GetItemRectSize();
+            BlueprintNode({.title = "A much longer title for this node", .size = "[4096]"});
+            large = ImGui::GetItemRectSize();
+        };
+        ui.RunFrame(render);
+        CHECK(pins == std::vector<std::pair<size_t, bool>>{{0, true}, {0, false}, {2, false}});
+        CHECK(large.x > small.x);
+        CHECK(small.y > large.y);
+    }
+}
+
+TEST_CASE("SearchMenu filters by name and description and picks with the keyboard or mouse") {
+    HeadlessUiHarness ui;
+    auto& io = ImGui::GetIO();
+    static constexpr SearchMenuItem kItems[] = {
+        {"Linear", "LAYERS", "Learned weights"}, {"SiLU", "ACTIVATIONS", "Smooth version of ReLU"}, {"ReLU", "ACTIVATIONS", "No negative values"}};
+    SearchMenuState state;
+    int picked = -1;
+    bool open = true, shown = false;
+    ImVec2 at{};
+    const auto render = [&] {
+        if (std::exchange(open, false)) ImGui::OpenPopup("##menu");
+        shown = false;
+        MenuPopup("##menu", [&] {
+            shown = true;
+            at = ImGui::GetCursorScreenPos();
+            if (const int i = SearchMenu("Search...", kItems, &state); i >= 0) picked = i;
+        });
+    };
+    const auto frames = [&](int n) { for (int i = 0; i < n; ++i) ui.RunFrame(render); };
+    const auto press = [&](ImGuiKey key) {
+        io.AddKeyEvent(key, true);
+        frames(1);
+        io.AddKeyEvent(key, false);
+        frames(2);
+    };
+    frames(3);
+    REQUIRE(shown);
+
+    SUBCASE("Enter picks the item whose name matches, before one that only mentions it") {
+        io.AddInputCharactersUTF8("relu");
+        frames(2);
+        CHECK(std::string(state.text) == "relu");
+        press(ImGuiKey_Enter);
+        CHECK(picked == 2);
+        CHECK(!shown);
+    }
+    SUBCASE("The arrow keys move through the list") {
+        press(ImGuiKey_DownArrow);
+        press(ImGuiKey_DownArrow);
+        press(ImGuiKey_UpArrow);
+        press(ImGuiKey_Enter);
+        CHECK(picked == 1);
+    }
+    SUBCASE("A click picks") {
+        ui.ClickAt(ImVec2(at.x + 30, at.y + ImGui::GetFrameHeight() + 45), render);
+        CHECK(picked == 0);
+    }
+    SUBCASE("Nothing matches, and Escape closes") {
+        io.AddInputCharactersUTF8("zzz");
+        frames(2);
+        press(ImGuiKey_Enter);
+        CHECK(picked == -1);
+        press(ImGuiKey_Escape);
+        CHECK(!shown);
+    }
+}
+
+TEST_CASE("A long validation message wraps") {
+    HeadlessUiHarness ui(ImVec2(260, 400));
+    float one = 0, many = 0;
+    ui.RunFrame([&] {
+        ValidationBanner(false, "Short");
+        one = ImGui::GetItemRectSize().y;
+        ValidationBanner(false, "All inputs must have the same size (now 21, 3, 64, 128)");
+        many = ImGui::GetItemRectSize().y;
+    });
+    CHECK(many > one + 8);
+}
+
+TEST_CASE("Number fields take typed values and keep them inside the limits") {
+    HeadlessUiHarness ui(ImVec2(300, 300));
+    auto& io = ImGui::GetIO();
+    int whole = 64;
+    float fraction = 0.1f;
+    ImVec2 first{}, second{};
+    const auto render = [&] {
+        const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x - 20;
+        first = ImVec2(right, ImGui::GetCursorScreenPos().y + 8);
+        PropertyInt("out", "Outputs", &whole, 1, 4096);
+        second = ImVec2(right, ImGui::GetCursorScreenPos().y + 8);
+        PropertyFloat("p", "Probability", &fraction, 0, 0.9f);
+    };
+    const auto type = [&](ImVec2 at, const char* text) {
+        ui.ClickAt(at, render);
+        io.AddInputCharactersUTF8(text);
+        ui.RunFrame(render);
+        ui.RunFrame(render);
+    };
+    const auto enter = [&] {
+        for (const bool down : {true, false}) {
+            io.AddKeyEvent(ImGuiKey_Enter, down);
+            ui.RunFrame(render);
+            ui.RunFrame(render);
+        }
+    };
+    ui.RunFrame(render);
+    type(first, "128");
+    CHECK(whole == 128);
+    enter();
+    CHECK(whole == 128);
+    type(first, "99999");
+    enter();
+    CHECK(whole == 4096);
+    type(first, "0");
+    enter();
+    CHECK(whole == 1);
+    type(first, "abc");
+    enter();
+    CHECK(whole == 1);
+    type(second, "0.25");
+    enter();
+    CHECK(fraction == doctest::Approx(0.25));
+    type(second, "7");
+    enter();
+    CHECK(fraction == doctest::Approx(0.9));
+}
+
+TEST_CASE("A node can have a pin in its header") {
+    HeadlessUiHarness ui;
+    std::vector<size_t> pins;
+    ui.RunFrame([&] {
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const std::vector<BlueprintNodeRow> rows = {{"Fan [21]", false, true}};
+        BlueprintNode({.title = "State & Sensors", .size = "[21]", .rows = rows, .header_output = true}, [&](size_t row, bool input, ImVec2 a, ImVec2 b) {
+            pins.push_back(row);
+            CHECK(!input);
+            if (row == kNodeHeaderRow) CHECK((a.y == at.y && b.y == at.y + tokens::NodeHeaderHeight));
+        });
+    });
+    CHECK(pins == std::vector<size_t>{kNodeHeaderRow, 0});
 }

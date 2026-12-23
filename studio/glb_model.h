@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace autobot::studio {
@@ -32,19 +33,30 @@ struct GlbNode {
     glm::vec3 lo{0.0f}, hi{0.0f};  // bounds in the node frame
 };
 
-// A .glb converted from glTF axes (+Y up, +Z forward) to ours (+Z up, +X forward).
+// A model file in our axes (+Z up, +X forward). A .glb is converted from +Y up, +Z forward; an .stl is
+// taken as it is, because CAD tools already use +Z up.
 struct GlbModel {
     std::vector<GlbNode> nodes;
     std::vector<GlbImage> images;
     glm::vec3 lo{0.0f}, hi{0.0f};  // bounds in the model frame
     size_t triangles = 0;
-    bool missing_textures = false;
+    bool missing_textures = false;  // or colors
 
     glm::vec3 Center() const { return (lo + hi) * 0.5f; }
     const GlbNode* FindNode(int index) const;
 };
 
-// Reads one self-contained file. Files outside it are never opened.
+// The file types a project keeps, judged by extension. Other formats are converted to .glb on import.
+bool IsGlbFile(const std::filesystem::path& file);
+bool IsStlFile(const std::filesystem::path& file);
+inline bool IsModelFile(const std::filesystem::path& file) { return IsGlbFile(file) || IsStlFile(file); }
+
+// Reads one self-contained .glb or .stl. Files outside it are never opened.
+bool LoadModel(const std::filesystem::path& file, GlbModel& out, std::string& out_error);
+
+// Binary or text .stl. Each solid of a text file becomes a node; `name` is used for unnamed ones.
+bool ParseStl(std::string_view bytes, const std::string& name, GlbModel& out, std::string& out_error);
+
 bool LoadGlb(const std::filesystem::path& file, GlbModel& out, std::string& out_error);
 
 // Nearest hit along the ray, or negative. `node` = -1 tests the whole model.

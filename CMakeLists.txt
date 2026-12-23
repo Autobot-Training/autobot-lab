@@ -149,12 +149,60 @@ target_include_directories(imguizmo_lib SYSTEM PUBLIC ${imguizmo_SOURCE_DIR}/src
 target_link_libraries(imguizmo_lib PUBLIC imgui_core)
 
 # ------------------------------------------------------------------------------
+# Dependency 7: NanoSVG (reads the Tabler icons in assets/icons)
+# ------------------------------------------------------------------------------
+FetchContent_Declare(
+    nanosvg
+    URL https://github.com/memononen/nanosvg/archive/239e102ec2c691f2902e20ace2ed36ee4a35cfe6.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SOURCE_SUBDIR none
+)
+FetchContent_MakeAvailable(nanosvg)
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/nanosvg_impl.c @ONLY CONTENT
+    "#include <stdio.h>\n#include <string.h>\n#include <math.h>\n#define NANOSVG_IMPLEMENTATION\n#include <nanosvg.h>\n#define NANOSVGRAST_IMPLEMENTATION\n#include <nanosvgrast.h>\n")
+add_library(nanosvg_lib STATIC ${CMAKE_CURRENT_BINARY_DIR}/nanosvg_impl.c)
+target_include_directories(nanosvg_lib SYSTEM PUBLIC ${nanosvg_SOURCE_DIR}/src)
+
+# The icons are built into the program, so there are no files to ship or find at run time.
+file(GLOB AUTOBOT_ICONS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/*.svg)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${AUTOBOT_ICONS})
+set(icon_data "#pragma once\n#include <string_view>\nstruct IconFile { std::string_view name, svg; };\ninline constexpr IconFile kIconFiles[] = {\n")
+foreach(icon ${AUTOBOT_ICONS})
+    get_filename_component(icon_name ${icon} NAME_WE)
+    file(READ ${icon} icon_svg)
+    string(APPEND icon_data "{\"${icon_name}\", R\"svg(${icon_svg})svg\"},\n")
+endforeach()
+string(APPEND icon_data "};\n")
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/icon_data.h CONTENT "${icon_data}" @ONLY)
+
+# ------------------------------------------------------------------------------
+# Dependency 8: imgui-node-editor (NN Blueprint canvas). 0.10.0 before its release: 0.9.x opens
+# dropdowns in the wrong place and cannot set the zoom.
+# ------------------------------------------------------------------------------
+FetchContent_Declare(
+    imgui_node_editor
+    URL https://github.com/thedmd/imgui-node-editor/archive/27bcacec350a37db43e3afb8d37223237912577c.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SOURCE_SUBDIR none
+)
+FetchContent_MakeAvailable(imgui_node_editor)
+add_library(node_editor_lib STATIC
+    ${imgui_node_editor_SOURCE_DIR}/crude_json.cpp
+    ${imgui_node_editor_SOURCE_DIR}/imgui_canvas.cpp
+    ${imgui_node_editor_SOURCE_DIR}/imgui_node_editor.cpp
+    ${imgui_node_editor_SOURCE_DIR}/imgui_node_editor_api.cpp
+)
+target_include_directories(node_editor_lib SYSTEM PUBLIC ${imgui_node_editor_SOURCE_DIR})
+target_link_libraries(node_editor_lib PUBLIC imgui_core)
+
+# ------------------------------------------------------------------------------
 # Target 1: autobot_core (Pure C++20 — ZERO SDL3, Metal, Vulkan, or ImGui deps)
 # ------------------------------------------------------------------------------
 add_library(autobot_core STATIC
     core/core_version.cpp
     core/scene_json.cpp
     core/scene_ops.cpp
+    core/graph.cpp
 )
 
 target_include_directories(autobot_core
@@ -180,6 +228,7 @@ endif()
 add_library(studio_ui STATIC
     studio/ui/theme.cpp
     studio/ui/typography.cpp
+    studio/ui/icons.cpp
     studio/ui/components.cpp
 )
 
@@ -188,9 +237,13 @@ target_include_directories(studio_ui
         ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
+target_include_directories(studio_ui PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
+
 target_link_libraries(studio_ui
     PUBLIC
         imgui_core
+    PRIVATE
+        nanosvg_lib
 )
 
 if(MSVC)
@@ -210,11 +263,14 @@ add_executable(autobot_studio
     studio/panels/welcome_panel.cpp
     studio/panels/export_panel.cpp
     studio/panels/scene_panels.cpp
+    studio/panels/blueprint_panel.cpp
     studio/panels/content_browser.cpp
     studio/file_dialogs.cpp
     studio/editor.cpp
     studio/workspace.cpp
     studio/glb_model.cpp
+    studio/stl_model.cpp
+    studio/model_convert.cpp
     studio/model_import.cpp
     studio/panels/model_panel.cpp
     studio/view/mesh.cpp
@@ -235,6 +291,7 @@ target_link_libraries(autobot_studio
         glm::glm
         tinygltf_headers
         imguizmo_lib
+        node_editor_lib
         imgui_sdl3_gpu
 )
 
@@ -264,6 +321,7 @@ if(BUILD_TESTING)
         tests/test_welcome_panel.cpp
         tests/test_workspace.cpp
         tests/test_scene_ops.cpp
+        tests/test_graph.cpp
         tests/test_view.cpp
         tests/test_models.cpp
         tests/test_content_browser.cpp
@@ -273,11 +331,14 @@ if(BUILD_TESTING)
         studio/panels/welcome_panel.cpp
         studio/panels/export_panel.cpp
         studio/panels/scene_panels.cpp
+        studio/panels/blueprint_panel.cpp
         studio/panels/content_browser.cpp
         studio/file_dialogs.cpp
         studio/editor.cpp
         studio/workspace.cpp
         studio/glb_model.cpp
+        studio/stl_model.cpp
+        studio/model_convert.cpp
         studio/model_import.cpp
         studio/panels/model_panel.cpp
         studio/view/mesh.cpp
@@ -298,6 +359,7 @@ if(BUILD_TESTING)
             glm::glm
             tinygltf_headers
             imguizmo_lib
+            node_editor_lib
             SDL3::SDL3-static
             doctest::doctest
     )

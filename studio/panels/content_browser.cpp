@@ -43,13 +43,13 @@ struct BuiltinAsset {
 template <typename E>
 constexpr int Sub(E e) { return static_cast<int>(e); }
 
-const std::array<BuiltinAsset, 14> kAssets = {{
+const std::array<BuiltinAsset, 15> kAssets = {{
     {"Cylinder_Proxy", "Environment", "Content/Environment", AssetIcon::Cylinder, tokens::Success, EntityKind::Obstacle, Sub(ProxyShape::Cylinder)},
     {"Box_Proxy", "Environment", "Content/Environment", AssetIcon::Box, tokens::Success, EntityKind::Obstacle, Sub(ProxyShape::Box)},
     {"Rock_Proxy", "Environment", "Content/Environment", AssetIcon::Sphere, tokens::Success, EntityKind::Obstacle, Sub(ProxyShape::Sphere)},
-    {"Spawn_Point_A", "Trigger", "Content/Triggers", AssetIcon::Volume, tokens::NodeInputsPin, EntityKind::Trigger, Sub(TriggerKind::SpawnPoint)},
-    {"Goal_Zone_B", "Trigger", "Content/Triggers", AssetIcon::Volume, tokens::Success, EntityKind::Trigger, Sub(TriggerKind::GoalZone)},
-    {"Kill_Zone", "Trigger", "Content/Triggers", AssetIcon::Volume, tokens::Danger, EntityKind::Trigger, Sub(TriggerKind::KillZone)},
+    {"Spawn_Point_A", "Trigger", "Content/Triggers", AssetIcon::Spawn, tokens::NodeInputsPin, EntityKind::Trigger, Sub(TriggerKind::SpawnPoint)},
+    {"Goal_Zone_B", "Trigger", "Content/Triggers", AssetIcon::Goal, tokens::Success, EntityKind::Trigger, Sub(TriggerKind::GoalZone)},
+    {"Kill_Zone", "Trigger", "Content/Triggers", AssetIcon::Kill, tokens::Danger, EntityKind::Trigger, Sub(TriggerKind::KillZone)},
     {"Container", "Container", kRoot, AssetIcon::Container, tokens::TextPrimary, EntityKind::Container, 0},
     {"Thruster_Engine", "Engine", "Content/Engines", AssetIcon::Thruster, tokens::NodeEnginePin, EntityKind::Engine, Sub(EngineKind::Thruster)},
     {"Hinge_Engine", "Engine", "Content/Engines", AssetIcon::Hinge, tokens::NodeEnginePin, EntityKind::Engine, Sub(EngineKind::Hinge)},
@@ -58,10 +58,11 @@ const std::array<BuiltinAsset, 14> kAssets = {{
     {"Cone_Sonar", "Sensor", "Content/Sensors", AssetIcon::Sonar, tokens::NodeInputsPin, EntityKind::Sensor, Sub(SensorKind::ConeSonar)},
     {"Doppler_Radar", "Sensor", "Content/Sensors", AssetIcon::Radar, tokens::NodeInputsPin, EntityKind::Sensor, Sub(SensorKind::DopplerRadar)},
     {"Altimeter", "Sensor", "Content/Sensors", AssetIcon::Altimeter, tokens::NodeInputsPin, EntityKind::Sensor, Sub(SensorKind::Altimeter)},
+    {"Robot", "Robot", kRoot, AssetIcon::Robot, tokens::AccentHover, EntityKind::Robot, 0},
 }};
 
-constexpr std::array<const char*, 9> kTypes = {
-    "All Types", "Mesh", "Container", "Engine", "Sensor", "Trigger", "Environment", "Blueprint", "Checkpoint"};
+constexpr std::array<const char*, 10> kTypes = {
+    "All Types", "Mesh", "Robot", "Container", "Engine", "Sensor", "Trigger", "Environment", "Blueprint", "Checkpoint"};
 
 const std::vector<ContentFolder>& FixedFolders() {
     static const std::vector<ContentFolder> kFolders = {
@@ -128,14 +129,14 @@ void FillFileInfo(ContentItem& item, const fs::path& path) {
 
 const char* EmptyText(const std::string& folder, bool searching) {
     if (searching) return "Nothing here matches.";
-    if (Inside(folder, kImported)) return "No models yet. Click + Import... or drop a .glb file on the window.";
+    if (Inside(folder, kImported)) return "No models yet. Click + Import... or drop a .glb, .gltf, .obj or .stl file on the window.";
     if (Inside(folder, "Content/Checkpoints")) return "No checkpoints yet. Training will save them here.";
     return "This folder is empty.";
 }
 
 const char* OpenHint(ContentItem::Opens opens) {
     switch (opens) {
-        case ContentItem::Opens::Place: return "Double-click to add, or drag into the 3D view";
+        case ContentItem::Opens::Place: return "Drag into the 3D view or the Hierarchy";
         case ContentItem::Opens::Terrain: return "Double-click to select the terrain";
         case ContentItem::Opens::Blueprint: return "Double-click to open the Blueprint";
         case ContentItem::Opens::Checkpoint: break;
@@ -143,36 +144,86 @@ const char* OpenHint(ContentItem::Opens opens) {
     return "Loading checkpoints arrives with training";
 }
 
+// Why a built-in asset cannot be added right now, or nullptr.
+const char* Blocked(const core::ProjectData& p, int builtin) {
+    if (builtin < 0) return nullptr;
+    const EntityKind kind = kAssets[static_cast<size_t>(builtin)].entity;
+    if (kind == EntityKind::Robot && p.has_robot) return "This scene already has a Robot. Delete it to add another.";
+    if (kind != EntityKind::Engine && kind != EntityKind::Sensor) return nullptr;
+    if (!p.has_robot) return "Add a Robot first, then drag a 3D object onto it.";
+    return p.parts.empty() ? "Drag a 3D object onto the Robot first." : nullptr;
+}
+
 }  // namespace
 
-void PlaceAsset(Editor& ed, const AssetDrop& asset, const core::Vec3& ground_pos) {
+EntityKind AssetKind(const AssetDrop& asset) {
+    const bool builtin = asset.kind >= 0 && asset.kind < static_cast<int>(kAssets.size());
+    return builtin ? kAssets[static_cast<size_t>(asset.kind)].entity : EntityKind::Obstacle;
+}
+
+// Where a double-click puts it.
+static std::string ParentFor(const Editor& ed, EntityKind kind) {
+    if (kind == EntityKind::Robot) return {};
+    // An engine goes on the object that was just added; everything else goes beside that object.
+    const std::string& target = kind >= EntityKind::Engine ? ed.selected : ed.AddTarget(kind == EntityKind::Container);
+    return core::ParentForNew(ed.project, kind, target);
+}
+
+void AddAsset(Editor& ed, const AssetDrop& asset) { PlaceAsset(ed, asset, {ParentFor(ed, AssetKind(asset)), {}, {}}); }
+
+void DropAssetInView(Editor& ed, const AssetDrop& asset, const core::Vec3& ground_pos) {
+    const EntityKind kind = AssetKind(asset);
+    std::string parent = ParentFor(ed, kind);
+    if (kind < EntityKind::Engine) {
+        const auto ref = core::FindEntity(ed.project, ed.AddTarget(kind == EntityKind::Container));
+        if (!ref || (ref->kind != EntityKind::Robot && ref->kind != EntityKind::Container)) parent.clear();
+    }
+    PlaceAsset(ed, asset, {parent, {}, ground_pos});
+}
+
+void PlaceAsset(Editor& ed, const AssetDrop& asset, const AssetPlace& place) {
     auto& p = ed.project;
     if (asset.kind == -1) {
         ed.pending_model = asset.glb;
-        ed.pending_model_pos = ground_pos;
+        ed.pending_place = place;
         return;
     }
     if (asset.kind < 0 || asset.kind >= static_cast<int>(kAssets.size())) return;
     const BuiltinAsset& a = kAssets[static_cast<size_t>(asset.kind)];
-    const std::string selected = ed.selected == kSelectRobot && !p.parts.empty() ? p.parts.front().id : ed.selected;
-    const std::string parent = core::ParentForNew(p, a.entity, selected);
+    if (const char* why = Blocked(p, asset.kind)) {
+        ed.toast.Show(why, 5.0f);
+        return;
+    }
+    if (!core::CanHold(p, a.entity, place.parent)) return;
+    const core::Vec3 at = ed.StartPoint(place);
+    std::string id;
     switch (a.entity) {
+        case EntityKind::Robot: ed.Select(core::AddRobot(p, at)); break;
         case EntityKind::Container:
-            ed.selected = core::AddContainer(p, parent);
-            // In the robot it starts at its parent's origin, in the environment where it was dropped.
-            if (!core::InRobot(p, ed.selected)) core::SetEntityFrame(p, ed.selected, {core::Rigid{}.rot, ground_pos});
+            id = core::AddContainer(p, "");
+            core::SetEntityFrame(p, id, {core::Rigid{}.rot, at});
+            ed.Place(id, place);
             break;
         case EntityKind::Obstacle:
-            ed.selected = core::AddObstacle(p, static_cast<ProxyShape>(a.sub), ground_pos);
-            core::MoveEntity(p, ed.selected, parent);
+            id = core::AddObstacle(p, static_cast<ProxyShape>(a.sub), at);
+            ed.Place(id, place);
             break;
         case EntityKind::Trigger:
-            ed.selected = core::AddTrigger(p, static_cast<TriggerKind>(a.sub), ground_pos + core::Vec3{0, 0, 1});
-            core::MoveEntity(p, ed.selected, parent);
+            id = core::AddTrigger(p, static_cast<TriggerKind>(a.sub), at + core::Vec3{0, 0, 1});
+            core::MoveEntity(p, id, place.parent, place.before);
             break;
-        case EntityKind::Part: ed.selected = core::AddPart(p, parent); break;
-        case EntityKind::Engine: ed.selected = core::AddEngine(p, static_cast<EngineKind>(a.sub), parent); break;
-        case EntityKind::Sensor: ed.selected = core::AddSensor(p, static_cast<SensorKind>(a.sub), parent); break;
+        case EntityKind::Part: return;
+        case EntityKind::Engine:
+        case EntityKind::Sensor:
+            id = a.entity == EntityKind::Engine ? core::AddEngine(p, static_cast<EngineKind>(a.sub), place.parent)
+                                                : core::AddSensor(p, static_cast<SensorKind>(a.sub), place.parent);
+            if (!place.before.empty()) core::MoveEntity(p, id, place.parent, place.before);
+            break;
+    }
+    if (!id.empty()) {
+        // After an engine, the next object still goes where the objects were going.
+        const bool mount = a.entity >= EntityKind::Engine;
+        ed.SelectAdded(id, mount ? std::string(ed.AddTarget()) : place.parent, a.entity == EntityKind::Container);
     }
     ed.Changed();
 }
@@ -342,20 +393,30 @@ void ContentBrowser::ItemInput(Editor& ed, const ContentItem& item) {
         selected_ = item.Key();
         switch (item.opens) {
             case ContentItem::Opens::Place:
-                if (placeable) PlaceAsset(ed, drop, ed.view_ground);
+                if (placeable) AddAsset(ed, drop);
                 break;
-            case ContentItem::Opens::Terrain: ed.selected = kSelectTerrain; break;
+            case ContentItem::Opens::Terrain: ed.Select(kSelectTerrain); break;
             case ContentItem::Opens::Blueprint: ed.view = WorkspaceView::Blueprint; break;
             case ContentItem::Opens::Checkpoint: ed.toast.Show(OpenHint(item.opens)); break;
         }
         key_focus_ = false;  // what was added is the scene selection now
     }
-    if (placeable && ImGui::BeginDragDropSource()) {
+    const char* blocked = Blocked(ed.project, item.builtin);
+    if (placeable && !blocked && ImGui::BeginDragDropSource()) {
         ImGui::SetDragDropPayload(kAssetPayload, &drop, sizeof(drop));
         ImGui::TextUnformatted(item.name.c_str());
         ImGui::EndDragDropSource();
     }
-    ImGui::SetItemTooltip("%s\n%s", item.name.c_str(), OpenHint(item.opens));
+    if (ImGui::BeginItemTooltip()) {
+        ImGui::TextUnformatted(item.name.c_str());
+        if (placeable && !blocked) {
+            const std::string parent = ParentFor(ed, AssetKind(drop));
+            const auto ref = core::FindEntity(ed.project, parent);
+            ImGui::Text("Double-click to add %s %s", ref ? "under" : "to the", ref ? core::EntityName(ed.project, *ref).c_str() : "scene");
+        }
+        ImGui::TextUnformatted(blocked ? blocked : OpenHint(item.opens));
+        ImGui::EndTooltip();
+    }
 }
 
 void ContentBrowser::FolderInput(const ContentFolder& folder) {
@@ -375,15 +436,15 @@ void ContentBrowser::RenderHeader(Editor& ed, const std::function<void()>& on_im
     const float y = std::floor(p.y + (tokens::PanelHeaderHeight - h) * 0.5f);
 
     ImGui::SetCursorScreenPos(ImVec2(p.x + 9 + MeasureText(TextVariant::Control, "Content Browser").x + 8, y));
-    if (Button("+ Import...", {.variant = ButtonVariant::Primary, .size = ButtonSize::Sm, .tooltip = "Import a .glb model into this project"}) && on_import) on_import();
-    ImGui::SameLine(0, 6);
+    if (Button("+ Import...", {.variant = ButtonVariant::Primary, .size = ButtonSize::Sm, .tooltip = "Import a .glb, .gltf, .obj or .stl model into this project"}) && on_import) on_import();
+    ImGui::SameLine(0, tokens::SpaceSm);
     if (Button("Save All", {.size = ButtonSize::Sm})) ed.Save();
 
     const float grid_w = MeasureText(TextVariant::Control, "Grid").x + 16, list_w = MeasureText(TextVariant::Control, "List").x + 16;
     const auto variant = [](bool on) { return on ? ButtonVariant::Primary : ButtonVariant::Secondary; };
     ImGui::SetCursorScreenPos(ImVec2(p.x + w - grid_w - list_w - 12, y));
     if (Button("Grid", {.variant = variant(!list_view), .size = ButtonSize::Sm})) list_view = false;
-    ImGui::SameLine(0, 4);
+    ImGui::SameLine(0, tokens::SpaceXs);
     if (Button("List", {.variant = variant(list_view), .size = ButtonSize::Sm})) list_view = true;
     ImGui::SetCursorScreenPos(end);
 }
@@ -409,13 +470,8 @@ void ContentBrowser::RenderTree(const std::string& parent, int depth) {
 
 void ContentBrowser::RenderToolbar() {
     constexpr float kH = 24.0f, kGap = 5.0f;
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    const float w = ImGui::GetContentRegionAvail().x;
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + tokens::ContentToolbarHeight), ToImU32(tokens::BgPanel));
-    dl->AddLine(ImVec2(p.x, p.y + tokens::ContentToolbarHeight - 1), ImVec2(p.x + w, p.y + tokens::ContentToolbarHeight - 1), ToImU32(tokens::Border));
-
-    ImGui::SetCursorScreenPos(ImVec2(p.x + 8, p.y + (tokens::ContentToolbarHeight - 1 - kH) * 0.5f));
+    const BarArea bar = DrawBar(tokens::ContentToolbarHeight);
+    ImGui::SetCursorScreenPos(ImVec2(bar.min.x + tokens::SpaceMd, bar.CenterY(kH)));
     const auto nav = [&](const char* glyph, bool enabled, const char* tip) {
         const bool hit = Button(glyph, {.disabled = !enabled, .width = kH, .height = kH, .tooltip = tip});
         ImGui::SameLine(0, kGap);
@@ -435,7 +491,7 @@ void ContentBrowser::RenderToolbar() {
     float path_w = 14;
     for (const auto& s : parts) path_w += MeasureText(TextVariant::MonoValue, s).x + 16;
     const float rec_w = MeasureText(TextVariant::Control, "Recursive").x + 16;
-    const float right = p.x + w - 8;
+    const float right = bar.Right() - tokens::SpaceMd;
     const bool narrow = ImGui::GetCursorScreenPos().x + path_w + rec_w + 250 + kGap * 3 > right;
     const size_t shown = narrow ? 1 : parts.size();
     const int crumb = Breadcrumbs("##crumbs", std::span(parts).last(shown), kH);
@@ -455,15 +511,14 @@ void ContentBrowser::RenderToolbar() {
     const float room = right - left - kGap;
     const float filter_w = narrow ? std::clamp(room * 0.5f, 50.0f, 112.0f) : 112.0f;
     const float search_w = std::clamp(room - filter_w, 50.0f, 136.0f);
-    const float y = p.y + std::floor((tokens::ContentToolbarHeight - 1 - ImGui::GetFrameHeight()) * 0.5f);
-    ImGui::SetCursorScreenPos(ImVec2(std::max(left, right - filter_w - kGap - search_w), y));
+    ImGui::SetCursorScreenPos(ImVec2(std::max(left, right - filter_w - kGap - search_w), bar.CenterY(ImGui::GetFrameHeight())));
     SearchInput("##search", "Search assets...", search_, sizeof(search_), search_w);
     ImGui::SameLine(0, kGap);
     ImGui::PushFont(ResolveFont(TextVariant::MonoValue));
     ImGui::SetNextItemWidth(filter_w);
     ImGui::Combo("##type", &type_, kTypes.data(), static_cast<int>(kTypes.size()), static_cast<int>(kTypes.size()));
     ImGui::PopFont();
-    ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + tokens::ContentToolbarHeight));
+    ImGui::SetCursorScreenPos(bar.Below());
 }
 
 void ContentBrowser::RenderGrid(Editor& ed) {
@@ -487,7 +542,7 @@ void ContentBrowser::RenderGrid(Editor& ed) {
     for (const auto& i : items) {
         next();
         const std::string key = i.Key();
-        AssetTile(key.c_str(), i.icon, i.color, i.name, i.type, selected_ == key, size);
+        AssetTile(key.c_str(), i.icon, i.color, i.name, i.type, selected_ == key, size, Blocked(ed.project, i.builtin) != nullptr);
         ItemInput(ed, i);
     }
     ImGui::PopStyleVar();
@@ -499,7 +554,7 @@ void ContentBrowser::RenderList(Editor& ed) {
     ImGui::PushStyleColor(ImGuiCol_Header, tokens::TreeSelectedBg);
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, tokens::BgHover);
     ImGui::PushStyleColor(ImGuiCol_HeaderActive, tokens::BgHover);
-    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(8, 4));
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(tokens::SpaceMd, tokens::SpaceXs));
     ImGui::PushFont(ResolveFont(TextVariant::MonoValue));
     if (ImGui::BeginTable("##list", 5, ImGuiTableFlags_ScrollY | ImGuiTableFlags_Sortable | ImGuiTableFlags_BordersInnerH |
                                            ImGuiTableFlags_Resizable | ImGuiTableFlags_NoSavedSettings | ImGuiTableFlags_SizingStretchProp)) {
@@ -515,7 +570,7 @@ void ContentBrowser::RenderList(Editor& ed) {
         }
         ImGui::TableHeadersRow();
 
-        const auto row = [&](const std::string& key, const ImVec4& color, const std::string& name) {
+        const auto row = [&](const std::string& key, const ImVec4& color, const std::string& name, bool dimmed = false) {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -523,8 +578,8 @@ void ContentBrowser::RenderList(Editor& ed) {
                               ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick);
             const float mid = std::floor(at.y + ImGui::GetTextLineHeight() * 0.5f);
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            dl->AddRectFilled(ImVec2(at.x, mid - 4), ImVec2(at.x + 8, mid + 4), ToImU32(color), 1.0f);
-            dl->AddText(ImVec2(at.x + 14, at.y), ToImU32(tokens::TextPrimary), name.c_str());
+            dl->AddRectFilled(ImVec2(at.x, mid - 4), ImVec2(at.x + 8, mid + 4), ToImU32(dimmed ? tokens::TextDisabled : color), 1.0f);
+            dl->AddText(ImVec2(at.x + 14, at.y), ToImU32(dimmed ? tokens::TextDisabled : tokens::TextPrimary), name.c_str());
         };
         const auto cell = [](const std::string& text) {
             ImGui::TableNextColumn();
@@ -542,7 +597,7 @@ void ContentBrowser::RenderList(Editor& ed) {
             cell("");
         }
         for (const auto& i : VisibleItems()) {
-            row(i.Key(), i.color, i.name);
+            row(i.Key(), i.color, i.name, Blocked(ed.project, i.builtin) != nullptr);
             ItemInput(ed, i);
             cell(i.type);
             cell(i.folder);
@@ -565,7 +620,7 @@ void ContentBrowser::Render(Editor& ed, const std::function<void()>& on_import) 
 
     RenderHeader(ed, on_import);
 
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(4, 4));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tokens::SpaceXs, tokens::SpaceXs));
     ImGui::PushStyleColor(ImGuiCol_ChildBg, tokens::BgInset);
     ImGui::BeginChild("##tree", ImVec2(tokens::ContentTreeWidth, 0), ImGuiChildFlags_AlwaysUseWindowPadding);
     RenderTree("", 0);
@@ -577,7 +632,7 @@ void ContentBrowser::Render(Editor& ed, const std::function<void()>& on_import) 
     ImGui::PushStyleColor(ImGuiCol_ChildBg, tokens::BgVoid);
     ImGui::BeginChild("##right", ImVec2(0, 0), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     RenderToolbar();
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 8));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tokens::SpaceMd, tokens::SpaceMd));
     // Keyed by folder and view, so each one starts scrolled to the top.
     ImGui::BeginChild((folder_ + (list_view ? "##list" : "##grid")).c_str(), ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding);
     ImGui::PopStyleVar();

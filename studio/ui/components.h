@@ -97,6 +97,8 @@ enum class StudioMode : uint8_t {
 
 bool ModePills(const char* id, StudioMode* active_mode);
 bool FilterPills(const char* id, std::span<const std::string_view> labels, int* active_index);
+// Tabs on the top edge of a panel (.dock-tab-bar). Fills the width.
+bool DockTabs(const char* id, std::span<const std::string_view> labels, int* active_index);
 bool GeomGroupMaskRow(const char* id, uint32_t* mask_bits, int bit_count = 5, float total_width = 0.0f);
 
 // ============================================================================
@@ -136,6 +138,49 @@ void ModalCard(
     const std::function<void()>& body,
     const std::function<void()>& footer = nullptr);
 
+// Vertical space between two items. Pass a tokens::Space value.
+void Gap(float height);
+
+// The strip across the top of a panel or window: fill and bottom line, over the full width. Place the
+// controls yourself with the returned area, then move the cursor to Below().
+struct BarArea {
+    ImVec2 min;
+    float width = 0, height = 0;
+    float Right() const noexcept { return min.x + width; }
+    float CenterY(float item_height) const noexcept;  // top of an item centered in the bar
+    ImVec2 Below() const noexcept { return ImVec2(min.x, min.y + height); }
+};
+BarArea DrawBar(float height, const ImVec4& fill = tokens::BgPanel);
+
+// ---- Menus. Fill all of them with MenuItem and ImGui::Separator. ----
+struct MenuItemProps {
+    const char* shortcut = nullptr;
+    bool selected = false;
+    bool disabled = false;
+};
+bool MenuItem(const char* label, const MenuItemProps& props = {});
+// Contents of a popup opened with ImGui::OpenPopup(id).
+void MenuPopup(const char* id, const std::function<void()>& items);
+// Right-click menu of the item drawn just before.
+void ContextMenu(const char* id, const std::function<void()>& items);
+// A list to pick from, with a search field that is ready for typing. Use it inside MenuPopup. Up, Down
+// and Enter work too. Returns the index of the picked item and closes the menu, or -1.
+struct SearchMenuItem {
+    std::string_view label;
+    std::string_view group;               // items of a group stand together under its name
+    std::string_view hint;                // what it does, also searched
+};
+struct SearchMenuState {
+    char text[64] = "";
+    int highlighted = 0;
+};
+int SearchMenu(const char* placeholder, std::span<const SearchMenuItem> items, SearchMenuState* state);
+// Text next to the mouse, such as why something cannot be dropped here.
+void Tooltip(const char* text);
+// A button in the menu bar with its menu below. While one menu is open, hovering another switches to it,
+// unless `can_switch` is false.
+void MenuBarMenu(const char* label, const std::function<void()>& items, bool can_switch = true);
+
 // ============================================================================
 // 5. Inspector Property Rows & Form Inputs (lines 381-423, 1262-1294, 1482-1498)
 // ============================================================================
@@ -158,6 +203,11 @@ bool PropertySliderInt(
     const char* value_fmt = "%d",
     float label_width = 84.0f,
     float value_width = 50.0f);
+
+// Fields for typing an exact number. The value stays inside the limits and changes while typing.
+bool PropertyInt(const char* id, std::string_view label, int* value, int v_min, int v_max, float input_width = 80.0f);
+bool PropertyFloat(const char* id, std::string_view label, float* value, float v_min, float v_max,
+                   const char* value_fmt = "%.2f", float input_width = 80.0f);
 
 bool PropertyInputText(
     const char* id,
@@ -184,6 +234,9 @@ bool PropertyVec3(const char* id, std::string_view label, float* xyz, float spee
 bool PropertyString(const char* id, std::string_view label, std::string* value, float input_width = 150.0f);
 
 bool PropertyToggle(const char* id, std::string_view label, bool* value);
+
+// Text field without a label, for names and paths. A negative width leaves that much room on the right.
+bool TextField(const char* id, const char* placeholder, char* buffer, size_t buffer_size, float width);
 
 bool SearchInput(
     const char* id,
@@ -217,11 +270,13 @@ float HierarchyLabelOffset(int indent_level);  // from the left edge of the row
 // Line icons for the Content Browser (cbIconSvg in autobot_lab_product_ui.html).
 enum class AssetIcon : uint8_t {
     Folder, Mesh, Thruster, Hinge, Piston, RayFan, Sonar, Radar, Altimeter,
-    Volume, Terrain, Cylinder, Sphere, Box, Blueprint, Checkpoint, Container,
+    Spawn, Goal, Kill, Terrain, Cylinder, Sphere, Box, Blueprint, Checkpoint, Container, Robot,
 };
-void DrawAssetIcon(ImDrawList* dl, AssetIcon icon, ImVec2 center, float size, const ImVec4& color);
+// The file in assets/icons that stands for an asset type.
+std::string_view AssetIconName(AssetIcon icon) noexcept;
 
-// Thumbnail, colour stripe, name and type. Long names are shortened with "...".
+// Thumbnail, colour stripe, name and type. Long names are shortened with "...". `dimmed` is for
+// assets that cannot be added right now.
 bool AssetTile(
     const char* id,
     AssetIcon icon,
@@ -229,7 +284,8 @@ bool AssetTile(
     std::string_view name,
     std::string_view type,
     bool selected = false,
-    ImVec2 size = ImVec2(tokens::AssetTileMinWidth, tokens::AssetTileHeight));
+    ImVec2 size = ImVec2(tokens::AssetTileMinWidth, tokens::AssetTileHeight),
+    bool dimmed = false);
 
 // One row of the folder tree. A click on the arrow sets `*arrow_clicked` instead of returning true.
 bool FolderTreeRow(
@@ -251,6 +307,28 @@ enum class SplitterEvent : uint8_t { None, Dragging, Done };
 SplitterEvent HorizontalSplitter(const char* id, float width, float* height, float min_height, float max_height, float default_height);
 
 void BlueprintPinDot(const ImVec4& pin_color, bool is_error = false);
+
+// A network node: coloured header with a title and size, and one row per pin or line of text.
+struct BlueprintNodeRow {
+    std::string text;
+    bool input = false, output = false;  // pin dots on the left and right edge
+    bool problem = false;                // red text and dots
+};
+struct BlueprintNodeProps {
+    std::string_view title;
+    std::string_view size;                // right side of the header, such as "[64]"
+    NodeCategory category = NodeCategory::CoreLayers;
+    std::span<const BlueprintNodeRow> rows;
+    bool header_output = false;           // pin dot at the right end of the header
+    bool problem = false;                 // "!" mark on the corner and a red border
+    bool frame = true;                    // false when the canvas draws the body and border
+};
+// `on_pin` is called for every pin with the rectangle that should react to the mouse. The header's pin
+// has the row kNodeHeaderRow.
+inline constexpr size_t kNodeHeaderRow = static_cast<size_t>(-1);
+void BlueprintNode(const BlueprintNodeProps& props,
+                   const std::function<void(size_t row, bool input, ImVec2 min, ImVec2 max)>& on_pin = nullptr);
+// Long messages wrap.
 void ValidationBanner(bool is_valid, std::string_view message);
 void TrainLockBanner(std::string_view message, const std::function<void()>& right_actions = nullptr);
 

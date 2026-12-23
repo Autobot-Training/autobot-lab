@@ -6,7 +6,30 @@
 >
 > If the two disagree on a size, the product UI wins. Find things by CSS selector or section heading, not by line number.
 >
-> **Engineering Rule:** No screen/window panel may scatter raw colors, ad-hoc font pushes, or one-off widget styling. All UI screens MUST be composed strictly out of the tested reusable design system in `studio/ui/` (`tokens.h`, `typography.h`, `theme.h`, `components.h`).
+> **Before writing any UI, follow the [Design Rules](#design-rules) below.**
+
+---
+
+## Design Rules
+
+These apply to every screen, panel and dialog in `studio/`:
+
+1. **Use shared components.** Build screens from `studio/ui/components.h` (listed in section 3). Look there before drawing anything by hand.
+2. **Share what repeats.** When a second panel needs the same pattern, move it into `studio/ui/`, add a test in `tests/test_ui_components.cpp`, and list it in section 3.
+3. **Colours come from `tokens.h`.** No hex or RGB values in panels. Text on coloured buttons and node headers is `TextOnColor`.
+4. **Text goes through `typography.h`.** Pick a `TextVariant` and `TextTone` instead of pushing fonts.
+5. **Spacing uses the scale:** `SpaceXs` 4, `SpaceSm` 6, `SpaceMd` 8, `SpaceLg` 12, `SpaceXl` 18, `Space2Xl` 24. Use it for padding and gaps, with `ui::Gap(...)` for vertical space. Pick the nearest step instead of a value in between.
+6. **Sizes used by more than one place are tokens:** bar heights, panel widths, corner radii (`RadiusXs` to `RadiusGroup`). Use the token, never a copy of its number. A size that only one component needs stays inside that component.
+7. **Menus use `ui::MenuBarMenu`, `ui::ContextMenu` or `ui::MenuPopup`,** filled with `ui::MenuItem`. Do not call `ImGui::BeginPopup` or `ImGui::MenuItem` in panels.
+8. **Toolbars and top bars use `ui::DrawBar`.**
+9. **Text fields:** `ui::TextField` for names and paths, `ui::SearchInput` only for searching, `ui::PropertyString` in the Inspector.
+10. **Icons are Tabler SVGs** drawn with `ui::DrawIcon`. Never draw an icon in code.
+11. **`tokens.h` wins over the HTML files on size.** The app is deliberately a little larger to suit its fonts.
+
+**Older code that does not follow these yet.** Fix it when you work on that screen, and do not copy it:
+* Some gaps are off the scale (such as 3, 10, 14, 16 and 20), mostly on the Welcome screen.
+* Viewport tools, Content Browser arrows and the blueprint zoom buttons use letters or symbols instead of icons.
+* The Content Browser list, "Unsaved changes" and "Take it out of the robot?" prompts, and centred empty messages are built by hand.
 
 ---
 
@@ -20,7 +43,7 @@
 | **Project Hub** | `#screen-hub`, `.hub-sidebar`, `.hub-nav`, `.filter-bar`, `.proj-grid`, `.proj-card`, `.proj-dashed`, `.tpl-grid` | `studio/panels/welcome_panel.h` |
 | **Edit Mode** | `#screen-edit`, `.hierarchy`, `.dock-tab-bar`, `.vp-hud`, `.float-tools`, `.inspector`, `.mask-row` | `studio/panels/scene_panels.h`, `studio/view/viewport.h` |
 | **Content Browser** (in Edit Mode) | `#cb-dock`, `.cb-tree`, `.cb-toolbar`, `.cb-crumbs`, `.cb-grid`, `.cb-tile`, `.cb-table` | `studio/panels/content_browser.h` |
-| **NN Blueprint** (center tab in Edit Mode) | `#view-blueprint`, `.bp-bar`, `.bp-canvas`, `.bp-group`, `.bp-node`, `.pin-row` | `studio/panels/blueprint_panel.h` (planned) |
+| **NN Blueprint** (center tab in Edit Mode) | `#view-blueprint`, `.bp-bar`, `.bp-canvas`, `.bp-group`, `.bp-node`, `.pin-row` | `studio/panels/blueprint_panel.h` (groups, custom code and compiling are planned) |
 | **Preview Mode** | `#screen-preview`, `.mini-bp` | planned |
 | **Train Mode & Scrubber** | `#screen-train`, `.train-banner`, `.train-left`, `.headless-cover`, `.scrubber`, `.scrub-track`, `.train-right` | `studio/panels/training_panel.h` (planned) |
 | **Import 3D Model dialog** | `#import-modal` | `studio/panels/model_panel.h` |
@@ -90,7 +113,7 @@ Matches the `:root` variables of both design files. `BgProto` is only used by th
   * Heights: title bar `28px` | menu bar `38px` | status bar `24px` | `.panel-hdr`: `27px` | `.dock-tab`: `25px` | `.modal-hdr`: `35px` | `.train-banner`: `30px` | `.bp-bar`: `34px`
   * Widths: `.hub-sidebar`: `220px` | `.hierarchy`: `225px` | `.inspector`: `290px` | `.train-left`: `256px` | `.train-right`: `292px`
   * `.cb-dock`: `200px` H (`.cb-tree`: `168px` W, `.cb-toolbar`: `30px` H, `.cb-tile`: `112px` min W) | `.mini-bp`: `142px` H | `.scrubber`: `138px` H (`.scrub-track`: `24px` H) | `.tool-btn`: `28x26`
-* **The app is deliberately a little larger** to suit its enlarged fonts (for example menu bar `40px`, panel header `31px`, Content Browser `220px`). `studio/ui/tokens.h` holds the real values; do not shrink them to match the HTML.
+* **The app is deliberately a little larger** to suit its enlarged fonts (for example menu bar `40px`, blueprint bar `38px`, panel header `31px`, Content Browser `220px`). `studio/ui/tokens.h` holds the real values; do not shrink them to match the HTML.
 
 ---
 
@@ -99,10 +122,11 @@ Matches the `:root` variables of both design files. `BgProto` is only used by th
 All Studio views assemble exclusively from these tested building blocks:
 
 1. **Buttons & Tool Controls:**
-   * `ui::Button(label, ButtonOptions)` — Variants: `Secondary` (default dark), `Primary` (blue), `Success` (green), `Warning` (amber), `Danger` (red), `ToggleOn` (translucent accent), `Ghost`; sizes: `Md` (`5px 10px`), `Sm` (`3px 8px`), `FullWidth`; respects `disabled` (`0.45` opacity) and `ue4_bevel`.
+   * `ui::Button(label, ButtonProps)` — Variants: `Secondary` (default dark), `Primary` (blue), `Success` (green), `Warning` (amber), `Danger` (red), `ToggleOn` (translucent accent), `Ghost`; sizes: `Md` (`5px 10px`), `Sm` (`3px 8px`), `FullWidth`; respects `disabled` (`0.45` opacity) and `ue4_bevel`.
    * `ui::ToolButton(id, glyph, active, tooltip)` — `28x26` floating viewport tool button.
 2. **Mode Switchers, Filter Bars & Bitmasks:**
    * `ui::ModePills(&active_mode)` — Segmented, centered in the menu bar: `EDIT` / `PREVIEW` / `TRAIN` pill.
+   * `ui::DockTabs(id, labels, &active_index)` — `.dock-tab-bar`, the `3D Viewport` / `NN Blueprint` tabs.
    * `ui::FilterPills(id, labels, &selected_idx)` — Segmented `.filter-bar` (`All | Local | Imported`).
    * `ui::GeomGroupMaskRow(id, &mask_bits, bit_count)` — 5-button `.mask-row` (`0..4`) with teal `.on` state.
 3. **Chips & Readout Pills:**
@@ -113,14 +137,25 @@ All Studio views assemble exclusively from these tested building blocks:
    * `ui::CardBox(id, uppercase_title, children_fn)` — `#13161B` `.card-box` with `10px` uppercase `.card-title`.
    * `ui::DashedActionCard(id, size, icon, icon_col, title, subtitle)` — `.proj-dashed` dashed border card.
    * `ui::ModalCard(id, title, &open, width, body_fn, footer_fn)` — `.modal-card`.
+   * `ui::DrawBar(height, fill)` — the strip across the top of a panel or window. Returns its area to place the controls in.
+   * **Menus:** `ui::MenuBarMenu` (menu bar), `ui::ContextMenu` (right-click on the item before it) and `ui::MenuPopup` (opened by hand), all filled with `ui::MenuItem`.
+   * `ui::SearchMenu(placeholder, items, &state)` — searchable list with groups and descriptions, used inside `ui::MenuPopup`. `ui::Tooltip(text)` shows text next to the mouse.
 5. **Inspector Property Rows & Inputs:**
    * `ui::PropertySliderFloat` / `ui::PropertySliderInt` — 3-column `.row` (`.lbl` + slim `4px` slider with `11x11` accent thumb + right-aligned mono `.val`).
-   * `ui::PropertyInputText`, `ui::PropertySelect`, `ui::PropertyValue` — Mono `.input`/`select`/read-only `.row` controls.
+   * `ui::PropertyInt` / `ui::PropertyFloat` — a field for typing an exact number, kept inside its limits.
+   * `ui::TextField` — text without a label, for names and paths. `ui::SearchInput` is only for searching.
+   * `ui::PropertyString`, `ui::PropertyInputText`, `ui::PropertySelect`, `ui::PropertyVec3`, `ui::PropertyToggle`, `ui::PropertyValue` — label with a mono `.input`/`select`/read-only `.row` controls.
 6. **Navigation, Hierarchy, Assets, Blueprint & Scrubber Primitives:**
    * `ui::HubNavItem(label, active)` — `.hub-nav` with `3px` left accent bar.
    * `ui::HierarchyTreeRow(id, label, indent_level, dot_color, selected, arrow)` — `.tree-row` with `8x8` colored `.t-dot` and `2px` active left bar.
-   * `ui::AssetTile(id, icon, color, name, type, selected)`, `ui::FolderTreeRow(...)`, `ui::Breadcrumbs(...)` — `.cb-tile`, `.cb-tree-item`, `.cb-crumbs` (product UI), with `ui::DrawAssetIcon` for the line icons.
+   * `ui::AssetTile(id, icon, color, name, type, selected)`, `ui::FolderTreeRow(...)`, `ui::Breadcrumbs(...)` — `.cb-tile`, `.cb-tree-item`, `.cb-crumbs` (product UI), with icons from `ui::DrawIcon`.
+   * **Icons:** all icons are **Tabler Icons** (outline style, MIT, v3.61.0). Do not draw icons in code or make our own; pick one from tabler.io/icons.
+     * The SVG files in use are in `assets/icons/` with Tabler's licence. They are built into the program and need no files at run time.
+     * To add one, copy its SVG there and call `ui::DrawIcon(dl, "file-name", center, size, color)`. To swap an asset's icon, change `ui::AssetIconName`.
+     * Icons take their colour from the design tokens and are sharp up to `ui::kIconSize` (26 px).
+     * The viewport tools (`M`, `R`, `S`...) and arrow buttons still use letters and should move to Tabler later. The icons in the design HTML files are older and no longer followed.
    * `ui::HorizontalSplitter(...)` — drag bar that resizes a bottom panel; double-click restores the default height. Not in the design files.
+   * `ui::BlueprintNode(props, on_pin)` — `.bp-node` with coloured header and pin rows, and a red mark when it has a problem. It knows nothing about the canvas library, so the Preview mini-blueprint can use it too.
    * `ui::BlueprintPinDot(pin_color, is_error)` & `ui::ValidationBanner(is_ok, message)` — `9x9` `.pin-dot` and `.banner-err` / `.banner-ok`.
    * `ui::TrainLockBanner(...)`, `ui::ScrubberTrack(...)`, `ui::StatusBar(...)`, and `ui::ToastManager`.
 
@@ -134,13 +169,44 @@ All Studio views assemble exclusively from these tested building blocks:
 3. **Edit Mode (`#screen-edit`):** `Hierarchy` on the left, `Inspector` on the right, and a center column with two tabs, `3D Viewport` and `NN Blueprint`.
    * **3D Viewport:** `.vp-hud` on top and vertical `.float-tools` (`Move`, `Rotate`, `Scale`, `Raise`, `Lower`, `Smooth`, `Place Tree`, `Trigger Volume`).
    * **Content Browser**, docked under the 3D Viewport:
-     * Folder tree with item counts: `Imported`, `Engines`, `Sensors`, `Triggers`, `Environment`, `Blueprints`, `Checkpoints`. A generic `Container` sits at the top level. Folders inside the project's `assets/` appear under `Imported`.
-     * `+ Import...`, `Save All`, `Grid` / `List`, back / forward / up, breadcrumbs, `Recursive`, search and a type filter. List columns sort.
-     * Click selects, double-click adds to the scene (or opens a folder), and dragging places the asset in the 3D view.
+     * Folder tree with item counts: `Imported`, `Engines`, `Sensors`, `Triggers`, `Environment`, `Blueprints`, `Checkpoints`. `Container` and `Robot` sit at the top level. Folders inside the project's `assets/` appear under `Imported`.
+     * `+ Import...`, `Save All`, `Grid` / `List`, back / forward / up, breadcrumbs, `Recursive` (off by default), search and a type filter. List columns sort.
+     * Click selects, double-click adds to the scene (or opens a folder), and dragging places the asset in the 3D view or the Hierarchy. The tile's tooltip says where a double-click will add it.
+     * **Double-click** adds under the row selected in the Hierarchy; with nothing, `Environment` or `Terrain` selected it adds at the top. Several double-clicks in a row add side by side, not inside each other. A new `Robot` or `Container` is filled by what comes next.
+     * **Dragging into the Hierarchy** works for every asset: above, below or inside a row, or on the empty space for the environment. A closed row opens when a drag rests on it, and the list scrolls near its edges. Triggers stay out of the robot, and engines and sensors need an object in it; a tooltip says so.
+     * **Dragging into the 3D view** keeps the drop point. The asset joins `Robot` or a `Container` only when that is what is selected.
+     * Clicking the empty space in the Hierarchy selects nothing.
      * App additions: resizable by its top edge (the height is remembered), List view also shows folders, and search and the type filter always look inside subfolders.
-   * **Inspector:** context cards for the selection: Sensor (with `GeomGroup Mask`), Just Engine, `Terrain Brush`, `Environment Fields` or Transform.
+   * **Inspector:** context cards for the selection: Sensor (with `GeomGroup Mask`), Engine, Robot, Part, 3D Object, `Terrain Brush`, `Environment Fields` or Transform.
+   * **Building a robot** (app rules, not drawn in the design files):
+     * `Robot` is an item added from the Content Browser. A scene holds at most one; its tile is greyed out while one exists. Blank projects start without it.
+     * Imported models and built-in shapes are always plain 3D objects. Dragging one under `Robot` in the Hierarchy makes it a part with an editable starting mass; dragging it out makes it a plain object again. If it carries engines or sensors, the app asks before removing them.
+     * Importing only puts the model in `Content/Imported`. The user then drags it into the 3D view or onto `Robot`, and the units dialog opens at that point.
+     * The robot and its first object are always in the same place. Something dropped on `Robot` from the Content Browser lands at the robot's position, and the first one stands where the robot was. When the first object is already in the scene, the robot moves to it instead, so a layout built in the scene stays intact.
+     * Selecting `Robot` or a `Container` outlines everything in it.
+     * `Robot` can hold several objects directly. They are fixed together unless a hinge or piston moves them.
+     * Engines and sensors go only on objects inside the robot. Otherwise their tiles are greyed out with a hint.
+     * Deleting `Robot` deletes everything in it (undo restores it). Training starts the robot at the spawn point, wherever it was built.
    * **Precision Rigging Extensions** (not drawn in the design files): Triangle surface/edge/vertex snapping, Planar/Radial **Mirror Symmetry** (`Wing_L` $\leftrightarrow$ `Wing_R`), and toggleable CoM / Thrust Line-of-Action / Aero Lift HUD overlays.
+   * **Component Focus Mode** (planned for later, not started, not drawn in the design files): open one component in its own viewport, like UE4's separate asset editors, so engines, sensors and other attachments can be placed more reliably.
+     * The focused viewport shows only that component and what is attached to it, without the terrain or the rest of the scene.
+     * Edits apply to the same component in the scene; it is not a copy.
+     * To decide: how it opens and closes (double-click, right-click `Focus`, or a tab beside `3D Viewport`), whether it covers every component or only robot parts, and whether child parts are shown. The rule that engines and sensors go only on objects inside the robot still applies. `F` already means "move the camera to the selection", so this needs another shortcut or name.
 4. **NN Blueprint tab (`#view-blueprint`) & Node Code Editor (`#code-modal`):** `+ Add Node`, `Auto-Layout`, `Validate Graph`, `Compile to PyTorch`, a shape-error chip, zoom controls (`- / 100% / + / Fit`), `24px`/`120px` dual grid, trainable/frozen Group Boxes (`Navigation Core [TRAINABLE]`, `Wing Stabilizer [FROZEN]`), category-colored nodes, red shape-mismatch wires, and a one-way Python editor with inline error-line highlighting.
+   * **Built so far:** everything except group boxes, custom code nodes and `Compile to PyTorch` (greyed out).
+   * **Adding nodes:** `+ Add Node` or a right-click on the canvas opens a searchable list. Enter adds the highlighted node, and the new node is selected.
+   * **Wires** are dragged from pin to pin, in either direction. A wire that is not allowed turns red and a tooltip says why. Dropping a wire on empty space opens the list and connects the picked node.
+   * **Everything at once:** the dot at the right end of the `State & Sensors` header is one output with every chosen signal. Signals chosen later join its wires by themselves. Connecting it replaces single signal wires into the same input.
+   * Clicking `Engine Outputs` lists the engines with a checkbox each. An unticked engine leaves the node and gets a fixed value instead (`Fixed Power` or `Stays At`). Mirrored engines are chosen separately.
+   * Node settings such as `Outputs` are number fields, not sliders.
+   * **Problems:** the node gets a red border and a `!` mark, wires into it turn red, and the Inspector explains it. The bar shows how many there are. Clicking that count or `Validate Graph` goes to the first one.
+   * **Auto-Layout** lines the nodes up in columns along the wires; nodes without wires go in a row below.
+   * Every change is one undo step.
+   * The Hierarchy and Inspector stay visible in both tabs; the Content Browser is only under the 3D Viewport.
+   * Delete and the Inspector follow whatever was clicked last, a node or something in the scene, and only that is highlighted. Leaving the tab ends the node selection.
+   * Clicking `State & Sensors` lists everything the robot offers in the Inspector, grouped by source, with a checkbox each.
+   * Right-drag pans, scroll zooms (50–180%), left-drag on empty space selects several nodes. Dragged nodes snap in 16 px steps; hold Alt to move freely.
+   * Text looks slightly soft above 100% until Dear ImGui is updated to 1.92.
 5. **Preview Mode (`#screen-preview`):** Real-time 1-fork `500 Hz` MuJoCo physics (`Pause` / `Reset`), clickable `Blueprint Preview` strip, and live `ImPlot` telemetry + `2D Polar Radar Scope` in the Inspector.
 6. **Train Mode (`#screen-train`):** Amber lock banner (`Scene Editing Locked During Training · N Forks (N-1 Headless + 1 Live Watch) | 500 Hz` with `Pause`, `Stop`, `Live Watch: ON/OFF`), left `Reward & RL Settings` (PPO hyperparameters, Reward Tuner, `Open Reward Script` → `#reward-modal`), center viewport (`Headless Mode Active` cover when Live Watch is off) + `Trajectory Scrubber` (`Best Episode` / `Worst Crash`, `Step- / Play / Step+ / Loop`), and right `Telemetry` (`Mean Reward & Episode Length`, `Action Distribution & Losses`, `2D Polar Radar Scope`).
 7. **Import 3D Model dialog (`#import-modal`):** Asset name, target folder `Content/Imported`, and collision proxy (`Auto Bounding Box`, `Cylinder`, `Capsule`).
@@ -150,12 +216,14 @@ All Studio views assemble exclusively from these tested building blocks:
 These are not decided. Keep the plan as written until they are.
 * **Brain export** (`policy.py`, `weights.pt`, `policy.onnx`, `io_manifest.json`) is in `ARCHITECTURE.md` and `CONTEXT.md`, but the export dialog has no control for it.
 * **Settings:** the plan and the app have a `Details | Settings` switch in the right dock. The design has only `Edit > Project Settings...` (which opens the Environment card) and the Train Mode panel, and no controls for instance count, Physics/Brain Hz or SAC.
-* **Import dialog:** the app asks how to add the model (robot, part or scenery) and its units, and fits collision boxes automatically. The design asks for a name and a collision shape instead, and also lists `.gltf`, which the app does not load yet.
+* **Import dialog:** when a model is added to the scene, the app asks for the model's units and whether to keep its pieces separate, and fits collision boxes automatically. The design asks for a name and a collision shape instead. The app imports `.glb`, `.gltf`, `.obj` and `.stl`. The viewport shows the base colors and textures a model comes with; there are no controls to edit them. A missing texture or `.mtl` file is a warning in the dialog, not an error. `.stl` files store no units, so the dialog starts at millimetres and asks the user to check the size. They come in without colors, with +Z up; each solid of a text `.stl` is a separate piece, and a binary `.stl` is always one piece.
 * **MuJoCo version:** the design shows `libmujoco 4.2`; the plan says `3.2.x / 3.3.x+`.
 * **Terrain size:** the design shows a `256×256` heightfield; new projects use `128×128`.
 
 ### B. Physical Feature Pin Catalog (Left Side of Blueprint)
-Dragging a robot part, sensor, or trigger onto the Blueprint canvas exposes body-frame physical pins:
+The Blueprint shows only the robot's data (parts, engines, sensors) plus goal direction and distance measured from the robot. Users choose which features go into training. Deleting the robot removes its inputs and outputs but keeps the network layers.
+
+Dragging a part or sensor onto the Blueprint canvas exposes body-frame physical pins:
 * **Kinematics & IMU:** `Local Linear Vel [3]`, `Angular Vel (Gyro) [3]`, `Local Accel (IMU) [3]`, `Gravity Dir (Local) [3]`, `Altitude [2]`.
 * **Aerodynamics:** `Local Airflow [3]`, `Angle of Attack (α) [1]`, `Sideslip (β) [1]`, `Dynamic Pressure (q) [1]`.
 * **Joints, Actuators & Contacts:** `Joint Pos [1]`, `Joint Vel [1]`, `Actuator Current Force [1]`, `In Contact [1]`, `Contact Normal Force [1]`.

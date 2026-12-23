@@ -1,5 +1,7 @@
 #include "studio/ui/components.h"
 
+#include "studio/ui/icons.h"
+
 #include <imgui_internal.h>
 
 #include <algorithm>
@@ -57,7 +59,7 @@ ResolvedButtonPalette ResolveButtonPalette(
                 p.fill_bottom = flat;
                 p.border = interactive_hover ? tokens::Accent : tokens::AccentBorder;
             }
-            p.text = ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
+            p.text = tokens::TextOnColor;
             p.enable_text_shadow = !disabled;
             break;
 
@@ -532,7 +534,7 @@ bool Button(const char* label, const ButtonProps& props) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     }
     if (props.tooltip && props.tooltip[0] != '\0' && hovered) {
-        ImGui::SetTooltip("%s", props.tooltip);
+        Tooltip(props.tooltip);
     }
 
     const bool bevel_on = GetChromeConfig().ue4_bevel_enabled;
@@ -600,7 +602,7 @@ bool ToolButton(const char* id, const char* short_glyph, bool active, const char
         const ImVec2 p_min = ImGui::GetItemRectMin();
         const ImVec2 p_max = ImGui::GetItemRectMax();
         const ImVec2 g_sz = MeasureText(TextVariant::Control, short_glyph);
-        const ImVec4 g_col = active ? ImVec4(1.0f, 1.0f, 1.0f, 1.0f) : tokens::TextSecondary;
+        const ImVec4 g_col = active ? tokens::TextOnColor : tokens::TextSecondary;
         DrawTextShadowed(
             ImGui::GetWindowDrawList(),
             TextVariant::Control,
@@ -812,6 +814,46 @@ bool FilterPills(const char* id, std::span<const std::string_view> labels, int* 
     ImGui::SetCursorScreenPos(start_pos);
     ImGui::Dummy(ImVec2(total_w, outer_h));
     ImGui::PopID();
+    return changed;
+}
+
+bool DockTabs(const char* id, std::span<const std::string_view> labels, int* active_index) {
+    constexpr float kTabH = 25.0f, kPadX = 12.0f;
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float w = ImGui::GetContentRegionAvail().x, bottom = at.y + tokens::DockTabBarHeight;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(at, ImVec2(at.x + w, bottom), ToImU32(tokens::BgVoid));
+    dl->AddLine(ImVec2(at.x, bottom - 1), ImVec2(at.x + w, bottom - 1), ToImU32(tokens::Border));
+    bool changed = false;
+    float x = at.x + 6;
+    ImGui::PushID(id);
+    for (size_t i = 0; i < labels.size(); ++i) {
+        const ImVec2 sz = MeasureText(TextVariant::Control, labels[i]);
+        const ImVec2 a(x, bottom - kTabH), b(std::floor(x + sz.x + kPadX * 2), bottom);
+        ImGui::SetCursorScreenPos(a);
+        ImGui::PushID(static_cast<int>(i));
+        const bool clicked = ImGui::InvisibleButton("##tab", ImVec2(b.x - a.x, kTabH));
+        const bool hovered = ImGui::IsItemHovered(), active = *active_index == static_cast<int>(i);
+        ImGui::PopID();
+        if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        if (active) {
+            dl->AddRectFilled(a, b, ToImU32(tokens::BgPanel), 3.0f, ImDrawFlags_RoundCornersTop);
+            dl->AddRect(a, ImVec2(b.x, b.y + 1), ToImU32(tokens::Border), 3.0f, ImDrawFlags_RoundCornersTop);
+            dl->AddRectFilled(ImVec2(a.x + 1, a.y), ImVec2(b.x - 1, a.y + 2), ToImU32(tokens::Accent));
+        } else if (hovered) {
+            dl->AddRectFilled(a, b, ToImU32(tokens::BgHover), 3.0f, ImDrawFlags_RoundCornersTop);
+        }
+        DrawTextShadowed(dl, TextVariant::Control, ImVec2(a.x + kPadX, std::floor(a.y + (kTabH - sz.y) * 0.5f)),
+                         active || hovered ? tokens::TextPrimary : tokens::TextSecondary, labels[i], false);
+        if (clicked && !active) {
+            *active_index = static_cast<int>(i);
+            changed = true;
+        }
+        x = b.x + 2;
+    }
+    ImGui::PopID();
+    ImGui::SetCursorScreenPos(at);
+    ImGui::Dummy(ImVec2(w, tokens::DockTabBarHeight));
     return changed;
 }
 
@@ -1350,6 +1392,34 @@ bool PropertySliderInt(
     return changed;
 }
 
+// While a field is being typed in it keeps its text, so a limit never fights with the typing.
+template <typename T>
+static bool PropertyNumber(const char* id, std::string_view label, T* value, T v_min, T v_max, ImGuiDataType type, const char* fmt, float input_width) {
+    ImGui::PushID(id);
+    const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
+    Text(TextVariant::Label, TextTone::Secondary, label);
+    ImGui::SameLine(std::max(80.0f, right - input_width));
+    ImFont* mono = ResolveFont(TextVariant::MonoValue);
+    if (mono) ImGui::PushFont(mono);
+    ImGui::SetNextItemWidth(input_width);
+    T typed = *value;
+    const bool edited = ImGui::InputScalar("##number", type, &typed, nullptr, nullptr, fmt, ImGuiInputTextFlags_AutoSelectAll);
+    if (mono) ImGui::PopFont();
+    ImGui::PopID();
+    typed = std::clamp(typed, v_min, v_max);
+    if (!edited || typed == *value || !std::isfinite(static_cast<double>(typed))) return false;
+    *value = typed;
+    return true;
+}
+
+bool PropertyInt(const char* id, std::string_view label, int* value, int v_min, int v_max, float input_width) {
+    return PropertyNumber(id, label, value, v_min, v_max, ImGuiDataType_S32, "%d", input_width);
+}
+
+bool PropertyFloat(const char* id, std::string_view label, float* value, float v_min, float v_max, const char* value_fmt, float input_width) {
+    return PropertyNumber(id, label, value, v_min, v_max, ImGuiDataType_Float, value_fmt, input_width);
+}
+
 bool PropertyInputText(
     const char* id,
     std::string_view label,
@@ -1445,12 +1515,148 @@ bool PropertyString(const char* id, std::string_view label, std::string* value, 
 
 bool PropertyToggle(const char* id, std::string_view label, bool* value) {
     ImGui::PushID(id);
-    const float avail_w = ImGui::GetContentRegionAvail().x;
+    const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
     Text(TextVariant::Label, TextTone::Secondary, label);
-    ImGui::SameLine(std::max(80.0f, avail_w - ImGui::GetFrameHeight()));
+    ImGui::SameLine(std::max(80.0f, right - ImGui::GetFrameHeight()));
     const bool changed = ImGui::Checkbox("##tg", value);
     ImGui::PopID();
     return changed;
+}
+
+bool TextField(const char* id, const char* placeholder, char* buffer, size_t buffer_size, float width) {
+    ImFont* mono = ResolveFont(TextVariant::MonoValue);
+    if (mono) ImGui::PushFont(mono);
+    if (width != 0.0f) ImGui::SetNextItemWidth(width);
+    const bool changed = ImGui::InputTextWithHint(id, placeholder ? placeholder : "", buffer, buffer_size);
+    if (mono) ImGui::PopFont();
+    return changed;
+}
+
+void Gap(float height) { ImGui::Dummy(ImVec2(0.0f, height)); }
+
+float BarArea::CenterY(float item_height) const noexcept { return std::floor(min.y + (height - item_height) * 0.5f); }
+
+BarArea DrawBar(float height, const ImVec4& fill) {
+    const BarArea bar{ImGui::GetCursorScreenPos(), ImGui::GetContentRegionAvail().x, height};
+    const ImVec2 max(bar.Right(), bar.min.y + height);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(bar.min, max, ToImU32(fill));
+    dl->AddLine(ImVec2(bar.min.x, max.y - 1), ImVec2(max.x, max.y - 1), ToImU32(tokens::Border));
+    return bar;
+}
+
+bool MenuItem(const char* label, const MenuItemProps& props) {
+    return ImGui::MenuItem(label, props.shortcut, props.selected, !props.disabled);
+}
+
+void MenuPopup(const char* id, const std::function<void()>& items) {
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tokens::SpaceSm, tokens::SpaceSm));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(tokens::SpaceMd, tokens::SpaceSm));
+    if (ImGui::BeginPopup(id)) {
+        items();
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar(2);
+}
+
+void Tooltip(const char* text) { ImGui::SetTooltip("%s", text); }
+
+int SearchMenu(const char* placeholder, std::span<const SearchMenuItem> items, SearchMenuState* state) {
+    constexpr float kWidth = 340.0f, kMaxHeight = 330.0f, kRowH = 23.0f, kGroupH = 24.0f, kHintX = 112.0f;
+    if (ImGui::IsWindowAppearing()) {
+        *state = {};
+        ImGui::SetKeyboardFocusHere();
+    }
+    if (SearchInput("##search", placeholder, state->text, sizeof(state->text), kWidth)) state->highlighted = 0;
+
+    const auto contains = [&](std::string_view text) {
+        const std::string_view want = state->text;
+        return std::search(text.begin(), text.end(), want.begin(), want.end(), [](unsigned char a, unsigned char b) {
+                   return std::tolower(a) == std::tolower(b);
+               }) != text.end() || want.empty();
+    };
+    std::vector<int> shown;
+    for (int i = 0; i < static_cast<int>(items.size()); ++i) {
+        const auto& item = items[static_cast<size_t>(i)];
+        if (contains(item.label) || contains(item.group) || contains(item.hint)) shown.push_back(i);
+    }
+    // A match in the name comes before one in the description when Enter is pressed.
+    if (state->text[0] && state->highlighted == 0) {
+        for (size_t i = 0; i < shown.size(); ++i) {
+            if (contains(items[static_cast<size_t>(shown[i])].label)) {
+                state->highlighted = static_cast<int>(i);
+                break;
+            }
+        }
+    }
+    const int count = static_cast<int>(shown.size());
+    int step = 0;
+    if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) step = 1;
+    if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) step = -1;
+    state->highlighted = std::clamp(state->highlighted + step, 0, std::max(0, count - 1));
+    int picked = -1;
+    if (count > 0 && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))) {
+        picked = shown[static_cast<size_t>(state->highlighted)];
+    }
+
+    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+    ImGui::BeginChild("##items", ImVec2(kWidth, kMaxHeight));
+    if (count == 0) Text(TextVariant::Label, TextTone::Secondary, "Nothing found");
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    std::string_view group;
+    for (int i = 0; i < count; ++i) {
+        const int index = shown[static_cast<size_t>(i)];
+        const auto& item = items[static_cast<size_t>(index)];
+        if (item.group != group) {
+            group = item.group;
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const ImVec2 sz = MeasureText(TextVariant::CardTitle, group);
+            DrawTextShadowed(dl, TextVariant::CardTitle, ImVec2(at.x + tokens::SpaceSm, std::floor(at.y + (kGroupH - sz.y) * 0.5f)),
+                             tokens::TextDisabled, group, false);
+            ImGui::Dummy(ImVec2(1, kGroupH));
+        }
+        ImGui::PushID(index);
+        const ImVec2 a = ImGui::GetCursorScreenPos();
+        const float w = ImGui::GetContentRegionAvail().x;
+        if (ImGui::InvisibleButton("##item", ImVec2(w, kRowH))) picked = index;
+        const ImVec2 moved = ImGui::GetIO().MouseDelta;
+        if (ImGui::IsItemHovered() && (moved.x != 0 || moved.y != 0)) state->highlighted = i;
+        if (i == state->highlighted) {
+            dl->AddRectFilled(a, ImVec2(a.x + w, a.y + kRowH), ToImU32(tokens::BgHover), tokens::RadiusSm);
+            if (step != 0) ImGui::SetScrollHereY(0.5f);
+        }
+        const auto draw = [&](TextVariant variant, float x, const ImVec4& color, std::string_view text) {
+            const ImVec2 sz = MeasureText(variant, text);
+            DrawTextShadowed(dl, variant, ImVec2(a.x + x, std::floor(a.y + (kRowH - sz.y) * 0.5f)), color, text, false);
+        };
+        draw(TextVariant::Body, tokens::SpaceSm, tokens::TextPrimary, item.label);
+        draw(TextVariant::Label, kHintX, tokens::TextSecondary, item.hint);
+        ImGui::PopID();
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    ImGui::PopItemFlag();
+    if (picked >= 0 || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ImGui::CloseCurrentPopup();
+    return picked;
+}
+
+void ContextMenu(const char* id, const std::function<void()>& items) {
+    ImGui::OpenPopupOnItemClick(id, ImGuiPopupFlags_MouseButtonRight);
+    MenuPopup(id, items);
+}
+
+void MenuBarMenu(const char* label, const std::function<void()>& items, bool can_switch) {
+    const std::string popup = std::string("##menu_") + label;
+    const bool clicked = Button(label, {.variant = ButtonVariant::Ghost, .size = ButtonSize::Sm});
+    const ImVec2 below(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + 2);
+    const bool any_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+    if (clicked || (can_switch && any_open && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup) &&
+                    !ImGui::IsPopupOpen(popup.c_str()))) {
+        ImGui::OpenPopup(popup.c_str());
+    }
+    ImGui::SetNextWindowPos(below);
+    MenuPopup(popup.c_str(), items);
 }
 
 bool SearchInput(
@@ -1459,14 +1665,7 @@ bool SearchInput(
     char* buffer,
     size_t buffer_size,
     float width) {
-    ImFont* mono = ResolveFont(TextVariant::MonoValue);
-    if (mono) ImGui::PushFont(mono);
-    if (width != 0.0f) {
-        ImGui::SetNextItemWidth(width);
-    }
-    const bool changed = ImGui::InputTextWithHint(id, placeholder ? placeholder : "", buffer, buffer_size);
-    if (mono) ImGui::PopFont();
-    return changed;
+    return TextField(id, placeholder, buffer, buffer_size, width);
 }
 
 // ============================================================================
@@ -1619,116 +1818,30 @@ std::string FitText(TextVariant variant, std::string_view text, float max_w) {
 
 }  // namespace
 
-void DrawAssetIcon(ImDrawList* dl, AssetIcon icon, ImVec2 center, float size, const ImVec4& color) {
-    // Coordinates below are in the 24 x 24 box of the SVG icons.
-    const float k = size / 24.0f;
-    const float w = 1.6f * k;
-    const ImU32 c = ToImU32(color);
-    const auto at = [&](float x, float y) { return ImVec2(center.x + (x - 12) * k, center.y + (y - 12) * k); };
-    const auto line = [&](std::initializer_list<ImVec2> pts, bool closed = false) {
-        for (const ImVec2& p : pts) dl->PathLineTo(at(p.x, p.y));
-        dl->PathStroke(c, closed ? ImDrawFlags_Closed : ImDrawFlags_None, w);
-    };
-    const auto rect = [&](float x, float y, float rw, float rh, float r = 0) {
-        dl->AddRect(at(x, y), at(x + rw, y + rh), c, r * k, 0, w);
-    };
-    const auto ring = [&](float x, float y, float r) { dl->AddCircle(at(x, y), r * k, c, 0, w); };
-    const auto dot = [&](float x, float y, float r, ImU32 col) { dl->AddCircleFilled(at(x, y), r * k, col); };
-    const auto oval = [&](float x, float y, float rx, float ry) { dl->AddEllipse(at(x, y), ImVec2(rx * k, ry * k), c, 0, 0, w); };
-
+std::string_view AssetIconName(AssetIcon icon) noexcept {
     switch (icon) {
-        case AssetIcon::Folder:
-            for (const ImVec2 p : {ImVec2(2, 5), ImVec2(9.5f, 5), ImVec2(12, 7.5f), ImVec2(22, 7.5f), ImVec2(22, 19.5f), ImVec2(2, 19.5f)}) {
-                dl->PathLineTo(at(p.x, p.y));
-            }
-            dl->PathFillConcave(ToImU32(tokens::BgElevated));
-            line({{2, 5}, {9.5f, 5}, {12, 7.5f}, {22, 7.5f}, {22, 19.5f}, {2, 19.5f}}, true);
-            break;
-        case AssetIcon::Mesh:
-            line({{12, 3}, {21, 8}, {21, 16}, {12, 21}, {3, 16}, {3, 8}}, true);
-            break;
-        case AssetIcon::Thruster:
-            rect(4, 8, 11, 8, 1.5f);
-            line({{15, 9}, {19, 7}, {19, 17}, {15, 15}});
-            line({{4, 12}, {1, 12}});
-            break;
-        case AssetIcon::Hinge:
-            ring(12, 12, 3);
-            line({{3, 12}, {9, 12}});
-            line({{15, 12}, {21, 12}});
-            line({{12, 3}, {12, 9}});
-            break;
-        case AssetIcon::Piston:
-            rect(3, 9, 10, 6);
-            line({{13, 12}, {21, 12}});
-            line({{21, 8}, {21, 16}});
-            break;
-        case AssetIcon::RayFan:
-            dot(5, 12, 2, c);
-            line({{7, 12}, {20, 5}});
-            line({{7, 12}, {21, 9.5f}});
-            line({{7, 12}, {21, 14.5f}});
-            line({{7, 12}, {20, 19}});
-            break;
-        case AssetIcon::Sonar:
-            dot(6, 12, 2, c);
-            for (const float r : {6.5f, 11.5f}) {
-                dl->PathArcTo(at(6, 12), r * k, -0.7f, 0.7f);
-                dl->PathStroke(c, ImDrawFlags_None, w);
-            }
-            break;
-        case AssetIcon::Radar:
-            ring(12, 12, 8);
-            line({{12, 12}, {18, 8}});
-            dot(16, 9, 1.4f, ToImU32(tokens::Danger));
-            break;
-        case AssetIcon::Altimeter:
-            line({{12, 4}, {12, 18}});
-            line({{8, 14}, {12, 18}, {16, 14}});
-            line({{4, 20}, {20, 20}});
-            break;
-        case AssetIcon::Volume:
-            for (const float v : {4.0f, 10.0f, 16.0f}) {
-                line({{v, 4}, {v + 4, 4}});
-                line({{v, 20}, {v + 4, 20}});
-                line({{4, v}, {4, v + 4}});
-                line({{20, v}, {20, v + 4}});
-            }
-            break;
-        case AssetIcon::Terrain:
-            line({{2, 18}, {8, 9}, {13, 15}, {17, 10}, {22, 18}}, true);
-            break;
-        case AssetIcon::Cylinder:
-            oval(12, 6, 6, 2.5f);
-            line({{6, 6}, {6, 18}});
-            line({{18, 6}, {18, 18}});
-            dl->PathEllipticalArcTo(at(12, 18), ImVec2(6 * k, 2.5f * k), 0, 0, IM_PI);
-            dl->PathStroke(c, ImDrawFlags_None, w);
-            break;
-        case AssetIcon::Sphere:
-            ring(12, 12, 8);
-            oval(12, 12, 8, 3);
-            break;
-        case AssetIcon::Box:
-            line({{12, 3}, {20, 7.5f}, {20, 16.5f}, {12, 21}, {4, 16.5f}, {4, 7.5f}}, true);
-            line({{4, 7.5f}, {12, 12}, {20, 7.5f}});
-            line({{12, 12}, {12, 21}});
-            break;
-        case AssetIcon::Blueprint:
-            rect(2, 5, 7, 6, 1);
-            rect(15, 13, 7, 6, 1);
-            line({{9, 8}, {12, 8}, {12, 16}, {15, 16}});
-            break;
-        case AssetIcon::Container:
-            rect(3, 3, 18, 18, 2);
-            rect(7, 7, 4, 4);
-            rect(13, 13, 4, 4);
-            break;
-        case AssetIcon::Checkpoint:
-            line({{12, 3}, {20, 7.5f}, {20, 16.5f}, {12, 21}, {4, 16.5f}, {4, 7.5f}}, true);
-            line({{9, 12}, {11, 14}, {15, 10}});
-            break;
+        case AssetIcon::Folder:     return "folder";
+        case AssetIcon::Mesh:       return "hexagon-3d";
+        case AssetIcon::Thruster:   return "rocket";
+        case AssetIcon::Hinge:      return "angle";
+        case AssetIcon::Piston:     return "arrow-bar-both";
+        case AssetIcon::RayFan:     return "topology-star-3";
+        case AssetIcon::Sonar:      return "volume";
+        case AssetIcon::Radar:      return "radar";
+        case AssetIcon::Altimeter:  return "arrow-bar-to-down";
+        case AssetIcon::Spawn:      return "map-pin";
+        case AssetIcon::Goal:       return "target";
+        case AssetIcon::Kill:       return "skull";
+        case AssetIcon::Terrain:    return "mountain";
+        case AssetIcon::Cylinder:   return "cylinder";
+        case AssetIcon::Sphere:     return "sphere";
+        case AssetIcon::Box:        return "cube";
+        case AssetIcon::Blueprint:  return "schema";
+        case AssetIcon::Checkpoint: return "bookmark-check";
+        case AssetIcon::Container:  return "box-multiple";
+        case AssetIcon::Robot:      return "robot";
     }
+    return "cube";
 }
 
 bool AssetTile(
@@ -1738,18 +1851,19 @@ bool AssetTile(
     std::string_view name,
     std::string_view type,
     bool selected,
-    ImVec2 size) {
+    ImVec2 size,
+    bool dimmed) {
     const bool clicked = ImGui::InvisibleButton(id, ImVec2(std::max(60.0f, size.x), std::max(70.0f, size.y)));
     const bool hovered = ImGui::IsItemHovered();
-    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    if (hovered) ImGui::SetMouseCursor(dimmed ? ImGuiMouseCursor_NotAllowed : ImGuiMouseCursor_Hand);
 
     const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float thumb_y = a.y + tokens::AssetThumbHeight;
     dl->AddRectFilled(a, b, ToImU32(hovered ? tokens::BgElevated : tokens::BgPanel), tokens::RadiusSm);
     dl->AddRectFilled(a, ImVec2(b.x, thumb_y), ToImU32(tokens::BgInset), tokens::RadiusSm, ImDrawFlags_RoundCornersTop);
-    dl->AddRectFilled(ImVec2(a.x, thumb_y), ImVec2(b.x, thumb_y + 3), ToImU32(color));
-    DrawAssetIcon(dl, icon, ImVec2((a.x + b.x) * 0.5f, (a.y + thumb_y) * 0.5f), 26.0f, color);
+    dl->AddRectFilled(ImVec2(a.x, thumb_y), ImVec2(b.x, thumb_y + 3), ToImU32(dimmed ? tokens::Border : color));
+    DrawIcon(dl, AssetIconName(icon), ImVec2((a.x + b.x) * 0.5f, (a.y + thumb_y) * 0.5f), kIconSize, dimmed ? tokens::TextDisabled : color);
     if (selected) {
         dl->AddRect(ImVec2(a.x - 1, a.y - 1), ImVec2(b.x + 1, b.y + 1), ToImU32(tokens::Accent, 0.45f), tokens::RadiusSm);
     }
@@ -1757,10 +1871,10 @@ bool AssetTile(
 
     const float text_w = b.x - a.x - 12;
     const float name_y = thumb_y + 7;
-    DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(a.x + 6, name_y), tokens::TextPrimary,
+    DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(a.x + 6, name_y), dimmed ? tokens::TextDisabled : tokens::TextPrimary,
                      FitText(TextVariant::MonoChip, name, text_w), false);
     DrawTextShadowed(dl, TextVariant::Label, ImVec2(a.x + 6, name_y + MeasureText(TextVariant::MonoChip, "A").y + 2),
-                     tokens::TextSecondary, FitText(TextVariant::Label, type, text_w), false);
+                     dimmed ? tokens::TextDisabled : tokens::TextSecondary, FitText(TextVariant::Label, type, text_w), false);
     return clicked;
 }
 
@@ -1896,10 +2010,59 @@ void BlueprintPinDot(const ImVec4& pin_color, bool is_error) {
     dl->AddCircle(center, d * 0.5f, ToImU32(tokens::BgVoid), 16, 1.5f);
 }
 
+void BlueprintNode(const BlueprintNodeProps& props,
+                   const std::function<void(size_t row, bool input, ImVec2 min, ImVec2 max)>& on_pin) {
+    constexpr float kHeaderH = tokens::NodeHeaderHeight, kRowH = 19.0f, kPad = 9.0f, kDotSpace = 15.0f, kMinW = 110.0f;
+    const NodeCategoryColors colors = GetNodeCategoryColors(props.category);
+    const ImVec2 title = MeasureText(TextVariant::Control, props.title), size = MeasureText(TextVariant::MonoChip, props.size);
+    const float header_dot = props.header_output ? kDotSpace : 0;
+    float w = std::max(kMinW, title.x + size.x + kPad * 2 + 14 + header_dot);
+    for (const auto& row : props.rows) w = std::max(w, MeasureText(TextVariant::MonoChip, row.text).x + (kPad + kDotSpace) * 2);
+    w = std::ceil(w);
+    const float h = kHeaderH + 10 + kRowH * static_cast<float>(props.rows.size());
+
+    const ImVec2 at = ImGui::GetCursorScreenPos(), end(at.x + w, at.y + h);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (props.frame) dl->AddRectFilled(at, end, ToImU32(tokens::BgPanel), tokens::RadiusMd);
+    dl->AddRectFilled(at, ImVec2(end.x, at.y + kHeaderH), ToImU32(colors.header), tokens::RadiusSm, ImDrawFlags_RoundCornersTop);
+    if (props.frame) dl->AddRect(at, end, ToImU32(props.problem ? tokens::Danger : tokens::Border), tokens::RadiusMd);
+    DrawTextShadowed(dl, TextVariant::Control, ImVec2(at.x + kPad, std::floor(at.y + (kHeaderH - title.y) * 0.5f)),
+                     tokens::TextOnColor, props.title, false);
+    DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(end.x - kPad - header_dot - size.x, std::floor(at.y + (kHeaderH - size.y) * 0.5f)),
+                     tokens::TextOnColor, props.size, false);
+
+    const auto pin = [&](size_t row, bool input, float cx, float top, float height, bool problem) {
+        const float mid = top + height * 0.5f;
+        ImGui::SetCursorScreenPos(ImVec2(cx - tokens::PinDotDiameter * 0.5f, mid - tokens::PinDotDiameter * 0.5f));
+        BlueprintPinDot(colors.pin, problem);
+        if (on_pin) on_pin(row, input, ImVec2(cx - kRowH * 0.5f, top), ImVec2(cx + kRowH * 0.5f, top + height));
+    };
+    if (props.header_output) pin(kNodeHeaderRow, false, end.x - kPad - 3, at.y, kHeaderH, false);
+    for (size_t i = 0; i < props.rows.size(); ++i) {
+        const auto& row = props.rows[i];
+        const float y = at.y + kHeaderH + 5 + kRowH * static_cast<float>(i), mid = y + kRowH * 0.5f;
+        const ImVec2 text = MeasureText(TextVariant::MonoChip, row.text);
+        const float x = row.output && !row.input ? end.x - kPad - kDotSpace - text.x : at.x + kPad + (row.input ? kDotSpace : 0);
+        DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(std::floor(x), std::floor(mid - text.y * 0.5f)),
+                         row.problem ? tokens::BannerErrorText : tokens::TextPrimary, row.text, false);
+        if (row.input) pin(i, true, at.x + kPad + 3, y, kRowH, row.problem);
+        if (row.output) pin(i, false, end.x - kPad - 3, y, kRowH, row.problem);
+    }
+    if (props.problem) {
+        const ImVec2 mark = MeasureText(TextVariant::MonoChip, "!");
+        dl->AddCircleFilled(ImVec2(end.x, at.y), 7.5f, ToImU32(tokens::Danger), 20);
+        DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(end.x - mark.x * 0.5f, at.y - mark.y * 0.5f), tokens::TextOnColor, "!", false);
+    }
+    ImGui::SetCursorScreenPos(at);
+    ImGui::Dummy(ImVec2(w, h));
+}
+
 void ValidationBanner(bool is_valid, std::string_view message) {
     const float w = std::max(100.0f, ImGui::GetContentRegionAvail().x);
-    const ImVec2 txt_sz = MeasureText(TextVariant::MonoValue, message);
-    const float h = txt_sz.y + 14.0f;
+    ImFont* font = ResolveFont(TextVariant::MonoValue);
+    if (font) ImGui::PushFont(font);
+    const float wrap = w - 20.0f;
+    const float h = ImGui::CalcTextSize(message.data(), message.data() + message.size(), false, wrap).y + 14.0f;
 
     const ImVec2 p_min = ImGui::GetCursorScreenPos();
     const ImVec2 p_max(p_min.x + w, p_min.y + h);
@@ -1912,13 +2075,9 @@ void ValidationBanner(bool is_valid, std::string_view message) {
 
     dl->AddRectFilled(p_min, p_max, ToImU32(fill), tokens::RadiusSm);
     dl->AddRect(p_min, p_max, ToImU32(border), tokens::RadiusSm);
-    DrawTextShadowed(
-        dl,
-        TextVariant::MonoValue,
-        ImVec2(p_min.x + 10.0f, std::floor(p_min.y + 7.0f)),
-        text_col,
-        message,
-        false);
+    dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(p_min.x + 10.0f, std::floor(p_min.y + 7.0f)), ToImU32(text_col),
+                message.data(), message.data() + message.size(), wrap);
+    if (font) ImGui::PopFont();
 }
 
 void TrainLockBanner(std::string_view message, const std::function<void()>& right_actions) {

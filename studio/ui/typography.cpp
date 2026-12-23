@@ -1,5 +1,6 @@
 #include "studio/ui/typography.h"
 
+#include "studio/ui/icons.h"
 #include "studio/ui/theme.h"
 
 #include <algorithm>
@@ -130,6 +131,7 @@ const FontSet& ConfigureTypography(float pixel_density) {
 
     io.FontDefault = g_fonts.sans_regular_12;
     io.FontGlobalScale = 1.0f / density;
+    AddIconsToAtlas(density);
     return g_fonts;
 }
 

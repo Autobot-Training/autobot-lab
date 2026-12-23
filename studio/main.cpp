@@ -241,7 +241,11 @@ int main(int argc, char* argv[]) {
         auto& state = workspace->State();
         if (capture_view == "preview") state.mode = StudioMode::Preview;
         if (capture_view == "train") state.mode = StudioMode::Train;
-        if (capture_view == "blueprint") state.view = WorkspaceView::Blueprint;
+        if (capture_view == "blueprint") {
+            state.view = WorkspaceView::Blueprint;
+            state.graph_focus = !state.project.blueprint.nodes.empty();
+            if (state.graph_focus) state.graph_nodes = {state.project.blueprint.nodes.front().id};
+        }
         if (capture_view == "edit" && !state.project.parts.empty()) state.selected = state.project.parts.back().id;
         if (const auto models = autobot::studio::ListModels(state.project.project_dir); capture_view == "model" && !models.empty()) {
             state.pending_model = models.front();

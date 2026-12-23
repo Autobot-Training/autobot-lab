@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/scene_ops.h"
 #include "studio/editor.h"
 
 #include <cstdint>
@@ -11,14 +12,19 @@
 namespace autobot::studio {
 
 struct AssetDrop {
-    int kind = 0;           // index into the built-in asset list, or -1 for a project .glb
+    int kind = 0;           // index into the built-in asset list, or -1 for a project model
     char glb[512] = {};     // path relative to the project, when kind == -1
 };
 inline constexpr const char* kAssetPayload = "AUTOBOT_ASSET";
 
-// Creates the dropped or double-clicked asset at `ground_pos` and selects it. It goes under the
-// selected part or container when that can hold it.
-void PlaceAsset(Editor& ed, const AssetDrop& asset, const core::Vec3& ground_pos);
+// Adds an asset under what is selected in the hierarchy. For a double-click.
+void AddAsset(Editor& ed, const AssetDrop& asset);
+// Adds an asset dropped at a point in the 3D view. It joins the robot or a container when that is what
+// is selected, else it goes to the environment.
+void DropAssetInView(Editor& ed, const AssetDrop& asset, const core::Vec3& ground_pos);
+// Adds an asset at an exact place. Models first ask for their units. The place must be able to hold it.
+void PlaceAsset(Editor& ed, const AssetDrop& asset, const AssetPlace& place);
+core::EntityKind AssetKind(const AssetDrop& asset);
 
 struct ContentFolder {
     std::string path;  // "Content/Sensors"
@@ -83,7 +89,7 @@ public:
     // True while a tile here is what the user last clicked, so Delete must not reach the scene.
     bool HasKeyFocus() const noexcept { return key_focus_; }
 
-    bool recursive = true;
+    bool recursive = false;
     bool list_view = false;
 
 private:

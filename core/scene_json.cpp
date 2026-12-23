@@ -1,5 +1,6 @@
 #include "core/scene_json.h"
 
+#include "core/graph.h"
 #include "core/scene_ops.h"
 
 #include <nlohmann/json.hpp>
@@ -22,7 +23,7 @@ NLOHMANN_JSON_SERIALIZE_ENUM(SensorKind, {
     {SensorKind::RayFan, "RayFan"}, {SensorKind::ConeSonar, "ConeSonar"},
     {SensorKind::DopplerRadar, "DopplerRadar"}, {SensorKind::Altimeter, "Altimeter"}})
 NLOHMANN_JSON_SERIALIZE_ENUM(NodeType, {
-    {NodeType::PartInput, "PartInput"}, {NodeType::RunningNorm, "RunningNorm"},
+    {NodeType::RobotInput, "RobotInput"}, {NodeType::RunningNorm, "RunningNorm"},
     {NodeType::HistoryStack, "HistoryStack"}, {NodeType::Linear, "Linear"},
     {NodeType::LayerNorm, "LayerNorm"}, {NodeType::Dropout, "Dropout"},
     {NodeType::GRU, "GRU"}, {NodeType::LSTM, "LSTM"}, {NodeType::Activation, "Activation"},
@@ -36,7 +37,8 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     TriggerVolume, id, name, kind, pos, half_extents, yaw_jitter_deg, initial_speed, parent_id, order)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
-    Obstacle, id, name, glb_relpath, shape, transform, half_extents, mass, geomgroup, parent_id, order)
+    Obstacle, id, name, glb_relpath, glb_node, mesh_centered, shape, transform, half_extents, proxy_center,
+    mass, geomgroup, parent_id, order)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     AeroSurface, enabled, area, center, chord_dir, normal_dir, cl0, cl_alpha, cd0, stall_deg)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
@@ -44,15 +46,15 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     proxy_center, mass, aero, symmetry_partner_id, order)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     EngineMount, id, name, kind, part_id, pos, axis, max_force, lag_alpha, range_min, range_max,
-    damping, symmetry_partner_id, order)
+    damping, in_network, hold, symmetry_partner_id, order)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     SensorMount, id, name, kind, part_id, pos, rot_deg, num_rays, fov_deg, min_range, max_range,
     noise_std, dropout, update_hz, geomgroup_mask, symmetry_partner_id, order)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
-    GraphNode, id, type, title, source_entity_id, exposed_features, params, op, editor_pos,
+    GraphNode, id, type, title, params, op, editor_pos,
     code_body, is_custom_override)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
-    GraphPin, id, node_id, name, kind, shape, split_parent_id)
+    GraphPin, id, node_id, name, kind, source_id, feature, split_parent_id)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GraphLink, id, start_pin_id, end_pin_id)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GraphGroup, id, label, bounds, color, frozen)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(BlueprintGraph, nodes, pins, links, groups, next_id)
@@ -97,7 +99,9 @@ json ProjectToJson(const ProjectData& p) {
         {"obstacles", p.obstacles},
     };
     j["robot_rig"] = {
+        {"exists", p.has_robot},
         {"name", p.robot_name},
+        {"transform", p.robot_pose},
         {"containers", robot_containers},
         {"parts", p.parts},
         {"engines", p.engines},
@@ -145,15 +149,6 @@ void MigrateV1(const json& doc, ProjectData& p) {
     Read(r, "tier1_crash_penalty", p.rewards.crash_penalty);
     Read(r, "tier2_custom_enabled", p.rewards.custom_enabled);
     Read(r, "tier2_custom_python", p.rewards.custom_python);
-
-    if (p.parts.empty() && (!p.engines.empty() || !p.sensors.empty())) {
-        RobotPart root;
-        root.id = "part_root";
-        root.name = "Chassis";
-        p.parts.push_back(root);
-        for (auto& e : p.engines) e.part_id = root.id;
-        for (auto& s : p.sensors) s.part_id = root.id;
-    }
 }
 
 }  // namespace
@@ -205,7 +200,9 @@ bool ProjectFromJson(const json& doc, ProjectData& out_project, std::string& out
         Read(env, "obstacles", p.obstacles);
 
         const json& rig = Section(doc, "robot_rig");
+        Read(rig, "exists", p.has_robot);
         Read(rig, "name", p.robot_name);
+        Read(rig, "transform", p.robot_pose);
         std::vector<Container> robot_containers;
         Read(rig, "containers", robot_containers);
         p.containers.insert(p.containers.end(), robot_containers.begin(), robot_containers.end());
@@ -221,6 +218,16 @@ bool ProjectFromJson(const json& doc, ProjectData& out_project, std::string& out
             MigrateV1(doc, p);
         }
         RepairHierarchy(p);
+        if (version < 5) {
+            p.blueprint = {};  // nothing could edit it yet
+            SetUpRobotNodes(p);
+        }
+        RepairGraph(p);
+        if (version < 4) {
+            // The robot used to stand at the spawn point, and meshes of objects were centred.
+            if (p.has_robot) p.robot_pose.pos = SpawnPose(p).pos;
+            for (auto& o : p.obstacles) o.mesh_centered = !o.glb_relpath.empty();
+        }
         out_project = std::move(p);
         return true;
     } catch (const json::exception& ex) {

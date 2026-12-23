@@ -1,11 +1,14 @@
+#include "core/graph.h"
 #include "core/scene_json.h"
 #include "studio/model_import.h"
 #include "studio/package.h"
+#include "studio/panels/content_browser.h"
 #include "studio/panels/model_panel.h"
 #include "studio/panels/scene_panels.h"
 #include "studio/serializer.h"
 #include "studio/view/viewport.h"
 #include "studio/workspace.h"
+#include "tests/robot_helpers.h"
 #include "tests/ui_test_harness.h"
 
 #include <ImGuizmo.h>
@@ -16,6 +19,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 
 using namespace autobot;
 using namespace autobot::studio;
@@ -167,44 +171,83 @@ TEST_CASE("Damaged and unsupported models are refused with a reason") {
     std::ofstream(tmp.path / "text.glb") << "hello, not a model";
     CHECK(!LoadGlb(tmp.path / "text.glb", m, err));
     std::string rel;
-    CHECK(!ImportGlbFile(tmp.path / "model.obj", tmp.path.string(), rel, err));
+    CHECK(!ImportModelFile(tmp.path / "model.fbx", tmp.path.string(), rel, err));
 }
 
-TEST_CASE("Split robots keep every mesh exactly where the file put it") {
+TEST_CASE("Imported models keep every mesh where the file put it, in and out of the robot") {
     TempDir tmp;
     GlbModel m;
     std::string err;
     REQUIRE(LoadGlb(MakeBot(tmp.path), m, err));
     core::ProjectData p;
-    core::AddPart(p, "");
-    core::AddEngine(p, core::EngineKind::Thruster, "");
     AddModelOptions opt;
     opt.unit_scale = 0.1f;
     opt.split = true;
-    const std::string body = AddModel(p, m, "assets/bot.glb", opt);
-    REQUIRE(p.parts.size() == 2);  // the old part and engine were replaced
-    CHECK(p.engines.empty());
-    CHECK(p.robot_name == "bot");
-    CHECK(p.parts[0].id == body);
-    CHECK(p.parts[1].parent_id == body);
-
-    for (size_t i = 0; i < 2; ++i) {
-        const auto pose = core::PartInRoot(p, p.parts[i]);
-        CheckVec(ToGlm(pose.pos), (ToGlm(m.nodes[i].pose.pos) - m.Center()) * 0.1f);  // origin is below the model, so it is recentred
-        for (size_t r = 0; r < 3; ++r) CheckVec(ToGlm(pose.rot[r]), ToGlm(m.nodes[i].pose.rot[r]));
-        CHECK(p.parts[i].glb_node == m.nodes[i].index);
-    }
-
-    opt.role = ModelRole::Scenery;
     opt.ground_pos = {5, 6, 2};
+    const std::string top = AddModel(p, m, "assets/bot.glb", opt);
+    REQUIRE(p.obstacles.size() == 2);
+    CHECK(!p.has_robot);
+    CHECK(p.parts.empty());
+    CHECK(core::ParentOf(p, p.obstacles[1].id) == (p.containers.empty() ? top : p.obstacles[0].parent_id));
+
+    const auto check = [&](const std::string& id, int node) {
+        const auto* n = m.FindNode(node);
+        REQUIRE(n);
+        const auto pose = *core::EntityFrame(p, id);
+        // The file's origin is below the model, so it is recentred; its lowest point is on the ground.
+        const glm::vec3 lift(5, 6, 2 + (m.Center().z - m.lo.z) * 0.1f);
+        CheckVec(ToGlm(pose.pos), (ToGlm(n->pose.pos) - m.Center()) * 0.1f + lift);
+        for (size_t r = 0; r < 3; ++r) CheckVec(ToGlm(pose.rot[r]), ToGlm(n->pose.rot[r]));
+    };
+    for (const auto& o : p.obstacles) check(o.id, o.glb_node);
+    core::AddRobot(p, {1, 2, 3});
+    REQUIRE(core::MoveEntity(p, top, core::kRobotId));
+    REQUIRE(p.parts.size() == 2);
+    for (const auto& part : p.parts) check(part.id, part.glb_node);
+
+    opt.split = false;
     AddModel(p, m, "assets/bot.glb", opt);
-    CHECK(p.obstacles.back().transform.pos[2] == doctest::Approx(2.05));  // stands on the ground
+    const auto& o = p.obstacles.back();
+    CHECK(o.transform.pos[2] + (o.proxy_center[2] - o.half_extents[2]) * 0.1f == doctest::Approx(2));  // stands on the ground
+
+    // A second model with two top-level meshes arrives as a container.
+    GlbModel two = m;
+    for (auto& n : two.nodes) n.parent = -1;
+    opt.split = true;
+    const std::string group = AddModel(p, two, "assets/bot.glb", opt);
+    CHECK(core::FindEntity(p, group)->kind == core::EntityKind::Container);
+    CHECK(core::ChildrenOf(p, group).size() == 2);
+    for (const auto& id : core::ChildrenOf(p, group)) check(id, p.obstacles[core::FindEntity(p, id)->index].glb_node);
+}
+
+TEST_CASE("Objects from older projects look the same after conversion") {
+    TempDir tmp;
+    GlbModel m;
+    std::string err;
+    core::ProjectData p = NewProject(tmp.path / "p");
+    std::string rel;
+    REQUIRE(ImportModelFile(MakeBot(tmp.path), p.project_dir, rel, err));
+    REQUIRE(LoadGlb(tmp.path / "bot.glb", m, err));
+    core::Obstacle o;
+    o.id = "old";
+    o.glb_relpath = rel;
+    o.mesh_centered = true;
+    o.transform = {{1, 2, 3}, {10, 20, 30}, {0.5f, 0.5f, 0.5f}};
+    p.obstacles = {o};
+    REQUIRE(SaveProjectToDisk(p, err));
+    core::ProjectData q;
+    REQUIRE_MESSAGE(LoadProjectFromDisk(p.project_dir, q, err), err);
+    CHECK(!q.obstacles[0].mesh_centered);
+    // The middle of the mesh and of the collision box stays where the object was.
+    const auto frame = *core::EntityFrame(q, "old");
+    CheckVec(ToGlm(frame.Apply(FromGlm(m.Center() * 0.5f))), {1, 2, 3});
+    CheckVec(ToGlm(q.obstacles[0].proxy_center), m.Center());
 }
 
 TEST_CASE("Mirroring a part with a mesh mirrors the mesh too") {
     core::ProjectData p;
-    const auto root = core::AddPart(p, "");
-    const auto wing = core::AddPart(p, root);
+    const auto root = tests::AddPart(p);
+    const auto wing = tests::AddPart(p, root);
     auto* part = core::FindPart(p, wing);
     part->glb_relpath = "assets/a.glb";
     part->transform.pos = {0.1f, 0.5f, 0};
@@ -315,15 +358,30 @@ TEST_CASE("Create, import a model, save, export, re-import: nothing is lost") {
         ws.ImportModel(MakeBot(tmp.path));
         ui.RunRootFrame(draw);
         ui.RunRootFrame(draw);
+        CHECK(!ws.ModelDialog().IsOpen());  // only in the Content Browser
+        CHECK(ed.project.obstacles.empty());
+        CHECK(ws.Browser().Selected() == "Content/Imported/bot.glb");
+        AssetDrop bot, rock;
+        bot.kind = rock.kind = -1;
+        std::strcpy(bot.glb, "assets/bot.glb");
+        std::strcpy(rock.glb, "assets/rock.glb");
+        AddAsset(ed, bot);
+        ui.RunRootFrame(draw);
         REQUIRE(ws.ModelDialog().IsOpen());
         CHECK(ws.ModelDialog().split);
         ws.ModelDialog().unit = 1;
         ws.ModelDialog().Confirm(ed);
+        REQUIRE(ed.project.obstacles.size() == 2);
+        const std::string model = ed.selected;
+        core::AddRobot(ed.project, {0, 0, 1});
+        REQUIRE(core::MoveEntity(ed.project, model, core::kRobotId));
         REQUIRE(ed.project.parts.size() == 2);
 
         ws.ImportModel(MakeBot(tmp.path, "rock.glb"));
+        ed.Select(kSelectEnvironment);
+        AddAsset(ed, rock);
         ui.RunRootFrame(draw);
-        ws.ModelDialog().role = static_cast<int>(ModelRole::Scenery);
+        ws.ModelDialog().split = false;
         ws.ModelDialog().Confirm(ed);
         REQUIRE(ed.project.obstacles.size() == 1);
 
@@ -337,10 +395,8 @@ TEST_CASE("Create, import a model, save, export, re-import: nothing is lost") {
         core::AddTrigger(p, core::TriggerKind::KillZone, {1, 2, 3});
         p.rewards.crash_penalty = 12;
         p.trainer.algo = "SAC";
-        core::GraphNode node;
-        node.id = 1;
-        node.code_body = "return x * 2  # \u00e9";
-        p.blueprint.nodes.push_back(node);
+        core::AddNode(p.blueprint, core::NodeType::CustomCode, {5, 6});
+        p.blueprint.nodes.back().code_body = "return x * 2  # \u00e9";
         ed.Changed();
         ui.RunRootFrame(draw);
         CHECK(ed.Dirty());
@@ -387,9 +443,9 @@ TEST_CASE("Damaged projects and packages fail loudly instead of losing data") {
     std::string err;
     core::ProjectData p = NewProject(tmp.path / "scene"), q;
     std::string rel;
-    REQUIRE_MESSAGE(ImportGlbFile(MakeBot(tmp.path), p.project_dir, rel, err), err);
+    REQUIRE_MESSAGE(ImportModelFile(MakeBot(tmp.path), p.project_dir, rel, err), err);
     CHECK(rel == "assets/bot.glb");
-    REQUIRE(ImportGlbFile(tmp.path / "bot.glb", p.project_dir, rel, err));
+    REQUIRE(ImportModelFile(tmp.path / "bot.glb", p.project_dir, rel, err));
     CHECK(rel == "assets/bot.glb");  // the same file is reused
     CHECK(ListModels(p.project_dir).size() == 1);
 
@@ -424,4 +480,309 @@ TEST_CASE("Damaged projects and packages fail loudly instead of losing data") {
     std::ofstream(tmp.path / "bad.alab", std::ios::binary) << flipped;
     CHECK(!ImportAlabPackage(tmp.path / "bad.alab", tmp.path / "in", q, err));
     CHECK(fs::is_empty(tmp.path / "in"));
+}
+
+namespace {
+using Corners = std::vector<glm::vec3>;
+
+// A closed box from lo to hi, 12 triangles facing outward.
+Corners BoxCorners(glm::vec3 lo, glm::vec3 hi) {
+    const int idx[36] = {0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5};
+    Corners out;
+    for (int i : idx) out.push_back({i & 1 ? hi.x : lo.x, i & 2 ? hi.y : lo.y, i & 4 ? hi.z : lo.z});
+    return out;
+}
+
+std::string BinaryStl(const Corners& c, std::string header) {
+    header.resize(80, ' ');
+    const auto put = [&](const void* p, size_t n) { header.append(static_cast<const char*>(p), n); };
+    const auto count = static_cast<uint32_t>(c.size() / 3);
+    put(&count, 4);
+    const float normal[3] = {};  // many exporters leave it empty
+    for (size_t i = 0; i < c.size(); i += 3) {
+        put(normal, 12);
+        for (size_t k = 0; k < 3; ++k) put(&c[i + k].x, 12);
+        put("\0\0", 2);
+    }
+    return header;
+}
+
+std::string TextStl(const Corners& c, const std::string& name) {
+    std::string s = "solid " + name + "\r\n";
+    for (size_t i = 0; i < c.size(); i += 3) {
+        s += "  facet normal nan 0 0\r\n    outer loop\r\n";
+        for (size_t k = 0; k < 3; ++k) {
+            s += "      vertex " + std::to_string(c[i + k].x) + " " + std::to_string(c[i + k].y) + " " + std::to_string(c[i + k].z) + "\r\n";
+        }
+        s += "    endloop\r\n  endfacet\r\n";
+    }
+    return s + "endsolid " + name + "\r\n";
+}
+}  // namespace
+
+TEST_CASE("Binary and text .stl files are read, damaged ones are refused") {
+    GlbModel m;
+    std::string err;
+    const Corners box = BoxCorners({-10, -20, 0}, {30, 20, 50});
+    // "solid" in a binary header must not make it a text file.
+    for (const std::string& bytes : {BinaryStl(box, "solid made by some CAD tool"), BinaryStl(box, "x") + "extra", TextStl(box, "")}) {
+        REQUIRE_MESSAGE(ParseStl(bytes, "bracket", m, err), err);
+        REQUIRE(m.nodes.size() == 1);
+        CHECK(m.nodes[0].name == "bracket");
+        CHECK(m.triangles == 12);
+        CheckVec(m.lo, {-10, -20, 0});  // Z stays up
+        CheckVec(m.hi, {30, 20, 50});
+        for (const Vertex& v : m.nodes[0].primitives[0].mesh.vertices) {
+            CHECK(glm::dot(v.normal, v.pos - m.Center()) > 0);
+        }
+    }
+
+    const std::string two = TextStl(box, "Left arm facet \xfc") + TextStl(BoxCorners({40, 0, 0}, {50, 10, 10}), "Wheel");
+    REQUIRE_MESSAGE(ParseStl(two, "robot", m, err), err);
+    REQUIRE(m.nodes.size() == 2);
+    CHECK(m.nodes[0].name == "Left arm facet _");
+    CHECK(m.nodes[1].name == "Wheel");
+    CHECK(m.FindNode(1) == &m.nodes[1]);
+    CheckVec(m.hi, {50, 20, 50});
+
+    const std::string bin = BinaryStl(box, "x"), text = TextStl(box, "a");
+    Corners bad = box;
+    bad[4].y = std::numeric_limits<float>::quiet_NaN();
+    std::string polygon = text;
+    polygon.insert(polygon.find("    endloop"), "      vertex 1 2 3\r\n");
+    for (const std::string& bytes : {std::string("x"), std::string(200, '\xff'), bin.substr(0, bin.size() - 1), bin.substr(0, 84), bin.substr(0, 90),
+                                     text.substr(0, text.size() / 2), text.substr(0, text.rfind("endsolid")), std::string("solid a\nendsolid a\n"),
+                                     std::string("solid but not a model"), BinaryStl(bad, "x"), BinaryStl({}, "x"), polygon}) {
+        err.clear();
+        CHECK(!ParseStl(bytes, "bad", m, err));
+        CHECK(!err.empty());
+    }
+}
+
+TEST_CASE("An .stl can be imported in millimetres, put in the robot, saved and exported") {
+    TempDir tmp;
+    tests::HeadlessUiHarness ui(ImVec2(1440, 880));
+    AppConfigManager config;
+    std::string err;
+    const fs::path dir = tmp.path / "scene", file = tmp.path / "Arm.STL";
+    std::ofstream(file, std::ios::binary) << TextStl(BoxCorners({1000, 0, 0}, {1100, 200, 300}), "Base") + TextStl(BoxCorners({1100, 0, 0}, {1150, 50, 50}), "Tip");
+    {
+        StudioWorkspace ws(NewProject(dir), config, core::GetBuildInfo());
+        const auto draw = [&] { ws.Render(nullptr, "headless"); };
+        ui.RunRootFrame(draw);
+        ws.ImportModel(file);
+        AssetDrop arm;
+        arm.kind = -1;
+        std::strcpy(arm.glb, "assets/Arm.STL");
+        AddAsset(ws.State(), arm);
+        for (int i = 0; i < 3; ++i) ui.RunRootFrame(draw);
+        REQUIRE(ws.ModelDialog().IsOpen());
+        CHECK(ws.ModelDialog().unit == 2);
+        CHECK(ws.ModelDialog().split);
+        Editor& ed = ws.State();
+        ws.ModelDialog().Confirm(ed);
+        REQUIRE(ed.project.obstacles.size() == 2);
+        const auto& base = ed.project.obstacles[0];
+        CHECK(base.name == "Base");
+        CheckVec(ToGlm(base.half_extents) * base.transform.scale[0], {0.05f, 0.1f, 0.15f});
+        const std::string group = ed.selected;
+        core::AddRobot(ed.project, {0, 0, 1});
+        REQUIRE(core::MoveEntity(ed.project, group, core::kRobotId));
+        CHECK(ed.project.parts.size() == 2);
+        ed.Changed();
+        REQUIRE(ed.Save());
+    }
+    CHECK(ListModels(dir.string()).size() == 1);
+    REQUIRE_MESSAGE(ExportAlabPackage(dir, tmp.path / "a.alab", err), err);
+    core::ProjectData p;
+    REQUIRE_MESSAGE(ImportAlabPackage(tmp.path / "a.alab", tmp.path / "in", p, err), err);
+    ModelCache models;
+    REQUIRE(p.parts.size() == 2);
+    for (const auto& part : p.parts) {
+        const auto m = models.Get(p.project_dir, part.glb_relpath);
+        REQUIRE(m);
+        CHECK(m->FindNode(part.glb_node));
+    }
+}
+
+namespace {
+void Write(const fs::path& file, const std::string& bytes) {
+    fs::create_directories(file.parent_path());
+    std::ofstream(file, std::ios::binary) << bytes;
+}
+
+// Two pixels: red above blue, as an uncompressed 24-bit .tga, which is simple to write by hand.
+std::string TwoPixels() {
+    std::string s(18, '\0');
+    s[2] = 2;
+    s[12] = 1;
+    s[14] = 2;
+    s[16] = 24;
+    s[17] = 0x20;  // top row first
+    return s + std::string("\x00\x00\xff\xff\x00\x00", 6);  // blue, green, red
+}
+
+float Area(const GlbNode& n) {
+    float sum = 0;
+    for (const auto& prim : n.primitives) {
+        const auto& mesh = prim.mesh;
+        for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+            const glm::vec3 a = mesh.vertices[mesh.indices[i]].pos;
+            sum += glm::length(glm::cross(mesh.vertices[mesh.indices[i + 1]].pos - a, mesh.vertices[mesh.indices[i + 2]].pos - a)) / 2;
+        }
+    }
+    return sum;
+}
+}  // namespace
+
+TEST_CASE("An .obj keeps its pieces, colors and textures in one project file") {
+    TempDir tmp;
+    const fs::path project = tmp.path / "p", src = tmp.path / "src";
+    Write(src / "my colors.mtl", "newmtl Red paint\nKd 0.8 0.1 0.2\nnewmtl Wood\nKd 0 0 0\nmap_Kd -s 1 1 1 -clamp on C:\\Users\\me\\two px.tga\n");
+    Write(src / "two px.tga", TwoPixels());
+    // An L shape, so a simple fan would cover the missing corner. Then a textured triangle.
+    Write(src / "Shape.OBJ",
+          "# comment\r\nmtllib my colors.mtl\r\no Plate\r\nv 0 0 0\r\nv 2 0 0\r\nv 2 1 0\r\nv 1 1 0\r\nv 1 2 0\r\nv 0 2 0\r\n"
+          "usemtl Red paint\r\nf 6 1 2 \\\r\n 3 4 5\r\n"
+          "o Leaf\r\nv 0 0 1\r\nv 1 0 1\r\nv 0 1 1\r\nvt 0 0\r\nvt 1 0\r\nvt 0 1\r\nvn 0 0 1\r\nusemtl Wood\r\nf -3/1/1 -2/2/1 -1/3/1\r\n");
+    std::string rel, err;
+    REQUIRE_MESSAGE(ImportModelFile(src / "Shape.OBJ", project, rel, err), err);
+    CHECK(rel == "assets/Shape.glb");
+    REQUIRE(ImportModelFile(src / "Shape.OBJ", project, rel, err));
+    CHECK(rel == "assets/Shape.glb");  // the same model is reused
+    fs::remove_all(src);               // nothing outside the project is needed any more
+
+    GlbModel m;
+    REQUIRE_MESSAGE(LoadModel(project / rel, m, err), err);
+    CHECK(!m.missing_textures);
+    REQUIRE(m.nodes.size() == 2);
+    CHECK(m.nodes[0].name == "Plate");
+    CHECK(Area(m.nodes[0]) == doctest::Approx(3));
+    const auto& plate = m.nodes[0].primitives.at(0);
+    CheckVec(plate.color, {0.8f, 0.1f, 0.2f});
+    CHECK(plate.image == -1);
+    CheckVec(plate.mesh.vertices[0].normal, {1, 0, 0});  // +Z in the file is our forward
+    const auto& leaf = m.nodes[1].primitives.at(0);
+    CheckVec(leaf.color, {1, 1, 1});  // black Kd must not hide the texture
+    CHECK(leaf.mesh.vertices[0].uv == glm::vec2(0, 1));
+    REQUIRE(leaf.image == 0);
+    REQUIRE(m.images[0].rgba.size() == 8);
+    CHECK(m.images[0].rgba[0] == 255);
+    CHECK(m.images[0].rgba[6] == 255);
+
+    // Per-point colors, groups instead of objects, and a material file that was left behind.
+    Write(src / "g.obj", "mtllib gone.mtl\nv 0 0 0 1 0 0\nv 1 0 0 1 0 0\nv 0 1 0 1 0 0\ng A\nusemtl X\nf 1 2 3\ng B\nf 1 3 2\ng A\nf 1 2 3\n");
+    REQUIRE_MESSAGE(ImportModelFile(src / "g.obj", project, rel, err), err);
+    REQUIRE(LoadModel(project / rel, m, err));
+    CHECK(m.missing_textures);
+    CHECK(m.nodes.size() == 2);
+    CHECK((m.nodes[0].primitives.at(0).mesh.vertices[0].rgba & 0xFFFFFF) == 0xFF);
+
+    for (const char* bad : {"", "hello", "v 0 0\n", "v 0 0 nan\n", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 4\n", "v 0 0 0\nf 1 1 0\n", "v 0 0 0\nv 1 0 0\nf 1 2\n",
+                            "v 0 0 0\nf 1 -2 1\n", "v 0 0 0\nf a b c\n", "v 1 1 1\nf 1/9 1/9 1/9\n"}) {
+        Write(src / "bad.obj", bad);
+        err.clear();
+        CHECK(!ImportModelFile(src / "bad.obj", project, rel, err));
+        CHECK(!err.empty());
+    }
+}
+
+TEST_CASE("A .gltf is packed into one file with its data and textures") {
+    TempDir tmp;
+    const fs::path project = tmp.path / "p", src = tmp.path / "src";
+    std::string bin, err, rel;
+    json doc = BoxDocument(bin);
+    doc["buffers"] = {{{"byteLength", 96}, {"uri", "data%20files/points.bin"}},
+                      {{"byteLength", 72}, {"uri", "faces.bin"}}};
+    doc["bufferViews"][1] = {{"buffer", 1}, {"byteLength", 72}};
+    doc["images"] = {{{"uri", "wood.tga"}}, {{"uri", "../secret.tga"}}};
+    doc["textures"] = {{{"source", 0}}, {{"source", 1}}};
+    doc["materials"] = {{{"pbrMetallicRoughness", {{"baseColorTexture", {{"index", 0}}}}}}};
+    Write(src / "data files/points.bin", bin.substr(0, 96));
+    Write(src / "faces.bin", bin.substr(96));
+    Write(src / "wood.tga", TwoPixels());
+    Write(tmp.path / "secret.tga", TwoPixels());
+    Write(src / "bot.gltf", doc.dump());
+    REQUIRE_MESSAGE(ImportModelFile(src / "bot.gltf", project, rel, err), err);
+    CHECK(rel == "assets/bot.glb");
+
+    GlbModel packed, plain;
+    REQUIRE_MESSAGE(LoadModel(project / rel, packed, err), err);
+    REQUIRE(LoadGlb(MakeBot(tmp.path), plain, err));
+    CHECK(packed.nodes.size() == plain.nodes.size());
+    CheckVec(packed.lo, plain.lo);
+    CheckVec(packed.hi, plain.hi);
+    REQUIRE(packed.images.size() == 2);
+    CHECK(packed.images[0].rgba.size() == 8);
+    CHECK(packed.images[1].rgba.empty());  // files outside the model's folder are never read
+
+    // A missing texture is only a warning, missing geometry is not.
+    doc["meshes"][0]["primitives"][0]["material"] = 0;
+    Write(src / "bot.gltf", doc.dump());
+    fs::remove(src / "wood.tga");
+    REQUIRE_MESSAGE(ImportModelFile(src / "bot.gltf", project, rel, err), err);
+    REQUIRE(LoadModel(project / rel, packed, err));
+    CHECK(packed.missing_textures);
+    fs::remove(src / "faces.bin");
+    CHECK(!ImportModelFile(src / "bot.gltf", project, rel, err));
+    CHECK(err.find("faces.bin") != std::string::npos);
+    Write(src / "faces.bin", "short");
+    CHECK(!ImportModelFile(src / "bot.gltf", project, rel, err));
+
+    // Everything inside the .gltf itself.
+    json one = {{"asset", {{"version", "2.0"}}}, {"scenes", {{{"nodes", {0}}}}}, {"nodes", {{{"mesh", 0}}}},
+                {"meshes", {{{"primitives", {{{"attributes", {{"POSITION", 0}}}}}}}}},
+                {"accessors", {{{"bufferView", 0}, {"componentType", 5121}, {"count", 3}, {"type", "VEC3"}}}},
+                {"bufferViews", {{{"buffer", 0}, {"byteLength", 9}}}},
+                {"buffers", {{{"byteLength", 9}, {"uri", "data:application/octet-stream;base64,AAAAAQAAAAEA"}}}}};
+    Write(src / "one.gltf", one.dump());
+    REQUIRE_MESSAGE(ImportModelFile(src / "one.gltf", project, rel, err), err);
+    for (const char* bad : {"{", "[]", "{}", R"({"asset":1,"buffers":3})", R"({"asset":{"version":"2.0"},"bufferViews":[{"buffer":7}]})"}) {
+        Write(src / "bad.gltf", bad);
+        err.clear();
+        CHECK(!ImportModelFile(src / "bad.gltf", project, rel, err));
+        CHECK(!err.empty());
+    }
+    CHECK(ListModels(project.string()).size() == 3);  // failed imports leave nothing behind
+}
+
+TEST_CASE("The robot and its first object are always in the same place") {
+    TempDir tmp;
+    const auto model = std::make_shared<GlbModel>();
+    std::string err;
+    REQUIRE(LoadGlb(MakeBot(tmp.path), *model, err));
+    Editor ed(NewProject(tmp.path / "p"));
+    auto& p = ed.project;
+    core::AddRobot(p, {5, 6, 0});
+
+    // Dropped from the Content Browser: it comes to the robot and stands on the ground there.
+    AddModelDialog dialog;
+    dialog.Open("assets/bot.glb", model, {core::kRobotId, {}, {}});
+    dialog.Confirm(ed);
+    REQUIRE(p.parts.size() == 2);
+    CHECK(core::ParentOf(p, ed.selected) == core::kRobotId);
+    CheckVec(ToGlm(core::EntityFrame(p, ed.selected)->pos), ToGlm(p.robot_pose.pos));
+    CHECK(p.robot_pose.pos[0] == doctest::Approx(5));
+    CHECK(p.robot_pose.pos[1] == doctest::Approx(6));
+    CHECK(core::BoundsOf(p, core::kRobotId)->lo[2] == doctest::Approx(0).epsilon(0.001));
+
+    // The next one starts on the robot too, without moving it.
+    const auto pose = p.robot_pose;
+    PlaceAsset(ed, {1, {}}, {core::kRobotId, {}, {}});
+    CHECK(p.robot_pose.pos == pose.pos);
+    CheckVec(ToGlm(core::EntityFrame(p, ed.selected)->pos), ToGlm(pose.pos));
+
+    // Built in the scene first: the robot comes to the first object, and the layout stays as it was.
+    core::RemoveEntity(p, core::kRobotId);
+    const auto body = core::AddObstacle(p, core::ProxyShape::Box, {10, 0, 0});
+    const auto wheel = core::AddObstacle(p, core::ProxyShape::Sphere, {10, 2, 0});
+    const auto rack = core::AddContainer(p, "");
+    core::AddRobot(p, {0, 0, 0});
+    REQUIRE(core::MoveEntity(p, rack, core::kRobotId));  // empty, so nothing to come to
+    CHECK(p.robot_pose.pos == core::Vec3{0, 0, 0});
+    REQUIRE(core::MoveEntity(p, body, core::kRobotId));
+    CHECK(p.robot_pose.pos == core::EntityFrame(p, body)->pos);
+    REQUIRE(core::MoveEntity(p, wheel, core::kRobotId));
+    CheckVec(ToGlm(core::EntityFrame(p, body)->pos), {10, 0, 1});
+    CheckVec(ToGlm(core::EntityFrame(p, wheel)->pos), {10, 2, 1});
 }
