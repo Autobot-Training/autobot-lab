@@ -423,18 +423,18 @@ TEST_CASE("Create, import a model, save, export, re-import: nothing is lost") {
     REQUIRE_MESSAGE(LoadProjectFromDisk(dir, reopened, err), err);
     check(reopened);
 
-    const fs::path archive = tmp.path / "out/scene.alab";
-    REQUIRE_MESSAGE(ExportAlabPackage(dir, archive, err), err);
+    const fs::path archive = tmp.path / "out/scene.brn";
+    REQUIRE_MESSAGE(ExportBrnPackage(dir, archive, err), err);
     fs::rename(dir, tmp.path / "elsewhere");  // the package must not depend on the original folder
     core::ProjectData imported;
-    REQUIRE_MESSAGE(ImportAlabPackage(archive, tmp.path / "imports", imported, err), err);
+    REQUIRE_MESSAGE(ImportBrnPackage(archive, tmp.path / "imports", imported, err), err);
     check(imported);
 
     // A second generation: export the import, and import that.
     REQUIRE(SaveProjectToDisk(imported, err));
-    REQUIRE_MESSAGE(ExportAlabPackage(imported.project_dir, tmp.path / "again.alab", err), err);
+    REQUIRE_MESSAGE(ExportBrnPackage(imported.project_dir, tmp.path / "again.brn", err), err);
     core::ProjectData third;
-    REQUIRE_MESSAGE(ImportAlabPackage(tmp.path / "again.alab", tmp.path / "imports", third, err), err);
+    REQUIRE_MESSAGE(ImportBrnPackage(tmp.path / "again.brn", tmp.path / "imports", third, err), err);
     check(third);
 }
 
@@ -453,14 +453,14 @@ TEST_CASE("Damaged projects and packages fail loudly instead of losing data") {
     REQUIRE(LoadGlb(tmp.path / "bot.glb", m, err));
     AddModel(p, m, rel, {});
     REQUIRE(SaveProjectToDisk(p, err));
-    const fs::path archive = tmp.path / "scene.alab";
-    REQUIRE_MESSAGE(ExportAlabPackage(p.project_dir, archive, err), err);
+    const fs::path archive = tmp.path / "scene.brn";
+    REQUIRE_MESSAGE(ExportBrnPackage(p.project_dir, archive, err), err);
 
     // A failed export must leave the previous package alone.
     const std::string good = FileBytes(archive);
     const fs::path mesh = fs::path(p.project_dir) / rel;
     fs::rename(mesh, tmp.path / "hidden.glb");
-    CHECK(!ExportAlabPackage(p.project_dir, archive, err));
+    CHECK(!ExportBrnPackage(p.project_dir, archive, err));
     CHECK(err.find("bot.glb") != std::string::npos);
     CHECK(FileBytes(archive) == good);
     fs::rename(tmp.path / "hidden.glb", mesh);
@@ -472,13 +472,13 @@ TEST_CASE("Damaged projects and packages fail loudly instead of losing data") {
 
     // Cut or flipped archives never leave a half-imported project behind.
     for (const size_t n : {good.size() / 4, good.size() / 2, good.size() - 10}) {
-        std::ofstream(tmp.path / "bad.alab", std::ios::binary) << good.substr(0, n);
-        CHECK(!ImportAlabPackage(tmp.path / "bad.alab", tmp.path / "in", q, err));
+        std::ofstream(tmp.path / "bad.brn", std::ios::binary) << good.substr(0, n);
+        CHECK(!ImportBrnPackage(tmp.path / "bad.brn", tmp.path / "in", q, err));
     }
     std::string flipped = good;
     flipped[200] = static_cast<char>(flipped[200] ^ 0x55);
-    std::ofstream(tmp.path / "bad.alab", std::ios::binary) << flipped;
-    CHECK(!ImportAlabPackage(tmp.path / "bad.alab", tmp.path / "in", q, err));
+    std::ofstream(tmp.path / "bad.brn", std::ios::binary) << flipped;
+    CHECK(!ImportBrnPackage(tmp.path / "bad.brn", tmp.path / "in", q, err));
     CHECK(fs::is_empty(tmp.path / "in"));
 }
 
@@ -593,9 +593,9 @@ TEST_CASE("An .stl can be imported in millimetres, put in the robot, saved and e
         REQUIRE(ed.Save());
     }
     CHECK(ListModels(dir.string()).size() == 1);
-    REQUIRE_MESSAGE(ExportAlabPackage(dir, tmp.path / "a.alab", err), err);
+    REQUIRE_MESSAGE(ExportBrnPackage(dir, tmp.path / "a.brn", err), err);
     core::ProjectData p;
-    REQUIRE_MESSAGE(ImportAlabPackage(tmp.path / "a.alab", tmp.path / "in", p, err), err);
+    REQUIRE_MESSAGE(ImportBrnPackage(tmp.path / "a.brn", tmp.path / "in", p, err), err);
     ModelCache models;
     REQUIRE(p.parts.size() == 2);
     for (const auto& part : p.parts) {

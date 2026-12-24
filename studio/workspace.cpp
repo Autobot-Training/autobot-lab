@@ -111,7 +111,7 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
         };
     };
     RenderExportModal(editor_, &export_open_,
-                      {[&] { ExportAlab(window); }, browse(kImportEnvironment), browse(kImportRobot)});
+                      {[&] { ExportBrn(window); }, browse(kImportEnvironment), browse(kImportRobot)});
     model_dialog_.Render(editor_);
     RenderMovePrompt(editor_);
     RenderConfirmExit();
@@ -165,7 +165,7 @@ void StudioWorkspace::RenderMenus(SDL_Window* window) {
 
     menu("File", [&] {
         if (MenuItem("Save Project", {.shortcut = "Cmd/Ctrl+S"})) editor_.Save();
-        if (MenuItem("Export .alab Package...", {.disabled = !window})) ExportAlab(window);
+        if (MenuItem("Export .brn Package...", {.disabled = !window})) ExportBrn(window);
         if (MenuItem("Project Package, Export & Reuse...")) export_open_ = true;
         ImGui::Separator();
         if (MenuItem("Import 3D Model...", {.disabled = !window})) BrowseForModel(window);
@@ -345,10 +345,10 @@ void StudioWorkspace::RenderStatusBar() {
     StatusBar(left, right);
 }
 
-void StudioWorkspace::ExportAlab(SDL_Window* window) {
+void StudioWorkspace::ExportBrn(SDL_Window* window) {
     if (window && editor_.Save()) {
-        dialogs_.SaveFile(window, kExportAlab, {{"Boron Package", "alab"}},
-                          editor_.project.project_dir + ".alab");
+        dialogs_.SaveFile(window, kExportBrn, {{"Boron Package", "brn"}},
+                          editor_.project.project_dir + ".brn");
     }
 }
 
@@ -429,9 +429,9 @@ void StudioWorkspace::HandleDialogs() {
         std::filesystem::path path = r.path;
         switch (r.tag) {
             case kImportModel: ImportModel(path); break;
-            case kExportAlab:
-                if (path.extension() != ".alab") path += ".alab";
-                editor_.toast.Show(ExportAlabPackage(editor_.project.project_dir, path, err)
+            case kExportBrn:
+                if (path.extension() != ".brn") path += ".brn";
+                editor_.toast.Show(ExportBrnPackage(editor_.project.project_dir, path, err)
                                        ? "Exported " + path.filename().string()
                                        : "Export failed: " + err, 4.0f);
                 break;

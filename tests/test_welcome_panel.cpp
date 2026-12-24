@@ -36,7 +36,7 @@ TEST_CASE("ProjectCard, TemplateCard, and AppLogoIcon render and respond to clic
     ImVec2 tpl_center{};
 
     const std::vector<ProjectCardChip> chips = {
-        {".alab", ChipTone::Neutral},
+        {".brn", ChipTone::Neutral},
         {"16 Forks", ChipTone::Blue},
         {"PPO", ChipTone::Neutral},
     };
@@ -198,10 +198,10 @@ TEST_CASE("The hub imports an exported package and lists it as a project") {
     core::ProjectData made;
     std::string err;
     REQUIRE(studio::CreateNewProjectOnDisk(root / "made", "Shared Plane", core::ProjectTemplateKind::StarterRcPlane, 2, made, err));
-    REQUIRE_MESSAGE(studio::ExportAlabPackage(made.project_dir, root / "shared.alab", err), err);
+    REQUIRE_MESSAGE(studio::ExportBrnPackage(made.project_dir, root / "shared.brn", err), err);
 
     std::optional<core::ProjectData> opened;
-    REQUIRE(panel.ImportPackage((root / "shared.alab").string(), opened));
+    REQUIRE(panel.ImportPackage((root / "shared.brn").string(), opened));
     REQUIRE(opened);
     CHECK(opened->name == "Shared Plane");
     CHECK(opened->parts.size() == made.parts.size());
@@ -211,7 +211,7 @@ TEST_CASE("The hub imports an exported package and lists it as a project") {
     CHECK(config.RecentProjects().front().name == "Shared Plane");
 
     opened.reset();
-    CHECK(!panel.ImportPackage((root / "nothing.alab").string(), opened));
+    CHECK(!panel.ImportPackage((root / "nothing.brn").string(), opened));
     CHECK(!opened);
     std::filesystem::remove_all(root);
 }

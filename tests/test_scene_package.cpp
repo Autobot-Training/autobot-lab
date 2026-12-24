@@ -100,7 +100,7 @@ TEST_CASE("Schema v1 projects migrate; newer or malformed ones are rejected") {
     CHECK(!core::ProjectFromJson({{"metadata", {{"name", 5}}}}, p, err));
 }
 
-TEST_CASE(".alab export and import round-trips a project") {
+TEST_CASE(".brn export and import round-trips a project") {
     TempDir tmp;
     std::string err;
     core::ProjectData p;
@@ -110,11 +110,11 @@ TEST_CASE(".alab export and import round-trips a project") {
     fs::create_directories(tmp.path / "rover/exports");
     std::ofstream(tmp.path / "rover/exports/skip.txt") << "x";
 
-    const fs::path pkg = tmp.path / "rover.alab";
-    REQUIRE_MESSAGE(studio::ExportAlabPackage(p.project_dir, pkg, err), err);
+    const fs::path pkg = tmp.path / "rover.brn";
+    REQUIRE_MESSAGE(studio::ExportBrnPackage(p.project_dir, pkg, err), err);
 
     core::ProjectData q;
-    REQUIRE_MESSAGE(studio::ImportAlabPackage(pkg, tmp.path, q, err), err);
+    REQUIRE_MESSAGE(studio::ImportBrnPackage(pkg, tmp.path, q, err), err);
     CHECK(fs::path(q.project_dir).filename() == "rover_2");  // never overwrites the original
     CHECK(core::ProjectToJson(p) == core::ProjectToJson(q));
     CHECK(q.terrain_heights == p.terrain_heights);
@@ -122,9 +122,9 @@ TEST_CASE(".alab export and import round-trips a project") {
     CHECK(!fs::exists(fs::path(q.project_dir) / "exports"));
 }
 
-TEST_CASE(".alab import rejects path traversal and non-archives") {
+TEST_CASE(".brn import rejects path traversal and non-archives") {
     TempDir tmp;
-    const fs::path evil = tmp.path / "evil.alab";
+    const fs::path evil = tmp.path / "evil.brn";
     mz_zip_archive zip{};
     REQUIRE(mz_zip_writer_init_file(&zip, evil.string().c_str(), 0));
     mz_zip_writer_add_mem(&zip, "project.json", "{}", 2, MZ_DEFAULT_LEVEL);
@@ -135,12 +135,12 @@ TEST_CASE(".alab import rejects path traversal and non-archives") {
     core::ProjectData p;
     std::string err;
     const fs::path dest = tmp.path / "out";
-    CHECK(!studio::ImportAlabPackage(evil, dest, p, err));
+    CHECK(!studio::ImportBrnPackage(evil, dest, p, err));
     CHECK(!fs::exists(tmp.path / "escaped.txt"));
     CHECK(fs::is_empty(dest));
 
-    std::ofstream(tmp.path / "junk.alab") << "not a zip";
-    CHECK(!studio::ImportAlabPackage(tmp.path / "junk.alab", dest, p, err));
+    std::ofstream(tmp.path / "junk.brn") << "not a zip";
+    CHECK(!studio::ImportBrnPackage(tmp.path / "junk.brn", dest, p, err));
 }
 
 TEST_CASE("Environment and robot rig import from another project") {
@@ -209,8 +209,8 @@ TEST_CASE("The hierarchy survives save, export and import, and joins another pro
     CHECK(core::ChildrenOf(q, forest) == core::ChildrenOf(p, forest));
     CHECK(core::ChildrenOf(q, forest).size() == 2);
 
-    REQUIRE_MESSAGE(studio::ExportAlabPackage(p.project_dir, tmp.path / "a.alab", err), err);
-    REQUIRE_MESSAGE(studio::ImportAlabPackage(tmp.path / "a.alab", tmp.path / "in", r, err), err);
+    REQUIRE_MESSAGE(studio::ExportBrnPackage(p.project_dir, tmp.path / "a.brn", err), err);
+    REQUIRE_MESSAGE(studio::ImportBrnPackage(tmp.path / "a.brn", tmp.path / "in", r, err), err);
     CHECK(core::ProjectToJson(p) == core::ProjectToJson(r));
 
     // Another project already uses the ids container_1 to container_3, for the other tree each time.

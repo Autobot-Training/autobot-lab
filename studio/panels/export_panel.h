@@ -7,7 +7,7 @@
 namespace boron::studio {
 
 struct ExportActions {
-    std::function<void()> export_alab;
+    std::function<void()> export_brn;
     std::function<void()> import_environment;
     std::function<void()> import_robot;
 };

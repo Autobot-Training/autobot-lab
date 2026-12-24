@@ -46,7 +46,7 @@ private:
 
     enum class DialogKind : uint8_t {
         OpenExistingProjectDir = 0,
-        ImportAlabPackage = 1,
+        ImportBrnPackage = 1,
         ChooseNewProjectParentDir = 2,
         ChooseDefaultProjectsDir = 3,
         ChoosePythonExecutable = 4,
@@ -65,7 +65,7 @@ private:
 
     void OpenNewProjectModal(core::ProjectTemplateKind preset_template);
     void TriggerNativeFolderDialog(SDL_Window* window, DialogKind kind, const std::string& start_dir);
-    void TriggerNativeFileDialog(SDL_Window* window, DialogKind kind, bool alab_filter);
+    void TriggerNativeFileDialog(SDL_Window* window, DialogKind kind, bool brn_filter);
     void ProcessPendingDialogResults(std::optional<core::ProjectData>& out_opened);
 
     void RenderTopBar(std::string_view gpu_driver);

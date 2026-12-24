@@ -105,7 +105,7 @@ target_link_libraries(imgui_sdl3_gpu
 )
 
 # ------------------------------------------------------------------------------
-# Dependency 4: miniz (.alab packages)
+# Dependency 4: miniz (.brn packages)
 # ------------------------------------------------------------------------------
 FetchContent_Declare(
     miniz

@@ -127,19 +127,19 @@ void WelcomePanel::TriggerNativeFolderDialog(
 void WelcomePanel::TriggerNativeFileDialog(
     SDL_Window* window,
     DialogKind kind,
-    bool alab_filter) {
+    bool brn_filter) {
     if (!window) {
         toast_.Show("File picker unavailable in headless mode");
         return;
     }
-    static constexpr SDL_DialogFileFilter kAlabFilters[] = {
-        {"Boron Package (.alab)", "alab;zip"},
+    static constexpr SDL_DialogFileFilter kBrnFilters[] = {
+        {"Boron Package (.brn)", "brn;zip"},
         {"All Files", "*"},
     };
     auto& ctx = dialog_contexts_[static_cast<size_t>(kind)];
-    if (alab_filter) {
+    if (brn_filter) {
         const char* start = config_.DefaultProjectsDir().empty() ? nullptr : config_.DefaultProjectsDir().c_str();
-        SDL_ShowOpenFileDialog(&WelcomePanel::OnNativeDialogFinished, &ctx, window, kAlabFilters, 2, start, false);
+        SDL_ShowOpenFileDialog(&WelcomePanel::OnNativeDialogFinished, &ctx, window, kBrnFilters, 2, start, false);
     } else {
         SDL_ShowOpenFileDialog(&WelcomePanel::OnNativeDialogFinished, &ctx, window, nullptr, 0, nullptr, false);
     }
@@ -165,7 +165,7 @@ void WelcomePanel::ProcessPendingDialogResults(std::optional<core::ProjectData>&
             case DialogKind::OpenExistingProjectDir:
                 TryOpenProjectDirectory(res.chosen_path, false, out_opened);
                 break;
-            case DialogKind::ImportAlabPackage: {
+            case DialogKind::ImportBrnPackage: {
                 std::error_code ec;
                 const std::filesystem::path chosen(res.chosen_path);
                 if (std::filesystem::is_directory(chosen, ec) && !ec) {
@@ -243,7 +243,7 @@ bool WelcomePanel::ImportPackage(
     std::optional<core::ProjectData>& out_opened) {
     core::ProjectData unpacked;
     std::string err;
-    if (!ImportAlabPackage(archive_path, config_.DefaultProjectsDir(), unpacked, err)) {
+    if (!ImportBrnPackage(archive_path, config_.DefaultProjectsDir(), unpacked, err)) {
         banner_error_ = err;
         return false;
     }
@@ -443,8 +443,8 @@ void WelcomePanel::RenderSidebar(SDL_Window* window) {
     if (ui::Button("Open Folder...", {.variant = ui::ButtonVariant::Secondary, .width = -1.0f})) {
         TriggerNativeFolderDialog(window, DialogKind::OpenExistingProjectDir, config_.DefaultProjectsDir());
     }
-    if (ui::Button("Import .alab Package", {.variant = ui::ButtonVariant::Secondary, .width = -1.0f})) {
-        TriggerNativeFileDialog(window, DialogKind::ImportAlabPackage, true);
+    if (ui::Button("Import .brn Package", {.variant = ui::ButtonVariant::Secondary, .width = -1.0f})) {
+        TriggerNativeFileDialog(window, DialogKind::ImportBrnPackage, true);
     }
 
     ImGui::PopStyleVar();
@@ -526,13 +526,13 @@ void WelcomePanel::RenderProjectsAndTemplatesMain(
             status_txt = "LiDAR [16]";
             status_tone = ui::ChipTone::Teal;
         } else if (entry.is_imported) {
-            status_txt = ".alab";
+            status_txt = ".brn";
             status_tone = ui::ChipTone::Amber;
         }
 
         std::vector<ui::ProjectCardChip> chips;
         if (entry.is_imported) {
-            chips.push_back({".alab", ui::ChipTone::Neutral});
+            chips.push_back({".brn", ui::ChipTone::Neutral});
         }
         chips.push_back({std::to_string(entry.parallel_forks) + " Forks", ui::ChipTone::Blue});
         chips.push_back({entry.rl_algo, ui::ChipTone::Neutral});
@@ -592,13 +592,13 @@ void WelcomePanel::RenderProjectsAndTemplatesMain(
     advance_grid_slot();
 
     if (ui::DashedActionCard(
-            "##dashed_import_alab",
+            "##dashed_import_brn",
             ImVec2(card_w, 210.0f),
             "v",
             ui::tokens::NodeInputsPin,
-            "Import .alab Project",
+            "Import .brn Project",
             "Unpack portable archive via miniz")) {
-        TriggerNativeFileDialog(window, DialogKind::ImportAlabPackage, true);
+        TriggerNativeFileDialog(window, DialogKind::ImportBrnPackage, true);
     }
     if (grid_slot % cols != 0) {
         ImGui::NewLine();
@@ -733,7 +733,7 @@ void WelcomePanel::RenderSettingsMain(SDL_Window* window, std::string_view gpu_d
                 std::to_string(build_info_.recommended_instances) + " Default Training Forks)",
             ui::tokens::AccentHover);
         ui::Gap(ui::tokens::SpaceXs);
-        ui::PropertyValue("Portable Archive Format", ".alab (miniz single-file package)");
+        ui::PropertyValue("Portable Archive Format", ".brn (miniz single-file package)");
     });
 
     ui::Gap(10.0f);
