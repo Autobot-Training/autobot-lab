@@ -220,6 +220,7 @@ std::optional<TorchCode> WriteTorchCode(const ProjectData& p, std::string& out_e
         const auto step = [&](const std::string& to, const std::string& what) { steps += "        " + to + " = " + what + "\n"; };
         const auto remember = [&](int64_t values, const std::string& next) {
             memory_sizes += Num(values) + ", ";
+            out.memory.push_back(values);
             memory_out += (memory_out.empty() ? "" : ", ") + next;
             return "memory[" + std::to_string(memories++) + "]";
         };

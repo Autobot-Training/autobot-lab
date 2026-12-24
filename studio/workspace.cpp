@@ -140,8 +140,9 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
         };
     };
     compile_.Render(config_);
-    RenderExportModal(editor_, &export_open_,
-                      {[&] { ExportBrn(window); }, [&] { BrowseForMjz(window); }, browse(kImportEnvironment), browse(kImportRobot)});
+    RenderExportModal(editor_, &export_open_, trained_,
+                      {[&] { ExportBrn(window); }, [&] { BrowseForMjz(window); }, [&] { export_brain_.Open(editor_); }, browse(kImportEnvironment), browse(kImportRobot)});
+    export_brain_.Render(editor_, config_);
     RenderAbout(&about_open_, info_);
     model_dialog_.Render(editor_);
     RenderMovePrompt(editor_);
@@ -195,7 +196,8 @@ void StudioWorkspace::RenderMenus(SDL_Window* window) {
     menu("File", [&] {
         if (MenuItem("Save Project", {.shortcut = "Cmd/Ctrl+S"})) editor_.Save();
         if (MenuItem("Export .brn Package...", {.disabled = !window})) ExportBrn(window);
-        if (MenuItem("Project Package, Export & Reuse...")) export_open_ = true;
+        if (MenuItem("Project Package, Export & Reuse...")) OpenExportModal();
+        if (MenuItem("Export Brain...")) export_brain_.Open(editor_);
         ImGui::Separator();
         if (MenuItem("Import 3D Model...", {.disabled = !window})) BrowseForModel(window);
         ImGui::Separator();
@@ -495,6 +497,11 @@ void StudioWorkspace::RenderStatusBar() {
         {"Physics/Brain", rates, tokens::TextPrimary},
         {"File", editor_.Dirty() ? "Unsaved changes" : "Saved", editor_.Dirty() ? tokens::Warning : tokens::Success}}};
     StatusBar(left, right);
+}
+
+void StudioWorkspace::OpenExportModal() {
+    export_open_ = true;
+    trained_ = !core::FindBrains(editor_.project.project_dir).empty();
 }
 
 void StudioWorkspace::ExportBrn(SDL_Window* window) {

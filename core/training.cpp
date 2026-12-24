@@ -132,19 +132,6 @@ private:
     std::map<uint32_t, View> views_;
 };
 
-std::string DateAndTime() {
-    const std::time_t now = std::time(nullptr);
-    std::tm local{};
-#if defined(_WIN32)
-    localtime_s(&local, &now);
-#else
-    localtime_r(&now, &local);
-#endif
-    char text[32];
-    std::strftime(text, sizeof(text), "%Y-%m-%d_%H-%M-%S", &local);
-    return text;
-}
-
 }  // namespace
 
 fs::path TrainingFolder(const fs::path& root, const fs::path& project_dir) {

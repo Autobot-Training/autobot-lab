@@ -167,6 +167,7 @@ struct EngineMount {
     bool in_network = true;        // whether the network controls it
     float hold = 0.0f;             // what it does otherwise. Thruster: % of max_force. Hinge: degrees.
                                    // Piston: metres. Read it with HoldValue()
+    float safe_power = 0.0f;       // % of max_force that an exported brain gives when a sensor fails
     std::string symmetry_partner_id;
     int order = 0;
 };

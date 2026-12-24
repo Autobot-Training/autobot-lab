@@ -1321,7 +1321,8 @@ class Policy(nn.Module):
         <div>&nbsp;&nbsp;&boxvr;&boxh; <strong>project.json</strong> &nbsp;<span style="color:var(--text-disabled);">// scene, rig, blueprint, rewards</span></div>
         <div>&nbsp;&nbsp;&boxvr;&boxh; <strong>terrain.bin</strong> &nbsp;&nbsp;<span style="color:var(--text-disabled);">// raw 256&times;256 elevation heightfield</span></div>
         <div>&nbsp;&nbsp;&boxvr;&boxh; <strong>assets/</strong> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:var(--text-disabled);">// local 3D models</span></div>
-        <div>&nbsp;&nbsp;&boxur;&boxh; <strong>checkpoints/</strong> &nbsp;<span style="color:var(--text-disabled);">// PyTorch .pt weights &amp; logs</span></div>
+        <div>&nbsp;&nbsp;&boxvr;&boxh; <strong>checkpoints/</strong> &nbsp;<span style="color:var(--text-disabled);">// PyTorch .pt weights &amp; logs</span></div>
+        <div>&nbsp;&nbsp;&boxur;&boxh; <strong>exports/</strong> &nbsp;<span style="color:var(--text-disabled);">// exported brains, not in the .brn</span></div>
       </div>
       <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--text-secondary);margin-top:12px;">2. Export</div>
       <div class="exp-grid">
@@ -1337,8 +1338,8 @@ class Policy(nn.Module):
         </div>
         <div class="exp-card">
           <strong style="font-size:12px;">Standalone Brain</strong>
-          <span style="font-size:11px;color:var(--text-secondary);">Trained policy without the Studio.</span>
-          <button class="btn btn-sm" style="align-self:flex-start;" onclick="toast('Exported the trained policy')">Export Brain</button>
+          <span style="font-size:11px;color:var(--text-secondary);">Runs without Boron.</span>
+          <button class="btn btn-sm" style="align-self:flex-start;" onclick="closeModals(); openBrainModal()">Export Brain</button>
         </div>
       </div>
       <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--text-secondary);margin-top:12px;">3. Reuse From Another Project</div>
@@ -1360,6 +1361,20 @@ class Policy(nn.Module):
     <div class="modal-ftr">
       <span class="chip chip-green">Saved</span>
       <button class="btn btn-primary" onclick="closeModals()">Done</button>
+    </div>
+  </div>
+</div>
+
+<div class="backdrop" id="brain-modal">
+  <div class="modal-card" style="width:620px;">
+    <div class="modal-hdr">
+      <span>Export Brain</span>
+      <button class="btn btn-sm" onclick="closeModals()">x</button>
+    </div>
+    <div class="modal-body" id="brain-body"></div>
+    <div class="modal-ftr" style="justify-content:flex-start;gap:8px;">
+      <button class="btn btn-primary" id="brain-go" onclick="exportBrain()">Export Brain</button>
+      <button class="btn" onclick="closeModals()">Close</button>
     </div>
   </div>
 </div>
@@ -2049,6 +2064,20 @@ function renderDriver() {
 function endTest(n) { clearInterval(testTimer); testTimer = null; testDone = n; renderDriver(); }
 function startTest() { testDone = 0; testTimer = setInterval(() => { testDone += 5; testDone >= 100 ? endTest(100) : renderDriver(); }, 100); renderDriver(); }
 renderDriver();
+
+// ===================== EXPORT BRAIN =====================
+function openBrainModal() { renderBrainExport(''); document.getElementById('brain-modal').classList.add('open'); }
+function renderBrainExport(state) {
+  document.getElementById('brain-go').textContent = state === 'done' ? 'Export Again' : 'Export Brain';
+  document.getElementById('brain-go').disabled = state === 'busy';
+  document.getElementById('brain-body').innerHTML = selRow('Brain', ['Best: +112.4', 'Newest: +104.9', 'Update 180: +98.2']) +
+    '<div class="card-box" style="margin:8px 0;"><div class="card-title"><span>Safe Power</span></div><div style="font-size:11px;color:var(--text-secondary);margin-bottom:6px;">What each engine does when a sensor fails. Zero is not always safe: a drone would fall.</div>' +
+    '<div class="row"><span class="lbl">Thruster</span><input type="range" min="-100" max="100" value="0" oninput="this.nextElementSibling.textContent=this.value+\' %\'"><span class="val">0 %</span></div></div>' +
+    '<div class="notice-warn">On a real robot, test with low power and an emergency stop first. The brain has only driven a simulation.</div>' +
+    (state === 'busy' ? '<div style="font-size:11px;color:var(--text-secondary);">Writing the files and comparing them with the original...</div>'
+      : state === 'done' ? '<div class="notice-ok">Exported. The files decide like the original brain.</div>' + valRow('Folder', 'exports/Forest_RC_Plane_2026-12-24_14-05-33') + valRow('PyTorch', 'Checked') + valRow('ONNX', 'Checked') + '<button class="btn btn-sm">Open Folder</button>' : '');
+}
+function exportBrain() { renderBrainExport('busy'); setTimeout(() => renderBrainExport('done'), 900); }
 
 // ===================== DYNAMIC INSPECTOR =====================
 let inspTab = 'details', inspKind = 'sensor', inspKey = 'doppler';

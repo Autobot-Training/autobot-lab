@@ -6,6 +6,7 @@
 #include "studio/panels/blueprint_panel.h"
 #include "studio/panels/brain_panel.h"
 #include "studio/panels/compile_panel.h"
+#include "studio/panels/export_brain_panel.h"
 #include "studio/panels/train_panel.h"
 #include "studio/panels/content_browser.h"
 #include "studio/panels/device_panel.h"
@@ -47,6 +48,7 @@ public:
     BrainPanel& Brain() noexcept { return brain_; }
     BlueprintPanel& Blueprint() noexcept { return blueprint_; }
     CompilePanel& Compile() noexcept { return compile_; }
+    ExportBrainPanel& ExportBrain() noexcept { return export_brain_; }
 
     TrainPanel& Train() noexcept { return train_; }
     WatchView& Watch() noexcept { return watch_; }
@@ -59,7 +61,7 @@ public:
     void RememberView();
 
     Viewport& View() noexcept { return viewport_; }
-    void OpenExportModal() noexcept { export_open_ = true; }
+    void OpenExportModal();
     void OpenAbout() noexcept { about_open_ = true; }
     bool ExportModalOpen() const noexcept { return export_open_; }
 
@@ -105,11 +107,13 @@ private:
     Exit pending_exit_ = Exit::None;
     bool confirm_open_ = false;
     bool export_open_ = false;
+    bool trained_ = false;     // as the export window opened: there is a brain to export
     bool about_open_ = false;
     int right_tab_ = 0;  // 0 = Details, 1 = Settings
     ContentBrowser browser_;
     BlueprintPanel blueprint_;
     CompilePanel compile_;
+    ExportBrainPanel export_brain_;
     TrainPanel train_;
     WatchView watch_;
     DevicePanel device_;

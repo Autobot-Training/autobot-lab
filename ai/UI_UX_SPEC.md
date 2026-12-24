@@ -48,6 +48,7 @@ These apply to every screen, panel and dialog in `studio/`:
 | **Train Mode** | `#screen-train`, `.watch-bar`, `.watch-grid`, `.watch-view`, `.playback`, `.train-right` | `studio/panels/train_panel.h`, `studio/panels/watch_view.h` |
 | **Add 3D Model dialog** | `#import-modal` | `studio/panels/model_panel.h` |
 | **Package, Export & Reuse dialog** | `#export-modal`, `.tree-box`, `.exp-grid`, `.reuse-item` | `studio/panels/export_panel.h`, `studio/package.h` |
+| **Export Brain dialog** | `#brain-modal` | `studio/panels/export_brain_panel.h` |
 | **Node code and reward script dialogs** | `#code-modal`, `#reward-modal`, `.code-shell`, `.banner-err`, `.banner-ok` | planned |
 
 ### B. Component library sections
@@ -267,6 +268,10 @@ All Studio views assemble exclusively from these tested building blocks:
    * **Project Hub:** `Trainings in the Background` lists what trains while no project is open, with `Watch` (opens the project in Train Mode), `Pause` and `Stop`. Trainings that ended by themselves stay listed for a day.
 7. **Add 3D Model dialog (`#import-modal`):** Opens when an imported model is put in the scene. Shows the file, its contents and its size, and asks for the model's units and whether to keep its pieces separate. Collision boxes are fitted automatically. `+ Import...` itself opens the system file picker and has no dialog.
 8. **Package, Export & Reuse dialog (`#export-modal`):** Project folder tree, `Studio Package` (`.brn`), `Native MuJoCo` (`.mjz`) and `Standalone Brain` export, and `Import Environment` / `Import Robot Rig` from another project.
+9. **Export Brain dialog (`#brain-modal`):** Opens from the export dialog and from `File`. A list to choose the brain, and `Safe Power` with one slider per engine that the network controls: what it does when a sensor fails, 0 % at first, saved in the project.
+   * A brain that does not fit the robot says why and cannot be exported. Without a Python, the usual list to choose one appears.
+   * A warning always reminds of low power and an emergency stop.
+   * The result names the folder and says separately whether `PyTorch` and `ONNX` were checked. Never call a file checked that nothing has run. Changing the robot or the brain clears the result.
 
 ### Known differences between the design files and the rest of the plan
 These are not decided. Keep the plan as written until they are.

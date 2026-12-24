@@ -131,10 +131,11 @@ void CopyMirrored(const ProjectData& p, const EngineMount& src, EngineMount& dst
     const std::string id = dst.id, name = dst.name, partner = dst.symmetry_partner_id;
     const int order = dst.order;
     const bool in_network = dst.in_network;  // each side has its own, to try the robot with one side only
-    const float hold = dst.hold;
+    const float hold = dst.hold, safe_power = dst.safe_power;
     dst = src;
     dst.in_network = in_network;
     dst.hold = hold;
+    dst.safe_power = safe_power;
     dst.id = id;
     dst.name = name;
     dst.symmetry_partner_id = partner;

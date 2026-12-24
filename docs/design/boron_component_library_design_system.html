@@ -718,11 +718,12 @@
     </div>
 
     <div class="nav-group">
-      <div class="nav-group-title"><span>7. Telemetry &amp; Feedback</span><span class="nav-count">4</span></div>
+      <div class="nav-group-title"><span>7. Telemetry &amp; Feedback</span><span class="nav-count">5</span></div>
       <div class="nav-item" data-target="sec-telemetry" onclick="selectGroup('sec-telemetry', 'st-implot')"><span class="nav-dot" style="background:#E55353;"></span>ImPlot Charts &amp; Histogram</div>
       <div class="nav-item" data-target="sec-telemetry" onclick="selectGroup('sec-telemetry', 'st-radar')"><span class="nav-dot" style="background:#E55353;"></span>2D Polar Radar Scope</div>
       <div class="nav-item" data-target="sec-telemetry" onclick="selectGroup('sec-telemetry', 'st-scrubber')"><span class="nav-dot" style="background:#E55353;"></span>Trajectory Scrubber</div>
       <div class="nav-item" data-target="sec-telemetry" onclick="selectGroup('sec-telemetry', 'st-overlays')"><span class="nav-dot" style="background:#E55353;"></span>3D Overlays, Export &amp; Toasts</div>
+      <div class="nav-item" data-target="sec-telemetry" onclick="selectGroup('sec-telemetry', 'st-progress')"><span class="nav-dot" style="background:#E55353;"></span>Progress Bar</div>
     </div>
   </aside>
 
@@ -1420,6 +1421,19 @@
                 <button class="btn btn-sm btn-primary" onclick="toast('Copied #3B8EEA to clipboard')">Trigger Copy Toast</button>
                 <button class="btn btn-sm btn-warning" onclick="toast('Exported my_forest_plane.brn')">Trigger Export Toast</button>
               </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="story-card" id="st-progress" data-keywords="progress bar share success test running">
+          <div class="story-hdr">
+            <span class="story-title">Progress Bar</span>
+            <span class="story-spec">height: 6px &middot; radius: 3px &middot; fills its row</span>
+          </div>
+          <div class="story-stage">
+            <div style="width:260px;">
+              <div style="font-size:11px;color:var(--text-secondary);">Episode 62 of 100...</div>
+              <div style="height:6px;border-radius:3px;background:var(--bg-viewport);margin:6px 0;"><div style="height:6px;border-radius:3px;background:var(--accent);width:62%;"></div></div>
             </div>
           </div>
         </article>

@@ -113,7 +113,7 @@ int main(int argc, char* argv[]) {
     bool smoke_test = false;
     std::string cli_project_path;
     std::string capture_path;  // --capture out.bmp: render a few hidden frames, save the last one, exit
-    std::string capture_view;  // --view edit|list|settings|help|model|preview|brain|train|blueprint|export, or a folder such as Content/Sensors
+    std::string capture_view;  // --view edit|list|settings|help|model|preview|brain|exportbrain|train|blueprint|export, or a folder such as Content/Sensors
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--smoke-test") == 0) {
@@ -281,6 +281,10 @@ int main(int argc, char* argv[]) {
         if (capture_view == "list") workspace->Browser().list_view = true;
         if (capture_view.starts_with("Content")) workspace->Browser().Open(capture_view);
         if (capture_view == "export") workspace->OpenExportModal();
+        if (capture_view == "exportbrain") {
+            workspace->ExportBrain().Open(state);
+            workspace->ExportBrain().Start(state, app_config);
+        }
         if (capture_view == "about") workspace->OpenAbout();
     }
 
@@ -364,6 +368,7 @@ int main(int argc, char* argv[]) {
         } else {
             workspace->Render(window, gpu_driver);
             while (capture_view == "compile" && rendered_frames > 0 && !workspace->Compile().Result()) SDL_Delay(20);
+            while (capture_view == "exportbrain" && workspace->ExportBrain().Exporter().Running()) SDL_Delay(20);
             while (capture_view == "settings" && workspace->Device().Tester().Running()) SDL_Delay(20);
             if (capture_view == "train" && rendered_frames == 0) {  // wait for recordings, then show a moment of them
                 auto& watch = workspace->Watch().Session();

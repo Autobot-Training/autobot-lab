@@ -1,15 +1,19 @@
 #include "core/brain.h"
+#include "core/brain_export.h"
 #include "core/file_io.h"
 #include "core/learner.h"
 #include "core/success_test.h"
 #include "core/training.h"
+#include "studio/file_dialogs.h"
 #include "studio/panels/brain_panel.h"
 #include "studio/preview.h"
 #include "studio/workspace.h"
+#include "tests/graph_helpers.h"
 #include "tests/training_helpers.h"
 #include "tests/ui_test_harness.h"
 
 #include <doctest/doctest.h>
+#include <nlohmann/json.hpp>
 
 #include <chrono>
 #include <cmath>
@@ -128,6 +132,48 @@ TEST_CASE("Someone else can take over the driving at any moment") {
     hand->ContinueFrom(*brain);
     CHECK(hand->Engine(0).command == doctest::Approx(std::clamp(position, -20.0f, 20.0f)));  // it stays where it is
     CHECK(hand->Part(0).speed == doctest::Approx(brain->Part(0).speed).epsilon(0.01));
+}
+
+TEST_CASE("The manifest names every input and engine with its unit and limits") {
+    const TempFolder dir;
+    ProjectData p = tests::Rover(dir.path / "p", 5);
+    std::string err;
+    REQUIRE(p.engines.size() >= 2);
+    p.engines[0].safe_power = 25;
+    p.engines[0].lag_alpha = 0.05f;
+    SetUpRobotNodes(p);
+    const int layer = tests::Add(p, NodeType::Linear);
+    FindNode(p.blueprint, layer)->params["out_features"] = static_cast<float>(NetworkEngines(p).size());
+    tests::Wire(p, AllSignalsPin(p.blueprint), layer);
+    tests::Wire(p, tests::PinOf(p, layer, "out"), tests::Outputs(p));
+    const auto text = WriteManifest(p, err);
+    REQUIRE_MESSAGE(text, err);
+    const auto j = nlohmann::json::parse(*text);
+    const auto net = WriteTorchCode(p, err);
+    REQUIRE(net);
+    int inputs = 0;
+    for (const auto& i : j["inputs"]) {
+        inputs += i["count"].get<int>();
+        CHECK_MESSAGE(!i["meaning"].get<std::string>().empty(), i["name"].get<std::string>());
+        CHECK_FALSE(i["unit"].get<std::string>().empty());
+    }
+    CHECK(inputs == net->inputs);
+    CHECK(j["outputs"].size() == static_cast<size_t>(net->outputs));
+    CHECK(j["outputs"].size() + j["other_engines"].size() == p.engines.size());
+    CHECK(j["outputs"][0]["name"] == p.engines[0].name);
+    CHECK(j["outputs"][0]["safe_power"] == 0.25);
+    CHECK(text->find("\"response_lag_seconds\": 0.05,") != std::string::npos);
+    CHECK(text->find(dir.path.string()) == std::string::npos);
+    CHECK(j["decisions_per_second"].get<double>() > 0);
+
+    // Every signal that exists has a meaning.
+    for (auto& part : p.parts) part.aero.enabled = true;
+    for (const auto& s : RobotSignals(p)) AddSignal(p, s.source_id, s.key);
+    if (const auto all = WriteManifest(p, err)) {
+        for (const auto& i : nlohmann::json::parse(*all)["inputs"]) CHECK_MESSAGE(!i["meaning"].get<std::string>().empty(), i["name"].get<std::string>());
+    } else FAIL(err);
+
+    CHECK(studio::FolderUrl("/a b/\xC3\xA4%#") == "file:///a%20b/%C3%A4%25%23");
 }
 
 #if !defined(_WIN32)
@@ -355,6 +401,170 @@ TEST_CASE("Preview offers the brains of the project, drives with one and tests i
         ed.mode = studio::ui::StudioMode::Edit;
         ui.RunRootFrame(draw);
         CHECK_FALSE(ws.Preview().Started());
+    }
+    if (before) setenv("BORON_CONFIG_DIR", old.c_str(), 1);
+    else unsetenv("BORON_CONFIG_DIR");
+}
+
+namespace {
+
+// A checkpoint of a network that has learned nothing, as the learner writes it. Its RunningNorms have seen something.
+void SaveUntrained(const ProjectData& p, const fs::path& file) {
+    std::string err;
+    const auto net = WriteTorchCode(p, err);
+    REQUIRE_MESSAGE(net, err);
+    const TempFolder dir;
+    Touch(dir.path / "policy.py", net->code);
+    Touch(dir.path / "make.py", "import sys, torch\ntorch.manual_seed(3)\nimport policy\np = policy.Policy()\n"
+                                "for m in p.modules():\n    if hasattr(m, 'watching'):\n        m.mean.normal_()\n        m.var.uniform_(0.5, 4)\n"
+                                "torch.save({'policy': p.state_dict(), 'code': open(sys.argv[1], encoding='utf-8').read()}, sys.argv[2])\n");
+    fs::create_directories(file.parent_path());
+    const auto run = Run(TorchPython(), {"-B", dir.path / "make.py", dir.path / "policy.py", file}, 60);
+    REQUIRE_MESSAGE(run.exit_code == 0, run.output);
+}
+
+// Runs a few lines of Python beside an exported brain, as its user would.
+RunResult UseExport(const fs::path& folder, const std::string& code) {
+    const TempFolder dir;
+    Touch(dir.path / "use.py", "import sys\nsys.path.insert(0, sys.argv[1])\nfrom run_brain import Brain\n" + code);
+    return Run(TorchPython(), {"-B", dir.path / "use.py", folder}, 60);
+}
+
+}  // namespace
+
+TEST_CASE("An exported brain runs without Boron, keeps its limits and falls back to safe powers") {
+    const Trained* t = TrainedPuck();
+    if (!t) return;
+    const auto brains = FindBrains(t->p.project_dir);
+    std::string err;
+    ProjectData p = t->p;
+    p.engines[0].safe_power = -30;
+    p.engines[1].name = "New \"name\"";
+    const auto net = NetOfBrain(brains[0], p, t->dir.Trainings(), err);
+    REQUIRE_MESSAGE(net, err);
+    BrainExporter exporter;
+    exporter.Start(p, TorchPython(), brains[0].file, *net);
+    CHECK(WaitFor([&] { return !exporter.Running(); }, 60));
+    CHECK_MESSAGE(exporter.Error().empty(), exporter.Error());
+    REQUIRE(exporter.Result());
+    const BrainExport made = *exporter.Result();
+    CHECK(made.onnx != BrainExport::Onnx::Missing);
+    CHECK(made.folder.parent_path() == fs::path(p.project_dir) / "exports");
+    std::vector<std::string> files;
+    for (const auto& entry : fs::recursive_directory_iterator(made.folder)) {
+        files.push_back(entry.path().filename().string());
+        std::string bytes;
+        REQUIRE(ReadFile(entry.path(), bytes, err));
+        CHECK_MESSAGE(bytes.find(t->dir.path.filename().string()) == std::string::npos, files.back());  // no folders of this computer
+        if (const char* user = std::getenv("USER"); user && std::string(user).size() > 3) CHECK_MESSAGE(bytes.find("/" + std::string(user) + "/") == std::string::npos, files.back());
+    }
+    std::sort(files.begin(), files.end());
+    CHECK(files == std::vector<std::string>{"README.md", "io_manifest.json", "policy.onnx", "policy.py", "run_brain.py", "test_values.json", "weights.pt"});
+    size_t left = 0;
+    for (const auto& entry : fs::directory_iterator(made.folder.parent_path())) left += entry.path().filename().string().starts_with("work_");
+    CHECK(left == 0);
+
+    // Moved somewhere else, it still runs.
+    const TempFolder away;
+    const fs::path there = away.path / u8"some \u00e4 place";
+    fs::copy(made.folder, there);
+    const auto self = Run(TorchPython(), {"-B", there / "run_brain.py"}, 60);
+    CHECK_MESSAGE(self.exit_code == 0, self.output);
+    CHECK(self.output.find("OK: the brain decides as it did in Boron.") != std::string::npos);
+    const auto used = UseExport(there, R"(
+b = Brain(sys.argv[1], max_power=0.2)
+far = [1.0, 0, 0, 50.0, 0, 0, 0]
+assert b.count == len(far)
+assert b.decide(far)[0] > 0 and not b.problem
+assert all(abs(v) <= 0.2 for v in b.decide(far))
+for bad in ([], far[:-1], far[:-1] + [None], far[:-1] + [float("inf")], far[:-1] + [float("nan")], None):
+    assert b.decide(bad) == [-0.3, 0.0] and b.problem, bad
+assert b.decide(far)[0] > 0 and not b.problem
+b._run = lambda values, memory: ([float("nan"), 0.0], memory)
+assert b.decide(far) == [-0.3, 0.0]
+b._run = lambda values, memory: ([7.0, -7.0], memory)
+assert Brain(sys.argv[1]).max_power == 1 and b.decide(far) == [0.2, -0.2]
+assert b.outputs[1]["name"] == 'New "name"' and b.rate == 20
+)");
+    CHECK_MESSAGE(used.exit_code == 0, used.output);
+    // A changed file is noticed.
+    std::string values;
+    REQUIRE(ReadFile(there / "test_values.json", values, err));
+    auto j = nlohmann::json::parse(values);
+    for (auto& row : j["actions"]) for (auto& v : row) v = -v.get<double>() + 0.5;
+    REQUIRE(ReplaceFile(there / "test_values.json", j.dump(), err));
+    CHECK(Run(TorchPython(), {"-B", there / "run_brain.py"}, 60).output.find("NOT OK: ") != std::string::npos);
+
+    // Nothing is left behind by an export that fails or is cancelled.
+    const std::atomic<bool> go{false}, stop{true};
+    CHECK_FALSE(ExportBrain(p, TorchPython(), away.path / "none.pt", *net, go, err));
+    CHECK(err == "The file of this brain is damaged or missing.");
+    CHECK_FALSE(ExportBrain(p, TorchPython(), brains[0].file, *net, stop, err));
+    size_t folders = 0;
+    for ([[maybe_unused]] const auto& entry : fs::directory_iterator(made.folder.parent_path())) ++folders;
+    CHECK(folders == 1);
+}
+
+// BORON_ONNX_PYTHON can name a Python with PyTorch and onnx or onnxruntime, to check the ONNX files as well.
+TEST_CASE("Every kind of node can be exported") {
+    if (TorchPython().empty()) return;
+    const char* named = std::getenv("BORON_ONNX_PYTHON");
+    const fs::path python = named ? fs::path(named) : fs::path(TorchPython());
+    const TempFolder dir;
+    ProjectData p = tests::Everything();
+    p.project_dir = (dir.path / "everything").string();
+    BrainFile brain{.file = dir.path / "everything" / "checkpoints" / "run" / "best.pt"};
+    SaveUntrained(p, brain.file);
+    std::string err;
+    const auto net = NetOfBrain(brain, p, dir.Trainings(), err);
+    REQUIRE_MESSAGE(net, err);
+    CHECK_FALSE(net->known);
+    const std::atomic<bool> go{false};
+    const auto made = ExportBrain(p, python, brain.file, *net, go, err);
+    REQUIRE_MESSAGE(made, err);
+    CHECK(made->onnx != BrainExport::Onnx::Missing);
+    if (named) CHECK(made->onnx == BrainExport::Onnx::Checked);
+    // The brain remembers, and reset() makes it forget.
+    const auto used = UseExport(made->folder, R"(
+b = Brain(sys.argv[1])
+x = [0.5] * b.count
+first, second = b.decide(x), b.decide(x)
+assert first != second
+b.reset()
+assert b.decide(x) == first
+)");
+    CHECK_MESSAGE(used.exit_code == 0, used.output);
+}
+
+TEST_CASE("The export window writes a brain and forgets the result when the robot changes") {
+    const Trained* t = TrainedPuck();
+    if (!t) return;
+    const TempFolder dir;
+    const char* before = std::getenv("BORON_CONFIG_DIR");
+    const std::string old = before ? before : "";
+    setenv("BORON_CONFIG_DIR", dir.path.c_str(), 1);
+    {
+        tests::HeadlessUiHarness ui(ImVec2(1440, 880));
+        studio::AppConfigManager config;
+        config.Python().Find();
+        config.Python().Wait();
+        studio::StudioWorkspace ws(t->p, config, GetBuildInfo());
+        const auto draw = [&] { ws.Render(nullptr, "headless"); };
+        ws.OpenExportModal();
+        ui.RunRootFrame(draw);
+        ws.ExportBrain().Open(ws.State());
+        ui.RunRootFrame(draw);
+        const uint64_t revision = ws.State().Revision();
+        ws.ExportBrain().Start(ws.State(), config);
+        CHECK(WaitFor([&] { ui.RunRootFrame(draw); return !ws.ExportBrain().Exporter().Running(); }, 60));
+        ui.RunRootFrame(draw);
+        CHECK(ws.State().Revision() == revision);  // looking changes nothing
+        REQUIRE_MESSAGE(ws.ExportBrain().Exporter().Result(), ws.ExportBrain().Exporter().Error());
+        ws.State().project.engines[0].safe_power = 10;
+        ws.State().Changed();
+        ui.RunRootFrame(draw);
+        CHECK_FALSE(ws.ExportBrain().Exporter().Result());
+        CHECK(ws.ExportBrain().Choice().Problem().empty());  // the brain still fits
     }
     if (before) setenv("BORON_CONFIG_DIR", old.c_str(), 1);
     else unsetenv("BORON_CONFIG_DIR");

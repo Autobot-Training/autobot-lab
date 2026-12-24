@@ -1,7 +1,6 @@
 #include "studio/panels/export_panel.h"
 
-#include <SDL3/SDL_error.h>
-#include <SDL3/SDL_misc.h>
+#include "studio/file_dialogs.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -65,6 +64,7 @@ void FolderTree(const Editor& ed) {
         TreeLine("terrain.bin", file("terrain.bin"), terrain.c_str());
         TreeLine("assets/", FolderLabel(dir / "assets"), "// local 3D models");
         TreeLine("checkpoints/", FolderLabel(dir / "checkpoints"), "// trained weights");
+        TreeLine("exports/", FolderLabel(dir / "exports"), "// exported brains, not in the .brn");
     });
 }
 
@@ -106,7 +106,7 @@ bool ReuseRow(const char* id, const char* title, std::initializer_list<const cha
 
 }  // namespace
 
-void RenderExportModal(Editor& ed, bool* open, const ExportActions& actions) {
+void RenderExportModal(Editor& ed, bool* open, bool trained, const ExportActions& actions) {
     if (!*open) return;
     const bool dirty = ed.Dirty();
     ModalCard("##export_modal", "Project Package, Export & Reuse", open, kModalWidth,
@@ -116,9 +116,8 @@ void RenderExportModal(Editor& ed, bool* open, const ExportActions& actions) {
             FolderTree(ed);
             if (Button("Save Project", {.variant = ButtonVariant::Primary, .size = ButtonSize::Sm})) ed.Save();
             ImGui::SameLine();
-            if (Button("Open Folder", {.size = ButtonSize::Sm}) &&
-                !SDL_OpenURL(("file://" + ed.project.project_dir).c_str())) {
-                ed.toast.Show(std::string("Could not open folder: ") + SDL_GetError(), 5.0f);
+            if (Button("Open Folder", {.size = ButtonSize::Sm})) {
+                if (const std::string error = ShowFolder(ed.project.project_dir); !error.empty()) ed.toast.Show("Could not open folder: " + error, 5.0f);
             }
 
             Gap(3);
@@ -134,8 +133,12 @@ void RenderExportModal(Editor& ed, bool* open, const ExportActions& actions) {
                 actions.export_mjz();
             }
             ImGui::SameLine();
-            ExportCard("##brain", "Standalone Brain", "", "Export Brain", third,
-                       ButtonVariant::Secondary, "Needs training (Step 17).");
+            if (ExportCard("##brain", "Standalone Brain", "Runs without Boron.", "Export Brain", third,
+                           ButtonVariant::Secondary, trained ? nullptr : "Train the robot first.") && actions.export_brain) {
+                *open = false;  // one window at a time
+                ImGui::CloseCurrentPopup();
+                actions.export_brain();
+            }
 
             Gap(3);
             SectionTitle("3. Reuse From Another Project");

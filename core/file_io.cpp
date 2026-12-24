@@ -1,6 +1,7 @@
 #include "core/file_io.h"
 
 #include <chrono>
+#include <ctime>
 #include <fstream>
 #include <iterator>
 #include <thread>
@@ -45,6 +46,19 @@ bool ReadFile(const std::filesystem::path& file, std::string& out_bytes, std::st
         return false;
     }
     return true;
+}
+
+std::string DateAndTime() {
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+#if defined(_WIN32)
+    localtime_s(&local, &now);
+#else
+    localtime_r(&now, &local);
+#endif
+    char text[32];
+    std::strftime(text, sizeof(text), "%Y-%m-%d_%H-%M-%S", &local);
+    return text;
 }
 
 }  // namespace boron::core
