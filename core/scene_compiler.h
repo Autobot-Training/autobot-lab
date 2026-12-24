@@ -34,7 +34,7 @@ enum class EngineControl : uint8_t { Power, Position };
 // The scene as a MuJoCo model. How it is built:
 //   - Flat terrain is a box, any other a height field.
 //   - The robot starts at the spawn point, raised if that would put it in the ground. Its parts are held
-//     together, except where a hinge or piston moves one. Parts that overlap from the start never collide.
+//     together, except where a hinge or piston moves one or it rolls freely. Parts that overlap from the start never collide.
 //   - An object with mass moves freely. One without is fixed to the nearest object above it in the
 //     hierarchy that has mass, or else to the world.
 //   - Triggers are shapes nothing collides with, in their own geom group.
@@ -58,6 +58,7 @@ struct CompiledScene {
     std::unique_ptr<mjModel_, Deleter> model;  // keyframe 0 is the start of an episode
     // In the order of the project's lists.
     std::vector<int> parts;
+    std::vector<int> rollers;  // the joint each part rolls on, -1 = none
     std::vector<Placement> obstacles;
     std::vector<Engine> engines;
 };

@@ -171,6 +171,13 @@ bool PartDetails(const core::ProjectData& p, core::RobotPart& part, std::string*
     CardBox("##partphys", "Mass & Collision", [&] {
         c |= PropertyNumber("mass", "Mass", &part.mass, {.min = 0.0001, .max = 10000, .unit = "kg"});
         c |= GripRows(part.grip);
+        c |= EnumSelect("roll", "Rolls", &part.roll, std::array{"No", "Around X", "Around Y", "Around Z", "Every Direction"}, 150);
+        if (part.roll != core::RollKind::None) {
+            c |= PropertyNumber("rfr", "Bearing Friction", &part.roll_friction, {.max = 1000, .unit = "Nm"});
+            const bool round = part.shape == ProxyShape::Cylinder || part.shape == ProxyShape::Capsule;
+            if (core::TurnedByHinge(p, part)) Text(TextVariant::Label, TextTone::Warning, "Its hinge already turns it");
+            else if (round && part.roll != core::RollKind::Z) Text(TextVariant::Label, TextTone::Warning, "A wheel shape rolls around its Z axis");
+        }
         c |= EnumSelect("shape", "Shape", &part.shape, kShapeNames);
         c |= ExtentRows(ExtentsLabel(part.transform), part.half_extents);
         c |= PropertyVec3("pc", CenterLabel(part.transform), part.proxy_center.data());

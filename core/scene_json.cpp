@@ -17,6 +17,8 @@ NLOHMANN_JSON_SERIALIZE_ENUM(ProxyShape, {
 NLOHMANN_JSON_SERIALIZE_ENUM(TriggerKind, {
     {TriggerKind::SpawnPoint, "SpawnPoint"}, {TriggerKind::GoalZone, "GoalZone"},
     {TriggerKind::KillZone, "KillZone"}})
+NLOHMANN_JSON_SERIALIZE_ENUM(RollKind, {
+    {RollKind::None, "None"}, {RollKind::X, "X"}, {RollKind::Y, "Y"}, {RollKind::Z, "Z"}, {RollKind::Free, "Free"}})
 NLOHMANN_JSON_SERIALIZE_ENUM(EngineKind, {
     {EngineKind::Thruster, "Thruster"}, {EngineKind::Hinge, "Hinge"}, {EngineKind::Piston, "Piston"}})
 NLOHMANN_JSON_SERIALIZE_ENUM(SensorKind, {
@@ -43,7 +45,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     AeroSurface, enabled, area, center, chord_dir, normal_dir, cl0, cl_alpha, cd0, stall_deg)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     RobotPart, id, name, parent_id, glb_relpath, glb_node, transform, shape, half_extents,
-    proxy_center, mass, grip, aero, symmetry_partner_id, order)
+    proxy_center, mass, grip, roll, roll_friction, aero, symmetry_partner_id, order)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     EngineMount, id, name, kind, part_id, pos, axis, max_force, lag_alpha, range_min, range_max,
     damping, friction, in_network, hold, symmetry_partner_id, order)

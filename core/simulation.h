@@ -26,6 +26,7 @@ struct PartState {
     float height = 0;         // of its origin above the ground, m
     bool touching = false;    // anything but the robot itself
     float contact_force = 0;  // N
+    std::optional<float> spin;  // degrees per second against what holds it, of a part that rolls freely
 };
 
 struct SensorReading {

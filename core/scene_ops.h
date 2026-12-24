@@ -34,6 +34,7 @@ bool InRobot(const ProjectData& p, std::string_view id);
 // Ids in display order. An empty parent lists the top of the environment.
 std::vector<std::string> ChildrenOf(const ProjectData& p, std::string_view parent_id);
 // Nearest part at or above `id`, looking through containers. `offset` gets the pose of `id` in it.
+bool TurnedByHinge(const ProjectData& p, const RobotPart& part);  // which then replaces free rolling
 const RobotPart* OwningPart(const ProjectData& p, std::string_view id, Rigid* offset = nullptr);
 // Whether a new entity of this kind may sit directly under `parent` (empty = the environment).
 bool CanHold(const ProjectData& p, EntityKind kind, std::string_view parent);

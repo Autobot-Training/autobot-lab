@@ -52,6 +52,7 @@ void BodyCard(const core::ProjectData& p, const core::Simulation& sim, std::opti
         }
         PropertyValue("Speed", Amount(now.speed, "m/s"));
         PropertyValue("Height", Amount(now.height, "m"));
+        if (part && now.spin) PropertyValue("Rolling", Amount(*now.spin, "deg/s", 0));
         PropertyValue("Touching", now.touching ? "Yes" : "No", now.touching ? tokens::Warning : tokens::TextPrimary);
         PropertyValue("Contact Force", Amount(now.contact_force, "N", 1));
         PropertyValue("Mass", Amount(mass, "kg", 3));

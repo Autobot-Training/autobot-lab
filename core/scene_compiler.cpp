@@ -68,6 +68,8 @@ Vec3 HalfBox(const auto& e) {
 struct Joints {
     std::map<std::string, std::vector<size_t>> of_part;  // engine indices
     std::vector<size_t> idle;                            // hinges and pistons that cannot move anything
+    std::set<std::string> rolling;                       // parts that turn freely
+    const RobotPart* stuck = nullptr;                    // would roll, but has to stay fixed
 };
 Joints FindJoints(const ProjectData& p) {
     Joints out;
@@ -77,8 +79,9 @@ Joints FindJoints(const ProjectData& p) {
         if (const auto* part = OwningPart(p, e.id)) out.of_part[part->id].push_back(i);
         else out.idle.push_back(i);
     }
+    for (const auto& part : p.parts) if (part.roll != RollKind::None && !TurnedByHinge(p, part)) out.rolling.insert(part.id);
     const auto fixed_to_robot = [&](const RobotPart& part) {
-        for (const RobotPart* at = &part; at; at = OwningPart(p, at->parent_id)) if (out.of_part.contains(at->id)) return false;
+        for (const RobotPart* at = &part; at; at = OwningPart(p, at->parent_id)) if (out.of_part.contains(at->id) || out.rolling.contains(at->id)) return false;
         return true;
     };
     if (!p.parts.empty() && std::none_of(p.parts.begin(), p.parts.end(), fixed_to_robot)) {
@@ -87,6 +90,7 @@ Joints FindJoints(const ProjectData& p) {
             auto& moved = out.of_part[top->id];
             out.idle.insert(out.idle.end(), moved.begin(), moved.end());
             out.of_part.erase(top->id);
+            if (out.rolling.erase(top->id)) out.stuck = &*top;
         }
     }
     return out;
@@ -294,6 +298,17 @@ private:
                 joint->armature = std::max(1e-6, static_cast<double>(e.max_force) / kMotorAcceleration);
             }
         }
+        if (joints_.rolling.contains(part.id)) {  // after a piston, which then keeps its direction
+            mjsJoint* joint = mjs_addJoint(body, nullptr);
+            Name(joint->element, mjOBJ_JOINT, part.name + " Roll");
+            joint->type = part.roll == RollKind::Free ? mjJNT_BALL : mjJNT_HINGE;
+            SetVec(joint->pos, Scaled(part.proxy_center, part.transform.scale));
+            SetVec(joint->axis, {part.roll == RollKind::X ? 1.0f : 0.0f, part.roll == RollKind::Y ? 1.0f : 0.0f, part.roll == RollKind::Z ? 1.0f : 0.0f});
+            joint->limited = mjLIMITED_FALSE;
+            joint->frictionloss = std::max(0.0f, part.roll_friction);
+            joint->armature = 1e-6;
+            rollers_[part.id] = joint;
+        }
         Paint(AddEntityShape(body, part, {}, kGeomGroupRobot), 0.90f, 0.92f, 0.94f);
         for (const auto& child : p_.parts) {
             if (ParentPart(p_, child) != &part) continue;
@@ -366,7 +381,11 @@ private:
         }
         for (size_t i = 0; i < obstacle_bodies_.size(); ++i) out_.obstacles[i].body = mjs_getId(obstacle_bodies_[i]->element);
         out_.parts.clear();
-        for (const auto& part : p_.parts) out_.parts.push_back(bodies_.contains(part.id) ? mjs_getId(bodies_[part.id]->element) : 0);
+        out_.rollers.clear();
+        for (const auto& part : p_.parts) {
+            out_.parts.push_back(bodies_.contains(part.id) ? mjs_getId(bodies_[part.id]->element) : 0);
+            out_.rollers.push_back(rollers_.contains(part.id) ? mjs_getId(rollers_[part.id]->element) : -1);
+        }
         for (size_t i = 0; i < p_.engines.size(); ++i) {
             if (!actuators_[i]) continue;
             out_.engines[i].actuator = mjs_getId(actuators_[i]->element);
@@ -446,6 +465,7 @@ private:
     std::set<std::pair<int, std::string>> names_;
     std::vector<mjsBody*> obstacle_bodies_;
     std::map<std::string, mjsBody*> bodies_;  // by part id
+    std::map<std::string, mjsJoint*> rollers_; // by part id
     std::map<size_t, mjsJoint*> joint_specs_; // by engine index
     std::map<size_t, std::string> joint_names_;
     std::vector<mjsActuator*> actuators_;
@@ -473,7 +493,9 @@ std::vector<PhysicsProblem> CheckPhysics(const ProjectData& p) {
     if (light && heavy->mass > 10000 * light->mass) {
         out.push_back({false, light->id, light->name + " is over 10,000 times lighter than " + heavy->name + ". The movement may be unstable."});
     }
-    for (const size_t i : FindJoints(p).idle) {
+    const Joints joints = FindJoints(p);
+    if (joints.stuck) out.push_back({false, joints.stuck->id, joints.stuck->name + " cannot roll. It needs a second object in the robot to roll against."});
+    for (const size_t i : joints.idle) {
         const EngineMount& e = p.engines[i];
         out.push_back({false, e.id, e.name + " cannot move anything. It needs a second object in the robot to push against."});
     }

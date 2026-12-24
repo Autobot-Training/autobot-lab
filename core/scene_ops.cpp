@@ -326,6 +326,11 @@ Rigid PartInRoot(const ProjectData& p, const RobotPart& part) {
     return FrameOf(p, part.parent_id, kRobotId) * RigidFrom(part.transform);
 }
 
+bool TurnedByHinge(const ProjectData& p, const RobotPart& part) {
+    return std::any_of(p.engines.begin(), p.engines.end(),
+                       [&](const auto& e) { return e.kind == EngineKind::Hinge && OwningPart(p, e.id) == &part; });
+}
+
 Rigid SpawnPose(const ProjectData& p) {
     const Mat3 built = MatFromEulerDeg(p.robot_pose.rot_deg);
     for (const auto& t : p.triggers) {

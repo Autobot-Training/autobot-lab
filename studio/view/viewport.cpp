@@ -176,6 +176,19 @@ void Viewport::DrawScene(const core::ProjectData& p, const ScenePoses& poses, co
         } else if (!DrawModel(p, part.glb_relpath, part.glb_node, MeshModel(part, poses.parts[i]))) {
             DrawShape(part.shape, half, m, kMissingModel);
         }
+        if (part.roll != core::RollKind::None && !core::TurnedByHinge(p, part)) {
+            // The axes it rolls around stick out a little. They turn with it, which shows it rolling.
+            const glm::vec3 reach = part.shape == core::ProxyShape::Sphere ? glm::vec3(half[0])
+                                  : part.shape == core::ProxyShape::Box ? ToGlm(half)
+                                  : glm::vec3(half[0], half[0], half[2] + (part.shape == core::ProxyShape::Capsule ? half[0] : 0));
+            for (int axis = 0; axis < 3; ++axis) {
+                if (part.roll != core::RollKind::Free && static_cast<int>(part.roll) != axis + 1) continue;
+                glm::vec4 end(0, 0, 0, 1);
+                end[axis] = reach[axis] * 1.3f;
+                const glm::vec4 start(-glm::vec3(end), 1);
+                renderer_.Line(glm::vec3(m * start), glm::vec3(m * end), Rgba(tk::Success), true);
+            }
+        }
         if (part.id == selected) WireBox(m, half, highlight, true);
     }
     for (size_t i = 0; i < p.triggers.size() && i < poses.triggers.size(); ++i) {

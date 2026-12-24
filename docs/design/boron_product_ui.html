@@ -1631,7 +1631,7 @@ function detailsOf(kind, name) {
     case 'robot': return card('Robot', textRow('Name', name.replace('Robot ', '')) + placeRows(['-40.000', '0.000', '12.000']) + valRow('Total Mass', '1.320 kg') + valRow('Parts', '7') + valRow('Engines', '4') + valRow('Sensors', '3') +
       '<div class="hint">Training starts at the spawn point</div>') + DELETE_BTN;
     default: return card('Part', textRow('Name', name) + selRow('Parent', name === 'Fuselage' ? ['RC_Plane_v1'] : ['Fuselage', 'RC_Plane_v1']) + placeRows(['0.000', '0.000', '0.000'], true)) +
-      card('Mass &amp; Collision', mass(0.18, 10000, 0.0001) + grip + selRow('Shape', shapes) + vecRow('Half Extents (m)', ['0.110', '0.450', '0.010']) + vecRow('Shape Center (m)', ['0.000', '0.000', '0.000'])) +
+      card('Mass &amp; Collision', mass(0.18, 10000, 0.0001) + grip + selRow('Rolls', ['No', 'Around X', 'Around Y', 'Around Z', 'Every Direction']) + selRow('Shape', shapes) + vecRow('Half Extents (m)', ['0.110', '0.450', '0.010']) + vecRow('Shape Center (m)', ['0.000', '0.000', '0.000'])) +
       card('Aero Surface', chkRow('Generates Lift', true) + numRow('Area', 0.198, { min: 0.0001, max: 1000, unit: 'm2' }) + numRow('CL at 0 deg', 0.2, { min: -3, max: 3, smin: -1, smax: 1 }) +
         numRow('CL Slope', 5, { min: 0, max: 20, smin: 0, smax: 7, unit: '/rad' }) + numRow('CD Base', 0.02, { min: 0, max: 3, smin: 0, smax: 0.3 }) + numRow('Stall Angle', 15, { min: 1, max: 90, smin: 5, smax: 30, unit: 'deg' }) +
         vecRow('Aero Center (m)', ['0.000', '0.000', '0.000']) + vecRow('Chord Direction', ['1.000', '0.000', '0.000']) + vecRow('Lift Direction', ['0.000', '0.000', '1.000'])) + DELETE_BTN;

@@ -406,6 +406,64 @@ TEST_CASE("The .mjz export runs in MuJoCo and keeps an older file when it fails"
     std::filesystem::remove_all(dir);
 }
 
+TEST_CASE("Parts can roll without an engine, around one axis or in every direction") {
+    // A cart pulled along x and y at once by gravity. Its box floats on what is below it.
+    const auto cart = [](RollKind roll, ProxyShape shape, const Vec3& pull) {
+        ProjectData p = Arena();
+        p.sim.gravity = {pull[0], pull[1], -9.81f};
+        p.triggers[0].pos = {0, 0, 0.3f};
+        const std::string body = tests::AddPart(p);
+        p.parts[0].half_extents = {0.3f, 0.3f, 0.05f};
+        p.parts[0].mass = 1;
+        for (int i = 0; i < 4; ++i) {
+            tests::AddPart(p, body);
+            auto& w = p.parts.back();
+            w.shape = shape;
+            w.half_extents = {0.1f, 0.1f, 0.03f};
+            w.transform.pos = {i & 1 ? 0.25f : -0.25f, i & 2 ? 0.25f : -0.25f, -0.15f};
+            if (shape == ProxyShape::Cylinder) w.transform.rot_deg = {90, 0, 0};  // axle along Y
+            w.mass = 0.1f;
+            w.roll = roll;
+        }
+        const auto sim = Run(p);
+        CHECK(p.engines.empty());
+        Go(*sim, 0.5);
+        const Vec3 from = sim->PartPose(0).pos;
+        Go(*sim, 2);
+        CHECK(sim->Part(1).spin.has_value() == (roll != RollKind::None));
+        return sim->PartPose(0).pos - from;
+    };
+    const Vec3 fixed = cart(RollKind::None, ProxyShape::Sphere, {1, 1, 0});
+    CHECK(std::abs(fixed[0]) + std::abs(fixed[1]) < 0.05f);
+    const Vec3 balls = cart(RollKind::Free, ProxyShape::Sphere, {1, 1, 0});
+    CHECK(balls[0] > 1);
+    CHECK(balls[1] > 1);
+    const Vec3 wheels = cart(RollKind::Z, ProxyShape::Cylinder, {1, 1, 0});
+    CHECK(wheels[0] > 1);
+    CHECK(std::abs(wheels[1]) < 0.1f);
+
+    // A ball on a piston, as in a spring leg, works too. A hinge takes over from free rolling.
+    ProjectData p = Arena();
+    const std::string body = tests::AddPart(p), ball = tests::AddPart(p, body);
+    p.parts[1].shape = ProxyShape::Sphere;
+    p.parts[1].roll = RollKind::Free;
+    AddEngine(p, EngineKind::Piston, ball);
+    auto sim = Run(p);
+    CHECK(sim->Part(1).spin);
+    CHECK(sim->Engine(0).works);
+    Go(*sim, 2);
+    p.engines[0].kind = EngineKind::Hinge;
+    CHECK(!Run(p)->Part(1).spin);
+
+    // One that has nothing to roll against is reported.
+    p = Arena();
+    tests::AddPart(p);
+    p.parts[0].roll = RollKind::Free;
+    REQUIRE(CheckPhysics(p).size() == 1);
+    CHECK(CheckPhysics(p)[0].entity_id == p.parts[0].id);
+    Run(p);
+}
+
 TEST_CASE("Grip survives saving and moving into and out of the robot") {
     ProjectData p = Template(ProjectTemplateKind::GroundRoverMaze);
     p.obstacles[0].grip = 0.3f;
@@ -414,7 +472,7 @@ TEST_CASE("Grip survives saving and moving into and out of the robot") {
     std::string err;
     REQUIRE_MESSAGE(ProjectFromJson(ProjectToJson(p), back, err), err);
     CHECK(back.obstacles[0].grip == 0.3f);
-    CHECK(back.parts[3].grip == kIceGrip);
+    CHECK(back.parts[3].roll == RollKind::Free);
     REQUIRE(MoveEntity(back, id, back.parts[0].id));
     CHECK(FindPart(back, id)->grip == 0.3f);
     REQUIRE(MoveEntity(back, id, ""));

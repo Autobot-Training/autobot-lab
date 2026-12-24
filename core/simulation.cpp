@@ -180,6 +180,10 @@ PartState Simulation::Part(size_t i) const {
     PartState out;
     out.speed = Length(PointVelocity(m, d, body, at));
     out.height = at[2] - TerrainHeightAt(s_->project, at[0], at[1]);
+    if (const int joint = s_->scene.rollers[i]; joint >= 0) {
+        const mjtNum* v = d->qvel + m->jnt_dofadr[joint];
+        out.spin = static_cast<float>((m->jnt_type[joint] == mjJNT_BALL ? mju_norm3(v) : std::abs(v[0])) * kRadToDeg);
+    }
     for (int c = 0; c < d->ncon; ++c) {
         const mjContact& contact = d->contact[c];
         if (contact.geom[0] < 0 || contact.geom[1] < 0 || contact.efc_address < 0) continue;

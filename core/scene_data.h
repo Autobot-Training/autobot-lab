@@ -121,6 +121,10 @@ struct AeroSurface {
     float stall_deg = 15.0f;
 };
 
+// How a part turns freely, without an engine: not at all, around one of its own axes through the middle of
+// its shape like a wheel, or in every direction like a ball caster.
+enum class RollKind : uint8_t { None, X, Y, Z, Free };
+
 struct RobotPart {
     std::string id;
     std::string name;
@@ -133,6 +137,8 @@ struct RobotPart {
     Vec3 proxy_center = {0.0f, 0.0f, 0.0f};
     float mass = 1.0f;
     float grip = kRubberGrip;
+    RollKind roll = RollKind::None;  // ignored while a hinge turns the part
+    float roll_friction = 0.002f;    // N*m, of its bearing
     AeroSurface aero;
     std::string symmetry_partner_id;
     int order = 0;
