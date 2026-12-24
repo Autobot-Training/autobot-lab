@@ -110,6 +110,7 @@ core::EngineMount MakeEngine(
     e.pos = pos;
     e.axis = axis;
     e.max_force = max_force;
+    if (kind != core::EngineKind::Thruster) e.friction = core::UsualFriction(max_force);
     e.lag_alpha = lag;
     e.range_min = -range;
     e.range_max = range;
@@ -229,6 +230,7 @@ void ApplyTemplate(core::ProjectTemplateKind kind, core::ProjectData& p) {
             p.parts[i].transform.rot_deg = {90, 0, 0};
         }
         p.parts[3].shape = core::ProxyShape::Sphere;
+        p.parts[3].roll = core::RollKind::Free;
         p.parts[1].symmetry_partner_id = "part_wheel_r";
         p.parts[2].symmetry_partner_id = "part_wheel_l";
         // Wheels are rolled 90 degrees about X, so local -Z is the chassis +Y axle direction.

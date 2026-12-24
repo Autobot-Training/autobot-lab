@@ -6,6 +6,7 @@
 #include <glm/glm.hpp>
 
 #include "core/math3d.h"
+#include "core/scene_ops.h"
 
 #include <cstdint>
 #include <vector>
@@ -42,8 +43,7 @@ struct Ray {
     glm::vec3 dir;  // unit length
 };
 
-// Terrain is centred on the origin. Points outside are clamped to the edge.
-float TerrainHeightAt(const core::ProjectData& p, float x, float y);
+using core::TerrainHeightAt;
 // Distance along the ray, or a negative value on a miss.
 float RaycastTerrain(const core::ProjectData& p, const Ray& ray, float max_dist = 2000.0f);
 // `to_local` maps world to the shape's own frame; the shape is centred on that frame's origin.

@@ -6,6 +6,7 @@
 #include "studio/panels/blueprint_panel.h"
 #include "studio/panels/content_browser.h"
 #include "studio/panels/model_panel.h"
+#include "studio/preview.h"
 #include "studio/view/viewport.h"
 
 #include <string_view>
@@ -36,6 +37,7 @@ public:
     AddModelDialog& ModelDialog() noexcept { return model_dialog_; }
 
     ContentBrowser& Browser() noexcept { return browser_; }
+    PreviewSession& Preview() noexcept { return preview_; }
     BlueprintPanel& Blueprint() noexcept { return blueprint_; }
 
     void OpenExportModal() noexcept { export_open_ = true; }
@@ -44,15 +46,20 @@ public:
     Editor& State() noexcept { return editor_; }
 
 private:
-    enum DialogTag : int { kImportModel, kExportBrn, kImportEnvironment, kImportRobot };
+    enum DialogTag : int { kImportModel, kExportBrn, kExportMjz, kImportEnvironment, kImportRobot };
 
     void RenderMenuBar(SDL_Window* window, std::string_view gpu_driver);
     void RenderMenus(SDL_Window* window);
     void RenderEditMode(SDL_Window* window);
+    // Starts, runs or ends the preview to match the mode.
+    void UpdatePreview();
+    void RenderPreviewMode();
+    void RenderPreviewHud(ImVec2 origin, float width);
     void RenderSceneTab(SDL_Window* window);
     void RenderInspector();
     void RenderViewport();
     void ExportBrn(SDL_Window* window);
+    void BrowseForMjz(SDL_Window* window);
     void BrowseForModel(SDL_Window* window);
     void OpenPendingModel();
     void RenderStatusBar();
@@ -64,6 +71,8 @@ private:
     AppConfigManager& config_;
     core::BuildInfo info_;
     Viewport viewport_;
+    PreviewSession preview_;
+    OrbitCamera edit_camera_;  // to return to after a preview
     FileDialogs dialogs_;
     AddModelDialog model_dialog_;
     bool asked_for_model_ = false;
@@ -75,6 +84,7 @@ private:
     ContentBrowser browser_;
     BlueprintPanel blueprint_;
     bool show_browser_ = true;
+    float hud_width_ = 400;
     float browser_height_;
 };
 

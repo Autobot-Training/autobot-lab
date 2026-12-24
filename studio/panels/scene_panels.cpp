@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <span>
 #include <thread>
 
 namespace boron::studio {
@@ -127,6 +128,19 @@ bool TriggerDetails(const core::ProjectData& p, core::TriggerVolume& t) {
     return c;
 }
 
+// A material to start from, and the exact number.
+bool GripRows(float& grip) {
+    static constexpr std::array<const char*, 6> kNames = {"Rubber", "Wood", "Metal", "Plastic", "Ice", "Custom"};
+    static constexpr std::array<float, 5> kGrips = {core::kRubberGrip, 0.5f, 0.4f, 0.3f, core::kIceGrip};
+    const auto at = std::find(kGrips.begin(), kGrips.end(), grip);
+    int surface = static_cast<int>(at - kGrips.begin());
+    // "Custom" is only listed while the number is not one of the materials.
+    bool c = PropertySelect("surf", "Surface", &surface, std::span(kNames).first(at == kGrips.end() ? kNames.size() : kGrips.size()), 130);
+    if (c && surface < static_cast<int>(kGrips.size())) grip = kGrips[static_cast<size_t>(surface)];
+    c |= PropertyNumber("grip", "Grip", &grip, {.max = core::kMaxGrip, .slider_max = 1.5});
+    return c;
+}
+
 bool ObstacleDetails(const core::ProjectData& p, core::Obstacle& o) {
     bool c = false;
     CardBox("##obs", "3D Object", [&] {
@@ -140,6 +154,7 @@ bool ObstacleDetails(const core::ProjectData& p, core::Obstacle& o) {
         c |= ExtentRows(ExtentsLabel(o.transform), o.half_extents);
         c |= PropertyVec3("pc", CenterLabel(o.transform), o.proxy_center.data());
         c |= PropertyNumber("mass", "Mass", &o.mass, {.max = 100000, .unit = "kg"});
+        c |= GripRows(o.grip);
         Text(TextVariant::Label, TextTone::Disabled, o.mass > 0 ? "Moves and falls" : "0 kg = fixed in place");
     });
     return c;
@@ -155,6 +170,14 @@ bool PartDetails(const core::ProjectData& p, core::RobotPart& part, std::string*
     });
     CardBox("##partphys", "Mass & Collision", [&] {
         c |= PropertyNumber("mass", "Mass", &part.mass, {.min = 0.0001, .max = 10000, .unit = "kg"});
+        c |= GripRows(part.grip);
+        c |= EnumSelect("roll", "Rolls", &part.roll, std::array{"No", "Around X", "Around Y", "Around Z", "Every Direction"}, 150);
+        if (part.roll != core::RollKind::None) {
+            c |= PropertyNumber("rfr", "Bearing Friction", &part.roll_friction, {.max = 1000, .unit = "Nm"});
+            const bool round = part.shape == ProxyShape::Cylinder || part.shape == ProxyShape::Capsule;
+            if (core::TurnedByHinge(p, part)) Text(TextVariant::Label, TextTone::Warning, "Its hinge already turns it");
+            else if (round && part.roll != core::RollKind::Z) Text(TextVariant::Label, TextTone::Warning, "A wheel shape rolls around its Z axis");
+        }
         c |= EnumSelect("shape", "Shape", &part.shape, kShapeNames);
         c |= ExtentRows(ExtentsLabel(part.transform), part.half_extents);
         c |= PropertyVec3("pc", CenterLabel(part.transform), part.proxy_center.data());
@@ -193,6 +216,8 @@ bool EngineDetails(const core::ProjectData& p, core::EngineMount& e, std::string
             c |= PropertyNumber("rmin", "Min", &e.range_min, {.min = -most, .max = 0, .slider_min = -usual, .unit = unit});
             c |= PropertyNumber("rmax", "Max", &e.range_max, {.max = most, .slider_max = usual, .unit = unit});
             c |= PropertyNumber("dmp", "Damping", &e.damping, {.max = 1000, .slider_max = 2});
+            c |= PropertyNumber("fric", "Friction", &e.friction, {.max = hinge ? 10000.0 : 100000.0, .unit = hinge ? "Nm" : "N"});
+            if (e.friction >= e.max_force) Text(TextVariant::Label, TextTone::Warning, "Friction is stronger than the engine");
             if (e.range_min >= e.range_max) Text(TextVariant::Label, TextTone::Disabled, "Min = Max: no limit");
             const auto* part = core::OwningPart(p, e.id);
             // What it moves takes along everything below, so something must stay behind.
@@ -504,6 +529,8 @@ void DrawDropMark(const DropSpot& spot, const HierarchyRow& row, ImVec2 a, ImVec
 void RenderHierarchyPanel(Editor& ed) {
     auto& p = ed.project;
     PanelHeader("Hierarchy", p.name);
+    const bool locked = ed.mode != StudioMode::Edit;  // look and select only
+    if (locked) ed.renaming.clear();
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tokens::SpaceMd, tokens::SpaceMd));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 1));
     ImGui::BeginChild("##tree", ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding);
@@ -537,7 +564,7 @@ void RenderHierarchyPanel(Editor& ed) {
         const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
         const auto ref = core::FindEntity(p, row.id);
 
-        if (ref && ref->kind != EntityKind::Robot && !renaming && ImGui::BeginDragDropSource()) {
+        if (ref && ref->kind != EntityKind::Robot && !renaming && !locked && ImGui::BeginDragDropSource()) {
             ImGui::SetDragDropPayload(kEntityPayload, row.id.c_str(), row.id.size() + 1);
             ImGui::TextUnformatted(row.label.c_str());
             ImGui::EndDragDropSource();
@@ -563,7 +590,7 @@ void RenderHierarchyPanel(Editor& ed) {
             }
             ImGui::EndDragDropTarget();
         }
-        if (ref) ContextMenu("##ctx", [&] {
+        if (ref && !locked) ContextMenu("##ctx", [&] {
             ed.Select(row.id);
             ed.revealed = row.id;
             if (MenuItem("Rename")) {

@@ -44,7 +44,7 @@ These apply to every screen, panel and dialog in `studio/`:
 | **Edit Mode** | `#screen-edit`, `.hierarchy`, `.dock-tab-bar`, `.vp-hud`, `.float-tools`, `.inspector`, `.mask-row` | `studio/panels/scene_panels.h`, `studio/view/viewport.h` |
 | **Content Browser** (in Edit Mode) | `#cb-dock`, `.cb-tree`, `.cb-toolbar`, `.cb-crumbs`, `.cb-grid`, `.cb-tile`, `.cb-table` | `studio/panels/content_browser.h` |
 | **NN Blueprint** (center tab in Edit Mode) | `#view-blueprint`, `.bp-bar`, `.bp-canvas`, `.bp-group`, `.bp-node`, `.pin-row` | `studio/panels/blueprint_panel.h` (groups, custom code and compiling are planned) |
-| **Preview Mode** | `#screen-preview`, `.mini-bp` | planned |
+| **Preview Mode** | `#screen-preview`, `.mini-bp` | `studio/panels/preview_panel.h`, `studio/preview.h` (the mini Blueprint is planned) |
 | **Train Mode & Scrubber** | `#screen-train`, `.train-banner`, `.train-left`, `.headless-cover`, `.scrubber`, `.scrub-track`, `.train-right` | `studio/panels/training_panel.h` (planned) |
 | **Add 3D Model dialog** | `#import-modal` | `studio/panels/model_panel.h` |
 | **Package, Export & Reuse dialog** | `#export-modal`, `.tree-box`, `.exp-grid`, `.reuse-item` | `studio/panels/export_panel.h`, `studio/package.h` |
@@ -132,6 +132,7 @@ All Studio views assemble exclusively from these tested building blocks:
 3. **Chips & Readout Pills:**
    * `ui::Chip(text, ChipTone)` — `Neutral`, `Blue`, `Teal`, `Green`, `Amber`, `Red`, `Purple`, `Orange`.
    * `ui::HwReadoutPill(text)` & `ui::HudPill(id, children_fn)` — Top-right `#hw-readout` and floating viewport `.hud-pill`.
+   * `ui::ControlRow(id, {controls...}, gap)` — controls side by side, each centered on the tallest one. Use it for rows that mix heights.
 4. **Panels, Cards, Dashed Action Tiles & Modals:**
    * `ui::PanelHeader(title, right_subtitle, right_chip)` — `27px` `.panel-hdr`.
    * `ui::CardBox(id, uppercase_title, children_fn)` — `#13161B` `.card-box` with `10px` uppercase `.card-title`.
@@ -161,6 +162,8 @@ All Studio views assemble exclusively from these tested building blocks:
      * The viewport tools (`M`, `R`, `S`...) and arrow buttons still use letters and should move to Tabler later. The design HTML files show the same icons.
    * `ui::HorizontalSplitter(...)` — drag bar that resizes a bottom panel; double-click restores the default height.
    * `ui::BlueprintNode(props, on_pin)` — `.bp-node` with coloured header and pin rows, and a red mark when it has a problem. It knows nothing about the canvas library, so the Preview mini-blueprint can use it too.
+   * `ui::LinePlot(id, values, props)` — values over time, newest on the right. The scale grows to fit.
+   * `ui::PolarScope(id, points, range_label)` — a sensor's surroundings from above, ahead is up.
    * `ui::BlueprintPinDot(pin_color, is_error)` & `ui::ValidationBanner(is_ok, message)` — `9x9` `.pin-dot` and `.banner-err` / `.banner-ok`.
    * `ui::TrainLockBanner(...)`, `ui::ScrubberTrack(...)`, `ui::StatusBar(...)`, and `ui::ToastManager`.
 
@@ -212,17 +215,23 @@ All Studio views assemble exclusively from these tested building blocks:
    * Clicking `State & Sensors` lists everything the robot offers in the Inspector, grouped by source, with a checkbox each.
    * Right-drag pans, scroll zooms (50–180%), left-drag on empty space selects several nodes. Dragged nodes snap in 16 px steps; hold Alt to move freely.
    * Text looks slightly soft above 100% until Dear ImGui is updated to 1.92.
-5. **Preview Mode (`#screen-preview`):** Real-time 1-fork `500 Hz` MuJoCo physics (`Pause` / `Reset`), clickable `Blueprint Preview` strip, and live `ImPlot` telemetry + `2D Polar Radar Scope` in the Inspector.
+5. **Preview Mode (`#screen-preview`):** One copy of the scene runs with MuJoCo in real time, starting at the spawn point. The project is not changed.
+   * **Top right:** `Pause` / `Play` (`P`), `Reset`, speed (`0.1x` to `1x`), `Follow` (the view moves with the robot) and `Rays` (sensor rays in the 3D view). A computer that cannot keep up shows slow motion.
+   * The Hierarchy only selects. Undo, delete, rename and drag wait until Edit Mode, and the camera returns to where it was there.
+   * **Live panel:** `Motors` has one slider per engine. Hinges and pistons with limits go to a position; wheels and thrusters get a share of their force; `Release All` sets them back. `Sensors` lists the nearest distance of each sensor. Below is the selected engine, sensor or part (otherwise the whole robot) with a plot of the last 5 s, and a polar scope for `RayFan` and `DopplerRadar`.
+   * A thruster shows an arrow, 1 m long at full power. A yellow cross marks where a ray hit.
+   * **Problems:** a part without weight stops the preview and says so, with `Show in Edit Mode`. An engine with nothing to move and extreme weight differences are only warnings. When the physics becomes unstable, it pauses at the start and says why.
+   * Wind and lift are not simulated yet.
 6. **Train Mode (`#screen-train`):** Amber lock banner (`Scene Editing Locked During Training · N Forks (N-1 Headless + 1 Live Watch) | 500 Hz` with `Pause`, `Stop`, `Live Watch: ON/OFF`), left `Reward & RL Settings` (PPO hyperparameters, Reward Tuner, `Open Reward Script` → `#reward-modal`), center viewport (`Headless Mode Active` cover when Live Watch is off) + `Trajectory Scrubber` (`Best Episode` / `Worst Crash`, `Step- / Play / Step+ / Loop`), and right `Telemetry` (`Mean Reward & Episode Length`, `Action Distribution & Losses`, `2D Polar Radar Scope`).
 7. **Add 3D Model dialog (`#import-modal`):** Opens when an imported model is put in the scene. Shows the file, its contents and its size, and asks for the model's units and whether to keep its pieces separate. Collision boxes are fitted automatically. `+ Import...` itself opens the system file picker and has no dialog.
 8. **Package, Export & Reuse dialog (`#export-modal`):** Project folder tree, `Studio Package` (`.brn`), `Native MuJoCo` (`.mjz`) and `Standalone Brain` export, and `Import Environment` / `Import Robot Rig` from another project.
 
 ### Known differences between the design files and the rest of the plan
 These are not decided. Keep the plan as written until they are.
-* **Ahead of the app:** the design also shows Preview and Train Mode, terrain sculpting, group boxes, custom code nodes and `Compile to PyTorch`, which are planned.
+* **Preview Mode:** the app has no `Blueprint Preview` strip yet, because no network drives the robot. It adds speed pills, `Follow`, `Rays`, motor sliders and a list of sensor values, which the design does not show.
+* **Ahead of the app:** the design also shows Train Mode, terrain sculpting, group boxes, custom code nodes and `Compile to PyTorch`, which are planned.
 * **Settings:** Train Mode repeats the trainer and reward cards from `Details | Settings`. Whether both stay is open.
 * **Model files:** the app imports `.glb`, `.gltf`, `.obj` and `.stl`. The viewport shows the base colors and textures a model comes with; there are no controls to edit them. A missing texture or `.mtl` file is a warning in the dialog, not an error. `.stl` files store no units, so the dialog starts at millimetres and asks the user to check the size. They come in without colors, with +Z up; each solid of a text `.stl` is a separate piece, and a binary `.stl` is always one piece.
-* **MuJoCo version:** the design shows `libmujoco 4.2`; the plan says `3.2.x / 3.3.x+`.
 * **Terrain size:** the design shows a `256×256` heightfield; new projects use `128×128`.
 
 ### B. Physical Feature Pin Catalog (Left Side of Blueprint)

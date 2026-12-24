@@ -692,3 +692,46 @@ TEST_CASE("Number settings filter typing and paste, and keep slider and typing l
     CHECK(mass > 0);
     CHECK(std::abs(mass * 10 - std::round(mass * 10)) < 1e-3f);
 }
+
+TEST_CASE("Line plots draw any number of values without leaving their frame") {
+    HeadlessUiHarness ui(ImVec2(300, 300));
+    std::vector<float> values;
+    for (const size_t n : {size_t{0}, size_t{1}, size_t{2}, size_t{500}}) {
+        values.assign(n, 3.0f);
+        ui.RunFrame([&] {
+            const float room = ImGui::GetContentRegionAvail().x;
+            LinePlot("##p", values, {.capacity = 100, .unit = "N"});
+            CHECK(ImGui::GetItemRectSize().x == doctest::Approx(room));
+            CHECK(ImGui::GetItemRectSize().y == tokens::PlotHeight);
+        });
+    }
+}
+
+TEST_CASE("The polar scope fills the width and keeps its height") {
+    HeadlessUiHarness ui(ImVec2(300, 300));
+    const std::vector<ScopePoint> points = {{0, 0.5f}, {1.5f, 7.0f}, {-3.0f, 1.0f, tokens::Danger, false}};
+    ui.RunFrame([&] {
+        const float room = ImGui::GetContentRegionAvail().x;
+        PolarScope("##s", points, "40 m");
+        CHECK(ImGui::GetItemRectSize().x == doctest::Approx(room));
+        CHECK(ImGui::GetItemRectSize().y == tokens::ScopeSize);
+    });
+}
+
+TEST_CASE("A control row centers controls of different heights") {
+    HeadlessUiHarness ui(ImVec2(400, 200));
+    ImVec2 small_min, small_max, tall_min, tall_max;
+    const auto keep = [](ImVec2& a, ImVec2& b) { a = ImGui::GetItemRectMin(); b = ImGui::GetItemRectMax(); };
+    const auto render = [&] {
+        ControlRow("##r", {
+            [&] { ImGui::Dummy(ImVec2(30, 20)); keep(small_min, small_max); },
+            [&] { ImGui::Dummy(ImVec2(50, 30)); keep(tall_min, tall_max); },
+        }, 6);
+        CHECK(ImGui::GetItemRectSize().x == 86);
+        CHECK(ImGui::GetItemRectSize().y == 30);
+    };
+    ui.RunFrame(render);
+    ui.RunFrame(render);
+    CHECK(small_min.y + small_max.y == tall_min.y + tall_max.y);
+    CHECK(tall_min.x - small_max.x == 6);
+}

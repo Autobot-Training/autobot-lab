@@ -86,6 +86,11 @@ struct TriggerVolume {
     int order = 0;
 };
 
+// How well a surface holds another without sliding: the sideways force it can take, as a share of the force
+// pressing them together. On the terrain an object's own grip counts; between two objects, the lower one.
+inline constexpr float kMaxGrip = 3.0f;
+inline constexpr float kRubberGrip = 1.0f, kIceGrip = 0.05f;
+
 // A 3D object outside the robot. Moving it into the robot turns it into a RobotPart and back.
 struct Obstacle {
     std::string id;
@@ -98,6 +103,7 @@ struct Obstacle {
     Vec3 half_extents = {0.4f, 0.4f, 3.0f};  // Sphere: x = radius. Capsule/Cylinder: x = radius, z = half length
     Vec3 proxy_center = {0.0f, 0.0f, 0.0f};
     float mass = 0.0f;             // 0 = static scenery, > 0 = free rigid body
+    float grip = kRubberGrip;
     int geomgroup = kGeomGroupObstacle;
     std::string parent_id;         // a container, another object, or empty
     int order = 0;
@@ -115,6 +121,10 @@ struct AeroSurface {
     float stall_deg = 15.0f;
 };
 
+// How a part turns freely, without an engine: not at all, around one of its own axes through the middle of
+// its shape like a wheel, or in every direction like a ball caster.
+enum class RollKind : uint8_t { None, X, Y, Z, Free };
+
 struct RobotPart {
     std::string id;
     std::string name;
@@ -126,6 +136,9 @@ struct RobotPart {
     Vec3 half_extents = {0.25f, 0.25f, 0.25f};
     Vec3 proxy_center = {0.0f, 0.0f, 0.0f};
     float mass = 1.0f;
+    float grip = kRubberGrip;
+    RollKind roll = RollKind::None;  // ignored while a hinge turns the part
+    float roll_friction = 0.002f;    // N*m, of its bearing
     AeroSurface aero;
     std::string symmetry_partner_id;
     int order = 0;
@@ -143,7 +156,9 @@ struct EngineMount {
     float lag_alpha = 0.05f;       // first-order time constant (s)
     float range_min = -30.0f;      // Hinge: degrees. Piston: metres. min == max means unlimited
     float range_max = 30.0f;
-    float damping = 0.05f;
+    float damping = 0.05f;         // resistance that grows with speed
+    float friction = 0.0f;         // N or N*m that resists any movement, also when the engine is off.
+                                   // Unused by thrusters. New engines get UsualFriction()
     bool in_network = true;        // whether the network controls it
     float hold = 0.0f;             // what it does otherwise. Thruster: % of max_force. Hinge: degrees.
                                    // Piston: metres. Read it with HoldValue()

@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <initializer_list>
 #include <optional>
 #include <span>
 #include <string>
@@ -107,6 +108,10 @@ bool GeomGroupMaskRow(const char* id, uint32_t* mask_bits, int bit_count = 5, fl
 bool Chip(std::string_view label, ChipTone tone = ChipTone::Neutral, bool clickable = false);
 void HwReadoutPill(std::string_view readout_text);
 void HudPill(const char* id, const std::function<void()>& content);
+
+// Controls side by side, each centered on the tallest one. Use it whenever a row mixes heights, such as
+// buttons next to FilterPills.
+void ControlRow(const char* id, std::initializer_list<std::function<void()>> controls, float gap = tokens::SpaceSm);
 
 // ============================================================================
 // 4. Panels, Card Boxes, Dashed Action Cards & Modals (lines 340-380, 507-519, 799-829)
@@ -302,6 +307,26 @@ int Breadcrumbs(const char* id, std::span<const std::string> parts, float height
 // `default_height`. Done is returned once per change, when the mouse is released.
 enum class SplitterEvent : uint8_t { None, Dragging, Done };
 SplitterEvent HorizontalSplitter(const char* id, float width, float* height, float min_height, float max_height, float default_height);
+
+// A line of values over time, newest on the right, over the full width. The scale grows to fit and always
+// includes `lowest` and `highest`. `capacity` is how many values fill the width.
+struct LinePlotProps {
+    float lowest = 0, highest = 1;
+    size_t capacity = 250;
+    std::string_view unit = {};
+    ImVec4 color = tokens::Success;
+    float height = tokens::PlotHeight;
+};
+void LinePlot(const char* id, std::span<const float> values, const LinePlotProps& props);
+
+// A sensor's surroundings from above, centered in the available width. Ahead is up.
+struct ScopePoint {
+    float angle = 0;      // rad, positive to the left
+    float distance = 1;   // 0 = here, 1 = the edge
+    ImVec4 color = tokens::NodeInputsPin;
+    bool hit = true;      // false draws only a faint ray
+};
+void PolarScope(const char* id, std::span<const ScopePoint> points, std::string_view range_label, float size = tokens::ScopeSize);
 
 void BlueprintPinDot(const ImVec4& pin_color, bool is_error = false);
 

@@ -1354,7 +1354,8 @@ const N = {
   torque: (v) => numRow('Max Torque', v, { min: 0.001, max: 10000, unit: 'Nm' }),
   lo: (v) => numRow('Min', v, { min: -360, max: 0, smin: -180, smax: 0, unit: 'deg' }),
   hi: (v) => numRow('Max', v, { min: 0, max: 360, smin: 0, smax: 180, unit: 'deg' }),
-  damping: (v) => numRow('Damping', v, { min: 0, max: 1000, smin: 0, smax: 2 })
+  damping: (v) => numRow('Damping', v, { min: 0, max: 1000, smin: 0, smax: 2 }),
+  friction: (v) => numRow('Friction', v, { min: 0, max: 10000, unit: 'Nm' })
 };
 function sensorCard(name) {
   const s = { RayFan_LiDAR: ['RayFan', 50, 0, 16, 120], Doppler_Radar: ['DopplerRadar', 35, 0.6, 8, 90], Altimeter: ['Altimeter', 40, 0] }[name];
@@ -1365,7 +1366,7 @@ function sensorCard(name) {
 function engineCard(name) {
   const hinge = name !== 'Thruster', kinds = ['Thruster', 'Hinge', 'Piston'];
   return card('Engine', textRow('Name', name) + selRow('Kind', kinds, hinge ? 'Hinge' : 'Thruster') + (hinge
-    ? selRow('Moves', [name + '_Flap', 'Fuselage']) + N.torque(4.5) + N.lag(0.03) + N.lo(-25) + N.hi(25) + N.damping(0.05)
+    ? selRow('Moves', [name + '_Flap', 'Fuselage']) + N.torque(4.5) + N.lag(0.03) + N.lo(-25) + N.hi(25) + N.damping(0.05) + N.friction(0.09)
     : selRow('Pushes', ['Fuselage', 'Wing_L', 'Wing_R']) + N.force(45) + N.lag(0.05)) +
     vecRow('Mount Position (m)', ['0.030', '0.000', '0.000']) + vecRow('Axis', hinge ? ['0.000', '1.000', '0.000'] : ['1.000', '0.000', '0.000']));
 }
@@ -1610,6 +1611,7 @@ function renderInspector() {
 }
 function detailsOf(kind, name) {
   const mass = (v, max, min) => numRow('Mass', v, { min, max, unit: 'kg' }), shapes = ['Box', 'Cylinder', 'Capsule', 'Sphere'];
+  const grip = selRow('Surface', ['Rubber', 'Wood', 'Metal', 'Plastic', 'Ice'], 'Rubber') + numRow('Grip', 1, { min: 0, max: 3, smin: 0, smax: 1.5 });
   switch (kind) {
     case 'env': return envCard();
     case 'sensor': return sensorCard(name) + DELETE_BTN;
@@ -1625,11 +1627,11 @@ function detailsOf(kind, name) {
         ? numRow('Yaw Jitter', 15, { min: 0, max: 180, smin: 0, smax: 180, unit: 'deg' }) + numRow('Start Speed', 12, { min: 0, max: 500, unit: 'm/s' }) : '')) + DELETE_BTN;
     case 'container': return card('Container', textRow('Name', name) + placeRows(['0.000', '0.000', '0.000'], true) + valRow('Items', '3') + '<div class="hint">Everything inside moves with it</div>') + DELETE_BTN;
     case 'object': return card('3D Object', textRow('Name', name) + placeRows(['12.000', '4.000', '0.000'], true)) +
-      card('Collision Proxy', selRow('Shape', shapes, 'Cylinder') + vecRow('Half Extents (m)', ['0.300', '0.300', '4.000']) + vecRow('Shape Center (m)', ['0.000', '0.000', '4.000']) + mass(0, 100000, 0) + '<div class="hint">0 kg = fixed in place</div>') + DELETE_BTN;
+      card('Collision Proxy', selRow('Shape', shapes, 'Cylinder') + vecRow('Half Extents (m)', ['0.300', '0.300', '4.000']) + vecRow('Shape Center (m)', ['0.000', '0.000', '4.000']) + mass(0, 100000, 0) + grip + '<div class="hint">0 kg = fixed in place</div>') + DELETE_BTN;
     case 'robot': return card('Robot', textRow('Name', name.replace('Robot ', '')) + placeRows(['-40.000', '0.000', '12.000']) + valRow('Total Mass', '1.320 kg') + valRow('Parts', '7') + valRow('Engines', '4') + valRow('Sensors', '3') +
       '<div class="hint">Training starts at the spawn point</div>') + DELETE_BTN;
     default: return card('Part', textRow('Name', name) + selRow('Parent', name === 'Fuselage' ? ['RC_Plane_v1'] : ['Fuselage', 'RC_Plane_v1']) + placeRows(['0.000', '0.000', '0.000'], true)) +
-      card('Mass &amp; Collision', mass(0.18, 10000, 0.0001) + selRow('Shape', shapes) + vecRow('Half Extents (m)', ['0.110', '0.450', '0.010']) + vecRow('Shape Center (m)', ['0.000', '0.000', '0.000'])) +
+      card('Mass &amp; Collision', mass(0.18, 10000, 0.0001) + grip + selRow('Rolls', ['No', 'Around X', 'Around Y', 'Around Z', 'Every Direction']) + selRow('Shape', shapes) + vecRow('Half Extents (m)', ['0.110', '0.450', '0.010']) + vecRow('Shape Center (m)', ['0.000', '0.000', '0.000'])) +
       card('Aero Surface', chkRow('Generates Lift', true) + numRow('Area', 0.198, { min: 0.0001, max: 1000, unit: 'm2' }) + numRow('CL at 0 deg', 0.2, { min: -3, max: 3, smin: -1, smax: 1 }) +
         numRow('CL Slope', 5, { min: 0, max: 20, smin: 0, smax: 7, unit: '/rad' }) + numRow('CD Base', 0.02, { min: 0, max: 3, smin: 0, smax: 0.3 }) + numRow('Stall Angle', 15, { min: 1, max: 90, smin: 5, smax: 30, unit: 'deg' }) +
         vecRow('Aero Center (m)', ['0.000', '0.000', '0.000']) + vecRow('Chord Direction', ['1.000', '0.000', '0.000']) + vecRow('Lift Direction', ['0.000', '0.000', '1.000'])) + DELETE_BTN;

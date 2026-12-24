@@ -990,6 +990,36 @@ void HwReadoutPill(std::string_view readout_text) {
         false);
 }
 
+void ControlRow(const char* id, std::initializer_list<std::function<void()>> controls, float gap) {
+    ImGui::PushID(id);
+    // Heights are only known once drawn, so each frame uses those of the last one.
+    ImGuiStorage* heights = ImGui::GetStateStorage();
+    const ImGuiID row_id = ImGui::GetID("##row");
+    const float row_h = heights->GetFloat(row_id);
+    const ImVec2 start = ImGui::GetCursorScreenPos();
+    float x = start.x, tallest = 0;
+    int index = 0;
+    for (const auto& control : controls) {
+        ImGui::PushID(index);
+        const ImGuiID own_id = ImGui::GetID("##height");
+        const float own_h = heights->GetFloat(own_id, row_h);
+        ImGui::SetCursorScreenPos(ImVec2(x, start.y + std::floor(std::max(0.0f, row_h - own_h) * 0.5f)));
+        ImGui::BeginGroup();
+        control();
+        ImGui::EndGroup();
+        const ImVec2 size = ImGui::GetItemRectSize();
+        heights->SetFloat(own_id, size.y);
+        tallest = std::max(tallest, size.y);
+        x += size.x + gap;
+        ImGui::PopID();
+        ++index;
+    }
+    heights->SetFloat(row_id, tallest);
+    ImGui::SetCursorScreenPos(start);
+    ImGui::Dummy(ImVec2(std::max(0.0f, x - gap - start.x), tallest));
+    ImGui::PopID();
+}
+
 void HudPill(const char* id, const std::function<void()>& content) {
     ImGui::PushStyleColor(ImGuiCol_ChildBg, tokens::HudPillBg);
     ImGui::PushStyleColor(ImGuiCol_Border, tokens::Border);
@@ -2019,6 +2049,70 @@ SplitterEvent HorizontalSplitter(const char* id, float width, float* height, flo
         return SplitterEvent::Dragging;
     }
     return ImGui::IsItemDeactivated() ? SplitterEvent::Done : SplitterEvent::None;
+}
+
+void LinePlot(const char* id, std::span<const float> values, const LinePlotProps& props) {
+    const ImVec2 a = ImGui::GetCursorScreenPos();
+    const ImVec2 b(a.x + std::max(40.0f, ImGui::GetContentRegionAvail().x), a.y + props.height);
+    ImGui::PushID(id);
+    ImGui::Dummy(ImVec2(b.x - a.x, b.y - a.y));
+    ImGui::PopID();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(a, b, ToImU32(tokens::BgInset), tokens::RadiusSm);
+    dl->AddRect(a, b, ToImU32(tokens::Border), tokens::RadiusSm);
+
+    float lo = props.lowest, hi = props.highest;
+    for (const float v : values) {
+        lo = std::min(lo, v);
+        hi = std::max(hi, v);
+    }
+    if (hi - lo < 1e-6f) hi = lo + 1;
+    const float text_h = MeasureText(TextVariant::MonoValue, "0").y;
+    const float top = a.y + 5, bottom = b.y - 5;
+    const auto y_of = [&](float v) { return bottom - (v - lo) / (hi - lo) * (bottom - top); };
+    if (lo < 0 && hi > 0) dl->AddLine(ImVec2(a.x + 1, y_of(0)), ImVec2(b.x - 1, y_of(0)), ToImU32(tokens::GridMajor));
+
+    const size_t n = std::min(values.size(), props.capacity);
+    const float step = (b.x - a.x - 2) / static_cast<float>(std::max<size_t>(props.capacity, 2) - 1);
+    std::vector<ImVec2> line;
+    line.reserve(n);
+    for (size_t i = 0; i < n; ++i) {
+        line.emplace_back(b.x - 1 - step * static_cast<float>(n - 1 - i), y_of(values[values.size() - n + i]));
+    }
+    if (n > 1) dl->AddPolyline(line.data(), static_cast<int>(n), ToImU32(props.color), 0, 1.5f);
+
+    const auto label = [&](float value, float y) {
+        char text[48];
+        std::snprintf(text, sizeof(text), "%.3g %.*s", static_cast<double>(value), static_cast<int>(props.unit.size()), props.unit.data());
+        DrawTextShadowed(dl, TextVariant::MonoValue, ImVec2(a.x + 6, y), tokens::TextSecondary, text, true);
+    };
+    label(hi, a.y + 4);
+    label(lo, b.y - 4 - text_h);
+}
+
+void PolarScope(const char* id, std::span<const ScopePoint> points, std::string_view range_label, float size) {
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float room = ImGui::GetContentRegionAvail().x;
+    ImGui::PushID(id);
+    ImGui::Dummy(ImVec2(std::max(room, size), size));
+    ImGui::PopID();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float r = size * 0.5f - 1;
+    const ImVec2 c(std::floor(at.x + std::max(room, size) * 0.5f), std::floor(at.y + size * 0.5f));
+    dl->AddCircleFilled(c, r, ToImU32(tokens::BgInset), 64);
+    for (const float ring : {0.25f, 0.5f, 0.75f}) dl->AddCircle(c, r * ring, ToImU32(tokens::GridMinor), 64);
+    dl->AddLine(ImVec2(c.x - r, c.y), ImVec2(c.x + r, c.y), ToImU32(tokens::GridMinor));
+    dl->AddLine(ImVec2(c.x, c.y - r), ImVec2(c.x, c.y + r), ToImU32(tokens::GridMinor));
+    dl->AddCircle(c, r, ToImU32(tokens::Border), 64);
+    const auto place = [&](const ScopePoint& p) {
+        const float d = r * std::clamp(p.distance, 0.0f, 1.0f);
+        return ImVec2(c.x - std::sin(p.angle) * d, c.y - std::cos(p.angle) * d);
+    };
+    for (const ScopePoint& p : points) dl->AddLine(c, place(p), ToImU32(p.color, p.hit ? 0.35f : 0.12f));
+    for (const ScopePoint& p : points) if (p.hit) dl->AddCircleFilled(place(p), 2.5f, ToImU32(p.color));
+    dl->AddCircleFilled(c, 3, ToImU32(tokens::TextPrimary));
+    const ImVec2 text = MeasureText(TextVariant::MonoValue, range_label);
+    DrawTextShadowed(dl, TextVariant::MonoValue, ImVec2(at.x + std::max(room, size) - text.x, at.y + size - text.y), tokens::TextSecondary, range_label, false);
 }
 
 void BlueprintPinDot(const ImVec4& pin_color, bool is_error) {

@@ -221,6 +221,7 @@ RobotPart PartFrom(const Obstacle& o) {
     part.half_extents = o.half_extents;
     part.proxy_center = o.proxy_center;
     part.mass = o.mass;
+    part.grip = o.grip;
     part.order = o.order;
     return part;
 }
@@ -238,6 +239,7 @@ Obstacle ObstacleFrom(const RobotPart& part) {
     o.half_extents = part.half_extents;
     o.proxy_center = part.proxy_center;
     o.order = part.order;
+    o.grip = part.grip;
     return o;
 }
 
@@ -324,29 +326,29 @@ Rigid PartInRoot(const ProjectData& p, const RobotPart& part) {
     return FrameOf(p, part.parent_id, kRobotId) * RigidFrom(part.transform);
 }
 
+bool TurnedByHinge(const ProjectData& p, const RobotPart& part) {
+    return std::any_of(p.engines.begin(), p.engines.end(),
+                       [&](const auto& e) { return e.kind == EngineKind::Hinge && OwningPart(p, e.id) == &part; });
+}
+
 Rigid SpawnPose(const ProjectData& p) {
+    const Mat3 built = MatFromEulerDeg(p.robot_pose.rot_deg);
     for (const auto& t : p.triggers) {
-        if (t.kind == TriggerKind::SpawnPoint) return {{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}}, FrameOf(p, t.parent_id).Apply(t.pos)};
+        if (t.kind == TriggerKind::SpawnPoint) return {built, FrameOf(p, t.parent_id).Apply(t.pos)};
     }
-    return {{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}}, {0, 0, 1}};
+    return {built, {0, 0, 1}};
 }
 
-namespace {
-
-Rigid Inverse(const Rigid& r) {
-    const Mat3 t = Transposed(r.rot);
-    return {t, t * (r.pos * -1.0f)};
+float TerrainHeightAt(const ProjectData& p, float x, float y) {
+    const int w = static_cast<int>(p.terrain_width), h = static_cast<int>(p.terrain_height);
+    if (w < 2 || h < 2 || p.terrain_heights.size() != static_cast<size_t>(w) * static_cast<size_t>(h)) return 0;
+    const float gx = std::clamp(x / p.terrain_cell_size + 0.5f * static_cast<float>(w - 1), 0.0f, static_cast<float>(w - 1));
+    const float gy = std::clamp(y / p.terrain_cell_size + 0.5f * static_cast<float>(h - 1), 0.0f, static_cast<float>(h - 1));
+    const int ix = std::min(static_cast<int>(gx), w - 2), iy = std::min(static_cast<int>(gy), h - 2);
+    const float fx = gx - static_cast<float>(ix), fy = gy - static_cast<float>(iy);
+    const float* row = p.terrain_heights.data() + static_cast<size_t>(iy) * static_cast<size_t>(w) + ix;
+    return std::lerp(std::lerp(row[0], row[1], fx), std::lerp(row[w], row[w + 1], fx), fy);
 }
-
-// A rotation whose +X is `x`.
-Mat3 BasisFromX(const Vec3& x) {
-    const Vec3 a = Normalized(x, {1, 0, 0});
-    const Vec3 b = Normalized(Cross(std::abs(a[2]) < 0.9f ? Vec3{0, 0, 1} : Vec3{0, 1, 0}, a));
-    const Vec3 c = Cross(a, b);
-    return {{{a[0], b[0], c[0]}, {a[1], b[1], c[1]}, {a[2], b[2], c[2]}}};
-}
-
-}  // namespace
 
 std::optional<Rigid> EntityFrame(const ProjectData& p, std::string_view id) {
     const auto ref = FindEntity(p, id);
@@ -530,11 +532,19 @@ void DropInRobot(ProjectData& p, std::string_view id_view, std::string_view pare
 }
 
 std::optional<Box> BoundsOf(const ProjectData& p, std::string_view id) {
+    std::vector<Rigid> parts, obstacles;
+    for (const auto& part : p.parts) parts.push_back(*EntityFrame(p, part.id));
+    for (const auto& o : p.obstacles) obstacles.push_back(*EntityFrame(p, o.id));
+    return BoundsOf(p, id, parts, obstacles);
+}
+
+std::optional<Box> BoundsOf(const ProjectData& p, std::string_view id, std::span<const Rigid> parts, std::span<const Rigid> obstacles) {
     std::optional<Box> out;
-    const auto add = [&](const auto& items) {
-        for (const auto& e : items) {
+    const auto add = [&](const auto& items, std::span<const Rigid> frames) {
+        for (size_t item = 0; item < items.size(); ++item) {
+            const auto& e = items[item];
             if (!IsWithin(p, e.id, id)) continue;
-            const Rigid frame = *EntityFrame(p, e.id);
+            const Rigid& frame = frames[item];
             Vec3 half = e.half_extents;
             if (e.shape == ProxyShape::Capsule) half[2] += half[0];
             for (int corner = 0; corner < 8; ++corner) {
@@ -549,8 +559,8 @@ std::optional<Box> BoundsOf(const ProjectData& p, std::string_view id) {
             }
         }
     };
-    add(p.obstacles);
-    add(p.parts);
+    add(p.obstacles, obstacles);
+    add(p.parts, parts);
     return out;
 }
 
@@ -677,6 +687,7 @@ std::string AddEngine(ProjectData& p, EngineKind kind, std::string_view part_id)
         e.range_min = -0.1f;
         e.range_max = 0.1f;
     }
+    if (kind != EngineKind::Thruster) e.friction = UsualFriction(e.max_force);
     e.order = NextOrder(p);
     p.engines.push_back(e);
     return e.id;

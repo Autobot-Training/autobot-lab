@@ -4,6 +4,7 @@
 #include "core/scene_data.h"
 
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -33,6 +34,7 @@ bool InRobot(const ProjectData& p, std::string_view id);
 // Ids in display order. An empty parent lists the top of the environment.
 std::vector<std::string> ChildrenOf(const ProjectData& p, std::string_view parent_id);
 // Nearest part at or above `id`, looking through containers. `offset` gets the pose of `id` in it.
+bool TurnedByHinge(const ProjectData& p, const RobotPart& part);  // which then replaces free rolling
 const RobotPart* OwningPart(const ProjectData& p, std::string_view id, Rigid* offset = nullptr);
 // Whether a new entity of this kind may sit directly under `parent` (empty = the environment).
 bool CanHold(const ProjectData& p, EntityKind kind, std::string_view parent);
@@ -64,8 +66,12 @@ std::string MakeUniqueName(const ProjectData& p, std::string_view base);
 // Transform of a part relative to the robot. Part scale only affects its own geometry.
 Rigid PartInRoot(const ProjectData& p, const RobotPart& part);
 
-// Where the robot starts an episode: the first spawn point, or 1 m above the origin.
+// Where the robot starts an episode: at the first spawn point, or 1 m above the origin, turned the way it
+// was built.
 Rigid SpawnPose(const ProjectData& p);
+
+// Terrain is centred on the origin. Points outside are clamped to the edge.
+float TerrainHeightAt(const ProjectData& p, float x, float y);
 
 // World pose of an entity. An engine's local +X is its axis; triggers never rotate.
 std::optional<Rigid> EntityFrame(const ProjectData& p, std::string_view id);
@@ -76,6 +82,8 @@ struct Box {
 };
 // World box around the objects or parts at and below `id`. Nothing when there are none.
 std::optional<Box> BoundsOf(const ProjectData& p, std::string_view id);
+// The same with every part and object where these world poses say, in the order of the project's lists.
+std::optional<Box> BoundsOf(const ProjectData& p, std::string_view id, std::span<const Rigid> parts, std::span<const Rigid> obstacles);
 
 // Each returns the new entity's id. They go last in the environment or under the given parent.
 // AddRobot returns nothing when there is one already, AddEngine and AddSensor when `part_id` is not
@@ -84,6 +92,8 @@ std::string AddRobot(ProjectData& p, const Vec3& pos);
 std::string AddContainer(ProjectData& p, std::string_view parent_id);
 std::string AddTrigger(ProjectData& p, TriggerKind kind, const Vec3& pos);
 std::string AddObstacle(ProjectData& p, ProxyShape shape, const Vec3& ground_pos);
+// What the gears of a typical motor of this strength lose.
+inline float UsualFriction(float max_force) { return 0.02f * max_force; }
 std::string AddEngine(ProjectData& p, EngineKind kind, std::string_view part_id);
 std::string AddSensor(ProjectData& p, SensorKind kind, std::string_view part_id);
 

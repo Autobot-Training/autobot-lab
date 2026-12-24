@@ -176,6 +176,19 @@ void Viewport::DrawScene(const core::ProjectData& p, const ScenePoses& poses, co
         } else if (!DrawModel(p, part.glb_relpath, part.glb_node, MeshModel(part, poses.parts[i]))) {
             DrawShape(part.shape, half, m, kMissingModel);
         }
+        if (part.roll != core::RollKind::None && !core::TurnedByHinge(p, part)) {
+            // The axes it rolls around stick out a little. They turn with it, which shows it rolling.
+            const glm::vec3 reach = part.shape == core::ProxyShape::Sphere ? glm::vec3(half[0])
+                                  : part.shape == core::ProxyShape::Box ? ToGlm(half)
+                                  : glm::vec3(half[0], half[0], half[2] + (part.shape == core::ProxyShape::Capsule ? half[0] : 0));
+            for (int axis = 0; axis < 3; ++axis) {
+                if (part.roll != core::RollKind::Free && static_cast<int>(part.roll) != axis + 1) continue;
+                glm::vec4 end(0, 0, 0, 1);
+                end[axis] = reach[axis] * 1.3f;
+                const glm::vec4 start(-glm::vec3(end), 1);
+                renderer_.Line(glm::vec3(m * start), glm::vec3(m * end), Rgba(tk::Success), true);
+            }
+        }
         if (part.id == selected) WireBox(m, half, highlight, true);
     }
     for (size_t i = 0; i < p.triggers.size() && i < poses.triggers.size(); ++i) {
@@ -195,19 +208,34 @@ void Viewport::DrawScene(const core::ProjectData& p, const ScenePoses& poses, co
         return poses.parts[i] * offset;
     };
     if (const auto ref = core::FindEntity(p, selected); ref && (ref->kind == core::EntityKind::Container || ref->kind == core::EntityKind::Robot)) {
-        if (const auto box = core::BoundsOf(p, selected)) {
+        if (const auto box = core::BoundsOf(p, selected, poses.parts, poses.obstacles)) {
             const glm::vec3 lo = ToGlm(box->lo), hi = ToGlm(box->hi);
             WireBox(glm::translate(glm::mat4(1.0f), (lo + hi) * 0.5f), FromGlm((hi - lo) * 0.5f), highlight, true);
         } else {
             WireBox(ToGlm(*core::EntityFrame(p, selected)), {0.15f, 0.15f, 0.15f}, highlight, true);
         }
     }
-    for (const auto& e : p.engines) {
+    for (size_t i = 0; i < p.engines.size(); ++i) {
+        const auto& e = p.engines[i];
         const auto f = frame_of(e.part_id);
         if (!f) continue;
         const glm::vec3 a = ToGlm(f->Apply(e.pos));
         const glm::vec3 d = ToGlm(core::Normalized(f->rot * e.axis));
         renderer_.Line(a - d * 0.12f, a + d * 0.25f, e.id == selected ? highlight : Rgba(tk::NodeEnginePin), true);
+        // An arrow for the push of a thruster, 1 m long at full power.
+        if (e.kind != core::EngineKind::Thruster || i >= poses.engine_power.size() || std::abs(poses.engine_power[i]) < 0.01f) continue;
+        const glm::vec3 tip = a + d * poses.engine_power[i];
+        const glm::vec3 back = (a - tip) * 0.2f;
+        const glm::vec3 side = glm::normalize(glm::cross(d, camera.Eye() - a)) * glm::length(back) * 0.5f;
+        const glm::vec4 color = Rgba(tk::Warning);
+        renderer_.Line(a, tip, color, true);
+        renderer_.Line(tip, tip + back + side, color, true);
+        renderer_.Line(tip, tip + back - side, color, true);
+    }
+    if (show_rays) {
+        const auto ref = core::FindEntity(p, selected);
+        const bool one = ref && ref->kind == core::EntityKind::Sensor;  // it stands out from the others
+        for (size_t i = 0; i < poses.readings.size(); ++i) DrawRays(poses.readings[i], !one || ref->index == i ? 1.0f : 0.25f);
     }
     for (const auto& s : p.sensors) {
         const auto f = frame_of(s.part_id);
@@ -215,6 +243,25 @@ void Viewport::DrawScene(const core::ProjectData& p, const ScenePoses& poses, co
         const glm::vec3 a = ToGlm(f->Apply(s.pos));
         const glm::vec3 d = ToGlm(f->rot * (core::MatFromEulerDeg(s.rot_deg) * core::Vec3{1, 0, 0}));
         renderer_.Line(a, a + d * 0.3f, s.id == selected ? highlight : Rgba(tk::NodeInputsPin), true);
+    }
+}
+
+void Viewport::DrawRays(const core::SensorReading& reading, float strength) {
+    const glm::vec3 from = ToGlm(reading.origin);
+    const glm::vec4 seen = Rgba(tk::NodeInputsPin, 0.8f * strength), nothing = Rgba(tk::NodeInputsPin, 0.18f * strength);
+    const glm::vec4 end = Rgba(tk::Warning, strength);
+    for (const auto& ray : reading.rays) {
+        const glm::vec3 dir = ToGlm(ray.dir), to = from + dir * ray.distance;
+        if (!ray.hit) {
+            renderer_.Line(from, to, nothing, glm::vec4(glm::vec3(nothing), 0), false);
+            continue;
+        }
+        renderer_.Line(from, to, seen);
+        // A small cross where it hit, about the same size on screen at any distance.
+        const float size = 0.006f * glm::length(camera.Eye() - to);
+        const glm::vec3 side = glm::normalize(glm::cross(camera.Eye() - to, glm::vec3(0, 0, 1)) + glm::vec3(1e-6f, 0, 0));
+        renderer_.Line(to - side * size, to + side * size, end, true);
+        renderer_.Line(to - glm::vec3(0, 0, size), to + glm::vec3(0, 0, size), end, true);
     }
 }
 
@@ -280,7 +327,7 @@ OrbitCamera Viewport::FocusOn(const core::ProjectData& p, const ScenePoses& pose
         if (p.triggers[i].id == id) return look(poses.triggers[i], core::Length(p.triggers[i].half_extents));
     }
     if (const auto ref = core::FindEntity(p, id); ref && (ref->kind == core::EntityKind::Container || ref->kind == core::EntityKind::Robot)) {
-        if (const auto box = core::BoundsOf(p, id)) {
+        if (const auto box = core::BoundsOf(p, id, poses.parts, poses.obstacles)) {
             const glm::vec3 lo = ToGlm(box->lo), hi = ToGlm(box->hi);
             return look(FromGlm((lo + hi) * 0.5f), glm::length(hi - lo) * 0.5f);
         }
@@ -368,6 +415,58 @@ void Viewport::HandleDrop(Editor& ed, const std::optional<Ray>& ray) {
     ImGui::EndDragDropTarget();
 }
 
+void Viewport::ShowImage() {
+    if (const ImTextureID tex = renderer_.ViewTexture()) {
+        ImGui::GetWindowDrawList()->AddImage(tex, origin_, ImVec2(origin_.x + size_.x, origin_.y + size_.y));
+    }
+}
+
+std::optional<Ray> Viewport::MouseRay(bool* clicked) {
+    ImGui::SetCursorScreenPos(origin_);
+    ImGui::SetNextItemAllowOverlap();
+    ImGui::InvisibleButton("##view", ImVec2(std::max(1.0f, size_.x), std::max(1.0f, size_.y)));
+    *clicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) return std::nullopt;
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    return camera.RayAt({2 * (mouse.x - origin_.x) / size_.x - 1, 1 - 2 * (mouse.y - origin_.y) / size_.y},
+                        size_.x / std::max(1.0f, size_.y));
+}
+
+void Viewport::ShowRobot(const core::ProjectData& p, const ScenePoses& poses) {
+    framed_ = true;
+    followed_.reset();
+    if (!poses.parts.empty()) glide_.Start(camera, FocusOn(p, poses, kSelectRobot));
+}
+
+void Viewport::PreviewFrame(Editor& ed, const ScenePoses& poses) {
+    const auto& p = ed.project;
+    glide_.Step(camera, std::min(ImGui::GetIO().DeltaTime, 0.05f));
+    if (!poses.parts.empty()) {
+        const core::Vec3 at = poses.parts.front().pos;
+        if (follow && followed_) {
+            const glm::vec3 moved = ToGlm(at) - ToGlm(*followed_);
+            camera.target += moved;
+            glide_.Shift(moved);
+        }
+        followed_ = at;
+    }
+    BeginScene(p, ed.Revision());
+    ShowImage();
+    bool clicked = false;
+    const std::optional<Ray> ray = MouseRay(&clicked);
+    HandleCamera(ray.has_value());
+    if (drag_button_ >= 0 || (ray && ImGui::GetIO().MouseWheel != 0)) glide_.Stop();
+    if (ray && clicked && !ImGui::GetIO().KeyAlt) {
+        const std::string hit = Pick(p, poses, *ray, &models_);
+        ed.Select(hit.empty() ? kSelectTerrain : hit);
+    }
+    if (ray && !ImGui::GetIO().WantTextInput && ImGui::GetIO().KeyMods == ImGuiMod_None && ImGui::IsKeyPressed(ImGuiKey_F, false)) {
+        follow = core::InRobot(p, ed.selected);  // looking at something else, it should not move away
+        glide_.Start(camera, FocusOn(p, poses, ed.selected));
+    }
+    DrawScene(p, poses, ed.selected);
+}
+
 void Viewport::EditFrame(Editor& ed) {
     auto& p = ed.project;
     ScenePoses poses = EditPoses(p);
@@ -377,27 +476,16 @@ void Viewport::EditFrame(Editor& ed) {
     }
     glide_.Step(camera, std::min(ImGui::GetIO().DeltaTime, 0.05f));  // still a glide after a slow frame
     BeginScene(p, ed.Revision());
-    if (const ImTextureID tex = renderer_.ViewTexture()) {  // drawn first, so the handles sit on top
-        ImGui::GetWindowDrawList()->AddImage(tex, origin_, ImVec2(origin_.x + size_.x, origin_.y + size_.y));
-    }
+    ShowImage();  // drawn first, so the handles sit on top
     // Before the button below: the handles only react while no widget is hovered.
     const bool on_gizmo = HandleGizmo(ed);
 
-    bool hovered = false, clicked = false;
-    // Left out while on a handle: ImGuizmo will not grab one if any widget was hovered last frame.
-    if (!on_gizmo) {
-        ImGui::SetCursorScreenPos(origin_);
-        ImGui::SetNextItemAllowOverlap();
-        ImGui::InvisibleButton("##view", ImVec2(std::max(1.0f, size_.x), std::max(1.0f, size_.y)));
-        hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
-        clicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
-    }
-    const ImVec2 mouse = ImGui::GetIO().MousePos;
-    const float aspect = size_.x / std::max(1.0f, size_.y);
+    bool clicked = false;
     std::optional<Ray> ray;
-    if (hovered) {
-        ray = camera.RayAt({2 * (mouse.x - origin_.x) / size_.x - 1, 1 - 2 * (mouse.y - origin_.y) / size_.y}, aspect);
-    }
+    // Left out while on a handle: ImGuizmo will not grab one if any widget was hovered last frame.
+    if (!on_gizmo) ray = MouseRay(&clicked);
+    const bool hovered = ray.has_value();
+    const float aspect = size_.x / std::max(1.0f, size_.y);
     if (!on_gizmo) HandleDrop(ed, ray);
     HandleCamera(hovered || on_gizmo);
     // Taking hold of the camera or a handle ends a focus move.

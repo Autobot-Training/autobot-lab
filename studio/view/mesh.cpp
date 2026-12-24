@@ -151,17 +151,6 @@ MeshData MakeTerrain(const core::ProjectData& p) {
     return m;
 }
 
-float TerrainHeightAt(const core::ProjectData& p, float x, float y) {
-    const int w = static_cast<int>(p.terrain_width), h = static_cast<int>(p.terrain_height);
-    if (w < 2 || h < 2 || p.terrain_heights.size() != static_cast<size_t>(w) * static_cast<size_t>(h)) return 0;
-    const float gx = std::clamp(x / p.terrain_cell_size + 0.5f * static_cast<float>(w - 1), 0.0f, static_cast<float>(w - 1));
-    const float gy = std::clamp(y / p.terrain_cell_size + 0.5f * static_cast<float>(h - 1), 0.0f, static_cast<float>(h - 1));
-    const int ix = std::min(static_cast<int>(gx), w - 2), iy = std::min(static_cast<int>(gy), h - 2);
-    const float fx = gx - static_cast<float>(ix), fy = gy - static_cast<float>(iy);
-    const float* row = p.terrain_heights.data() + static_cast<size_t>(iy) * static_cast<size_t>(w) + ix;
-    return glm::mix(glm::mix(row[0], row[1], fx), glm::mix(row[w], row[w + 1], fx), fy);
-}
-
 float RaycastTerrain(const core::ProjectData& p, const Ray& ray, float max_dist) {
     const float hx = 0.5f * static_cast<float>(p.terrain_width - 1) * p.terrain_cell_size;
     const float hy = 0.5f * static_cast<float>(p.terrain_height - 1) * p.terrain_cell_size;

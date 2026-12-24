@@ -1,5 +1,6 @@
 #include "studio/panels/welcome_panel.h"
 
+#include "core/scene_compiler.h"
 #include "core/scene_ops.h"
 #include "studio/package.h"
 #include "studio/serializer.h"
@@ -371,7 +372,7 @@ void WelcomePanel::RenderTopBar(std::string_view gpu_driver) {
     // Right Hardware Readout Pill (line 1067)
     const int fps = static_cast<int>(ImGui::GetIO().Framerate + 0.5f);
     const std::string readout =
-        "MuJoCo: Offline | GPU: " + std::string(gpu_driver) + " | " + std::to_string(fps) + " FPS";
+        "MuJoCo " + std::string(core::PhysicsVersion()) + " | GPU: " + std::string(gpu_driver) + " | " + std::to_string(fps) + " FPS";
     const ImVec2 r_sz = ui::MeasureText(ui::TextVariant::MonoValue, readout);
     const float pill_w = r_sz.x + 18.0f;
     const float pill_h = r_sz.y + 6.0f;

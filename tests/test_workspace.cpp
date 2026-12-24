@@ -778,3 +778,70 @@ TEST_CASE("The Inspector picks which engines the network controls") {
     CHECK(core::NetworkEngines(ed.project).size() == 3);
     std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("Preview runs a copy of the scene and leaves the project alone") {
+    tests::HeadlessUiHarness ui(ImVec2(1440, 880));
+    const auto dir = TempPath();
+    studio::AppConfigManager config;
+    studio::StudioWorkspace ws(MakeProject(dir), config, core::GetBuildInfo());
+    auto& ed = ws.State();
+    const auto draw = [&] { ws.Render(nullptr, "headless"); };
+    const auto press = [&](std::initializer_list<ImGuiKey> keys) {
+        for (const ImGuiKey k : keys) ImGui::GetIO().AddKeyEvent(k, true);
+        ui.RunRootFrame(draw);
+        for (const ImGuiKey k : keys) ImGui::GetIO().AddKeyEvent(k, false);
+        ui.RunRootFrame(draw);
+    };
+    ed.project.sim.brain_hz = 40;
+    ed.Changed();
+    ui.RunRootFrame(draw);
+    REQUIRE(ed.CanUndo());
+    const auto before = ed.Revision();
+
+    ed.mode = studio::ui::StudioMode::Preview;
+    for (int i = 0; i < 30; ++i) ui.RunRootFrame(draw);
+    auto& preview = ws.Preview();
+    REQUIRE(preview.Sim());
+    const double after = preview.Sim()->Time();
+    CHECK(after == doctest::Approx(0.5).epsilon(0.1));  // it keeps real time
+    press({ImGuiKey_P});
+    CHECK(!preview.playing);
+    const double paused = preview.Sim()->Time();
+    press({ImGuiMod_Ctrl, ImGuiKey_Z});  // no editing while it runs
+    press({ImGuiKey_Delete});
+    CHECK(preview.Sim()->Time() == paused);
+    CHECK(ed.Revision() == before);
+    press({ImGuiKey_P});
+    preview.speed = 0.1f;
+    const double slow = preview.Sim()->Time();
+    for (int i = 0; i < 30; ++i) ui.RunRootFrame(draw);
+    CHECK(preview.Sim()->Time() - slow == doctest::Approx(0.05).epsilon(0.1));
+    CHECK(!preview.History().empty());
+    ed.selected = ed.project.engines[0].id;  // watching something else starts over
+    ui.RunRootFrame(draw);
+    CHECK(preview.History().size() <= 1);
+    preview.Sim()->SetCommand(0, 10);
+    CHECK(preview.Sim()->Engine(0).command == doctest::Approx(10));
+    preview.Sim()->ReleaseEngines();
+    CHECK(preview.Sim()->Engine(0).command == 0);
+    for (const auto& s : ed.project.sensors) {
+        ed.selected = s.id;
+        ui.RunRootFrame(draw);
+        ui.RunRootFrame(draw);
+    }
+    preview.Reset();
+    CHECK(preview.Sim()->Time() == 0);
+
+    ed.project.parts[0].mass = 0;  // replaced from outside, for example by an import
+    ed.Changed();
+    ui.RunRootFrame(draw);
+    ui.RunRootFrame(draw);
+    CHECK(!preview.Sim());
+    REQUIRE(!preview.Problems().empty());
+    CHECK(preview.Problems()[0].blocks);
+
+    ed.mode = studio::ui::StudioMode::Edit;
+    ui.RunRootFrame(draw);
+    CHECK(!preview.Started());
+    std::filesystem::remove_all(dir);
+}

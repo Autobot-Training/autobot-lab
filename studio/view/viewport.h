@@ -1,12 +1,14 @@
 #pragma once
 
 #include "core/scene_ops.h"
+#include "core/simulation.h"
 #include "studio/editor.h"
 #include "studio/glb_model.h"
 #include "studio/view/camera.h"
 #include "studio/view/renderer.h"
 
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -17,6 +19,8 @@ struct ScenePoses {
     std::vector<core::Rigid> parts;
     std::vector<core::Rigid> obstacles;
     std::vector<core::Vec3> triggers;
+    std::vector<float> engine_power;  // -1 to 1 of the max force, only in a simulation
+    std::span<const core::SensorReading> readings;  // likewise
 };
 ScenePoses EditPoses(const core::ProjectData& p);
 
@@ -27,6 +31,15 @@ public:
 
     // Fills the current ImGui window. Overlay widgets drawn afterwards sit on top.
     void EditFrame(Editor& ed);
+    // Preview Mode: shows `poses`. Things can be selected but not changed.
+    void PreviewFrame(Editor& ed, const ScenePoses& poses);
+
+    // While on, the view moves along with the robot in Preview.
+    bool follow = true;
+    // Whether the sensors' rays are drawn in Preview.
+    bool show_rays = true;
+    // Glides to the robot, or stays when there is none.
+    void ShowRobot(const core::ProjectData& p, const ScenePoses& poses);
 
     void RenderGpu(SDL_GPUCommandBuffer* cmd) { renderer_.Render(cmd); }
 
@@ -41,12 +54,17 @@ private:
     void BeginScene(const core::ProjectData& p, uint64_t revision);
     void DrawScene(const core::ProjectData& p, const ScenePoses& poses, const std::string& selected);
     void DrawShape(core::ProxyShape shape, const core::Vec3& half, const glm::mat4& model, const glm::vec4& color, bool translucent = false);
+    void DrawRays(const core::SensorReading& reading, float strength);
     void WireBox(const glm::mat4& model, const core::Vec3& half, const glm::vec4& color, bool on_top);
     // Draws model `node` (-1 = all). False when the file could not be loaded.
     bool DrawModel(const core::ProjectData& p, const std::string& relpath, int node, const glm::mat4& model);
     // Move/rotate/scale handles for the selection. True while the mouse is on or holding one.
     bool HandleGizmo(Editor& ed);
     void HandleCamera(bool hovered);
+    // The image of the scene, over the whole window.
+    void ShowImage();
+    // The invisible widget that takes the mouse. Returns the ray under it while hovered.
+    std::optional<Ray> MouseRay(bool* clicked);
     void HandleDrop(Editor& ed, const std::optional<Ray>& ray);
     // The current view moved to frame `id`, or the default view if there is nothing to frame.
     OrbitCamera FocusOn(const core::ProjectData& p, const ScenePoses& poses, const std::string& id) const;
@@ -66,6 +84,7 @@ private:
     ImVec2 origin_{}, size_{};
     bool framed_ = false;
     CameraGlide glide_;
+    std::optional<core::Vec3> followed_;  // where the robot was last frame
     int drag_button_ = -1;
 };
 
