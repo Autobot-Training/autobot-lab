@@ -1,5 +1,7 @@
 #include "studio/python_setup.h"
 
+#include <SDL3/SDL.h>
+
 #include <algorithm>
 
 namespace boron::studio {
@@ -17,7 +19,7 @@ std::unique_ptr<PythonSetup::Job> PythonSetup::Begin(std::function<void(Job&)> w
         try {
             work(j);
         } catch (const std::exception& ex) {
-            j.test.error = ex.what();
+            j.test.error = j.error = ex.what();
         }
         j.done = true;
     });
@@ -27,6 +29,7 @@ std::unique_ptr<PythonSetup::Job> PythonSetup::Begin(std::function<void(Job&)> w
 void PythonSetup::Find() {
     std::vector<std::filesystem::path> places;
     if (!chosen.empty()) places.emplace_back(chosen);
+    if (const auto own = core::OwnPythonProgram(own_); !own.empty()) places.push_back(own);
     places.insert(places.end(), added.begin(), added.end());
     taken_ = false;
     find_.reset();  // ends a search that still runs
@@ -48,6 +51,47 @@ const core::PythonInfo* PythonSetup::Active() {
 }
 
 bool PythonSetup::ChoiceLost() { return !chosen.empty() && find_ && !Finding() && !Active(); }
+
+bool PythonSetup::IsOwn(const core::PythonInfo& info) const {
+    const auto inside = info.path.lexically_relative(own_);
+    return !inside.empty() && *inside.begin() != "..";
+}
+
+std::filesystem::path ProgramFile(const char* name) {
+    const char* folder = SDL_GetBasePath();
+#if defined(_WIN32)
+    return std::filesystem::path(reinterpret_cast<const char8_t*>(folder ? folder : "")) / (std::string(name) + ".exe");
+#else
+    return std::filesystem::path(folder ? folder : "") / name;
+#endif
+}
+
+void PythonSetup::SetUpOwn() {
+    if (SettingUp()) return;
+    own_error_.clear();
+    own_job_.reset();
+    own_job_ = Begin([root = own_, uv = ProgramFile("uv")](Job& job) { core::SetUpOwnPython(root, uv, job.progress, job.cancel, job.error); });
+}
+
+bool PythonSetup::RemoveOwn(const std::filesystem::path& trainings) {
+    if (SettingUp() || Testing()) return false;
+    own_error_.clear();
+    if (!core::RemoveOwnPython(own_, trainings, own_error_)) return false;
+    if (IsOwn({.path = chosen})) chosen.clear();
+    Find();
+    return true;
+}
+
+bool PythonSetup::Update() {
+    if (!own_job_ || !own_job_->done) return false;
+    own_error_ = own_job_->cancel ? "" : own_job_->error;
+    own_job_.reset();
+    const auto program = core::OwnPythonProgram(own_);
+    if (!own_error_.empty() || program.empty()) return false;
+    chosen = program.string();
+    Find();
+    return true;
+}
 
 std::string PythonSetup::Summary() {
     if (const auto* active = Active()) return "PyTorch " + active->torch;

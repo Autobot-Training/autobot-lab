@@ -79,7 +79,16 @@ AppConfigManager::AppConfigManager()
     : config_dir_(ResolveConfigDir()),
       config_file_path_(config_dir_ / "recent_projects.json"),
       default_projects_dir_(ResolveDefaultProjectsDir().string()),
-      python_(config_dir_ / "python") {}
+      python_(config_dir_ / "temp", OwnPythonDir()) {}
+
+std::filesystem::path AppConfigManager::OwnPythonDir() const {
+#if defined(BORON_PLATFORM_WINDOWS)
+    // The settings may follow the user to other computers. A gigabyte of programs should not.
+    const char* fixed = std::getenv("BORON_CONFIG_DIR");
+    if (const char* local = std::getenv("LOCALAPPDATA"); local && !(fixed && fixed[0])) return std::filesystem::path(local) / "Boron" / "python";
+#endif
+    return config_dir_ / "python";
+}
 
 std::filesystem::path AppConfigManager::ResolveConfigDir() {
     if (const char* override_dir = std::getenv("BORON_CONFIG_DIR");
@@ -361,6 +370,16 @@ void AppConfigManager::SetContentBrowserHeight(float height) {
 void AppConfigManager::ChoosePython(const std::string& path) {
     python_.chosen = path;
     Save();
+}
+
+void AppConfigManager::UpdatePython() {
+    if (python_.Update()) Save();
+}
+
+bool AppConfigManager::RemoveOwnPython() {
+    const bool removed = python_.RemoveOwn(TrainingsDir());
+    if (removed) Save();
+    return removed;
 }
 
 void AppConfigManager::AddPython(const std::string& path, bool choose) {

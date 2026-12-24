@@ -1,8 +1,11 @@
+#include "core/file_io.h"
 #include "core/graph.h"
+#include "core/own_python.h"
 #include "core/process.h"
 #include "core/python_env.h"
 #include "core/scene_ops.h"
 #include "core/torch_code.h"
+#include "core/training.h"
 #include "studio/panels/blueprint_panel.h"
 #include "studio/panels/compile_panel.h"
 #include "studio/panels/python_panel.h"
@@ -368,3 +371,90 @@ TEST_CASE("Compile to PyTorch opens from the toolbar and can be closed at any ti
     else unsetenv("BORON_CONFIG_DIR");
 #endif
 }
+
+#if !defined(_WIN32)
+TEST_CASE("Boron's own Python is set up completely or not at all, and never removed while it trains") {
+    if (!OwnPythonProblem().empty()) return;
+    TempFolder t;
+    const auto root = t.path / "own copy", trainings = t.path / "trainings", folder = root / std::to_string(kOwnPythonSetup);
+    // Stands in for the installer: "installs" a Python that answers the test like a real one would.
+    const auto uv = t.path / "uv";
+    std::ofstream(t.path / "python") << "#!/bin/sh\necho 'BORON:{\"torch\": \"9\", \"learned\": true}'\n";
+    fs::permissions(t.path / "python", fs::perms::owner_all);
+    const auto installer = [&](const std::string& packages) {
+        const std::string bin = (folder / ("cpython-" + std::string(kOwnPythonVersion) + "-test") / "bin").string();
+        std::ofstream(uv) << "#!/bin/sh\necho \"$@\" >> '" << (t.path / "calls").string() << "'\nif [ $1 = python ]; then mkdir -p '" << bin << "' '"
+                          << (folder / "cache").string() << "'; cp '" << (t.path / "python").string() << "' '" << bin << "/python3.13'; else " << packages << "; fi\n";
+        fs::permissions(uv, fs::perms::owner_all);
+    };
+    std::string err;
+    std::atomic<bool> cancel{false};
+    SetupProgress progress;
+    installer("echo 'error: Failed to download'; echo '  cause: no internet'; exit 2");
+    CHECK_FALSE(SetUpOwnPython(root, uv, progress, cancel, err));
+    CHECK(err == "Failed to download cause: no internet");
+    CHECK_FALSE(fs::exists(folder));
+    CHECK(OwnPythonProgram(root).empty());
+    CHECK_FALSE(SetUpOwnPython(root, t.path / "missing", progress, cancel, err));
+
+    installer("sleep 30");
+    std::thread later([&] { std::this_thread::sleep_for(std::chrono::milliseconds(300)); cancel = true; });
+    CHECK_FALSE(SetUpOwnPython(root, uv, progress, cancel, err));
+    later.join();
+    CHECK(err == "Cancelled");
+    CHECK_FALSE(fs::exists(folder));
+
+    cancel = false;
+    installer("true");
+    fs::create_directories(folder / "left over");  // from a computer that was switched off
+    REQUIRE_MESSAGE(SetUpOwnPython(root, uv, progress, cancel, err), err);
+    const auto program = OwnPythonProgram(root);
+    CHECK(fs::exists(program));
+    CHECK_FALSE(fs::exists(folder / "left over"));
+    CHECK_FALSE(fs::exists(folder / "cache"));
+    std::string calls;
+    REQUIRE(ReadFile(t.path / "calls", calls, err));
+    CHECK(calls.find("--require-hashes") != std::string::npos);
+    CHECK(calls.find("--no-bin --no-registry") != std::string::npos);
+
+    // A training that uses it.
+    const auto busy = trainings / "a";
+    fs::create_directories(busy);
+    std::ofstream(busy / "options.json") << "{\"project_name\": \"Rover\", \"python\": \"" << program.string() << "\"}";
+    std::ofstream(busy / "status.json") << "{\"state\": \"Running\"}";
+    {
+        const auto alive = FileLock::Take(busy / "lock");
+        CHECK_FALSE(RemoveOwnPython(root, trainings, err));
+        CHECK(err.find("Rover is training with it") == 0);
+        CHECK(fs::exists(program));
+    }
+    CHECK(RemoveOwnPython(root, trainings, err));
+    CHECK_FALSE(fs::exists(folder));
+    CHECK(OwnPythonProgram(root).empty());
+}
+
+// Downloads about 200 MB, so only when asked: BORON_TEST_DOWNLOAD=1.
+TEST_CASE("The real setup works from the app, and removes itself again") {
+    if (!std::getenv("BORON_TEST_DOWNLOAD") || !OwnPythonProblem().empty()) return;
+    TempFolder t;
+    const char* before = std::getenv("BORON_CONFIG_DIR");
+    const std::string old = before ? before : "";
+    setenv("BORON_CONFIG_DIR", t.path.c_str(), 1);
+    {
+        studio::AppConfigManager config;
+        auto& python = config.Python();
+        python.SetUpOwn();
+        while (python.SettingUp()) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        config.UpdatePython();
+        CHECK_MESSAGE(python.OwnError().empty(), python.OwnError());
+        python.Wait();
+        REQUIRE(python.Active());
+        CHECK(python.IsOwn(*python.Active()));
+        CHECK(config.RemoveOwnPython());
+        CHECK(python.chosen.empty());
+        CHECK_FALSE(fs::exists(t.path / "python" / "1"));
+    }
+    if (before) setenv("BORON_CONFIG_DIR", old.c_str(), 1);
+    else unsetenv("BORON_CONFIG_DIR");
+}
+#endif

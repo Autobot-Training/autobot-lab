@@ -4,9 +4,16 @@
 #include "core/robot_pool.h"
 #include "core/training.h"
 #include "core/speed_test.h"
+#include "core/learner.h"
+#include "core/python_env.h"
+#include "core/torch_code.h"
 #include "core/training_check.h"
 #include "studio/serializer.h"
+#include "studio/app_config.h"
+#include "studio/editor.h"
+#include "studio/panels/train_panel.h"
 #include "tests/robot_helpers.h"
+#include "tests/ui_test_harness.h"
 
 #include <doctest/doctest.h>
 
@@ -386,3 +393,225 @@ TEST_CASE("The speed test runs beside the app, can be cancelled, and knows its s
     CHECK_FALSE(tester.Result());
     CHECK_FALSE(tester.Error().empty());
 }
+
+namespace {
+
+int PinIn(const ProjectData& p, int node) {
+    for (const auto& pin : p.blueprint.pins) if (pin.node_id == node && pin.kind == PinKind::Input) return pin.id;
+    return 0;
+}
+
+// A box in the air that can push itself ahead and to the side, with a goal in the middle. Easy to learn.
+ProjectData Puck(const fs::path& dir) {
+    ProjectData p;
+    p.name = "Puck";
+    p.project_dir = dir.string();
+    fs::create_directories(dir);
+    p.terrain_heights.assign(static_cast<size_t>(p.terrain_width) * p.terrain_height, 0.0f);
+    AddTrigger(p, TriggerKind::SpawnPoint, {0, 0, 5});
+    p.triggers[0].half_extents = {3, 3, 0};
+    AddTrigger(p, TriggerKind::GoalZone, {0, 0, 5});
+    p.triggers[1].half_extents = {0.5f, 0.5f, 0.5f};
+    const std::string body = tests::AddPart(p);
+    p.parts[0].mass = 1;
+    p.parts[0].half_extents = {0.2f, 0.2f, 0.2f};
+    for (const Vec3 axis : {Vec3{1, 0, 0}, Vec3{0, 1, 0}}) {
+        AddEngine(p, EngineKind::Thruster, body);
+        p.engines.back().axis = axis;
+        p.engines.back().pos = {0, 0, 0};
+        p.engines.back().max_force = 4;
+    }
+    p.sim.gravity = {0, 0, 0};
+    p.sim.max_episode_sec = 6;
+    p.sim.brain_hz = 20;
+    p.sim.parallel_instances = 8;
+    p.rewards.crash_on_terrain = false;
+    AddSignal(p, kRobotId, "goal_dir");
+    AddSignal(p, kRobotId, "goal_dist");
+    AddSignal(p, body, "velocity");
+    auto& g = p.blueprint;
+    int from = AllSignalsPin(g);
+    const auto add = [&](NodeType type, float size) {
+        const int id = AddNode(g, type, {0, 0});
+        for (auto& n : g.nodes) if (n.id == id && size > 0) n.params["out_features"] = size;
+        REQUIRE(Connect(g, from, PinIn(p, id)) != 0);
+        for (const auto& pin : g.pins) if (pin.node_id == id && pin.kind == PinKind::Output) from = pin.id;
+    };
+    add(NodeType::RunningNorm, 0);
+    add(NodeType::Linear, 64);
+    add(NodeType::Activation, 0);
+    add(NodeType::Linear, 2);
+    for (const auto& n : g.nodes) if (n.type == NodeType::EngineOutput) from = Connect(g, from, PinIn(p, n.id));
+    REQUIRE(from != 0);
+    return p;
+}
+
+// One that can train, or an empty path on computers without PyTorch.
+std::string TorchPython() {
+    static const std::string path = [] {
+        for (const auto& info : FindPythons({})) if (info.Ready()) return info.path.string();
+        return std::string();
+    }();
+    return path;
+}
+
+size_t Checkpoints(const fs::path& run) {
+    size_t n = 0;
+    for (const auto& entry : fs::directory_iterator(run)) n += entry.path().filename().string().starts_with("update_");
+    return n;
+}
+
+}  // namespace
+
+TEST_CASE("The network learns, is saved, and goes on where it stopped") {
+    if (TorchPython().empty()) return;
+    const TempFolder dir;
+    ProjectData p = Puck(dir.path / u8"puck \u00e4");
+    p.trainer.checkpoint_every = 1;
+    TrainingOptions options{.project_name = p.name, .project_dir = p.project_dir, .python = TorchPython(), .robots = 8, .seed = 1};
+    const fs::path folder = TrainingFolder(dir.Trainings(), p.project_dir);
+    std::string err;
+    CHECK_FALSE(GoOnProblem(dir.Trainings(), p, p.project_dir).empty());
+    REQUIRE_MESSAGE(StartTraining(dir.Trainings(), BORON_TRAINER, p, options, err), err);
+    const auto now = [&] { return ReadTraining(folder)->status; };
+    CHECK(WaitFor([&] { return now().recent_goals > 0.9 || now().state > TrainingState::Paused; }, 90));
+    CHECK_MESSAGE(now().state == TrainingState::Running, now().error);
+    CHECK(now().recent_goals > 0.9);
+    CHECK(now().warning.empty());
+    CHECK(now().has_best);
+
+    // A pause saves what was learned so far.
+    REQUIRE(SendCommand(folder, TrainingCommand::Pause, err));
+    REQUIRE(WaitFor([&] { return now().state == TrainingState::Paused; }));
+    std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+    const auto paused = now();
+    std::this_thread::sleep_for(std::chrono::milliseconds(600));
+    CHECK(now().decisions == paused.decisions);
+    REQUIRE(SendCommand(folder, TrainingCommand::Run, err));
+    CHECK(WaitFor([&] { return now().updates > paused.updates; }));
+    REQUIRE(SendCommand(folder, TrainingCommand::Stop, err));
+    REQUIRE(WaitFor([&] { return now().state == TrainingState::Stopped; }, 30));
+    const auto stopped = now();
+    const fs::path run = ReadTraining(folder)->options.run;
+    CHECK(run.parent_path() == fs::path(p.project_dir) / "checkpoints");
+    CHECK(fs::exists(run / "best.pt"));
+    CHECK(fs::exists(run / "progress.csv"));
+    CHECK(Checkpoints(run) == 10);  // the newest ones
+    CHECK(NewestCheckpoint(run).filename() == stopped.checkpoint);
+
+    // It goes on, at once, with everything it knows.
+    options.go_on = true;
+    REQUIRE_MESSAGE(StartTraining(dir.Trainings(), BORON_TRAINER, p, options, err), err);
+    REQUIRE(WaitFor([&] { return now().updates > stopped.updates; }, 60));
+    CHECK(now().episodes > stopped.episodes);
+    CHECK(ReadTraining(folder)->options.run == run.string());
+    CHECK(WaitFor([&] { return now().episodes > stopped.episodes + 100; }, 30));
+    CHECK(now().recent_goals > 0.9);
+
+    // The trainer dies: Python ends with it, and the training can go on from the last checkpoint.
+    Kill(now().process);
+    REQUIRE(WaitFor([&] { return now().state == TrainingState::Interrupted; }));
+    CHECK(GoOnProblem(dir.Trainings(), p, p.project_dir).empty());
+    ProjectData renamed = p;
+    renamed.name = "Other";
+    CHECK(GoOnProblem(dir.Trainings(), renamed, p.project_dir).empty());
+    AddSignal(renamed, renamed.parts[0].id, "altitude");
+    CHECK(GoOnProblem(dir.Trainings(), renamed, p.project_dir).find("blueprint changed") != std::string::npos);
+    CHECK_FALSE(StartTraining(dir.Trainings(), BORON_TRAINER, renamed, options, err));
+
+    // From scratch: a folder of its own, and the old brain stays.
+    options.go_on = false;
+    REQUIRE_MESSAGE(StartTraining(dir.Trainings(), BORON_TRAINER, p, options, err), err);
+    CHECK(ReadTraining(folder)->options.run != run.string());
+    CHECK(Checkpoints(run) == 10);
+    CHECK(now().episodes == 0);
+}
+
+TEST_CASE("A learner that ends takes the training with it and says why") {
+    const TempFolder dir;
+    ProjectData p = Puck(dir.path / "puck");
+    TrainingOptions options{.project_dir = p.project_dir, .python = (dir.path / "no python").string(), .robots = 2};
+    const fs::path folder = TrainingFolder(dir.Trainings(), p.project_dir);
+    std::string err;
+    p.trainer.algo = "SAC";
+    CHECK_FALSE(StartTraining(dir.Trainings(), BORON_TRAINER, p, options, err));
+    CHECK(err.find("SAC does not work yet") == 0);
+    p.trainer.algo = "PPO";
+    REQUIRE_MESSAGE(StartTraining(dir.Trainings(), BORON_TRAINER, p, options, err), err);
+    REQUIRE(WaitFor([&] { return State(folder) == TrainingState::Failed; }));
+    CHECK(ReadTraining(folder)->status.error.find("no python") != std::string::npos);
+    if (TorchPython().empty()) return;
+    options.python = TorchPython();
+    p.trainer.learning_rate = 1e30f;  // ruins the network with the first update
+    REQUIRE_MESSAGE(StartTraining(dir.Trainings(), BORON_TRAINER, p, options, err), err);
+    REQUIRE(WaitFor([&] { return State(folder) == TrainingState::Failed; }, 60));
+    CHECK(ReadTraining(folder)->status.error.find("Learn Rate") != std::string::npos);
+}
+
+#if !defined(_WIN32)
+TEST_CASE("A worker answers in any pieces, and its end is noticed") {
+    const TempFolder dir;
+    std::string err;
+    const auto echo = Worker::Start("/bin/cat", {}, dir.path / "log", err);
+    REQUIRE_MESSAGE(echo, err);
+    std::vector<int> sent(20000, 7), back(20000);
+    char early = 0;
+    CHECK(echo->Read(&early, 1, 0.02) == Worker::Got::NotYet);
+    std::thread writer([&] { CHECK(echo->Write(sent.data(), sent.size() * sizeof(int))); });
+    CHECK(echo->Read(back.data(), back.size() * sizeof(int), 10) == Worker::Got::All);
+    writer.join();
+    CHECK(back == sent);
+    const auto brief = Worker::Start("/bin/sh", {"-c", "printf abc; echo broken >&2"}, dir.path / "log2", err);
+    char text[4] = {};
+    CHECK(brief->Read(text, 3, 10) == Worker::Got::All);
+    CHECK(std::string(text) == "abc");
+    CHECK(brief->Read(text, 1, 10) == Worker::Got::Ended);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    CHECK_FALSE((brief->Write("x", 1) && brief->Write("x", 1)));
+    std::string log;
+    REQUIRE(ReadFile(dir.path / "log2", log, err));
+    CHECK(log == "broken\n");
+    const auto stuck = Worker::Start("/bin/sleep", {"60"}, dir.path / "log3", err);
+    CHECK(stuck != nullptr);  // and the end of this test does not wait for it
+}
+
+TEST_CASE("The Train screen starts, pauses, stops and goes on") {
+    if (TorchPython().empty()) return;
+    const TempFolder dir;
+    const char* before = std::getenv("BORON_CONFIG_DIR");
+    const std::string old = before ? before : "";
+    setenv("BORON_CONFIG_DIR", dir.path.c_str(), 1);
+    {
+        studio::AppConfigManager config;
+        studio::Editor ed(Puck(dir.path / "puck"));
+        studio::DevicePanel device(dir.Trainings());
+        studio::TrainPanel panel(dir.Trainings());
+        tests::HeadlessUiHarness ui;
+        const auto frame = [&] { panel.Render(ed, config, device); };
+        const auto show = [&] { panel.Refresh(ed); ui.RunFrame(frame); };
+        show();
+        CHECK_FALSE(panel.Current());
+        CHECK_FALSE(panel.Start(ed, config, false));  // no Python yet
+        CHECK(panel.Error() == "Training needs a Python with PyTorch.");
+        config.Python().Find();
+        config.Python().Wait();
+        show();
+        REQUIRE_MESSAGE(panel.Start(ed, config, false), panel.Error());
+        const auto state = [&] { show(); return panel.Current()->status.state; };
+        CHECK(WaitFor([&] { return state() == TrainingState::Running && panel.Current()->status.updates > 0; }, 60));
+        panel.Send(TrainingCommand::Pause);
+        CHECK(WaitFor([&] { return state() == TrainingState::Paused; }));
+        panel.Send(TrainingCommand::Run);
+        CHECK(WaitFor([&] { return state() == TrainingState::Running; }));
+        panel.Send(TrainingCommand::Stop);
+        CHECK(WaitFor([&] { return state() == TrainingState::Stopped; }, 30));
+        CHECK_FALSE(panel.Current()->status.checkpoint.empty());
+        REQUIRE_MESSAGE(panel.Start(ed, config, true), panel.Error());
+        CHECK(panel.Current()->Active());
+        panel.Send(TrainingCommand::Stop);
+        CHECK(WaitFor([&] { return state() == TrainingState::Stopped; }, 60));
+    }
+    if (before) setenv("BORON_CONFIG_DIR", old.c_str(), 1);
+    else unsetenv("BORON_CONFIG_DIR");
+}
+#endif

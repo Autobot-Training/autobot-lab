@@ -59,6 +59,15 @@ std::vector<Vec3> SensorRays(const SensorMount& s);
 struct PreparedScene {
     ProjectData project;
     CompiledScene compiled;
+    struct Input {
+        enum class Kind : uint8_t {
+            GoalDirection, GoalDistance, Velocity, TurnRate, Acceleration, Gravity, Altitude, Contact, ContactForce,
+            Airflow, AttackAngle, Sideslip, Pressure, EngineForce, EnginePosition, EngineSpeed, Reading,
+        } kind;
+        size_t index = 0;        // of the part, engine or sensor
+        size_t size = 1;
+    };
+    std::vector<Input> inputs;   // of the network, in order
 };
 // Null when the scene cannot run; `out_error` then says why.
 std::shared_ptr<const PreparedScene> PrepareScene(const ProjectData& p, Driver driver, std::string& out_error);
@@ -101,6 +110,19 @@ public:
     RobotMotion Motion() const;
     // 0 = no object within one robot length, 1 = touching one.
     float Crowding() const;
+    // Every signal chosen in the blueprint, as the network gets it. Directions and speeds are seen from the part
+    // they belong to: x ahead, y left, z up.
+    //   distances of sensors   share of the sensor's range, 1 = nothing seen; closing speed in m/s
+    //   Velocity, Turn Rate    m/s, rad/s
+    //   Acceleration           m/s2, as a real accelerometer feels it: 9.81 upwards while standing
+    //   Altitude               m above the ground, m above zero
+    //   Contact Force          1 = the robot's weight on Earth
+    //   Current Force          share of the engine's force, -1 to 1
+    //   Position, Speed        rad or m; a wheel without limits starts over after half a turn, at -pi
+    //   Goal                   direction, then metres, from the robot's first part
+    //   Airflow                m/s of the air against the part, without wind so far; angles in rad, pressure in kPa
+    size_t ObservationSize() const;
+    void Observe(std::span<float> out) const;
     // As of its last update, which follows the sensor's own rate.
     const SensorReading& Sensor(size_t i) const { return readings_[i]; }
     std::span<const SensorReading> Sensors() const { return readings_; }

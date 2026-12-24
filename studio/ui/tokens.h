@@ -211,6 +211,7 @@ inline constexpr float HubSidebarWidth     = 236.0f;
 inline constexpr float HierarchyWidth      = 225.0f;
 inline constexpr float InspectorWidth      = 290.0f;
 inline constexpr float PlotHeight          = 118.0f;
+inline constexpr float ReadingWidth        = 760.0f;  // of a single column of cards
 inline constexpr float ScopeSize           = 174.0f;
 inline constexpr float TrainLeftWidth      = 258.0f;
 inline constexpr float TrainRightWidth     = 292.0f;

@@ -27,6 +27,7 @@ public:
     std::vector<core::CheckNote> Check(const Editor& ed);
     // The rows of the card, as label and value.
     std::vector<std::pair<std::string, std::string>> Rows(const Editor& ed);
+    void CheckAgain() noexcept { next_refresh_ = {}; }  // now instead of in a few seconds
     core::SpeedTester& Tester() noexcept { return tester_; }
 
 private:
@@ -39,7 +40,8 @@ private:
     bool already_training_ = false;
     uint32_t other_trainings_ = 0;
     Clock::time_point next_refresh_;
-    std::string early_crash_;
+    std::string early_crash_, network_problem_;
+    bool has_dropout_ = false;
     uint64_t crash_revision_ = 0;  // the edit it belongs to
     uint64_t scene_ = 0, scene_revision_ = 0;  // fingerprint of the project, and the edit it belongs to
 };

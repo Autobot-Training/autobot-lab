@@ -14,17 +14,24 @@
 //   project.json, terrain.bin   the project as it was when the training started
 //   options.json, status.json   how it runs, and how far it is
 //   command.json, watch.json    what the studio wants: pause, stop, record these robots
+//   policy.py, learner.*        the network, and the Python program that teaches it, see core/learner.h
 //   robot_<id>.episode          the latest recording of a watched robot
 //   lock                        held while the program is alive
+// Checkpoints go into the project itself: checkpoints/<date and time>/ with the newest ones, best.pt and
+// progress.csv. Every training that starts from nothing gets a new folder, so it never replaces an older brain.
 namespace boron::core {
 
 struct TrainingOptions {
     std::string project_name;
     std::string project_dir;    // where the project itself is
+    std::string python;         // the Python that learns; empty = nobody learns and the engines wander about
+    std::string run;            // the folder of its checkpoints; set by StartTraining
     uint32_t robots = 4;
     uint32_t threads = 0;       // 0 = as many as this computer should spare
     float max_hours = 0;        // 0 = until it is stopped
     bool low_priority = true;   // the studio and other programs go first
+    bool go_on = false;         // from the last checkpoint of the project's previous training
+    uint32_t seed = 0;          // 0 = different every time
 };
 
 enum class TrainingState : uint8_t {
@@ -45,6 +52,12 @@ struct TrainingStatus {
     uint64_t decisions = 0;             // of all robots together
     uint64_t episodes = 0, goals = 0, crashes = 0, breakdowns = 0;
     double recent_score = 0, recent_goals = 0;  // of the last episodes, see RobotPool::Totals
+    uint64_t updates = 0;               // how often the network has learned
+    double exploration = 0;             // how far it strays from its best guess to try things out, 1 = an engine's full power
+    std::string checkpoint;             // name of the newest one
+    double best_score = 0;              // of best.pt
+    bool has_best = false;
+    std::string warning;                // something the user should know while it goes on
     double times_real_time = 0;         // simulated seconds per second lately, all robots together
 };
 
@@ -64,6 +77,9 @@ std::filesystem::path TrainingFolder(const std::filesystem::path& root, const st
 // at a time; an earlier, finished training of it is replaced. Refuses what CheckTraining() calls an error.
 bool StartTraining(const std::filesystem::path& root, const std::filesystem::path& program, const ProjectData& p,
                    const TrainingOptions& options, std::string& out_error);
+
+// Empty when StartTraining can go on where this project's last training ended, otherwise why not.
+std::string GoOnProblem(const std::filesystem::path& root, const ProjectData& p, const std::string& project_dir);
 
 std::vector<Training> FindTrainings(const std::filesystem::path& root);  // newest first
 std::optional<Training> ReadTraining(const std::filesystem::path& folder);

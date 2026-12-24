@@ -130,6 +130,17 @@ Real flight/robot controllers run inner physics continuously while neural polici
 * Engines wander at random until the network drives them.
 * What differs between the systems is only in `core/process.cpp` and `core/device.cpp`. The Windows and Linux parts have not been built or run yet.
 
+### Learning (`trainer/learner.py`, `core/learner.h`)
+* PPO with the blueprint as the policy. A second, fixed network (the critic) guesses the points still to come; it is only needed while learning and is not part of the brain.
+* What the network perceives comes from `Simulation::Observe()`, in the order of the blueprint's pins. Units are listed there.
+* A time limit is not an end: the critic's guess stands in for the points that would have followed. A crash or a goal is one.
+* `RunningNorm` changes only after an update, so decisions can be repeated while learning from them. A new network first looks around for one batch without learning.
+* Networks with `GRU` or `LSTM` learn from 16 decisions in a row, all others from single ones.
+* `Dropout` stays off while PPO learns. Tried with it on, robots explored more and more and got worse.
+* The worker times one thread against several at the start and takes the faster. Small networks are often faster on one.
+* Checkpoints go into the project, `checkpoints/<date and time>/`: the newest 10, `best.pt` and `progress.csv`. A training that starts from nothing gets a new folder. Going on needs the same blueprint.
+* SAC is in the settings but not built; `CheckTraining()` refuses it.
+
 ### Device check (`core/training_check.h`)
 * `ReadDevice()` reads cores, memory, disk and battery. `SpeedTester` measures the user's own scene with 1 to 128 robots, physics only.
 * **Best number of robots:** the point from which four times as many add less than 40 % speed. Never a fixed number, and never taken from our computers.
@@ -167,7 +178,9 @@ Independent of `imgui-node-editor` headers. The rules live in `core/graph.h` and
 
 ### Python and PyTorch (`core/python_env.h`)
 * One Python per computer, chosen in the Project Hub's Settings. The best one is used until the user chooses. It is never saved in a project.
-* Boron **only reads** the user's Pythons and never installs anything into them. A private copy of Boron's own comes with training.
+* Boron **only reads** the user's Pythons and never installs anything into them.
+* **Boron's own copy (`core/own_python.h`)** is a complete Python in Boron's folder, not a virtual environment, so it needs no other Python and nothing is entered into the search path or the registry. `uv` (shipped next to the programs) sets it up after the user agreed. Exact versions and SHA-256 fingerprints are in `assets/python/`, one list per system. Not available on Intel Macs, for which PyTorch no longer exists.
+* To move to new versions: make the lists again (command in `CMakeLists.txt`), raise `kOwnPythonSetup`, and run the tests with `BORON_TEST_DOWNLOAD=1`.
 * Python 3.10 or newer with PyTorch 2. Tested so far: PyTorch **2.13**. Other 2.x versions work but are marked `Not Tested`; add a version to `kTestedTorch` only after the tests ran with it.
 * A chosen Python that disappears is reported, never replaced silently.
 * Python runs with a time limit, without a window, and never loads modules from the folder the studio was started in.

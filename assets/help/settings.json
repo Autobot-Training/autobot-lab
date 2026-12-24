@@ -66,7 +66,7 @@
     "items": [
       {
         "title": "Algorithm",
-        "text": "The learning method. PPO is steady and a good first choice. SAC reuses old experience, so it needs less of it, but does more work per step."
+        "text": "The learning method. PPO is steady and a good first choice. SAC does not work yet."
       },
       {
         "title": "Optimizer",

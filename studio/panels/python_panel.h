@@ -18,6 +18,8 @@ public:
 private:
     std::array<char, 512> path_{};
     std::string error_;
+    bool asking_ = false;   // whether to download Boron's own copy
+    void OwnCopy(AppConfigManager& config, bool present);
 };
 
 }  // namespace boron::studio

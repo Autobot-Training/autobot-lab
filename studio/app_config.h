@@ -70,6 +70,9 @@ public:
     void SetDefaultProjectsDir(std::string dir);
 
     PythonSetup& Python() noexcept { return python_; }
+    // Keeps the choice when Boron's own copy has just been set up. Call it every frame.
+    void UpdatePython();
+    bool RemoveOwnPython();
     void ChoosePython(const std::string& path);
     // Remembers a place the search does not know, and uses it when asked to.
     void AddPython(const std::string& path, bool choose);
@@ -81,6 +84,7 @@ public:
 
 private:
     static std::filesystem::path ResolveConfigDir();
+    std::filesystem::path OwnPythonDir() const;
     static std::filesystem::path ResolveDefaultProjectsDir();
     static std::string NormalizePathString(const std::filesystem::path& p);
 

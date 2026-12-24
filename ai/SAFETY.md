@@ -48,7 +48,8 @@ Numbers for planned rules are starting points for low-end machines, not measurem
 | Memory | Estimate before training; warn above the free memory, refuse above all memory (robots only; `Compile to PyTorch` checks the network by itself) | Done |
 | Disk space for training | Warn below 2 GB, refuse below 200 MB | Done |
 | Invalid values (NaN, infinity) | Reset that run or pause training, and say why | Done in Preview; training restarts that robot and counts it |
-| Checkpoints | Keep the best and the latest 10; pause if the disk is nearly full | Planned |
+| Checkpoints | Keep the best and the latest 10; pause if less than 200 MB of disk space is free | Done |
+| Broken network | Stop and say so when learning only gives endless values; earlier checkpoints stay | Done |
 | Heat and battery | Warn on battery; keep two processor threads free for the app | Done |
 
 ## 5. Custom Python code
@@ -56,7 +57,7 @@ Numbers for planned rules are starting points for low-end machines, not measurem
 * Never run code from an imported project automatically. Show it and ask first: it could access the user's files.
 * Stop stuck code after a time limit without closing the app.
 * **Done:** names from a project cannot become code in a generated network, and Python runs outside the studio with a time limit.
-* Load trained models as weights only, because some PyTorch files can run hidden code.
+* **Done:** trained models are loaded as weights only, because some PyTorch files can run hidden code.
 
 ## 6. Real robots (exported brains)
 All planned.

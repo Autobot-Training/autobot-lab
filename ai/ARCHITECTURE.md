@@ -14,7 +14,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 | **Testing Suite** | `doctest` + Headless Dear ImGui UI Harness (`ctest`) | Fast C++20 unit tests (`core`, `serializer`) + deterministic headless UI token, layout, style-stack & click interaction tests |
 | **NN Blueprint & Code UI** | `imgui-node-editor` 0.10.0 (pinned commit of its `develop` branch) + `ImGuiColorTextEdit` | UE4-style visual NN wiring (drag-from-Outliner part nodes, pin splitting, zoom/pan, group boxes, pulsing wires) + embedded Python code editor |
 | **Serialization & Export** | `nlohmann/json` + raw binary (`.bin`) + `miniz` + `stb_image_write` | Self-contained 1-scene project folders, viewport `thumbnail.png`, `.brn`/`.zip` archives, MuJoCo `.mjz`/`.xml`, and standalone Brain bundles (`.py` + `.pt` + `.onnx` + `io_manifest.json`) |
-| **Trainer** | Background program `boron_trainer` per project + shared folder; PyTorch (CPU-first) on its side later | Keeps training when the studio closes or crashes. Runs many robots in parallel, records episodes by robot ID, and takes commands through files. See `ai/CONTEXT.md` section 4 |
+| **Trainer** | Background program `boron_trainer` per project + shared folder; a Python worker with PyTorch (CPU-first) that learns | Keeps training when the studio closes or crashes. Runs many robots in parallel, records episodes by robot ID, and takes commands through files. See `ai/CONTEXT.md` section 4 |
 
 > **Companion Specifications & Authoritative Visual Reference:**
 > * **`docs/design/boron_product_ui.html`** — **Authoritative product UI prototype**: every screen, menu, dialog and workflow.
@@ -46,14 +46,17 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── scoring.h                 # Judge: when an episode ends (goal, crash, time) and its points from the reward settings
 │   ├── robot_pool.h              # Many robots of one scene at once, with IDs, episodes and recordings (threads: thread_pool.h, format: episode.h)
 │   ├── training.h                # The background training: starting, finding, commanding and watching it, and its main loop
+│   ├── learner.h                 # Talks to trainer/learner.py over pipes, message by message
 │   ├── training_check.h          # What speaks against a training on this computer: a list of small rules
 │   ├── speed_test.h              # How fast this computer runs the user's scene, for several numbers of robots
 │   ├── torch_code.h              # The blueprint as PyTorch code, and trying it in the user's Python
 │   ├── python_env.h              # Finds the Pythons on the computer and says which can train
+│   ├── own_python.h              # Boron's own Python with PyTorch: set up, find, remove
 │   ├── process.h, device.h       # The only per-system code: running and detaching programs, file locks, priority; cores, memory, disk, battery
 │   ├── project_files.h           # project.json + terrain.bin on disk (file_io.h: safe replacing)
 │   └── py_bridge.cpp             # (planned) pybind11 module exposing zero-copy batched step(actions_batch) + state dict to Python
 ├── trainer/main.cpp              # `boron_trainer`: the background training program
+├── trainer/learner.py            # The learning (PPO), built into the program and written into the training's folder
 ├── studio/                       # Native C++ Editor (SDL3 + SDL_GPU [Metal / Vulkan] + Dear ImGui)
 │   ├── main.cpp                  # App shell (#menu-bar, mode pills, #workspace frames, #status-bar)
 │   ├── preview.h                 # Preview Mode's running copy: real-time clock, pause, slow motion, recorded values
@@ -77,7 +80,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │       ├── export_panel.h        # `#export-modal`: project package, export & reuse
 │       ├── blueprint_panel.h     # NN Blueprint center tab (`#view-blueprint` + `#code-modal`): category-colored nodes, group freeze, ImGuiColorTextEdit modal
 │       ├── reward_panel.h        # `#reward-modal`: Tier-2 Custom Python Reward script editor & live term breakdown preview
-│       ├── training_panel.h      # Train Mode (`#screen-train`): lock banner, Headless cover, ImPlot curves, 2D Polar Radar, Trajectory Scrubber
+│       ├── train_panel.h         # Train Mode: checks, start, pause, stop, go on. Curves and live views are planned
 │       └── llm_panel.h           # (Phase 2) BYO-API Frontier LLM Supervisor chat & reward reflection
 ├── tests/                        # C++20 `doctest` Unit + Headless Dear ImGui Component Test Suite (`ctest`)
 │   ├── test_main.cpp             # doctest runner entrypoint
@@ -85,10 +88,8 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── test_tokens.cpp           # Verifies every token matches the design #HEX values & contrast invariants
 │   ├── test_ui_components.cpp    # Mounts & click-tests all reusable `studio/ui/` components headlessly
 │   └── test_core_serializer.cpp  # Tests BuildInfo, slug sanitization, and project save/load round-trips
-├── trainer/                      # Crash-Isolated Python / PyTorch RL Worker
-│   ├── worker_daemon.py          # Persistent/training subprocess entrypoint communicating with `studio` over pipe + SHM
+├── trainer/                      # Planned Python parts beside learner.py
 │   ├── reward_runner.py          # Evaluates vectorized Tier-2 custom Python reward hook on batched state tensors
-│   ├── rl_loop.py                # CPU-first batched PPO / SAC loop driving py_bridge.ParallelRunner
 │   └── brain_exporter.py         # Exports standalone deployment bundle (policy.py, weights.pt, policy.onnx, io_manifest.json)
 └── assets/                       # Built-in starter RC plane (.glb) and procedural obstacle templates
     └── icons/                    # Tabler Icons in use (.svg) and their MIT licence
@@ -140,13 +141,14 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
     * **World Physics Globals:** Gravity vector/presets, wind + gust turbulence, ambient temperature / air-density gradient.
     * **Trainer & Tier-1 Reward Sliders:** PPO/SAC selector, learning rate, checkpoint frequency, modular reward weights, and a collapsible *Advanced RL Hyperparameters* drawer.
 
-### C. Native C++ Physics Core, Timing Decimation & Crash-Isolated IPC (`core/*`, `worker_client.h`, `worker_daemon.py`)
+### C. Native C++ Physics Core, Timing Decimation & Crash-Isolated IPC (`core/*`, `trainer/learner.py`)
 * **Shared `mjModel` + $N$ Forked `mjData` Workers:** Compiles `mjSpec` once into 1 read-only `mjModel` and forks $N$ lightweight `mjData` buffers across a C++ thread pool (`d->userdata` points to per-fork state: lagged actuator states, RNG seed, wind gust phase, latched sub-step flags, and decimated sensor caches).
 * **Physics-Hz vs. Brain-Hz Sub-Stepping:** Inside `parallel_runner.step(actions_batch)`, each worker thread steps MuJoCo $K = \text{round}(f_{\text{physics}} / f_{\text{brain}})$ times in native C++ without touching Python, continuously integrating first-order actuator lag ($\dot{f} = (f_{\text{cmd}} - f)/\alpha$), wind/temperature air density ($\rho = P / (R_{\text{specific}} T)$), and per-part analytical lift/drag, while latching transient ground/obstacle crashes or Goal Zone entries that happen on intermediate sub-steps.
 * **Engine Actuators:** **Hinge** (rotational torque), **Piston** (linear force), and **Thruster** (`mjsSite` directional force wrench), each with `[-F_max, F_max]` saturation and lag time constant $\alpha$.
 * **Sensor Raycast Suite (`mj_multiRay` / `mj_ray`):** **Ray Fan / Ring** (`[nray]`), **Cone / Echo Sonar** (`[1]` min cluster echo), **Doppler Radar** (`[nray, 2]` range + radial closing velocity $\dot{r}$ with optional surface-normal grazing filter), and **Point Distance / Altimeter** (`[1]`), all supporting `min_range` blind zone, `max_range` cutoff, Gaussian noise, dropout probability, `geomgroup` filtering, and `update_hz` decimation.
 * **Background Training Program:**
-  * `studio` starts `boron_trainer`, which keeps running without it. Python joins on that side (planned).
+  * `studio` starts `boron_trainer`, which keeps running without it. `boron_trainer` starts the Python worker, and the two take turns: the worker decides for all robots, then the physics moves them.
+  * Python ends with `boron_trainer`: its input closes, however that program ends.
   * The studio and the training share a folder: status and recordings one way, commands and the watched robot IDs the other way (`core/training.h`).
   * If user-written custom Python inside a Blueprint node or custom reward throws an exception, hangs, or segfaults, **the Studio UI stays 100% alive** and displays the traceback cleanly.
 

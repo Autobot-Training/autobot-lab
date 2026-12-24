@@ -259,11 +259,12 @@ void ContentBrowser::Refresh(const core::ProjectData& p) {
             add_file(rel, "Mesh", folder, AssetIcon::Mesh, tokens::Accent, ContentItem::Opens::Place);
         }
         std::error_code ec;
-        for (fs::directory_iterator it(root / "checkpoints", ec), end; !ec && it != end; it.increment(ec)) {
+        for (fs::recursive_directory_iterator it(root / "checkpoints", ec), end; !ec && it != end; it.increment(ec)) {
             std::error_code fec;
             if (it->is_regular_file(fec) && it->path().extension() == ".pt") {
-                add_file("checkpoints/" + it->path().filename().string(), "Checkpoint", "Content/Checkpoints",
+                add_file(it->path().lexically_relative(root).generic_string(), "Checkpoint", "Content/Checkpoints",
                          AssetIcon::Checkpoint, tokens::Warning, ContentItem::Opens::Checkpoint);
+                items_.back().name = it->path().lexically_relative(root / "checkpoints").generic_string();
             }
         }
         add_file("terrain.bin", "Environment", "Content/Environment", AssetIcon::Terrain, tokens::Success, ContentItem::Opens::Terrain);
