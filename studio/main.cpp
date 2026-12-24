@@ -112,7 +112,7 @@ int main(int argc, char* argv[]) {
     bool smoke_test = false;
     std::string cli_project_path;
     std::string capture_path;  // --capture out.bmp: render a few hidden frames, save the last one, exit
-    std::string capture_view;  // --view edit|list|model|preview|train|blueprint|export, or a folder such as Content/Sensors
+    std::string capture_view;  // --view edit|list|settings|model|preview|train|blueprint|export, or a folder such as Content/Sensors
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--smoke-test") == 0) {
@@ -253,6 +253,10 @@ int main(int argc, char* argv[]) {
         if (const auto models = boron::studio::ListModels(state.project.project_dir); capture_view == "model" && !models.empty()) {
             state.pending_model = models.front();
         }
+        if (capture_view == "settings") {
+            workspace->ShowSettings();
+            workspace->Device().Tester().Start(state.project, state.project.sim.parallel_instances);
+        }
         if (capture_view == "list") workspace->Browser().list_view = true;
         if (capture_view.starts_with("Content")) workspace->Browser().Open(capture_view);
         if (capture_view == "export") workspace->OpenExportModal();
@@ -337,6 +341,7 @@ int main(int argc, char* argv[]) {
             }
         } else {
             workspace->Render(window, gpu_driver);
+            while (capture_view == "settings" && workspace->Device().Tester().Running()) SDL_Delay(20);
             if (capture_view == "preview" && rendered_frames == 0) {  // show it a moment after the start
                 auto& preview = workspace->Preview();
                 for (size_t i = 0; preview.Sim() && i < workspace->State().project.engines.size(); ++i) preview.Sim()->SetCommand(i, 20);

@@ -203,8 +203,9 @@ TEST_CASE("Cards, Panels, Inspector Sliders, Scrubber, Modals, and Toasts work e
 
             BlueprintPinDot(tokens::NodeInputsPin, false);
             BlueprintPinDot(tokens::NodeCustomPin, true);
-            ValidationBanner(true, "OK: Dummy tensor torch.zeros(1, 64) -> [1, 64]");
-            ValidationBanner(false, "Line 12 Shape Error: expected [1, 64], got [1, 32]");
+            Notice(NoticeTone::Warning, "16 instances are more than this computer can run at the same moment");
+            Notice(NoticeTone::Ok, "OK: Dummy tensor torch.zeros(1, 64) -> [1, 64]");
+            Notice(NoticeTone::Error, "Line 12 Shape Error: expected [1, 64], got [1, 32]");
 
             TrainLockBanner("Scene Editing Locked During Training");
             lock_sz = ImGui::GetItemRectSize();
@@ -504,9 +505,9 @@ TEST_CASE("A long validation message wraps") {
     HeadlessUiHarness ui(ImVec2(260, 400));
     float one = 0, many = 0;
     ui.RunFrame([&] {
-        ValidationBanner(false, "Short");
+        Notice(NoticeTone::Error, "Short");
         one = ImGui::GetItemRectSize().y;
-        ValidationBanner(false, "All inputs must have the same size (now 21, 3, 64, 128)");
+        Notice(NoticeTone::Error, "All inputs must have the same size (now 21, 3, 64, 128)");
         many = ImGui::GetItemRectSize().y;
     });
     CHECK(many > one + 8);

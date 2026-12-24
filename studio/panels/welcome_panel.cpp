@@ -326,7 +326,7 @@ std::optional<core::ProjectData> WelcomePanel::Render(
         if (ImGui::BeginChild("##HubMain", ImVec2(main_w, workspace_h),
                               ImGuiChildFlags_AlwaysUseWindowPadding)) {
             if (!banner_error_.empty()) {
-                ui::ValidationBanner(false, banner_error_);
+                ui::Notice(ui::NoticeTone::Error, banner_error_);
                 ui::Gap(ui::tokens::SpaceMd);
             }
 
@@ -842,7 +842,7 @@ void WelcomePanel::RenderNewProjectModal(
 
             if (!modal_error_.empty()) {
                 ui::Gap(ui::tokens::SpaceMd);
-                ui::ValidationBanner(false, modal_error_);
+                ui::Notice(ui::NoticeTone::Error, modal_error_);
             }
         },
         [&] {
@@ -918,7 +918,7 @@ void WelcomePanel::RenderRenameModal() {
             }
             if (!rename_error_.empty()) {
                 ui::Gap(ui::tokens::SpaceMd);
-                ui::ValidationBanner(false, rename_error_);
+                ui::Notice(ui::NoticeTone::Error, rename_error_);
             }
         },
         [&] {

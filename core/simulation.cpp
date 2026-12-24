@@ -140,6 +140,7 @@ bool Simulation::Step() {
 
 const PreparedScene& Simulation::Scene() const { return *s_->scene; }
 double Simulation::Time() const { return s_->data->time; }
+uint64_t Simulation::Memory() const { return s_->data->nbuffer + s_->data->narena; }
 double Simulation::TimeStep() const { return s_->scene->compiled.model->opt.timestep; }
 
 Rigid Simulation::PartPose(size_t i) const { return BodyPose(s_->data.get(), s_->scene->compiled.parts[i]); }

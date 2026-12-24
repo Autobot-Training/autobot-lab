@@ -267,6 +267,9 @@ add_library(boron_core STATIC
     core/episode.cpp
     core/robot_pool.cpp
     core/training.cpp
+    core/device.cpp
+    core/speed_test.cpp
+    core/training_check.cpp
 )
 
 target_include_directories(boron_core
@@ -281,6 +284,9 @@ target_link_libraries(boron_core
         mujoco
         Threads::Threads
 )
+if(APPLE)
+    target_link_libraries(boron_core PRIVATE "-framework IOKit" "-framework CoreFoundation")
+endif()
 
 if(MSVC)
     target_compile_options(boron_core PRIVATE /W4)
@@ -333,6 +339,7 @@ add_executable(boron_studio
     studio/panels/preview_panel.cpp
     studio/panels/blueprint_panel.cpp
     studio/panels/content_browser.cpp
+    studio/panels/device_panel.cpp
     studio/file_dialogs.cpp
     studio/editor.cpp
     studio/preview.cpp
@@ -417,6 +424,7 @@ if(BUILD_TESTING)
         studio/panels/preview_panel.cpp
         studio/panels/blueprint_panel.cpp
         studio/panels/content_browser.cpp
+        studio/panels/device_panel.cpp
         studio/file_dialogs.cpp
         studio/editor.cpp
         studio/preview.cpp

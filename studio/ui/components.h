@@ -350,8 +350,9 @@ struct BlueprintNodeProps {
 inline constexpr size_t kNodeHeaderRow = static_cast<size_t>(-1);
 void BlueprintNode(const BlueprintNodeProps& props,
                    const std::function<void(size_t row, bool input, ImVec2 min, ImVec2 max)>& on_pin = nullptr);
-// Long messages wrap.
-void ValidationBanner(bool is_valid, std::string_view message);
+enum class NoticeTone : uint8_t { Ok, Warning, Error };
+// A message that stays until its reason is gone. Long ones wrap.
+void Notice(NoticeTone tone, std::string_view message);
 void TrainLockBanner(std::string_view message, const std::function<void()>& right_actions = nullptr);
 
 // Multi-stop reward gradient timeline track with draggable needle (lines 760-780, 1524-1526)

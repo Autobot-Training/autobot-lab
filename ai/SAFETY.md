@@ -41,13 +41,15 @@ Numbers for planned rules are starting points for low-end machines, not measurem
 | Rule | Limit | Status |
 | :--- | :--- | :--- |
 | Parallel instances | At most 256 in a project | Done |
-| Parallel instances | Warn above the number recommended for the computer | Planned |
+| Parallel instances | Warn above the number that a speed test found best, or above the processor's threads when not tested | Done |
+| Other trainings running | Warn that each one can get slower | Done |
 | Trainings of one project | One at a time | Done |
 | Training priority | Below the studio and other programs | Done |
-| Memory | Estimate before training; refuse if it will not fit | Planned |
+| Memory | Estimate before training; warn above the free memory, refuse above all memory (robots only, not yet the network) | Done |
+| Disk space for training | Warn below 2 GB, refuse below 200 MB | Done |
 | Invalid values (NaN, infinity) | Reset that run or pause training, and say why | Done in Preview; training restarts that robot and counts it |
 | Checkpoints | Keep the best and the latest 10; pause if the disk is nearly full | Planned |
-| Heat and battery | Warn on battery; keep some processor power free for the app | Planned |
+| Heat and battery | Warn on battery; keep two processor threads free for the app | Done |
 
 ## 5. Custom Python code
 All planned. **These must be in place before custom code can run.**

@@ -606,7 +606,7 @@ void RenderNodeDetails(Editor& ed) {
         const auto report = core::CheckGraph(p);
         for (const auto& issue : report.issues) {
             if (issue.node_id != node.id) continue;
-            ValidationBanner(false, issue.text);
+            Notice(NoticeTone::Error, issue.text);
             Gap(tokens::SpaceSm);
         }
         if (node.type == NodeType::RobotInput) {

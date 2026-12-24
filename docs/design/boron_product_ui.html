@@ -613,6 +613,7 @@
   .syn-cmt { color: var(--code-cmt); }
   .banner-err { margin-top: 8px; padding: 7px 10px; background: var(--code-err); border: 1px solid var(--danger); border-radius: 3px; font-family: var(--font-mono); font-size: 11px; color: #FFB6B6; }
   .banner-ok { margin-top: 8px; padding: 7px 10px; background: rgba(46,196,134,0.16); border: 1px solid var(--success); border-radius: 3px; font-family: var(--font-mono); font-size: 11px; color: var(--success); }
+  .banner-warn { margin-top: 8px; padding: 7px 10px; background: rgba(240,168,48,0.14); border: 1px solid var(--warning); border-radius: 3px; font-family: var(--font-mono); font-size: 11px; color: var(--warning); }
 
   #toast { position: fixed; bottom: 32px; right: 16px; background: var(--bg-elevated); border: 1px solid var(--success); color: var(--text-primary); padding: 7px 13px; border-radius: 3px; font-size: 11.5px; font-weight: 500; box-shadow: 0 8px 24px rgba(0,0,0,0.55); opacity: 0; pointer-events: none; transform: translateY(6px); transition: all 0.18s ease; z-index: 600; }
   #toast.show { opacity: 1; transform: translateY(0); }
@@ -1379,6 +1380,10 @@ function computeCard() {
     numRow('Physics Rate', 500, { min: 50, max: 10000, unit: 'Hz', whole: true }) + numRow('Brain Rate', 50, { min: 1, max: 500, unit: 'Hz', whole: true }) +
     valRow('Steps per Action', '10') + numRow('Max Episode', 30, { min: 1, max: 3600, unit: 's' }));
 }
+function deviceCard() {
+  return card('This Computer', valRow('Processor', '12 cores') + valRow('Memory Free', '11 GB of 32 GB') + valRow('Disk Free', '212 GB') + valRow('Physics Speed', '1414x real time') + valRow('Best Instances', '8') +
+    '<div style="display:flex;gap:6px;margin-top:6px;"><button class="btn btn-sm">Test Speed</button><button class="btn btn-sm btn-primary">Use Best</button></div><div class="banner-warn">More than 8 instances add little speed on this computer.</div>');
+}
 function trainerCard() {
   return card('Trainer', selRow('Algorithm', ['PPO', 'SAC']) + selRow('Optimizer', ['Adam', 'AdamW']) + numRow('Batch Size', 2048, { min: 64, max: 1000000, whole: true }) +
     numRow('Mini-Batch', 64, { min: 16, max: 2048, whole: true }) + numRow('Epochs', 4, { min: 1, max: 100, smin: 1, smax: 10, whole: true }) +
@@ -1607,7 +1612,7 @@ function renderInspector() {
   document.getElementById('insp-details').classList.toggle('active', inspTab === 'details');
   document.getElementById('insp-settings').classList.toggle('active', inspTab === 'settings');
   document.getElementById('insp-badge').textContent = bpSel ? nodeTitle(bpSel) : selectedName;
-  document.getElementById('insp-body').innerHTML = inspTab === 'settings' ? computeCard() + trainerCard() + rewardCard() : bpSel ? nodeInspector(bpSel) : detailsOf(inspKind, selectedName);
+  document.getElementById('insp-body').innerHTML = inspTab === 'settings' ? computeCard() + deviceCard() + trainerCard() + rewardCard() : bpSel ? nodeInspector(bpSel) : detailsOf(inspKind, selectedName);
 }
 function detailsOf(kind, name) {
   const mass = (v, max, min) => numRow('Mass', v, { min, max, unit: 'kg' }), shapes = ['Box', 'Cylinder', 'Capsule', 'Sphere'];

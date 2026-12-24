@@ -129,15 +129,19 @@ fs::path TrainingFolder(const fs::path& root, const fs::path& project_dir) {
 fs::path RecordingFile(const fs::path& folder, uint32_t robot) { return folder / ("robot_" + std::to_string(robot) + ".episode"); }
 
 bool StartTraining(const fs::path& root, const fs::path& program, const ProjectData& p, const TrainingOptions& options, std::string& out_error) {
-    if (options.robots < 1 || options.robots > kMaxRobots) {
-        out_error = "Choose between 1 and " + std::to_string(kMaxRobots) + " robots.";
+    TrainingPlan plan;
+    plan.robots = options.robots;
+    plan.has_engines = !NetworkEngines(p).empty();
+    plan.device = ReadDevice(root);
+    {
+        const auto one = Simulation::Create(p, Driver::Network, out_error);
+        if (!one) return false;
+        plan.memory_per_robot = one->Memory();
+    }
+    if (const auto notes = CheckTraining(plan); !notes.empty() && notes.front().level == CheckLevel::Error) {
+        out_error = notes.front().text;
         return false;
     }
-    if (NetworkEngines(p).empty()) {
-        out_error = "The robot needs at least one engine that the network controls.";
-        return false;
-    }
-    if (!PrepareScene(p, Driver::Network, out_error)) return false;
 
     const fs::path folder = TrainingFolder(root, options.project_dir);
     std::error_code ec;

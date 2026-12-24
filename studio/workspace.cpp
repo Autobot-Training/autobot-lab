@@ -38,7 +38,7 @@ void NotBuiltYet(std::string_view title, std::string_view text) {
 StudioWorkspace::StudioWorkspace(
     core::ProjectData project, AppConfigManager& config, const core::BuildInfo& info, SDL_GPUDevice* device)
     : editor_(std::move(project)), config_(config), info_(info), viewport_(device),
-      browser_height_(config.ContentBrowserHeight()) {
+      device_(config.TrainingsDir()), browser_height_(config.ContentBrowserHeight()) {
     browser_.Refresh(editor_.project);
     if (const auto missing = MissingModels(editor_.project); !missing.empty()) {
         editor_.toast.Show("Model file missing: " + missing.front() + ". Shown as a red shape.", 10.0f);
@@ -362,7 +362,7 @@ void StudioWorkspace::RenderInspector() {
     PaddedScroll(right_tab_ == 0 ? (editor_.graph_focus ? "##node_details" : "##details") : "##settings", [&] {
         static constexpr std::array<std::string_view, 2> kTabs = {"Details", "Settings"};
         FilterPills("##tabs", kTabs, &right_tab_);
-        if (right_tab_ != 0) RenderSettingsPanel(editor_);
+        if (right_tab_ != 0) RenderSettingsPanel(editor_, device_);
         else if (editor_.graph_focus) RenderNodeDetails(editor_);
         else RenderDetailsPanel(editor_);
     });

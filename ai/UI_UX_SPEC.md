@@ -164,7 +164,8 @@ All Studio views assemble exclusively from these tested building blocks:
    * `ui::BlueprintNode(props, on_pin)` — `.bp-node` with coloured header and pin rows, and a red mark when it has a problem. It knows nothing about the canvas library, so the Preview mini-blueprint can use it too.
    * `ui::LinePlot(id, values, props)` — values over time, newest on the right. The scale grows to fit.
    * `ui::PolarScope(id, points, range_label)` — a sensor's surroundings from above, ahead is up.
-   * `ui::BlueprintPinDot(pin_color, is_error)` & `ui::ValidationBanner(is_ok, message)` — `9x9` `.pin-dot` and `.banner-err` / `.banner-ok`.
+   * `ui::BlueprintPinDot(pin_color, is_error)` — `9x9` `.pin-dot`.
+   * `ui::Notice(tone, message)` — `Ok` (green), `Warning` (amber) or `Error` (red): `.banner-ok` / `.banner-warn` / `.banner-err`. The one component for messages that stay until their reason is gone. A warning leaves the choice to the user; an error means it cannot work.
    * `ui::TrainLockBanner(...)`, `ui::ScrubberTrack(...)`, `ui::StatusBar(...)`, and `ui::ToastManager`.
 
 ---
@@ -195,6 +196,7 @@ All Studio views assemble exclusively from these tested building blocks:
      * `Robot` can hold several objects directly. They are fixed together unless a hinge or piston moves them.
      * Engines and sensors go only on objects inside the robot. Otherwise their tiles are greyed out with a hint.
      * Deleting `Robot` deletes everything in it (undo restores it). Training starts the robot at the spawn point, wherever it was built.
+   * **Settings, `This Computer` card:** processor, free memory and free disk space. `Test Speed` runs the user's own robot for a few seconds and shows the speed at the chosen instances and the best number for this computer; `Use Best` applies it. Below are the notices of the training check, or a green one when nothing speaks against training. The same check is used wherever a training can start.
    * **Precision Rigging Extensions** (not drawn in the design files): Triangle surface/edge/vertex snapping, Planar/Radial **Mirror Symmetry** (`Wing_L` $\leftrightarrow$ `Wing_R`), and toggleable CoM / Thrust Line-of-Action / Aero Lift HUD overlays.
    * **Component Focus Mode** (planned for later, not started, not drawn in the design files): open one component in its own viewport, like UE4's separate asset editors, so engines, sensors and other attachments can be placed more reliably.
      * The focused viewport shows only that component and what is attached to it, without the terrain or the rest of the scene.

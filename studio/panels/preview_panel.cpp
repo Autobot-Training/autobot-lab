@@ -28,7 +28,7 @@ void ProblemsCard(Editor& ed, const PreviewSession& session) {
         for (size_t i = 0; i < session.Problems().size(); ++i) {
             const auto& problem = session.Problems()[i];
             ImGui::PushID(static_cast<int>(i));
-            ValidationBanner(false, problem.text);
+            Notice(problem.blocks ? NoticeTone::Error : NoticeTone::Warning, problem.text);
             if (!problem.entity_id.empty() && Button("Show in Edit Mode", {.size = ButtonSize::Sm})) {
                 ed.Select(problem.entity_id);
                 ed.mode = StudioMode::Edit;

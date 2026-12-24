@@ -547,6 +547,7 @@
   .syn-cmt { color: var(--code-cmt); }
   .banner-err { margin-top: 8px; padding: 7px 10px; background: var(--code-err); border: 1px solid var(--danger); border-radius: 3px; font-family: var(--font-mono); font-size: 11px; color: #FFB6B6; }
   .banner-ok { margin-top: 8px; padding: 7px 10px; background: rgba(46,196,134,0.16); border: 1px solid var(--success); border-radius: 3px; font-family: var(--font-mono); font-size: 11px; color: var(--success); }
+  .banner-warn { margin-top: 8px; padding: 7px 10px; background: rgba(240,168,48,0.14); border: 1px solid var(--warning); border-radius: 3px; font-family: var(--font-mono); font-size: 11px; color: var(--warning); }
   .banner-warn { margin-top: 8px; padding: 7px 10px; background: rgba(240,168,48,0.14); border: 1px solid rgba(240,168,48,0.5); border-radius: 3px; font-family: var(--font-mono); font-size: 11px; color: var(--warning); }
 
   /* Scrubber */
@@ -1343,6 +1344,7 @@
             <div class="card-box">
               <div class="card-title"><span>Validation Banners</span></div>
               <div class="banner-ok">OK: Dummy tensor torch.zeros(1, 64) &rarr; [1, 64]</div>
+              <div class="banner-warn">More than 8 instances add little speed on this computer.</div>
               <div class="banner-err">Error: shape mismatch expected [1, 64], got [1, 32]</div>
               <div class="banner-warn">Warning: Sensor ray count &gt; 64 may slow CPU training</div>
             </div>

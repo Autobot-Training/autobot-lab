@@ -5,6 +5,7 @@
 #include "studio/file_dialogs.h"
 #include "studio/panels/blueprint_panel.h"
 #include "studio/panels/content_browser.h"
+#include "studio/panels/device_panel.h"
 #include "studio/panels/model_panel.h"
 #include "studio/preview.h"
 #include "studio/view/viewport.h"
@@ -39,6 +40,9 @@ public:
     ContentBrowser& Browser() noexcept { return browser_; }
     PreviewSession& Preview() noexcept { return preview_; }
     BlueprintPanel& Blueprint() noexcept { return blueprint_; }
+
+    DevicePanel& Device() noexcept { return device_; }
+    void ShowSettings() noexcept { right_tab_ = 1; }
 
     void OpenExportModal() noexcept { export_open_ = true; }
     bool ExportModalOpen() const noexcept { return export_open_; }
@@ -83,6 +87,7 @@ private:
     int right_tab_ = 0;  // 0 = Details, 1 = Settings
     ContentBrowser browser_;
     BlueprintPanel blueprint_;
+    DevicePanel device_;
     bool show_browser_ = true;
     float hud_width_ = 400;
     float browser_height_;

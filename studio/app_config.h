@@ -56,6 +56,7 @@ public:
     void RemoveRecentProject(const std::string& project_dir);
     size_t PruneMissingRecentProjects();
 
+    std::filesystem::path TrainingsDir() const { return config_dir_ / "trainings"; }
     const std::filesystem::path& ConfigFilePath() const noexcept { return config_file_path_; }
     const std::string& DefaultProjectsDir() const noexcept { return default_projects_dir_; }
     void SetDefaultProjectsDir(std::string dir);

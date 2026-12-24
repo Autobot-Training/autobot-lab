@@ -128,7 +128,12 @@ Real flight/robot controllers run inner physics continuously while neural polici
 * **Watching** has to be repeated within 10 seconds, so a crashed studio does not leave recordings running. A recording is replaced only after it could be watched to its end.
 * `RobotPool` runs the robots: one shared scene, one `Simulation` each, IDs from 1. Results are the same on any number of threads.
 * Engines wander at random until the network drives them.
-* What differs between the systems is only in `core/process.cpp`. The Windows and Linux parts have not been built or run yet.
+* What differs between the systems is only in `core/process.cpp` and `core/device.cpp`. The Windows and Linux parts have not been built or run yet.
+
+### Device check (`core/training_check.h`)
+* `ReadDevice()` reads cores, memory, disk and battery. `SpeedTester` measures the user's own scene with 1 to 128 robots, physics only.
+* **Best number of robots:** the point from which four times as many add less than 40 % speed. Never a fixed number, and never taken from our computers.
+* `CheckTraining()` runs a list of small rules. Each returns nothing, a warning or an error. A new rule is one function. `StartTraining()` refuses on errors, so the studio cannot get around them.
 
 ---
 

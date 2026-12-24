@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/scene_data.h"
+#include "core/training_check.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -16,8 +17,6 @@
 //   robot_<id>.episode          the latest recording of a watched robot
 //   lock                        held while the program is alive
 namespace boron::core {
-
-inline constexpr uint32_t kMaxRobots = 256;
 
 struct TrainingOptions {
     std::string project_name;
@@ -61,7 +60,7 @@ enum class TrainingCommand : uint8_t { Run, Pause, Stop };
 std::filesystem::path TrainingFolder(const std::filesystem::path& root, const std::filesystem::path& project_dir);
 
 // Starts training a copy of `p` in the background. `program` is boron_trainer. A project trains only once
-// at a time; an earlier, finished training of it is replaced.
+// at a time; an earlier, finished training of it is replaced. Refuses what CheckTraining() calls an error.
 bool StartTraining(const std::filesystem::path& root, const std::filesystem::path& program, const ProjectData& p,
                    const TrainingOptions& options, std::string& out_error);
 

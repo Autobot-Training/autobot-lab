@@ -46,7 +46,9 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── reward_terms.h            # (planned) Tier-1 C++ modular reward stack + sub-step crash/goal event latching
 │   ├── robot_pool.h              # Many robots of one scene at once, with IDs, episodes and recordings (threads: thread_pool.h, format: episode.h)
 │   ├── training.h                # The background training: starting, finding, commanding and watching it, and its main loop
-│   ├── process.h                 # The only per-system code: detached programs, file locks, priority
+│   ├── training_check.h          # What speaks against a training on this computer: a list of small rules
+│   ├── speed_test.h              # How fast this computer runs the user's scene, for several numbers of robots
+│   ├── process.h, device.h       # The only per-system code: detached programs, file locks, priority; cores, memory, disk, battery
 │   ├── project_files.h           # project.json + terrain.bin on disk (file_io.h: safe replacing)
 │   └── py_bridge.cpp             # (planned) pybind11 module exposing zero-copy batched step(actions_batch) + state dict to Python
 ├── trainer/main.cpp              # `boron_trainer`: the background training program

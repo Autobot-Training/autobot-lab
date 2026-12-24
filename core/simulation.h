@@ -68,6 +68,7 @@ public:
     bool Step();
     double Time() const;      // seconds since the start
     double TimeStep() const;
+    uint64_t Memory() const;  // bytes this copy takes, at most
 
     // World poses, in the order of the project's lists.
     Rigid PartPose(size_t i) const;

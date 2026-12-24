@@ -3,6 +3,8 @@
 #include "core/process.h"
 #include "core/robot_pool.h"
 #include "core/training.h"
+#include "core/speed_test.h"
+#include "core/training_check.h"
 #include "studio/serializer.h"
 #include "tests/robot_helpers.h"
 
@@ -274,7 +276,7 @@ TEST_CASE("A training that cannot run says why") {
     CHECK_FALSE(StartTraining(dir.Trainings(), BORON_TRAINER, p, options, err));
     options.robots = kMaxRobots + 1;
     CHECK_FALSE(StartTraining(dir.Trainings(), BORON_TRAINER, p, options, err));
-    CHECK(err == "Choose between 1 and 256 robots.");
+    CHECK(err == "Choose between 1 and 256 instances.");
     options.robots = 1;
     for (auto& e : p.engines) e.in_network = false;
     CHECK_FALSE(StartTraining(dir.Trainings(), BORON_TRAINER, p, options, err));
@@ -290,4 +292,94 @@ TEST_CASE("A training that cannot run says why") {
     // The same project, however its folder is written.
     CHECK(TrainingFolder(dir.path, dir.path / "p") == TrainingFolder(dir.path, dir.path / "x" / ".." / "p" / ""));
     CHECK(TrainingFolder(dir.path, dir.path / "p") != TrainingFolder(dir.path, dir.path / "q"));
+}
+
+TEST_CASE("The device is read, also for a folder that does not exist yet") {
+    const DeviceInfo d = ReadDevice(fs::temp_directory_path() / "boron_no" / "such" / "folder");
+    CHECK(d.threads >= 1);
+    CHECK(d.cores >= 1);
+    CHECK(d.cores <= d.threads);
+    CHECK(d.memory > 500'000'000);
+    CHECK(d.memory_free > 0);
+    CHECK(d.memory_free <= d.memory);
+    CHECK(d.disk_free > 0);
+}
+
+TEST_CASE("The training check warns, and refuses only what cannot work") {
+    TrainingPlan good;
+    good.robots = 4;
+    good.memory_per_robot = 10'000'000;
+    good.device = {.cores = 4, .threads = 8, .memory = 8ull << 30, .memory_free = 4ull << 30, .disk_free = 50'000'000'000};
+    CHECK(CheckTraining(good).empty());
+    const auto only = [](const TrainingPlan& p, CheckLevel level, std::string_view part) {
+        const auto notes = CheckTraining(p);
+        REQUIRE(notes.size() == 1);
+        CHECK(notes[0].level == level);
+        CHECK_MESSAGE(notes[0].text.find(part) != std::string::npos, notes[0].text);
+    };
+    const auto with = [&](auto change) { TrainingPlan p = good; change(p); return p; };
+    only(with([](auto& p) { p.robots = 0; }), CheckLevel::Error, "between 1 and 256");
+    only(with([](auto& p) { p.has_engines = false; }), CheckLevel::Error, "engine");
+    only(with([](auto& p) { p.already_training = true; }), CheckLevel::Error, "already");
+    only(with([](auto& p) { p.memory_per_robot = 1ull << 30; }), CheckLevel::Warning, "4.2 GB");
+    only(with([](auto& p) { p.memory_per_robot = 3ull << 30; }), CheckLevel::Error, "This computer has 8.0 GB");
+    only(with([](auto& p) { p.device.disk_free = 1'000'000'000; }), CheckLevel::Warning, "1.0 GB");
+    only(with([](auto& p) { p.device.disk_free = 100'000'000; }), CheckLevel::Error, "100 MB");
+    only(with([](auto& p) { p.robots = 9; }), CheckLevel::Warning, "(8)");
+    only(with([](auto& p) { p.other_trainings = 2; }), CheckLevel::Warning, "2 other trainings are");
+    only(with([](auto& p) { p.device.on_battery = true; }), CheckLevel::Warning, "battery");
+    // What the system does not say is no reason to complain.
+    CHECK(CheckTraining(with([](auto& p) { p.device = {.threads = 8}; })).empty());
+
+    // A measured speed replaces the guess from the number of cores.
+    SpeedResult speed;
+    speed.points = {{1, 100}, {2, 200}, {4, 380}, {8, 400}, {16, 410}};
+    CHECK(speed.BestRobots() == 4);
+    speed.points.push_back({200, 700});  // the user's own number does not change the answer
+    CHECK(speed.BestRobots() == 4);
+    speed.points.pop_back();
+    CHECK(speed.At(4) == 380);
+    CHECK(speed.At(3) == doctest::Approx(290));
+    CHECK(speed.At(200) == 410);
+    CHECK(CheckTraining(with([&](auto& p) { p.speed = &speed; })).empty());
+    only(with([&](auto& p) { p.speed = &speed; p.robots = 8; }), CheckLevel::Warning, "More than 4 instances add");
+    CHECK(MemoryText(32ull << 30) == "32 GB");
+    CHECK(DiskText(212'000'000'000) == "212 GB");
+    // Errors come first.
+    const auto notes = CheckTraining(with([](auto& p) { p.robots = 300; p.device.on_battery = true; }));
+    REQUIRE(notes.size() == 3);
+    CHECK(notes[0].level == CheckLevel::Error);
+    CHECK(notes[1].level == CheckLevel::Warning);
+}
+
+TEST_CASE("The speed test runs beside the app, can be cancelled, and knows its scene") {
+    const TempFolder dir;
+    ProjectData p = Rover(dir.path / "p", 5.0f);
+    SpeedTester tester;
+    tester.Start(p, 3);
+    CHECK(tester.Running());
+    CHECK_FALSE(tester.Result());
+    REQUIRE(WaitFor([&] { return !tester.Running(); }, 60));
+    REQUIRE_MESSAGE(tester.Result(), tester.Error());
+    const SpeedResult& r = *tester.Result();
+    CHECK(r.points.size() == 9);
+    CHECK(r.points[2].robots == 3);
+    CHECK(r.At(1) > 1);
+    CHECK(r.memory_per_robot > 1000);
+    CHECK(r.scene == SceneFingerprint(p));
+    p.name = "Other";
+    p.sim.parallel_instances = 77;
+    CHECK(r.scene == SceneFingerprint(p));
+    p.parts[0].mass += 1;
+    CHECK(r.scene != SceneFingerprint(p));
+
+    tester.Start(p, 3);
+    tester.Cancel();
+    CHECK_FALSE(tester.Running());
+    CHECK_FALSE(tester.Result());
+    p.parts[0].mass = 0;
+    tester.Start(p, 3);
+    REQUIRE(WaitFor([&] { return !tester.Running(); }));
+    CHECK_FALSE(tester.Result());
+    CHECK_FALSE(tester.Error().empty());
 }

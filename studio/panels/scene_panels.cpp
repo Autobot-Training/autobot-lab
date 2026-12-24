@@ -2,6 +2,7 @@
 
 #include "core/scene_ops.h"
 #include "studio/panels/content_browser.h"
+#include "studio/panels/device_panel.h"
 
 #include <algorithm>
 #include <array>
@@ -682,7 +683,7 @@ void RenderDetailsPanel(Editor& ed) {
     ImGui::PopID();
 }
 
-void RenderSettingsPanel(Editor& ed) {
+void RenderSettingsPanel(Editor& ed, DevicePanel& device) {
     auto& p = ed.project;
     bool c = false;
     CardBox("##compute", "Compute", [&] {
@@ -695,6 +696,7 @@ void RenderSettingsPanel(Editor& ed) {
         PropertyValue("Steps per Action", std::to_string(p.sim.physics_hz / std::max(1u, p.sim.brain_hz)));
         c |= PropertyNumber("ep", "Max Episode", &p.sim.max_episode_sec, {.min = 1, .max = 3600, .unit = "s"});
     });
+    device.Render(ed);
     CardBox("##ppo", "Trainer", [&] {
         auto& t = p.trainer;
         int algo = t.algo == "SAC";

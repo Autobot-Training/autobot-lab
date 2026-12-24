@@ -2173,7 +2173,7 @@ void BlueprintNode(const BlueprintNodeProps& props,
     ImGui::Dummy(ImVec2(w, h));
 }
 
-void ValidationBanner(bool is_valid, std::string_view message) {
+void Notice(NoticeTone tone, std::string_view message) {
     const float w = std::max(100.0f, ImGui::GetContentRegionAvail().x);
     ImFont* font = ResolveFont(TextVariant::MonoValue);
     if (font) ImGui::PushFont(font);
@@ -2185,13 +2185,14 @@ void ValidationBanner(bool is_valid, std::string_view message) {
     ImGui::Dummy(ImVec2(w, h));
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec4 fill = is_valid ? tokens::BannerOkFill : tokens::CodeErrorFill;
-    const ImVec4 border = is_valid ? tokens::Success : tokens::Danger;
-    const ImVec4 text_col = is_valid ? tokens::Success : tokens::BannerErrorText;
+    struct Look { ImVec4 fill, border, text; };
+    const Look look = tone == NoticeTone::Ok      ? Look{tokens::BannerOkFill, tokens::Success, tokens::Success}
+                    : tone == NoticeTone::Warning ? Look{tokens::BannerWarningFill, tokens::Warning, tokens::Warning}
+                                                  : Look{tokens::CodeErrorFill, tokens::Danger, tokens::BannerErrorText};
 
-    dl->AddRectFilled(p_min, p_max, ToImU32(fill), tokens::RadiusSm);
-    dl->AddRect(p_min, p_max, ToImU32(border), tokens::RadiusSm);
-    dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(p_min.x + 10.0f, std::floor(p_min.y + 7.0f)), ToImU32(text_col),
+    dl->AddRectFilled(p_min, p_max, ToImU32(look.fill), tokens::RadiusSm);
+    dl->AddRect(p_min, p_max, ToImU32(look.border), tokens::RadiusSm);
+    dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(p_min.x + 10.0f, std::floor(p_min.y + 7.0f)), ToImU32(look.text),
                 message.data(), message.data() + message.size(), wrap);
     if (font) ImGui::PopFont();
 }
