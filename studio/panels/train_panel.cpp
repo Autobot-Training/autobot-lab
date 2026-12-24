@@ -6,7 +6,6 @@
 #include "studio/ui/components.h"
 
 #include <algorithm>
-#include <cstdio>
 
 namespace boron::studio {
 
@@ -15,12 +14,6 @@ using core::TrainingCommand;
 using core::TrainingState;
 
 namespace {
-
-std::string Decimal(double value, const char* format) {
-    char text[48];
-    std::snprintf(text, sizeof(text), format, value);
-    return text;
-}
 
 // One line for each kind. The robot and the rewards also say what to expect.
 void ShowChanges(const std::vector<core::ProjectChange>& changes) {
@@ -52,21 +45,26 @@ void ShowChanges(const std::vector<core::ProjectChange>& changes) {
 
 }  // namespace
 
-void TrainPanel::Update(const Editor& ed) {
-    if (Clock::now() >= next_refresh_) Refresh(ed);
+void TrainPanel::Update(const Editor& ed, bool shown) {
+    if (Clock::now() >= next_refresh_ || (shown && !was_shown_)) Refresh(ed, shown);
+    was_shown_ = shown;
 }
 
-void TrainPanel::Refresh(const Editor& ed) {
+void TrainPanel::Refresh(const Editor& ed, bool shown) {
     next_refresh_ = Clock::now() + std::chrono::milliseconds(500);
-    const auto before = training_ && !training_->Active() ? std::optional(training_->status.started) : std::nullopt;
     training_ = core::ReadTraining(core::TrainingFolder(trainings_, ed.project.project_dir));
-    if (training_ && !training_->Active()) {
-        asked_.reset();
+    const bool active = training_ && training_->Active();
+    if (active) ended_unseen_ = false;
+    else if (going_on_) ended_unseen_ = training_ && training_->status.state != TrainingState::Stopped;
+    going_on_ = active;
+    if (!active) asked_.reset();
+    if (training_ && !active && shown) {
         std::string why;
-        if (!trained_ || before != training_->status.started || trained_->project_dir != training_->options.project_dir) trained_ = core::TrainedProject(*training_, why);
+        if (!trained_ || trained_started_ != training_->status.started || trained_->project_dir != training_->options.project_dir) trained_ = core::TrainedProject(*training_, why);
+        trained_started_ = training_->status.started;
         if (trained_) go_on_ = core::CheckGoOn(*training_, *trained_, ed.project);
         else go_on_ = {.problem = why};
-    } else if (training_ && asked_ && HasDone(*asked_, training_->status.state)) {
+    } else if (active && asked_ && HasDone(*asked_, training_->status.state)) {
         asked_.reset();
     }
     progress_.Update(training_ && !training_->options.run.empty() ? std::filesystem::path(training_->options.run) / "progress.csv" : "");
@@ -100,11 +98,7 @@ void TrainPanel::Send(TrainingCommand command) {
 
 void TrainPanel::Numbers() {
     const auto& s = training_->status;
-    PropertyValue("Time", TimeText(s.active_seconds));
-    PropertyValue("Episodes", GroupedNumber(static_cast<int64_t>(s.episodes)));
-    PropertyValue("Average Score", s.episodes ? ScoreText(s.recent_score) : "-");
-    PropertyValue("Reached the Goal", s.episodes ? GoalsText(s.recent_goals) : "-");
-    if (s.has_best) PropertyValue("Best Saved Score", ScoreText(s.best_score), tokens::Success);
+    TrainingNumbers(s);
     PropertyValue("Times Learned", GroupedNumber(static_cast<int64_t>(s.updates)));
     if (!s.checkpoint.empty()) PropertyValue("Last Checkpoint", s.checkpoint);
 }
@@ -154,7 +148,7 @@ void TrainPanel::Running() {
     CardBox("##training", "Training", [&] {
         Numbers();
         PropertyValue("Instances", std::to_string(training_->options.robots));
-        if (s.state == TrainingState::Running) PropertyValue("Speed", Decimal(s.times_real_time, "%.0fx real time"));
+        SpeedRow(s);
         Gap(tokens::SpaceSm);
         if (!s.warning.empty()) Notice(NoticeTone::Warning, s.warning);
         Paragraph(TextVariant::Label, TextTone::Secondary, "Score and goals are of the last 100 episodes. The training goes on when you close Boron.");
@@ -174,9 +168,42 @@ void TrainPanel::Last() {
     }, [&] { Chip(look.text, look.tone); });
 }
 
+constexpr size_t kMost = 240;  // values of a curve, about one for each pixel of the panel
+
+void TrainPanel::ScoreCurve(float height) {
+    const std::vector<float> curve = progress_.Curve(&core::ProgressPoint::score, kMost);
+    LinePlot("##curve", curve, {.lowest = 0, .highest = 0, .capacity = curve.size(), .height = height});
+}
+
+float TrainPanel::IndicatorWidth() const { return HasIndicator() ? ChipSize(TrainingLabel(training_->status.state)).x : 0; }
+
+bool TrainPanel::Indicator(const BarArea& bar, float right) {
+    if (!HasIndicator()) return false;
+    const auto& s = training_->status;
+    const std::string label = TrainingLabel(s.state);
+    const ImVec2 size = ChipSize(label);
+    ImGui::SetCursorScreenPos(ImVec2(std::floor(right - size.x), bar.CenterY(size.y)));
+    const bool clicked = Chip(label, s.state == TrainingState::TimeUp ? ChipTone::Green : LookOf(s.state).tone, true);
+    HoverCard("##training_card", right, tokens::InspectorWidth, [&] {
+        TrainingNumbers(s);
+        SpeedRow(s);
+        if (progress_.Points().size() >= 2) {
+            Gap(tokens::SpaceSm);
+            Text(TextVariant::Label, TextTone::Secondary, "Average Score From the Start");
+            ScoreCurve(56);
+        }
+        if (!s.warning.empty()) Notice(NoticeTone::Warning, s.warning);
+        if (s.state == TrainingState::Failed) Notice(NoticeTone::Error, s.error);
+        if (training_->Active()) {
+            Gap(tokens::SpaceMd);
+            if (const auto command = TrainingButtons(s.state, asked_, ButtonSize::Sm)) Send(*command);
+        }
+    });
+    return clicked;
+}
+
 void TrainPanel::Curves() {
     if (progress_.Points().size() < 2) return;
-    constexpr size_t kMost = 240;  // about one value for each pixel of the panel
     const auto plot = [&](const char* id, const char* title, float core::ProgressPoint::* value, LinePlotProps props, float scale = 1) {
         std::vector<float> curve = progress_.Curve(value, kMost);
         for (float& v : curve) v *= scale;
@@ -184,7 +211,7 @@ void TrainPanel::Curves() {
         CardBox(id, title, [&] { LinePlot("##curve", curve, props); });
     };
     using P = core::ProgressPoint;
-    plot("##score_curve", "Average Score", &P::score, {.lowest = 0, .highest = 0});
+    CardBox("##score_curve", "Average Score", [&] { ScoreCurve(tokens::PlotHeight); });
     plot("##goal_curve", "Reached the Goal", &P::goals, {.lowest = 0, .highest = 100, .unit = "%", .color = tokens::AccentHover}, 100);
     plot("##try_curve", "Trying Things Out", &P::exploration, {.lowest = 0, .highest = 0, .color = tokens::Warning});
     plot("##loss_curve", "Value Loss", &P::value_loss, {.lowest = 0, .highest = 0, .color = tokens::NodeActPin});
@@ -194,6 +221,7 @@ void TrainPanel::Curves() {
 
 void TrainPanel::Render(Editor& ed, AppConfigManager& config, DevicePanel& device) {
     config.UpdatePython();
+    ended_unseen_ = false;
     const bool active = training_ && training_->Active();
     if (was_active_ != active) device.CheckAgain();
     was_active_ = active;

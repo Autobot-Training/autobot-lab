@@ -18,8 +18,8 @@
 //   policy.py, learner.*        the network, and the Python program that teaches it, see core/learner.h
 //   robot_<id>.episode          the latest recording of a watched robot; also robot_best and robot_worst
 //   lock                        held while the program is alive
-// Checkpoints go into the project itself: checkpoints/<date and time>/ with the newest ones, best.pt and
-// progress.csv. Every training that starts from nothing gets a new folder, so it never replaces an older brain.
+// Checkpoints go into the project itself: checkpoints/<date and time>/ with the newest ones, best.pt,
+// progress.csv, scores.json and trained/, a copy of the project. Every training that starts from nothing gets a new folder, so it never replaces an older brain.
 namespace boron::core {
 
 struct TrainingOptions {

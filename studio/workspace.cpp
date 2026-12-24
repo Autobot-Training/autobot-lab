@@ -105,6 +105,7 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(4);
 
+    if (editor_.mode != StudioMode::Train) train_.Update(editor_, false);
     RenderMenuBar(window, gpu_driver);
 
     const float body_h = std::max(120.0f, vp->Size.y - tokens::MenuBarHeight - tokens::StatusBarHeight);
@@ -140,8 +141,9 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
         };
     };
     compile_.Render(config_);
-    RenderExportModal(editor_, &export_open_,
-                      {[&] { ExportBrn(window); }, [&] { BrowseForMjz(window); }, browse(kImportEnvironment), browse(kImportRobot)});
+    RenderExportModal(editor_, &export_open_, trained_,
+                      {[&] { ExportBrn(window); }, [&] { BrowseForMjz(window); }, [&] { export_brain_.Open(editor_); }, browse(kImportEnvironment), browse(kImportRobot)});
+    export_brain_.Render(editor_, config_);
     RenderAbout(&about_open_, info_);
     model_dialog_.Render(editor_);
     RenderMovePrompt(editor_);
@@ -175,11 +177,15 @@ void StudioWorkspace::RenderMenuBar(SDL_Window* window, std::string_view gpu_dri
     const std::string readout = "MuJoCo " + std::string(core::PhysicsVersion()) + " | " + std::string(gpu_driver) + " | " +
         std::to_string(static_cast<int>(ImGui::GetIO().Framerate + 0.5f)) + " FPS";
     const ImVec2 r = MeasureText(TextVariant::MonoValue, readout);
-    const float x = p.x + w - r.x - 28;
-    if (x > pills_x + pills_w + 10) {
+    float x = p.x + w - r.x - 28;
+    const float indicator_w = train_.HasIndicator() ? train_.IndicatorWidth() + 8 : 0;
+    if (x - indicator_w > pills_x + pills_w + 10) {
         ImGui::SetCursorScreenPos(ImVec2(x, bar.CenterY(r.y + 6)));
         HwReadoutPill(readout);
+    } else {
+        x = p.x + w - 2;  // without room for both, the training matters more
     }
+    if (train_.Indicator(bar, x - 8)) editor_.mode = StudioMode::Train;
 }
 
 void StudioWorkspace::RenderMenus(SDL_Window* window) {
@@ -195,7 +201,8 @@ void StudioWorkspace::RenderMenus(SDL_Window* window) {
     menu("File", [&] {
         if (MenuItem("Save Project", {.shortcut = "Cmd/Ctrl+S"})) editor_.Save();
         if (MenuItem("Export .brn Package...", {.disabled = !window})) ExportBrn(window);
-        if (MenuItem("Project Package, Export & Reuse...")) export_open_ = true;
+        if (MenuItem("Project Package, Export & Reuse...")) OpenExportModal();
+        if (MenuItem("Export Brain...")) export_brain_.Open(editor_);
         ImGui::Separator();
         if (MenuItem("Import 3D Model...", {.disabled = !window})) BrowseForModel(window);
         ImGui::Separator();
@@ -292,6 +299,7 @@ void StudioWorkspace::UpdatePreview() {
     if (editor_.mode != StudioMode::Preview) {
         if (preview_.Started()) {
             preview_.Stop();
+            brain_.Leave();
             viewport_.camera = edit_camera_;
         }
         return;
@@ -304,6 +312,7 @@ void StudioWorkspace::UpdatePreview() {
         preview_.Start(editor_.project, editor_.Revision());
         viewport_.ShowRobot(editor_.project, preview_.Poses(editor_.project));
     }
+    brain_.Update(editor_, preview_, config_);
     preview_.Advance(static_cast<double>(ImGui::GetIO().DeltaTime));
     if (preview_.TakeBreakdown()) {
         editor_.toast.Show("The physics became unstable and started over. A very light part or a very strong engine can cause this.", 8.0f);
@@ -330,14 +339,14 @@ void StudioWorkspace::RenderPreviewMode() {
     Dock("##right", ImVec2(tokens::InspectorWidth, area.y), [&] {
         const auto ref = core::FindEntity(editor_.project, editor_.selected);
         PanelHeader("Live", ref ? core::EntityName(editor_.project, *ref) : "");
-        PaddedScroll("##live", [&] { RenderPreviewPanel(editor_, preview_); });
+        PaddedScroll("##live", [&] { RenderPreviewPanel(editor_, preview_, [&] { brain_.Render(editor_, preview_, config_); }); });
     });
     ImGui::PopStyleVar();
 }
 
 void StudioWorkspace::RenderTrainMode() {
     editor_.graph_focus = false;
-    train_.Update(editor_);
+    train_.Update(editor_, true);
     if (train_.CanWatch()) {
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(1, 1));
         const ImVec2 area = ImGui::GetContentRegionAvail();
@@ -493,6 +502,11 @@ void StudioWorkspace::RenderStatusBar() {
         {"Physics/Brain", rates, tokens::TextPrimary},
         {"File", editor_.Dirty() ? "Unsaved changes" : "Saved", editor_.Dirty() ? tokens::Warning : tokens::Success}}};
     StatusBar(left, right);
+}
+
+void StudioWorkspace::OpenExportModal() {
+    export_open_ = true;
+    trained_ = !core::FindBrains(editor_.project.project_dir).empty();
 }
 
 void StudioWorkspace::ExportBrn(SDL_Window* window) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/brain.h"
 #include "core/scene_ops.h"
 #include "core/scoring.h"
 #include "core/simulation.h"
@@ -13,7 +14,8 @@
 
 namespace boron::studio {
 
-// One running copy of the open project, for Preview Mode. It keeps time with the real clock.
+// One running copy of the open project, for Preview Mode. It keeps time with the real clock. The user drives,
+// or a trained brain, and they can take over from each other while the robot moves.
 class PreviewSession {
 public:
     // Starts over from the project as it is now. When the scene cannot run, Sim() stays null and
@@ -29,6 +31,15 @@ public:
     void Advance(double real_seconds);
     // The physics broke down since the last call. It is then paused, back at the start.
     bool TakeBreakdown() { return std::exchange(broke_down_, false); }
+
+    // Lets a brain drive, or the user again with null. The robot goes on from where it is. Time waits until the
+    // brain is ready, and whenever it needs longer than usual. When an episode ends, the next one starts by itself
+    // after a moment, from another place around the spawn point.
+    void Drive(std::unique_ptr<core::Brain> brain);
+    bool BrainDrives() const noexcept { return brain_ != nullptr; }
+    bool BrainReady() const noexcept { return brain_ && brain_ready_; }
+    // Why the brain stopped since the last call. The user is then driving again.
+    std::string TakeBrainError() { return std::exchange(brain_error_, {}); }
 
     core::Simulation* Sim() const noexcept { return sim_.get(); }
     const std::vector<core::PhysicsProblem>& Problems() const noexcept { return problems_; }
@@ -48,11 +59,22 @@ public:
 
 private:
     void Sample();
+    void Begin(uint32_t start);
+    bool Decide();                      // false = the brain is not done yet, or has just stopped
+    void ChangeDriver(core::Driver driver);
 
     std::unique_ptr<core::Simulation> sim_;
     std::vector<core::PhysicsProblem> problems_;
     core::Judge judge_;
     uint32_t steps_ = 0;  // since the last decision
+    uint32_t start_ = 0;  // see Simulation::Reset()
+    std::unique_ptr<core::Brain> brain_;
+    std::vector<size_t> brain_engines_;  // that it controls, as project indices
+    std::vector<float> perceived_;
+    std::string brain_error_;
+    bool brain_ready_ = false, fresh_ = true;
+    bool asked_ = false, outdated_ = false;  // a question is open; its answer is of no use any more
+    double over_for_ = 0;                // real seconds since the episode ended
     uint64_t revision_ = 0;
     std::string watched_;
     std::optional<core::EntityRef> watched_ref_;

@@ -2,6 +2,7 @@
 
 #include "core/scene_compiler.h"
 #include "core/scene_ops.h"
+#include "studio/file_dialogs.h"
 #include "studio/package.h"
 #include "studio/serializer.h"
 #include "studio/ui/theme.h"
@@ -505,8 +506,7 @@ void WelcomePanel::RenderRecentProjectsMain(
                 OpenRenameModal(entry);
             }
             if (ui::MenuItem("Reveal in Finder / Explorer")) {
-                const std::string url = "file://" + entry.project_dir;
-                SDL_OpenURL(url.c_str());
+                ShowFolder(entry.project_dir);
             }
             ImGui::Separator();
             if (ui::MenuItem("Remove from Recent")) {

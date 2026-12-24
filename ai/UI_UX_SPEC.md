@@ -48,6 +48,7 @@ These apply to every screen, panel and dialog in `studio/`:
 | **Train Mode** | `#screen-train`, `.watch-bar`, `.watch-grid`, `.watch-view`, `.playback`, `.train-right` | `studio/panels/train_panel.h`, `studio/panels/watch_view.h` |
 | **Add 3D Model dialog** | `#import-modal` | `studio/panels/model_panel.h` |
 | **Package, Export & Reuse dialog** | `#export-modal`, `.tree-box`, `.exp-grid`, `.reuse-item` | `studio/panels/export_panel.h`, `studio/package.h` |
+| **Export Brain dialog** | `#brain-modal` | `studio/panels/export_brain_panel.h` |
 | **Node code and reward script dialogs** | `#code-modal`, `#reward-modal`, `.code-shell`, `.banner-err`, `.banner-ok` | planned |
 
 ### B. Component library sections
@@ -141,6 +142,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * `ui::CardBox(id, uppercase_title, children_fn)` — `#13161B` `.card-box` with `10px` uppercase `.card-title`.
    * `ui::DashedActionCard(id, size, icon, icon_col, title, subtitle)` — `.proj-dashed` dashed border card.
    * `ui::ModalCard(id, title, &open, width, body_fn, footer_fn)` — `.modal-card`.
+   * `ui::HoverCard(id, right, width, body_fn)` — a small window with live contents below an item while the mouse is on either. Unlike a tooltip it can hold buttons.
    * `ui::FloatingWindow(id, title, &open, pos, size, raise, body_fn)` — `.help-win`: stays open while the user works in the rest of the studio. Dragged by its header, closed with `x` or `Esc`.
    * `ui::DrawBar(height, fill)` — the strip across the top of a panel or window. Returns its area to place the controls in.
    * `ui::AppBrand(bar, version)` — the logo at the left end of a top bar, with the version after it if given. The Project Hub shows the version; the editor does not.
@@ -155,6 +157,7 @@ All Studio views assemble exclusively from these tested building blocks:
      * Only numbers can be typed. Pasting replaces the whole number and accepts `0.25`, `0,25`, `3e-4` and `0.25 kg` (the field's own unit); anything that is not clearly one number is ignored. `ui::PropertyVec3` follows the same paste rule.
      * When one setting limits another (Brain and Physics Rate, Mini-Batch and Batch Size, Blind Zone and Max Range), pass the other's value as the limit. Never change it silently.
    * `ui::TextField` — text without a label, for names and paths. `ui::SearchInput` is only for searching.
+   * `ui::ProgressBar(share)` — a thin line that fills the width of its row.
    * `ui::ColorSelect(id, &index, options, width)` — a small choice without a label for tables, each option in its own color.
    * `ui::ShortText(variant, tone, text, max_w)` — one line, shortened to a width, with the full text as tooltip.
    * `ui::PropertyString`, `ui::PropertyInputText`, `ui::PropertySelect`, `ui::PropertyVec3`, `ui::PropertyToggle`, `ui::PropertyValue` — label with a mono `.input`/`select`/read-only `.row` controls.
@@ -243,6 +246,11 @@ All Studio views assemble exclusively from these tested building blocks:
 5. **Preview Mode (`#screen-preview`):** One copy of the scene runs with MuJoCo in real time, starting at the spawn point. The project is not changed.
    * **Top right:** `Pause` / `Play` (`P`), `Reset`, speed (`0.1x` to `1x`), `Follow` (the view moves with the robot) and `Rays` (sensor rays in the 3D view). A computer that cannot keep up shows slow motion.
    * The Hierarchy only selects. Undo, delete, rename and drag wait until Edit Mode, and the camera returns to where it was there.
+   * **`Who Drives`:** `Me` or `Brain`. With `Brain`, a list offers every saved brain of the project with its score, `Best` first. The driver can change at any moment; the robot goes on from where it is.
+     * The brain only does what it learned, without the random tries of training. The motor sliders then show what it does and cannot be dragged.
+     * Time waits while the brain wakes up. When its episode ends, the next one starts after a moment from another place around the spawn point. `Reset` goes back to the middle.
+     * A notice says why when there is no brain, no Python, or the brain does not fit the robot any more (the same check as `Go On`). When it stops by itself, the user is driving again and gets `Try Again`.
+   * **`Success Test`:** 100 episodes from different starts, always the same ones, so brains can be compared. It runs in the background and shows how often the goal was reached and how the other episodes ended. A changed scene or another brain clears the result.
    * **Live panel:** `Motors` has one slider per engine. Hinges and pistons with limits go to a position; wheels and thrusters get a share of their force; `Release All` sets them back. `Sensors` lists the nearest distance of each sensor. Below is the selected engine, sensor or part (otherwise the whole robot) with a plot of the last 5 s, and a polar scope for `RayFan` and `DopplerRadar`.
    * A thruster shows an arrow, 1 m long at full power. A yellow cross marks where a ray hit.
    * **Problems:** a part without weight stops the preview and says so, with `Show in Edit Mode`. An engine with nothing to move and extreme weight differences are only warnings. When the physics becomes unstable, it pauses at the start and says why.
@@ -255,16 +263,23 @@ All Studio views assemble exclusively from these tested building blocks:
    * A training runs hundreds of times faster than real time, so a view plays a finished episode and then the newest one of that robot. `Hold` and `0.5x` to `4x` change only the pictures, never the training.
    * Double-click a view to see only it; `Show All` or another double-click goes back. All views share one camera; `Follow` keeps it on each robot. Objects between the camera and the robot become see-through.
    * The views show the scene as it was when the training started, also when the project has changed since. They stay after the training ended.
+   * **Indicator in the top bar (`TrainPanel::Indicator`)**, left of the readout, in Edit, Preview and Train: `Training`, `Training Paused`, `Training Failed` or `Training Finished`. It is only about the open project; other projects never show there.
+     * Hovering shows a card with the main numbers, the score curve, `Pause` / `Resume` and `Stop`. A click opens Train Mode.
+     * There is none without a training or after `Stop`. One that ended by itself stays until Train Mode was open. In a narrow window it takes the place of the readout.
    * **Right panel:** time, episodes, average score, goals, best saved score, last checkpoint and speed, with `Pause` / `Resume` and `Stop`, which saves first. Below are the curves `Average Score`, `Reached the Goal`, `Trying Things Out` (exploration) and `Value Loss`, from the first episode until now. Afterwards: `Go On` from the last checkpoint, or `Start From Scratch`, which keeps earlier checkpoints.
    * **When the project changed since the last training**, the changes are listed by `Robot`, `Rewards`, `Scene` and `Learning`, the first two as warnings. The choices are then `Go On With Changes`, `Go On As Before` (the training's own copy; the open project stays as it is) and `Start From Scratch`. When the network changed, a warning names what does not fit, and `Go On With Changes` is missing.
    * While paused or ended, a chip in the bar says that the views show the last recordings.
    * **Project Hub:** `Trainings in the Background` lists what trains while no project is open, with `Watch` (opens the project in Train Mode), `Pause` and `Stop`. Trainings that ended by themselves stay listed for a day.
 7. **Add 3D Model dialog (`#import-modal`):** Opens when an imported model is put in the scene. Shows the file, its contents and its size, and asks for the model's units and whether to keep its pieces separate. Collision boxes are fitted automatically. `+ Import...` itself opens the system file picker and has no dialog.
 8. **Package, Export & Reuse dialog (`#export-modal`):** Project folder tree, `Studio Package` (`.brn`), `Native MuJoCo` (`.mjz`) and `Standalone Brain` export, and `Import Environment` / `Import Robot Rig` from another project.
+9. **Export Brain dialog (`#brain-modal`):** Opens from the export dialog and from `File`. A list to choose the brain, and one line that says what happens when a sensor fails, such as `If a sensor fails: all engines off`. `Change` opens `Safe Power` below it, with one slider per engine that the network controls, 0 % at first, saved in the project.
+   * A brain that does not fit the robot says why and cannot be exported. Without a Python, the usual list to choose one appears.
+   * A warning always reminds of low power and an emergency stop.
+   * The result names the folder and says separately whether `PyTorch` and `ONNX` were checked. Never call a file checked that nothing has run. Changing the robot or the brain clears the result.
 
 ### Known differences between the design files and the rest of the plan
 These are not decided. Keep the plan as written until they are.
-* **Preview Mode:** the app has no `Blueprint Preview` strip yet, because no network drives the robot. It adds speed pills, `Follow`, `Rays`, motor sliders and a list of sensor values, which the design does not show.
+* **Preview Mode:** the app has no `Blueprint Preview` strip yet. It adds speed pills, `Follow`, `Rays`, motor sliders and a list of sensor values, which the design does not show.
 * **Ahead of the app:** the design also shows terrain sculpting, group boxes and custom code nodes, which are planned.
 * **Model files:** the app imports `.glb`, `.gltf`, `.obj` and `.stl`. The viewport shows the base colors and textures a model comes with; there are no controls to edit them. A missing texture or `.mtl` file is a warning in the dialog, not an error. `.stl` files store no units, so the dialog starts at millimetres and asks the user to check the size. They come in without colors, with +Z up; each solid of a text `.stl` is a separate piece, and a binary `.stl` is always one piece.
 * **Terrain size:** the design shows a `256×256` heightfield; new projects use `128×128`.

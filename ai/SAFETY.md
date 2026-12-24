@@ -58,17 +58,21 @@ Numbers for planned rules are starting points for low-end machines, not measurem
 * Stop stuck code after a time limit without closing the app.
 * **Done:** names from a project cannot become code in a generated network, and Python runs outside the studio with a time limit.
 * **Done:** trained models are loaded as weights only, because some PyTorch files can run hidden code.
+* **Done:** the network's code always comes from Boron itself, never from a checkpoint in the project.
 
 ## 6. Real robots (exported brains)
-All planned.
-* Always export engine limits with the brain, and cap its outputs to them.
-* On a lost sensor or an invalid value, switch to a safe output chosen per robot. Zero is not always safe: a drone would fall.
-* On export, remind the user to test with low power and an emergency stop first.
+* **Done:** the engine limits are exported with the brain (`io_manifest.json`), and `run_brain.py` caps its outputs to them. `max_power` lowers the cap for first tests.
+* **Done:** on a missing or invalid value, `run_brain.py` gives the safe power chosen per engine. Zero is not always safe: a drone would fall.
+* **Done:** the export dialog, `README.md` and `run_brain.py` remind the user to test with low power and an emergency stop first.
+* **Done:** an exported brain appears only after its PyTorch files decided like the original. The ONNX file is marked `Not checked` when nothing on the computer can run it.
+* `policy.onnx` alone has none of these limits; `README.md` says so.
+* Planned: noticing a sensor that is stuck on one value, or readings that come too late.
 
 ## 7. Privacy
 Rules to keep; not yet audited.
 * Projects stay on the computer unless the user chooses to share them.
-* Exports leave out personal folder paths and user names.
+* **Done** for exported brains: no folder paths or user names (tested). They do contain the names that the user gave to the project, parts, engines and sensors.
+* Other exports leave out personal folder paths and user names.
 
 ## Build first
 1. Import limits (section 1)

@@ -202,6 +202,11 @@ endfunction()
 
 # What learns during a training. Runs in the user's Python (core/learner.h).
 boron_embed(learner_data.h kLearnerCode ${CMAKE_CURRENT_SOURCE_DIR}/trainer/learner.py)
+# What lets a trained network drive (core/brain.h).
+boron_embed(brain_data.h kBrainCode ${CMAKE_CURRENT_SOURCE_DIR}/trainer/brain.py)
+# What exports it, and the example that comes with it (core/brain_export.h).
+boron_embed(export_data.h kExportCode ${CMAKE_CURRENT_SOURCE_DIR}/trainer/export_brain.py)
+boron_embed(run_brain_data.h kRunBrainCode ${CMAKE_CURRENT_SOURCE_DIR}/trainer/run_brain.py)
 
 # The logo in the app, and the icon of its window on Linux.
 boron_embed(logo_data.h kLogoSvg ${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/boron-logo-pack/svg/boron-mark-white-transparent.svg)
@@ -349,6 +354,9 @@ add_library(boron_core STATIC
     core/torch_code.cpp
     core/own_python.cpp
     core/learner.cpp
+    core/brain.cpp
+    core/success_test.cpp
+    core/brain_export.cpp
     core/progress.cpp
 )
 
@@ -419,6 +427,8 @@ add_executable(boron_studio
     studio/panels/export_panel.cpp
     studio/panels/scene_panels.cpp
     studio/panels/preview_panel.cpp
+    studio/panels/brain_panel.cpp
+    studio/panels/export_brain_panel.cpp
     studio/panels/blueprint_panel.cpp
     studio/panels/content_browser.cpp
     studio/panels/device_panel.cpp
@@ -545,6 +555,7 @@ if(BUILD_TESTING)
         tests/test_physics.cpp
         tests/test_training.cpp
         tests/test_watching.cpp
+        tests/test_brain.cpp
         tests/test_scoring.cpp
         tests/test_python.cpp
         tests/test_observation.cpp
@@ -559,6 +570,8 @@ if(BUILD_TESTING)
         studio/panels/export_panel.cpp
         studio/panels/scene_panels.cpp
         studio/panels/preview_panel.cpp
+    studio/panels/brain_panel.cpp
+    studio/panels/export_brain_panel.cpp
         studio/panels/blueprint_panel.cpp
         studio/panels/content_browser.cpp
         studio/panels/device_panel.cpp

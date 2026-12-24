@@ -66,6 +66,7 @@ uint64_t SceneFingerprint(const ProjectData& p) {
     plain.sim.parallel_instances = 1;
     plain.sim.ui_friendly_priority = true;
     plain.sim.max_episode_sec = 0;
+    for (auto& e : plain.engines) e.safe_power = 0;
     return std::hash<std::string>{}(ProjectToJson(plain).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
 }
 

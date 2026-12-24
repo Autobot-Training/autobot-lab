@@ -175,7 +175,9 @@ class Learner:
         self.warm = False
         best = os.path.join(self.set["run"], "best.pt")
         if os.path.exists(best):
-            os.replace(best, os.path.join(self.set["run"], "best_until_%06d.pt" % self.updates))
+            name = "best_until_%06d.pt" % self.updates
+            os.replace(best, os.path.join(self.set["run"], name))
+            self.keep_scores({name: self.scores().get("best.pt")})
 
     def save(self, episodes, score):
         """Never ends the training: what went wrong is reported instead."""
@@ -191,6 +193,8 @@ class Learner:
             self.write(self.state(score), os.path.join(run, name))
             if better:
                 self.write(self.state(score), os.path.join(run, "best.pt"))
+            if episodes:
+                self.keep_scores({f: [self.updates, score] for f in ([name, "best.pt"] if better else [name])})
             old = sorted(f for f in os.listdir(run) if f.startswith("update_") and f.endswith(".pt"))
             for f in old[:-KEEP]:
                 os.remove(os.path.join(run, f))
@@ -201,6 +205,25 @@ class Learner:
         if better:
             out["best_score"] = score
         return out
+
+    def scores(self):
+        """What each checkpoint had learned: [updates, score] by file name. For people who choose one."""
+        try:
+            with open(os.path.join(self.set["run"], "scores.json"), encoding="utf-8") as f:
+                found = json.load(f)
+            return found if isinstance(found, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def keep_scores(self, more):
+        run = self.set["run"]
+        try:
+            known = {f: v for f, v in {**self.scores(), **more}.items() if v and os.path.exists(os.path.join(run, f))}
+            with open(os.path.join(run, "scores.json.tmp"), "w", encoding="utf-8") as f:
+                json.dump(known, f)
+            os.replace(os.path.join(run, "scores.json.tmp"), os.path.join(run, "scores.json"))
+        except OSError:
+            pass  # the checkpoints themselves are safe
 
     @staticmethod
     def write(state, file):

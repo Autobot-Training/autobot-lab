@@ -206,6 +206,35 @@ void Simulation::Reset(uint32_t seed) {
     UpdateSensors(true);
 }
 
+void Simulation::ContinueFrom(const Simulation& other) {
+    const mjModel* m = s_->scene->compiled.model.get();
+    const mjModel* from = other.s_->scene->compiled.model.get();
+    mjData* d = s_->data.get();
+    const mjData* o = other.s_->data.get();
+    if (m->nq != from->nq || m->nv != from->nv || m->nu != from->nu || m->na != from->na) return;
+    mj_resetData(m, d);
+    d->time = o->time;
+    std::copy_n(o->qpos, m->nq, d->qpos);
+    std::copy_n(o->qvel, m->nv, d->qvel);
+    std::copy_n(o->qacc_warmstart, m->nv, d->qacc_warmstart);
+    std::copy_n(o->ctrl, m->nu, d->ctrl);
+    std::copy_n(o->act, m->na, d->act);
+    for (size_t i = 0; i < s_->scene->compiled.engines.size(); ++i) {
+        const auto& engine = s_->scene->compiled.engines[i];
+        if (engine.actuator < 0 || engine.control == other.s_->scene->compiled.engines[i].control) continue;
+        const float most = s_->scene->project.engines[i].max_force;
+        const double value = engine.control == EngineControl::Position ? o->qpos[m->jnt_qposadr[engine.joint]]
+                             : most > 0                                ? o->actuator_force[engine.actuator] / static_cast<double>(most) : 0.0;
+        const mjtNum* range = m->actuator_ctrlrange + 2 * engine.actuator;
+        d->ctrl[engine.actuator] = std::clamp(value, range[0], range[1]);
+        if (const int act = m->actuator_actadr[engine.actuator]; act >= 0) d->act[act] = d->ctrl[engine.actuator];
+    }
+    mj_forward(m, d);
+    s_->random = other.s_->random;
+    for (size_t i = 0; i < s_->mounts.size(); ++i) s_->mounts[i].next_update = other.s_->mounts[i].next_update;
+    readings_ = other.readings_;
+}
+
 void Simulation::ScatterStart() {
     const ProjectData& p = s_->scene->project;
     const mjModel* m = s_->scene->compiled.model.get();

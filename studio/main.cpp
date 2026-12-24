@@ -113,7 +113,7 @@ int main(int argc, char* argv[]) {
     bool smoke_test = false;
     std::string cli_project_path;
     std::string capture_path;  // --capture out.bmp: render a few hidden frames, save the last one, exit
-    std::string capture_view;  // --view edit|list|settings|help|model|preview|train|blueprint|export, or a folder such as Content/Sensors
+    std::string capture_view;  // --view edit|list|settings|help|model|preview|brain|exportbrain|safepower|train|blueprint|export, or a folder such as Content/Sensors
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--smoke-test") == 0) {
@@ -256,6 +256,10 @@ int main(int argc, char* argv[]) {
             if (!state.project.sensors.empty()) state.selected = state.project.sensors.front().id;
         }
         if (capture_view == "train") state.mode = StudioMode::Train;
+        if (capture_view == "brain") {
+            state.mode = StudioMode::Preview;
+            workspace->Brain().LetBrainDrive(true);
+        }
         if (capture_view == "blueprint") {
             state.view = WorkspaceView::Blueprint;
             state.graph_focus = !state.project.blueprint.nodes.empty();
@@ -277,6 +281,14 @@ int main(int argc, char* argv[]) {
         if (capture_view == "list") workspace->Browser().list_view = true;
         if (capture_view.starts_with("Content")) workspace->Browser().Open(capture_view);
         if (capture_view == "export") workspace->OpenExportModal();
+        if (capture_view == "safepower") {
+            workspace->ExportBrain().Open(state);
+            workspace->ExportBrain().ShowSafePowers(true);
+        }
+        if (capture_view == "exportbrain") {
+            workspace->ExportBrain().Open(state);
+            workspace->ExportBrain().Start(state, app_config);
+        }
         if (capture_view == "about") workspace->OpenAbout();
     }
 
@@ -360,6 +372,7 @@ int main(int argc, char* argv[]) {
         } else {
             workspace->Render(window, gpu_driver);
             while (capture_view == "compile" && rendered_frames > 0 && !workspace->Compile().Result()) SDL_Delay(20);
+            while (capture_view == "exportbrain" && workspace->ExportBrain().Exporter().Running()) SDL_Delay(20);
             while (capture_view == "settings" && workspace->Device().Tester().Running()) SDL_Delay(20);
             if (capture_view == "train" && rendered_frames == 0) {  // wait for recordings, then show a moment of them
                 auto& watch = workspace->Watch().Session();
@@ -369,6 +382,13 @@ int main(int argc, char* argv[]) {
                 };
                 for (int i = 0; i < 100 && workspace->Train().CanWatch() && !ready(); ++i, SDL_Delay(50)) watch.Advance(0);
                 for (int i = 0; i < 30; ++i) watch.Advance(0.1);
+            }
+            if (capture_view == "brain" && rendered_frames == 0) {  // tested, and on its way
+                workspace->Brain().StartTest(workspace->State(), app_config);
+                while (workspace->Brain().Test().Running()) SDL_Delay(20);
+                auto& preview = workspace->Preview();
+                for (int i = 0; i < 200 && preview.BrainDrives() && !preview.BrainReady(); ++i, SDL_Delay(50)) preview.Advance(0);
+                for (int i = 0; i < 15; ++i) preview.Advance(0.1);
             }
             if (capture_view == "preview" && rendered_frames == 0) {  // show it a moment after the start
                 auto& preview = workspace->Preview();

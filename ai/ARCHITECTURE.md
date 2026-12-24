@@ -46,6 +46,9 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── scoring.h                 # Judge: when an episode ends (goal, crash, time) and its points from the reward settings
 │   ├── robot_pool.h              # Many robots of one scene at once, with IDs, episodes and recordings (threads: thread_pool.h, format: episode.h)
 │   ├── training.h                # The background training: starting, finding, commanding and watching it, and its main loop
+│   ├── brain.h                  # Trained brains of a project: find them, check whether they fit, let one decide
+│   ├── brain_export.h           # A trained brain as a folder that runs without Boron
+│   ├── success_test.h           # 100 episodes with a brain, and how they ended
 │   ├── touch_rules.h             # What touching the ground or an object does, for every part
 │   ├── training_changes.h        # What changed since a training started, and whether its brain still fits
 │   ├── progress.h                # Reads progress.csv while it grows, for the curves
@@ -81,11 +84,13 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │       ├── scene_panels.h        # Edit Mode docks: `.hierarchy` scene tree, `.inspector` property cards & GeomGroup mask, Settings (instances, Physics/Brain Hz, trainer, Reward Tuner)
 │       ├── content_browser.h     # `#cb-dock`: folder tree, breadcrumbs, search, type filter, Grid/List of built-in and project assets
 │       ├── model_panel.h         # `#import-modal`: how to add an imported model
+│       ├── export_brain_panel.h  # `Export Brain`: which brain, safe powers, result
 │       ├── export_panel.h        # `#export-modal`: project package, export & reuse
 │       ├── blueprint_panel.h     # NN Blueprint center tab (`#view-blueprint` + `#code-modal`): category-colored nodes, group freeze, ImGuiColorTextEdit modal
 │       ├── reward_panel.h        # `#reward-modal`: Tier-2 Custom Python Reward script editor & live term breakdown preview
 │       ├── train_panel.h         # Train Mode, right: checks, start, pause, stop, go on, curves
 │       ├── about_panel.h         # Help > About Boron
+│       ├── brain_panel.h         # Preview: who drives, which brain, and its success test
 │       ├── touch_rules_panel.h   # Touch rules: the table in the Reward Tuner and the card of one part
 │       ├── watch_view.h          # Train Mode, middle: 1 to 8 robots side by side
 │       ├── running_trainings.h   # Project Hub: what trains in the background
@@ -98,7 +103,9 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   └── test_core_serializer.cpp  # Tests BuildInfo, slug sanitization, and project save/load round-trips
 ├── trainer/                      # Planned Python parts beside learner.py
 │   ├── reward_runner.py          # Evaluates vectorized Tier-2 custom Python reward hook on batched state tensors
-│   └── brain_exporter.py         # Exports standalone deployment bundle (policy.py, weights.pt, policy.onnx, io_manifest.json)
+│   ├── brain.py                  # Lets a trained network decide, without learning (core/brain.h)
+│   ├── export_brain.py           # Writes and checks an exported brain, with its own ONNX writer (core/brain_export.h)
+│   └── run_brain.py              # Goes with every exported brain: runs it without Boron
 └── assets/                       # Built-in starter RC plane (.glb) and procedural obstacle templates
     ├── brand/                    # The logo pack, and the app icons made from it (`tools/make_app_icons.py`)
     └── icons/                    # Tabler Icons in use (.svg) and their MIT licence
@@ -124,10 +131,11 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
   ```
 * **Export & Reuse Formats:**
   1. **Single-File Studio Package (`.brn` / `.zip` via `miniz`):** Bundles the project folder into one portable archive for sharing or backup.
-  2. **Standalone Trained Brain Export (`Export Brain` toolbar action):** Emits a clean deployment folder/archive containing:
-     * `policy.py` — Standalone, zero-Studio-dependency `torch.nn.Module` including `RunningNorm` buffers and any custom node math.
-     * `weights.pt` & `policy.onnx` — PyTorch checkpoint + portable ONNX graph for lightweight C++/embedded/Raspberry Pi inference.
-     * `io_manifest.json` — Ordered input feature schema (part names, units, dimensions, normalization mean/std), `brain_hz`, `history_len`, and ordered output `Engine` actuator limits (`[-F_max, F_max]`, lag `alpha`).
+  2. **Standalone Trained Brain Export (`Export Brain`, `core/brain_export.h`):** Writes a new folder in `exports/`, which appears only once the exported files have decided like the original:
+     * `policy.py` & `weights.pt` — The network as a `torch.nn.Module` that needs only PyTorch, and its weights with the frozen `RunningNorm` values.
+     * `policy.onnx` — The same for lightweight C++/embedded/Raspberry Pi inference. `trainer/export_brain.py` writes the format itself (opset 17), because PyTorch would need extra packages for it. It is compared with the original when the Python has `onnxruntime` or `onnx`; otherwise the app says "Not checked".
+     * `run_brain.py`, `test_values.json`, `README.md` — An example that runs the brain, limits its answers and falls back to the safe powers, some decisions to check it with, and the safety reminder.
+     * `io_manifest.json` — Every input in order (name, count, unit, meaning, sensor range), decisions per second, memory sizes, and every engine in order with its largest force, limits, lag and safe power. Engines outside the network are listed with their fixed value.
   3. **Modular Reuse & Native MuJoCo Export:** `project.json` cleanly separates the **Environment** block from the **Robot Rig** block for cross-project import, and `mjSpec` encoders provide one-click `.mjz` / `.xml` export.
 * **Asset Split (Visual vs. Collision) & Trigger Volumes:**
   * Static props render `.glb` and `.stl` meshes via `SDL_GPU` (Metal / Vulkan) while using lightweight primitive collision proxies (cylinder, capsule, box) in MuJoCo.

@@ -786,11 +786,15 @@ bool GeomGroupMaskRow(const char* id, uint32_t* mask_bits, int bit_count, float 
 // ============================================================================
 // 3. Semantic Chips, Readout Badges & Viewport HUD Pills
 // ============================================================================
+constexpr float kChipPadX = 6.0f, kChipPadY = 2.0f;
+
+ImVec2 ChipSize(std::string_view label) {
+    const ImVec2 text = MeasureText(TextVariant::MonoChip, label);
+    return ImVec2(text.x + kChipPadX * 2, text.y + kChipPadY * 2);
+}
+
 bool Chip(std::string_view label, ChipTone tone, bool clickable) {
-    const ImVec2 text_sz = MeasureText(TextVariant::MonoChip, label);
-    constexpr float kPadX = 6.0f;
-    constexpr float kPadY = 2.0f;
-    const ImVec2 box_sz(text_sz.x + kPadX * 2.0f, text_sz.y + kPadY * 2.0f);
+    const ImVec2 box_sz = ChipSize(label);
 
     bool clicked = false;
     ImVec2 p_min = ImGui::GetCursorScreenPos();
@@ -815,7 +819,7 @@ bool Chip(std::string_view label, ChipTone tone, bool clickable) {
     DrawTextShadowed(
         dl,
         TextVariant::MonoChip,
-        ImVec2(std::floor(p_min.x + kPadX), std::floor(p_min.y + kPadY)),
+        ImVec2(std::floor(p_min.x + kChipPadX), std::floor(p_min.y + kChipPadY)),
         cols.text,
         label,
         false);
@@ -1662,6 +1666,38 @@ void MenuPopup(const char* id, const std::function<void()>& items) {
     ImGui::PopStyleVar(2);
 }
 
+void HoverCard(const char* id, float right, float width, const std::function<void()>& body) {
+    constexpr float kStay = 0.25f;  // seconds, enough to cross the gap between the item and the card
+    ImGuiStorage* memory = ImGui::GetStateStorage();
+    const ImGuiID open_until = ImGui::GetID(id), dismissed = open_until + 1;
+    const float now = static_cast<float>(ImGui::GetTime());
+    const bool on_item = ImGui::IsItemHovered();
+    const float top = ImGui::GetItemRectMax().y + tokens::SpaceXs;
+    if (!on_item) memory->SetBool(dismissed, false);
+    if (ImGui::IsItemClicked()) {
+        memory->SetBool(dismissed, true);
+        memory->SetFloat(open_until, 0);
+    }
+    if (on_item && !memory->GetBool(dismissed)) memory->SetFloat(open_until, now + kStay);
+    if (memory->GetFloat(open_until) <= now) return;
+
+    ImGui::SetNextWindowPos(ImVec2(right - width, top));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0), ImVec2(width, FLT_MAX));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tokens::SpaceLg, tokens::SpaceLg));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, tokens::RadiusLg);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, tokens::BgPanel);
+    ImGui::PushStyleColor(ImGuiCol_Border, tokens::Border);
+    ImGui::Begin(id, nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
+                                  ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(3);
+    if (ImGui::IsWindowAppearing()) ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+    if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) memory->SetFloat(open_until, now + kStay);
+    body();
+    ImGui::End();
+}
+
 void Tooltip(const char* text) { ImGui::SetTooltip("%s", text); }
 
 int SearchMenu(const char* placeholder, std::span<const SearchMenuItem> items, SearchMenuState* state) {
@@ -2206,6 +2242,18 @@ void BlueprintNode(const BlueprintNodeProps& props,
     }
     ImGui::SetCursorScreenPos(at);
     ImGui::Dummy(ImVec2(w, h));
+}
+
+void ProgressBar(float share) {
+    constexpr float kHeight = 6.0f;
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float width = std::max(1.0f, ImGui::GetContentRegionAvail().x);
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(at, ImVec2(at.x + width, at.y + kHeight), ImGui::GetColorU32(tokens::BgViewport), kHeight / 2);
+    if (const float done = width * std::clamp(share, 0.0f, 1.0f); done >= 1) {
+        draw->AddRectFilled(at, ImVec2(at.x + done, at.y + kHeight), ImGui::GetColorU32(tokens::Accent), kHeight / 2);
+    }
+    ImGui::Dummy(ImVec2(width, kHeight));
 }
 
 void Notice(NoticeTone tone, std::string_view message) {

@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace boron::core {
 
@@ -20,6 +21,7 @@ namespace boron::core {
 struct TorchCode {
     std::string code;
     int inputs = 0, outputs = 0;
+    std::vector<int64_t> memory;  // sizes of the remembered lists
     int64_t weights = 0;       // numbers that are learned
 };
 // Nodes that lead nowhere are left out. Fails on a blueprint with problems.

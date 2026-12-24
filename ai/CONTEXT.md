@@ -101,6 +101,7 @@ Injected natively in C++ (`mjcb_passive`) without expensive CFD:
   Exposes current lagged state $f$ as an optional Blueprint input pin so policies can compensate for spool-up/servo transit delay.
 * **Resistance of hinges and pistons:** `damping` grows with speed and sets the top speed. `friction` (N·m or N) is always there, also when the engine is off: the engine must overcome it before anything moves, and a free wheel comes to rest. New engines get 2% of `max_force`; projects saved before the setting existed load with 0.
 * **Engines outside the network:** `EngineMount::in_network = false` takes an engine out of the network; it stays on the robot. The physics then applies `HoldValue()`: a thruster pushes with that share of `max_force` (%), and a hinge or piston is **held at that position** (degrees or metres) with up to `max_force`. Zero force would not hold a hinge, so it gets a position controller.
+* **Safe power:** `EngineMount::safe_power` (% of `max_force`, 0 at first) is only for exported brains: what the engine gives when a sensor fails. It changes neither the simulation nor the training.
 * **Sensor (`RayFan`, `ConeSonar`, `DopplerRadar`, `Altimeter`):** Uses native `mj_multiRay(..., normal, ...)` (MuJoCo 4.2) with `bodyexclude`, `geomgroup` bitmask (ignoring Trigger Volumes), `min_range` blind zone, `max_range` cutoff, Gaussian noise, random dropout, and `update_hz` decimation.
 
 ---
@@ -207,7 +208,8 @@ Independent of `imgui-node-editor` headers. The rules live in `core/graph.h` and
 * **Touch rules** (`core/touch_rules.h`): every part has one for the ground and one for objects: `Allowed`, `LosePoints` or `Crash`. `Automatic` is a guess that never looks at names: whatever moves against the body (wheels, rolling balls, legs, and what is attached to them) may touch the ground, the body and what is fixed to it may not, and nothing may touch objects.
   * It is often wrong for planes (flaps) and drones (landing legs), so the user decides. Files only hold what the user chose.
   * `LosePoints` costs the **Touch Pen** per second and part, measured in every physics step. **Clearance** leaves out parts that may touch objects.
-* **Starts** are spread over the spawn point's box and turned by up to its `Yaw Jitter`, never inside an object. The seed is made from robot and episode, so every run is the same. Preview always starts in the middle.
+* **Starts** are spread over the spawn point's box and turned by up to its `Yaw Jitter`, never inside an object. The seed is made from robot and episode, so every run is the same. Preview starts in the middle; with a brain, its next episodes start elsewhere.
+* **Trained brains outside training** (`core/brain.h`): Preview and the success test (`core/success_test.h`, 100 robots with one episode each) run the network with `trainer/brain.py`, in the same Python and from the same generated code as training. The network is written again from `checkpoints/<run>/trained/`, a copy of the project; code inside a checkpoint is never run, because a project may come from someone else.
 * `RobotPool::Results()` says for each robot whether its episode ended and how. `TimeUp` is a truncation, everything else a real end.
 * In GAE / SAC targets, `truncated` steps bootstrap $V(s_{\text{terminal\_obs}})$ before auto-resetting the fork, preventing artificial value boundary bias on survival tasks.
 

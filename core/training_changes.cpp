@@ -23,7 +23,7 @@ using nlohmann::json;
 // Nothing in here changes how a robot moves or learns.
 const std::set<std::string_view> kUnnoticed = {
     "id", "name", "order", "symmetry_partner_id", "glb_relpath", "glb_node", "mesh_centered", "ui_friendly_priority", "file",
-    "touch_ground", "touch_objects"};
+    "touch_ground", "touch_objects", "safe_power"};
 
 // As the panels call them. Every other key reads well once its underscores are gone.
 const std::map<std::string_view, const char*> kLabels = {
