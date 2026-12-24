@@ -142,6 +142,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * `ui::CardBox(id, uppercase_title, children_fn)` — `#13161B` `.card-box` with `10px` uppercase `.card-title`.
    * `ui::DashedActionCard(id, size, icon, icon_col, title, subtitle)` — `.proj-dashed` dashed border card.
    * `ui::ModalCard(id, title, &open, width, body_fn, footer_fn)` — `.modal-card`.
+   * `ui::HoverCard(id, right, width, body_fn)` — a small window with live contents below an item while the mouse is on either. Unlike a tooltip it can hold buttons.
    * `ui::FloatingWindow(id, title, &open, pos, size, raise, body_fn)` — `.help-win`: stays open while the user works in the rest of the studio. Dragged by its header, closed with `x` or `Esc`.
    * `ui::DrawBar(height, fill)` — the strip across the top of a panel or window. Returns its area to place the controls in.
    * `ui::AppBrand(bar, version)` — the logo at the left end of a top bar, with the version after it if given. The Project Hub shows the version; the editor does not.
@@ -262,6 +263,9 @@ All Studio views assemble exclusively from these tested building blocks:
    * A training runs hundreds of times faster than real time, so a view plays a finished episode and then the newest one of that robot. `Hold` and `0.5x` to `4x` change only the pictures, never the training.
    * Double-click a view to see only it; `Show All` or another double-click goes back. All views share one camera; `Follow` keeps it on each robot. Objects between the camera and the robot become see-through.
    * The views show the scene as it was when the training started, also when the project has changed since. They stay after the training ended.
+   * **Indicator in the top bar (`TrainPanel::Indicator`)**, left of the readout, in Edit, Preview and Train: `Training`, `Training Paused`, `Training Failed` or `Training Finished`. It is only about the open project; other projects never show there.
+     * Hovering shows a card with the main numbers, the score curve, `Pause` / `Resume` and `Stop`. A click opens Train Mode.
+     * There is none without a training or after `Stop`. One that ended by itself stays until Train Mode was open. In a narrow window it takes the place of the readout.
    * **Right panel:** time, episodes, average score, goals, best saved score, last checkpoint and speed, with `Pause` / `Resume` and `Stop`, which saves first. Below are the curves `Average Score`, `Reached the Goal`, `Trying Things Out` (exploration) and `Value Loss`, from the first episode until now. Afterwards: `Go On` from the last checkpoint, or `Start From Scratch`, which keeps earlier checkpoints.
    * **When the project changed since the last training**, the changes are listed by `Robot`, `Rewards`, `Scene` and `Learning`, the first two as warnings. The choices are then `Go On With Changes`, `Go On As Before` (the training's own copy; the open project stays as it is) and `Start From Scratch`. When the network changed, a warning names what does not fit, and `Go On With Changes` is missing.
    * While paused or ended, a chip in the bar says that the views show the last recordings.

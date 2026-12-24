@@ -40,6 +40,27 @@ std::string GoalsText(double share) {
     return text;
 }
 
+std::string TrainingLabel(TrainingState state) {
+    if (state == TrainingState::Running) return "Training";
+    if (state == TrainingState::TimeUp) return "Training Finished";
+    return std::string("Training ") + LookOf(state).text;
+}
+
+void TrainingNumbers(const core::TrainingStatus& s) {
+    PropertyValue("Time", TimeText(s.active_seconds));
+    PropertyValue("Episodes", GroupedNumber(static_cast<int64_t>(s.episodes)));
+    PropertyValue("Average Score", s.episodes ? ScoreText(s.recent_score) : "-");
+    PropertyValue("Reached the Goal", s.episodes ? GoalsText(s.recent_goals) : "-");
+    if (s.has_best) PropertyValue("Best Saved Score", ScoreText(s.best_score), tokens::Success);
+}
+
+void SpeedRow(const core::TrainingStatus& s) {
+    if (s.state != TrainingState::Running) return;
+    char text[48];
+    std::snprintf(text, sizeof(text), "%.0fx real time", s.times_real_time);
+    PropertyValue("Speed", text);
+}
+
 std::optional<TrainingCommand> TrainingButtons(TrainingState state, std::optional<TrainingCommand> asked, ButtonSize size) {
     std::optional<TrainingCommand> clicked;
     const bool stopping = asked == TrainingCommand::Stop;

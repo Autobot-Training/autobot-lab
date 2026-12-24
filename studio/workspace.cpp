@@ -105,6 +105,7 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(4);
 
+    if (editor_.mode != StudioMode::Train) train_.Update(editor_, false);
     RenderMenuBar(window, gpu_driver);
 
     const float body_h = std::max(120.0f, vp->Size.y - tokens::MenuBarHeight - tokens::StatusBarHeight);
@@ -176,11 +177,15 @@ void StudioWorkspace::RenderMenuBar(SDL_Window* window, std::string_view gpu_dri
     const std::string readout = "MuJoCo " + std::string(core::PhysicsVersion()) + " | " + std::string(gpu_driver) + " | " +
         std::to_string(static_cast<int>(ImGui::GetIO().Framerate + 0.5f)) + " FPS";
     const ImVec2 r = MeasureText(TextVariant::MonoValue, readout);
-    const float x = p.x + w - r.x - 28;
-    if (x > pills_x + pills_w + 10) {
+    float x = p.x + w - r.x - 28;
+    const float indicator_w = train_.HasIndicator() ? train_.IndicatorWidth() + 8 : 0;
+    if (x - indicator_w > pills_x + pills_w + 10) {
         ImGui::SetCursorScreenPos(ImVec2(x, bar.CenterY(r.y + 6)));
         HwReadoutPill(readout);
+    } else {
+        x = p.x + w - 2;  // without room for both, the training matters more
     }
+    if (train_.Indicator(bar, x - 8)) editor_.mode = StudioMode::Train;
 }
 
 void StudioWorkspace::RenderMenus(SDL_Window* window) {
@@ -341,7 +346,7 @@ void StudioWorkspace::RenderPreviewMode() {
 
 void StudioWorkspace::RenderTrainMode() {
     editor_.graph_focus = false;
-    train_.Update(editor_);
+    train_.Update(editor_, true);
     if (train_.CanWatch()) {
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(1, 1));
         const ImVec2 area = ImGui::GetContentRegionAvail();

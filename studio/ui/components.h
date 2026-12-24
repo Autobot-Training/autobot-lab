@@ -114,6 +114,7 @@ bool GeomGroupMaskRow(const char* id, uint32_t* mask_bits, int bit_count = 5, fl
 // 3. Semantic Chips, Readout Badges & Viewport HUD Pills (lines 296-306, 425-444, 564-575)
 // ============================================================================
 bool Chip(std::string_view label, ChipTone tone = ChipTone::Neutral, bool clickable = false);
+ImVec2 ChipSize(std::string_view label);
 void HwReadoutPill(std::string_view readout_text);
 void HudPill(const char* id, const std::function<void()>& content);
 
@@ -205,6 +206,10 @@ struct SearchMenuState {
 int SearchMenu(const char* placeholder, std::span<const SearchMenuItem> items, SearchMenuState* state);
 // Text next to the mouse, such as why something cannot be dropped here.
 void Tooltip(const char* text);
+// A small window with live contents below the item drawn just before, while the mouse is on that item or on the
+// window. Unlike a tooltip it can hold buttons. Clicking the item closes it until the mouse comes back.
+// `right` is the window's right edge.
+void HoverCard(const char* id, float right, float width, const std::function<void()>& body);
 // A button in the menu bar with its menu below. While one menu is open, hovering another switches to it,
 // unless `can_switch` is false.
 void MenuBarMenu(const char* label, const std::function<void()>& items, bool can_switch = true);

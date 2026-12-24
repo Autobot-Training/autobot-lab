@@ -1,3 +1,5 @@
+#include "core/process.h"
+#include "core/training.h"
 #include "core/graph.h"
 #include "studio/panels/touch_rules_panel.h"
 #include "studio/panels/device_panel.h"
@@ -13,6 +15,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 
 using namespace boron;
 
@@ -997,4 +1000,111 @@ TEST_CASE("About Boron opens and closes with Esc") {
     for (int i = 0; i < 3; ++i) ui.RunRootFrame(draw);
     CHECK(popups() == 0);
     std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("The top bar shows the training of the open project, with its numbers below the mouse") {
+    const auto root = TempPath(), dir = TempPath() / "a";
+    core::ProjectData p;
+    p.name = "A";
+    p.project_dir = dir.string();
+    const auto folder = core::TrainingFolder(root, dir);
+    std::filesystem::create_directories(folder);
+    const auto write = [&](const char* state, const char* error = "") {
+        std::ofstream(folder / "options.json") << "{\"project_name\": \"A\"}";
+        std::ofstream(folder / "status.json") << "{\"state\": \"" << state << "\", \"error\": \"" << error << "\", \"episodes\": 567, \"times_real_time\": 292}";
+    };
+    auto alive = core::FileLock::Take(folder / "lock");  // as a running training holds it
+    REQUIRE(alive);
+    write("Running");
+
+    studio::Editor ed(p);
+    studio::TrainPanel train(root);
+    tests::HeadlessUiHarness ui(ImVec2(1000, 600));
+    bool clicked = false;
+    ImVec2 chip;
+    const auto draw = [&] {
+        const auto bar = studio::ui::DrawBar(48);
+        clicked = train.Indicator(bar, bar.Right() - 100);
+        chip = ImVec2(bar.Right() - 100 - train.IndicatorWidth() * 0.5f, bar.CenterY(0));
+    };
+    const auto card = [] {
+        const ImGuiWindow* w = ImGui::FindWindowByName("##training_card");
+        return w && w->Active ? w : nullptr;
+    };
+    const auto move = [&](ImVec2 to, int frames = 3) {
+        ImGui::GetIO().AddMousePosEvent(to.x, to.y);
+        for (int i = 0; i < frames; ++i) ui.RunFrame(draw);
+    };
+    const ImVec2 away(20, 500);
+
+    // Another project has nothing to do with it.
+    core::ProjectData other = p;
+    other.project_dir = (dir.parent_path() / "b").string();
+    train.Refresh(studio::Editor(other), false);
+    CHECK_FALSE(train.HasIndicator());
+    CHECK(train.IndicatorWidth() == 0);
+    ui.RunFrame(draw);
+
+    train.Refresh(ed, false);
+    CHECK(train.HasIndicator());
+    move(away);
+    CHECK_FALSE(card());
+    move(chip);
+    REQUIRE(card());
+    // The way from the chip to the buttons leaves it open. Leaving closes it a moment later.
+    const ImVec2 min = card()->Pos, size = card()->Size;
+    CHECK(min.x + size.x <= 1000);
+    move(ImVec2(chip.x, min.y - 2), 5);
+    CHECK(card());
+    move(ImVec2(min.x + 30, min.y + size.y * 0.5f), 60);
+    CHECK(card());
+    const ImVec2 pause(min.x + 30, min.y + size.y - 22);
+    move(pause);
+    ui.ClickAt(pause, draw);
+    CHECK(std::filesystem::exists(folder / "command.json"));
+    CHECK_FALSE(clicked);
+    move(away, 60);
+    CHECK_FALSE(card());
+
+    // A click asks for Train mode, and the card is out of the way until the mouse comes back.
+    bool opened = false;
+    ui.ClickAt(chip, [&] { draw(); opened |= clicked; });
+    CHECK(opened);
+    move(chip, 60);
+    CHECK_FALSE(card());
+    move(away);
+    move(chip);
+    CHECK(card());
+    move(away, 60);
+
+    write("Paused");
+    train.Refresh(ed, false);
+    CHECK(train.HasIndicator());
+
+    // Ended by itself: it says so until Train mode has shown it.
+    write("Failed", "It broke");
+    alive.reset();
+    train.Refresh(ed, false);
+    CHECK(train.HasIndicator());
+    move(chip);
+    CHECK(card());
+    studio::AppConfigManager config;
+    studio::DevicePanel device(root);
+    ui.RunFrame([&] { train.Render(ed, config, device); });
+    CHECK_FALSE(train.HasIndicator());
+
+    // Stopped by the user, who knows. Neither is one that had ended before the project was opened.
+    alive = core::FileLock::Take(folder / "lock");
+    write("Running");
+    train.Refresh(ed, false);
+    CHECK(train.HasIndicator());
+    write("Stopped");
+    train.Refresh(ed, false);
+    CHECK_FALSE(train.HasIndicator());
+    write("Failed", "It broke");
+    studio::TrainPanel later(root);
+    later.Refresh(ed, false);
+    CHECK_FALSE(later.HasIndicator());
+    alive.reset();
+    std::filesystem::remove_all(root);
 }

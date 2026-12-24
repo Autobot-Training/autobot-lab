@@ -234,6 +234,11 @@
     text-shadow: none;
   }
 
+  .train-ind { position: relative; margin-right: 8px; flex-shrink: 0; }
+  .train-ind .chip { cursor: pointer; }
+  .train-card { display: none; position: absolute; right: 0; top: 100%; padding-top: 4px; width: 290px; z-index: 60; }
+  .train-ind:hover .train-card { display: block; }
+  .train-card > div { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 6px; padding: 12px; }
   .hw-readout {
     font-family: var(--font-mono);
     font-size: 11px;
@@ -772,6 +777,21 @@
     <button class="mode-pill" id="pill-train" onclick="setAppMode('train')">TRAIN</button>
   </div>
 
+  <!-- Only while the open project trains, in all modes. -->
+  <div class="train-ind" id="train-ind">
+    <span class="chip chip-green" onclick="setAppMode('train')">Training</span>
+    <div class="train-card"><div>
+      <div class="row"><span class="lbl">Time</span><span class="val">55 s</span></div>
+      <div class="row"><span class="lbl">Episodes</span><span class="val">567</span></div>
+      <div class="row"><span class="lbl">Average Score</span><span class="val">+16.3</span></div>
+      <div class="row"><span class="lbl">Reached the Goal</span><span class="val">12 %</span></div>
+      <div class="row"><span class="lbl">Best Saved Score</span><span class="val" style="color:var(--success);">+16.5</span></div>
+      <div class="row"><span class="lbl">Speed</span><span class="val">292x real time</span></div>
+      <div class="lbl" style="margin:8px 0 4px;">Average Score From the Start</div>
+      <svg viewBox="0 0 264 56" width="100%" height="56" style="background:var(--bg-void);border:1px solid var(--border);border-radius:3px;"><polyline fill="none" stroke="#2EC486" stroke-width="1.5" points="0,52 30,44 60,41 95,33 130,30 165,21 200,17 235,9 264,6"/></svg>
+      <div style="display:flex;gap:6px;margin-top:10px;"><button class="btn btn-sm">Pause</button><button class="btn btn-sm btn-danger">Stop</button></div>
+    </div></div>
+  </div>
   <div class="hw-readout" id="hw-readout">MuJoCo: Offline | metal | 118 FPS</div>
 </div>
 
@@ -1946,6 +1966,7 @@ function setAppMode(mode) {
   const pT = document.getElementById('pill-train');
   pE.className = 'mode-pill'; pP.className = 'mode-pill'; pT.className = 'mode-pill';
   const hw = document.getElementById('hw-readout');
+  document.getElementById('train-ind').style.display = mode === 'hub' ? 'none' : '';
   document.getElementById('sb-edit').style.display = mode === 'edit' ? '' : 'none';
   document.getElementById('sb-run').style.display = mode === 'edit' ? 'none' : '';
 
