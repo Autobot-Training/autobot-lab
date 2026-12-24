@@ -138,6 +138,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * `ui::DashedActionCard(id, size, icon, icon_col, title, subtitle)` — `.proj-dashed` dashed border card.
    * `ui::ModalCard(id, title, &open, width, body_fn, footer_fn)` — `.modal-card`.
    * `ui::DrawBar(height, fill)` — the strip across the top of a panel or window. Returns its area to place the controls in.
+   * `ui::AppBrand(bar, version)` — logo and `BORON` at the left end of a top bar, with the version after it if given. The Project Hub shows the version; the editor does not.
    * **Menus:** `ui::MenuBarMenu` (menu bar), `ui::ContextMenu` (right-click on the item before it) and `ui::MenuPopup` (opened by hand), all filled with `ui::MenuItem`.
    * `ui::SearchMenu(placeholder, items, &state)` — searchable list with groups and descriptions, used inside `ui::MenuPopup`. `ui::Tooltip(text)` shows text next to the mouse.
 5. **Inspector Property Rows & Inputs:**

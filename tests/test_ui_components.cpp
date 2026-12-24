@@ -397,6 +397,15 @@ TEST_CASE("DrawBar, TextField and BlueprintNode") {
         });
     }
 
+    SUBCASE("The brand sits at the left of the bar and grows by its version") {
+        ui.RunFrame([&] {
+            const BarArea bar = DrawBar(tokens::MenuBarHeight);
+            const float name_end = AppBrand(bar);
+            CHECK(name_end > bar.min.x + tokens::SpaceLg);
+            CHECK(AppBrand(bar, "0.1.0") == name_end + tokens::SpaceMd + MeasureText(TextVariant::MonoValue, "v0.1.0").x);
+        });
+    }
+
     SUBCASE("Typing changes the text field's buffer") {
         char text[32] = "";
         ImVec2 centre{};

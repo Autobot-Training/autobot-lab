@@ -1543,6 +1543,30 @@ BarArea DrawBar(float height, const ImVec4& fill) {
     return bar;
 }
 
+float AppBrand(const BarArea& bar, std::string_view version) {
+    constexpr float kLogo = 18.0f;
+    constexpr std::string_view kName = "BORON";
+    float x = bar.min.x + tokens::SpaceLg;
+    ImGui::SetCursorScreenPos(ImVec2(x, bar.CenterY(kLogo)));
+    AppLogoIcon(kLogo);
+    x += kLogo + tokens::SpaceMd;
+
+    const ImVec2 name = MeasureText(TextVariant::HeadingSm, kName);
+    ImGui::SetCursorScreenPos(ImVec2(x, bar.CenterY(name.y)));
+    Text(TextVariant::HeadingSm, kName);
+    x += name.x;
+
+    if (!version.empty()) {
+        const std::string label = "v" + std::string(version);
+        const ImVec2 size = MeasureText(TextVariant::MonoValue, label);
+        x += tokens::SpaceMd;
+        ImGui::SetCursorScreenPos(ImVec2(x, bar.CenterY(size.y)));
+        Text(TextVariant::MonoValue, TextTone::Secondary, label);
+        x += size.x;
+    }
+    return x;
+}
+
 bool MenuItem(const char* label, const MenuItemProps& props) {
     return ImGui::MenuItem(label, props.shortcut, props.selected, !props.disabled);
 }

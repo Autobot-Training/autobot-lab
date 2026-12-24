@@ -125,14 +125,9 @@ void StudioWorkspace::RenderMenuBar(SDL_Window* window, std::string_view gpu_dri
     const BarArea bar = DrawBar(tokens::MenuBarHeight, tokens::BgVoid);
     const ImVec2 p = bar.min;
     const float w = bar.width;
-    constexpr float kLogo = 18.0f;
-    ImGui::SetCursorScreenPos(ImVec2(p.x + tokens::SpaceLg, bar.CenterY(kLogo)));
-    AppLogoIcon(kLogo);
-    const ImVec2 title_sz = MeasureText(TextVariant::HeadingSm, "BORON");
-    ImGui::SetCursorScreenPos(ImVec2(p.x + 38, bar.CenterY(title_sz.y)));
-    Text(TextVariant::HeadingSm, "BORON");
+    const float brand_end = AppBrand(bar);
 
-    ImGui::SetCursorScreenPos(ImVec2(p.x + 38 + title_sz.x + 10, bar.CenterY(MeasureText(TextVariant::Label, "F").y + 6)));
+    ImGui::SetCursorScreenPos(ImVec2(brand_end + 10, bar.CenterY(MeasureText(TextVariant::Label, "F").y + 6)));
     RenderMenus(window);
     const float menus_end = ImGui::GetItemRectMax().x;
 

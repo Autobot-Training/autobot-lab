@@ -366,23 +366,7 @@ std::optional<core::ProjectData> WelcomePanel::Render(
 void WelcomePanel::RenderTopBar(std::string_view gpu_driver) {
     const ui::BarArea bar = ui::DrawBar(ui::tokens::MenuBarHeight, ui::tokens::BgVoid);
 
-    // Brand icon + title + // version (vertically centered inside MenuBarHeight)
-    const float logo_sz = 18.0f;
-    const float title_h = ui::MeasureText(ui::TextVariant::HeadingSm, "BORON").y;
-    const float ver_h   = ui::MeasureText(ui::TextVariant::MonoValue, "//").y;
-
-    ImGui::SetCursorScreenPos(ImVec2(bar.min.x + ui::tokens::SpaceLg, bar.CenterY(logo_sz)));
-    ui::AppLogoIcon(logo_sz);
-
-    ImGui::SetCursorScreenPos(ImVec2(bar.min.x + ui::tokens::SpaceLg + logo_sz + 8.0f,
-                                     bar.CenterY(title_h)));
-    ui::Text(ui::TextVariant::HeadingSm, "BORON");
-
-    ImGui::SameLine(0.0f, ui::tokens::SpaceMd);
-    ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x,
-                                     bar.CenterY(ver_h)));
-    const std::string ver_tag = "// motor_agnostic_rl_v" + std::string(build_info_.version);
-    ui::Text(ui::TextVariant::MonoValue, ui::TextTone::Secondary, ver_tag);
+    ui::AppBrand(bar, build_info_.version);
 
     // Right Hardware Readout Pill (line 1067)
     const int fps = static_cast<int>(ImGui::GetIO().Framerate + 0.5f);

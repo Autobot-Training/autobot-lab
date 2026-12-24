@@ -152,6 +152,10 @@ struct BarArea {
 };
 BarArea DrawBar(float height, const ImVec4& fill = tokens::BgPanel);
 
+// The logo and the product name at the left end of a top bar, with "v<version>" after them if one is given.
+// Returns where it ends (x), so the caller can place the next control.
+float AppBrand(const BarArea& bar, std::string_view version = {});
+
 // ---- Menus. Fill all of them with MenuItem and ImGui::Separator. ----
 struct MenuItemProps {
     const char* shortcut = nullptr;
