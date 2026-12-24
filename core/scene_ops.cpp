@@ -525,11 +525,19 @@ void DropInRobot(ProjectData& p, std::string_view id_view, std::string_view pare
 }
 
 std::optional<Box> BoundsOf(const ProjectData& p, std::string_view id) {
+    std::vector<Rigid> parts, obstacles;
+    for (const auto& part : p.parts) parts.push_back(*EntityFrame(p, part.id));
+    for (const auto& o : p.obstacles) obstacles.push_back(*EntityFrame(p, o.id));
+    return BoundsOf(p, id, parts, obstacles);
+}
+
+std::optional<Box> BoundsOf(const ProjectData& p, std::string_view id, std::span<const Rigid> parts, std::span<const Rigid> obstacles) {
     std::optional<Box> out;
-    const auto add = [&](const auto& items) {
-        for (const auto& e : items) {
+    const auto add = [&](const auto& items, std::span<const Rigid> frames) {
+        for (size_t item = 0; item < items.size(); ++item) {
+            const auto& e = items[item];
             if (!IsWithin(p, e.id, id)) continue;
-            const Rigid frame = *EntityFrame(p, e.id);
+            const Rigid& frame = frames[item];
             Vec3 half = e.half_extents;
             if (e.shape == ProxyShape::Capsule) half[2] += half[0];
             for (int corner = 0; corner < 8; ++corner) {
@@ -544,8 +552,8 @@ std::optional<Box> BoundsOf(const ProjectData& p, std::string_view id) {
             }
         }
     };
-    add(p.obstacles);
-    add(p.parts);
+    add(p.obstacles, obstacles);
+    add(p.parts, parts);
     return out;
 }
 

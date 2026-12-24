@@ -321,10 +321,12 @@ add_executable(boron_studio
     studio/panels/welcome_panel.cpp
     studio/panels/export_panel.cpp
     studio/panels/scene_panels.cpp
+    studio/panels/preview_panel.cpp
     studio/panels/blueprint_panel.cpp
     studio/panels/content_browser.cpp
     studio/file_dialogs.cpp
     studio/editor.cpp
+    studio/preview.cpp
     studio/workspace.cpp
     studio/glb_model.cpp
     studio/stl_model.cpp
@@ -390,10 +392,12 @@ if(BUILD_TESTING)
         studio/panels/welcome_panel.cpp
         studio/panels/export_panel.cpp
         studio/panels/scene_panels.cpp
+        studio/panels/preview_panel.cpp
         studio/panels/blueprint_panel.cpp
         studio/panels/content_browser.cpp
         studio/file_dialogs.cpp
         studio/editor.cpp
+        studio/preview.cpp
         studio/workspace.cpp
         studio/glb_model.cpp
         studio/stl_model.cpp

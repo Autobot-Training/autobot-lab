@@ -334,6 +334,9 @@ int main(int argc, char* argv[]) {
             }
         } else {
             workspace->Render(window, gpu_driver);
+            if (capture_view == "preview" && rendered_frames == 0) {  // show it a moment after the start
+                for (int i = 0; i < 20; ++i) workspace->Preview().Advance(0.1);
+            }
         }
 
         ImGui::Render();

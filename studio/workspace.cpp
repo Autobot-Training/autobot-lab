@@ -5,6 +5,7 @@
 #include "core/scene_compiler.h"
 #include "core/scene_ops.h"
 #include "studio/panels/export_panel.h"
+#include "studio/panels/preview_panel.h"
 #include "studio/panels/scene_panels.h"
 
 #include <ImGuizmo.h>
@@ -62,6 +63,7 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
         BrowseForModel(window);
     }
     OpenPendingModel();
+    UpdatePreview();
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->Pos);
@@ -89,7 +91,7 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
     ImGui::PopStyleColor();
     ImGui::PopStyleVar();
     if (editor_.mode == StudioMode::Preview) {
-        NotBuiltYet("Preview Mode", "Live physics arrives in Step 14.");
+        RenderPreviewMode();
     } else if (editor_.mode == StudioMode::Train) {
         NotBuiltYet("Train Mode", "Training arrives in Step 18.");
     } else {
@@ -139,7 +141,7 @@ void StudioWorkspace::RenderMenuBar(SDL_Window* window, std::string_view gpu_dri
     ImGui::SetCursorScreenPos(ImVec2(std::floor(pills_x), bar.CenterY(pills_h)));
     ModePills("##mode", &editor_.mode);
 
-    const std::string readout = "MuJoCo: Offline | " + std::string(gpu_driver) + " | " +
+    const std::string readout = "MuJoCo " + std::string(core::PhysicsVersion()) + " | " + std::string(gpu_driver) + " | " +
         std::to_string(static_cast<int>(ImGui::GetIO().Framerate + 0.5f)) + " FPS";
     const ImVec2 r = MeasureText(TextVariant::MonoValue, readout);
     const float x = p.x + w - r.x - 28;
@@ -168,12 +170,12 @@ void StudioWorkspace::RenderMenus(SDL_Window* window) {
         ImGui::Separator();
         if (MenuItem("Close Project")) RequestExit(Exit::ToHub);
     });
+    const bool edit = editor_.mode == StudioMode::Edit;  // the scene only changes in Edit Mode
     menu("Edit", [&] {
-        if (MenuItem("Undo", {.shortcut = "Cmd/Ctrl+Z", .disabled = !editor_.CanUndo()})) editor_.Undo();
-        if (MenuItem("Redo", {.shortcut = "Cmd/Ctrl+Shift+Z", .disabled = !editor_.CanRedo()})) editor_.Redo();
+        if (MenuItem("Undo", {.shortcut = "Cmd/Ctrl+Z", .disabled = !edit || !editor_.CanUndo()})) editor_.Undo();
+        if (MenuItem("Redo", {.shortcut = "Cmd/Ctrl+Shift+Z", .disabled = !edit || !editor_.CanRedo()})) editor_.Redo();
     });
     menu("View", [&] {
-        const bool edit = editor_.mode == StudioMode::Edit;
         if (MenuItem("3D Viewport", {.selected = edit && editor_.view == WorkspaceView::Scene})) show(StudioMode::Edit, WorkspaceView::Scene);
         if (MenuItem("NN Blueprint", {.selected = edit && editor_.view == WorkspaceView::Blueprint})) show(StudioMode::Edit, WorkspaceView::Blueprint);
         ImGui::Separator();
@@ -246,6 +248,86 @@ void StudioWorkspace::RenderEditMode(SDL_Window* window) {
         if (editor_.graph_focus) DeleteGraphSelection(editor_);
         else DeleteSelected(editor_);
     }
+}
+
+void StudioWorkspace::UpdatePreview() {
+    if (editor_.mode != StudioMode::Preview) {
+        if (preview_.Started()) {
+            preview_.Stop();
+            viewport_.camera = edit_camera_;
+        }
+        return;
+    }
+    editor_.graph_focus = false;
+    const bool entering = !preview_.Started();
+    if (entering) edit_camera_ = viewport_.camera;
+    // Something may still replace the scene, such as an import from another project.
+    if (entering || preview_.Revision() != editor_.Revision()) {
+        preview_.Start(editor_.project, editor_.Revision());
+        viewport_.ShowRobot(editor_.project, preview_.Poses(editor_.project));
+    }
+    preview_.Advance(static_cast<double>(ImGui::GetIO().DeltaTime));
+    if (preview_.TakeBreakdown()) {
+        editor_.toast.Show("The physics became unstable and started over. A very light part or a very strong engine can cause this.", 8.0f);
+    }
+}
+
+void StudioWorkspace::RenderPreviewMode() {
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(1, 1));
+    const ImVec2 area = ImGui::GetContentRegionAvail();
+    Dock("##left", ImVec2(tokens::HierarchyWidth, area.y), [&] { RenderHierarchyPanel(editor_); });
+    ImGui::SameLine();
+
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, tokens::BgViewport);
+    ImGui::BeginChild("##preview_view", ImVec2(std::max(160.0f, area.x - tokens::HierarchyWidth - tokens::InspectorWidth - 2), area.y),
+                      ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleColor();
+    const ImVec2 origin = ImGui::GetWindowPos();
+    const float width = ImGui::GetWindowSize().x;
+    viewport_.PreviewFrame(editor_, preview_.Poses(editor_.project));
+    RenderPreviewHud(origin, width);
+    ImGui::EndChild();
+    ImGui::SameLine();
+
+    Dock("##right", ImVec2(tokens::InspectorWidth, area.y), [&] {
+        const auto ref = core::FindEntity(editor_.project, editor_.selected);
+        PanelHeader("Live", ref ? core::EntityName(editor_.project, *ref) : "");
+        PaddedScroll("##live", [&] { RenderPreviewPanel(editor_, preview_); });
+    });
+    ImGui::PopStyleVar();
+}
+
+void StudioWorkspace::RenderPreviewHud(ImVec2 origin, float width) {
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(tokens::SpaceSm, 3));
+    ImGui::SetCursorScreenPos(ImVec2(origin.x + 8, origin.y + 8));
+    HudPill("##hud_mode", [&] {
+        TextColored(TextVariant::Control, tokens::Success, "Preview Mode");
+        ImGui::SameLine();
+        char now[64];
+        std::snprintf(now, sizeof(now), "| %u Hz | %.1f s", editor_.project.sim.physics_hz, preview_.Sim() ? preview_.Sim()->Time() : 0.0);
+        Text(TextVariant::MonoValue, now);
+    });
+
+    if (preview_.Sim()) {
+        static constexpr std::array<std::string_view, 4> kSpeeds = {"0.1x", "0.25x", "0.5x", "1x"};
+        static constexpr std::array<float, 4> kFactors = {0.1f, 0.25f, 0.5f, 1.0f};
+        // Right-aligned with the width it had last frame.
+        ImGui::SetCursorScreenPos(ImVec2(origin.x + width - 8 - hud_width_, origin.y + 8));
+        HudPill("##hud_play", [&] {
+            if (Button(preview_.playing ? "Pause" : "Play", {.variant = ButtonVariant::Success, .size = ButtonSize::Sm, .tooltip = "P"})) {
+                preview_.playing = !preview_.playing;
+            }
+            ImGui::SameLine();
+            if (Button("Reset", {.size = ButtonSize::Sm, .tooltip = "Back to the start"})) preview_.Reset();
+            ImGui::SameLine();
+            int speed = static_cast<int>(std::find(kFactors.begin(), kFactors.end(), preview_.speed) - kFactors.begin());
+            if (FilterPills("##speed", kSpeeds, &speed)) preview_.speed = kFactors[static_cast<size_t>(speed)];
+            ImGui::SameLine();
+            ToggleButton("Follow", &viewport_.follow, ButtonSize::Sm);
+        });
+        hud_width_ = ImGui::GetItemRectSize().x;
+    }
+    ImGui::PopStyleVar();
 }
 
 // The 3D view with the Content Browser below it.
@@ -415,6 +497,8 @@ void StudioWorkspace::HandleShortcuts() {
     if (confirm_open_ || model_dialog_.IsOpen() || editor_.pending_move) return;
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_S)) editor_.Save();
     if (ImGui::GetIO().WantTextInput) return;
+    if (editor_.mode == StudioMode::Preview && ImGui::IsKeyChordPressed(ImGuiKey_P)) preview_.playing = !preview_.playing;
+    if (editor_.mode != StudioMode::Edit) return;
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z)) editor_.Undo();
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z)) editor_.Redo();
 }

@@ -4,6 +4,7 @@
 #include "core/scene_data.h"
 
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -80,6 +81,8 @@ struct Box {
 };
 // World box around the objects or parts at and below `id`. Nothing when there are none.
 std::optional<Box> BoundsOf(const ProjectData& p, std::string_view id);
+// The same with every part and object where these world poses say, in the order of the project's lists.
+std::optional<Box> BoundsOf(const ProjectData& p, std::string_view id, std::span<const Rigid> parts, std::span<const Rigid> obstacles);
 
 // Each returns the new entity's id. They go last in the environment or under the given parent.
 // AddRobot returns nothing when there is one already, AddEngine and AddSensor when `part_id` is not

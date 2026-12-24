@@ -27,6 +27,13 @@ public:
 
     // Fills the current ImGui window. Overlay widgets drawn afterwards sit on top.
     void EditFrame(Editor& ed);
+    // Preview Mode: shows `poses`. Things can be selected but not changed.
+    void PreviewFrame(Editor& ed, const ScenePoses& poses);
+
+    // While on, the view moves along with the robot in Preview.
+    bool follow = true;
+    // Glides to the robot, or stays when there is none.
+    void ShowRobot(const core::ProjectData& p, const ScenePoses& poses);
 
     void RenderGpu(SDL_GPUCommandBuffer* cmd) { renderer_.Render(cmd); }
 
@@ -47,6 +54,10 @@ private:
     // Move/rotate/scale handles for the selection. True while the mouse is on or holding one.
     bool HandleGizmo(Editor& ed);
     void HandleCamera(bool hovered);
+    // The image of the scene, over the whole window.
+    void ShowImage();
+    // The invisible widget that takes the mouse. Returns the ray under it while hovered.
+    std::optional<Ray> MouseRay(bool* clicked);
     void HandleDrop(Editor& ed, const std::optional<Ray>& ray);
     // The current view moved to frame `id`, or the default view if there is nothing to frame.
     OrbitCamera FocusOn(const core::ProjectData& p, const ScenePoses& poses, const std::string& id) const;
@@ -66,6 +77,7 @@ private:
     ImVec2 origin_{}, size_{};
     bool framed_ = false;
     CameraGlide glide_;
+    std::optional<core::Vec3> followed_;  // where the robot was last frame
     int drag_button_ = -1;
 };
 

@@ -504,6 +504,8 @@ void DrawDropMark(const DropSpot& spot, const HierarchyRow& row, ImVec2 a, ImVec
 void RenderHierarchyPanel(Editor& ed) {
     auto& p = ed.project;
     PanelHeader("Hierarchy", p.name);
+    const bool locked = ed.mode != StudioMode::Edit;  // look and select only
+    if (locked) ed.renaming.clear();
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tokens::SpaceMd, tokens::SpaceMd));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 1));
     ImGui::BeginChild("##tree", ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding);
@@ -537,7 +539,7 @@ void RenderHierarchyPanel(Editor& ed) {
         const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
         const auto ref = core::FindEntity(p, row.id);
 
-        if (ref && ref->kind != EntityKind::Robot && !renaming && ImGui::BeginDragDropSource()) {
+        if (ref && ref->kind != EntityKind::Robot && !renaming && !locked && ImGui::BeginDragDropSource()) {
             ImGui::SetDragDropPayload(kEntityPayload, row.id.c_str(), row.id.size() + 1);
             ImGui::TextUnformatted(row.label.c_str());
             ImGui::EndDragDropSource();
@@ -563,7 +565,7 @@ void RenderHierarchyPanel(Editor& ed) {
             }
             ImGui::EndDragDropTarget();
         }
-        if (ref) ContextMenu("##ctx", [&] {
+        if (ref && !locked) ContextMenu("##ctx", [&] {
             ed.Select(row.id);
             ed.revealed = row.id;
             if (MenuItem("Rename")) {

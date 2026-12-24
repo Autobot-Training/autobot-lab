@@ -59,6 +59,11 @@ public:
         time_ = 0;
     }
     void Stop() { time_ = kSeconds; }
+    // Moves the whole glide, when what it follows moved.
+    void Shift(const glm::vec3& by) {
+        from_.target += by;
+        to_.target += by;
+    }
     bool Active() const { return time_ < kSeconds; }
 
     void Step(OrbitCamera& camera, float dt) {
