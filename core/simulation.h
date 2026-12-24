@@ -85,6 +85,9 @@ public:
     // Back to the start, commands included. 0 starts exactly at the middle of the spawn point. Any other seed
     // picks a place inside it, turned by up to its yaw jitter, and always the same one with the same noise.
     void Reset(uint32_t seed = 0);
+    // Goes on where another simulation of the same project is, so that someone else can take over the driving. An
+    // engine that is now told a position stays where it is; one that is told its power keeps the force it has.
+    void ContinueFrom(const Simulation& other);
     const PreparedScene& Scene() const;
     // One physics step. False when the physics broke down; it is then back at the start.
     bool Step();

@@ -58,6 +58,7 @@ Numbers for planned rules are starting points for low-end machines, not measurem
 * Stop stuck code after a time limit without closing the app.
 * **Done:** names from a project cannot become code in a generated network, and Python runs outside the studio with a time limit.
 * **Done:** trained models are loaded as weights only, because some PyTorch files can run hidden code.
+* **Done:** the network's code always comes from Boron itself, never from a checkpoint in the project.
 
 ## 6. Real robots (exported brains)
 All planned.

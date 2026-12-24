@@ -41,7 +41,7 @@ void ProblemsCard(Editor& ed, const PreviewSession& session) {
 }
 
 // The points so far, by reward setting. Settings at 0 are left out.
-void ScoreCard(const core::ProjectData& p, const core::Judge& judge) {
+void ScoreCard(const core::ProjectData& p, const core::Judge& judge, bool goes_on) {
     if (p.parts.empty()) return;
     const auto points = [](float v, int decimals) {
         std::string text = Amount(v, "", decimals);
@@ -71,7 +71,7 @@ void ScoreCard(const core::ProjectData& p, const core::Judge& judge) {
         }
         const core::EpisodeEnd end = judge.Event()->end;
         Notice(end == core::EpisodeEnd::Goal ? NoticeTone::Ok : core::IsCrash(end) ? NoticeTone::Error : NoticeTone::Warning,
-               core::EventText(*judge.Event()) + ". The episode is over; Reset starts a new one.");
+               core::EventText(*judge.Event()) + (goes_on ? ". The next episode starts in a moment." : ". The episode is over; Reset starts a new one."));
     });
 }
 
@@ -98,10 +98,11 @@ void BodyCard(const core::ProjectData& p, const core::Simulation& sim, std::opti
 const char* MotionUnit(const core::EngineMount& e) { return e.kind == core::EngineKind::Hinge ? "deg" : "m"; }
 const char* ForceUnit(const core::EngineMount& e) { return e.kind == core::EngineKind::Hinge ? "Nm" : "N"; }
 
-// Drive every engine by hand.
-void MotorsCard(const core::ProjectData& p, core::Simulation& sim) {
+// Drive every engine by hand, or see what the brain does with them.
+void MotorsCard(const core::ProjectData& p, core::Simulation& sim, bool brain) {
     if (p.engines.empty()) return;
     CardBox("##motors", "Motors", [&] {
+        ImGui::BeginDisabled(brain);
         for (size_t i = 0; i < p.engines.size(); ++i) {
             const auto& e = p.engines[i];
             const core::EngineState now = sim.Engine(i);
@@ -109,11 +110,13 @@ void MotorsCard(const core::ProjectData& p, core::Simulation& sim) {
                 PropertyValue(e.name, "Nothing to move", tokens::TextDisabled);
                 continue;
             }
-            float command = now.command;
+            float command = brain ? std::round(now.command * 10) / 10 : now.command;
             const NumberProps range{.min = now.lowest, .max = now.highest, .slider_min = now.lowest, .slider_max = now.highest,
                                     .unit = now.control == core::EngineControl::Power ? "%" : MotionUnit(e)};
             if (PropertyNumber(e.id.c_str(), e.name, &command, range)) sim.SetCommand(i, command);
         }
+        ImGui::EndDisabled();
+        if (brain) return;
         Gap(tokens::SpaceXs);
         if (Button("Release All", {.size = ButtonSize::Sm})) sim.ReleaseEngines();
     });
@@ -177,14 +180,15 @@ void HistoryCard(const PreviewSession& session, const char* title, LinePlotProps
 
 }  // namespace
 
-void RenderPreviewPanel(Editor& ed, PreviewSession& session) {
+void RenderPreviewPanel(Editor& ed, PreviewSession& session, const std::function<void()>& driver) {
     ProblemsCard(ed, session);
-    core::Simulation* sim = session.Sim();
-    if (!sim) return;
+    if (!session.Sim()) return;
+    if (driver) driver();
+    core::Simulation* sim = session.Sim();  // after `driver`, which may replace it
     const auto& p = ed.project;
     const auto ref = core::FindEntity(p, ed.selected);
-    ScoreCard(p, session.Score());
-    MotorsCard(p, *sim);
+    ScoreCard(p, session.Score(), session.BrainDrives());
+    MotorsCard(p, *sim, session.BrainDrives());
     SensorsCard(p.sensors, *sim);
     if (ref && ref->kind == EntityKind::Engine) {
         const auto& e = p.engines[ref->index];

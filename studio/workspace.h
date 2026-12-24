@@ -4,6 +4,7 @@
 #include "studio/editor.h"
 #include "studio/file_dialogs.h"
 #include "studio/panels/blueprint_panel.h"
+#include "studio/panels/brain_panel.h"
 #include "studio/panels/compile_panel.h"
 #include "studio/panels/train_panel.h"
 #include "studio/panels/content_browser.h"
@@ -43,6 +44,7 @@ public:
 
     ContentBrowser& Browser() noexcept { return browser_; }
     PreviewSession& Preview() noexcept { return preview_; }
+    BrainPanel& Brain() noexcept { return brain_; }
     BlueprintPanel& Blueprint() noexcept { return blueprint_; }
     CompilePanel& Compile() noexcept { return compile_; }
 
@@ -93,6 +95,7 @@ private:
     core::BuildInfo info_;
     Viewport viewport_;
     PreviewSession preview_;
+    BrainPanel brain_;
     OrbitCamera edit_camera_;  // to return to after a preview or after watching a training
     bool watching_ = false;    // the robots of a training
     FileDialogs dialogs_;

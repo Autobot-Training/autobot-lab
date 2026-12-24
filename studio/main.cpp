@@ -113,7 +113,7 @@ int main(int argc, char* argv[]) {
     bool smoke_test = false;
     std::string cli_project_path;
     std::string capture_path;  // --capture out.bmp: render a few hidden frames, save the last one, exit
-    std::string capture_view;  // --view edit|list|settings|help|model|preview|train|blueprint|export, or a folder such as Content/Sensors
+    std::string capture_view;  // --view edit|list|settings|help|model|preview|brain|train|blueprint|export, or a folder such as Content/Sensors
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--smoke-test") == 0) {
@@ -256,6 +256,10 @@ int main(int argc, char* argv[]) {
             if (!state.project.sensors.empty()) state.selected = state.project.sensors.front().id;
         }
         if (capture_view == "train") state.mode = StudioMode::Train;
+        if (capture_view == "brain") {
+            state.mode = StudioMode::Preview;
+            workspace->Brain().LetBrainDrive(true);
+        }
         if (capture_view == "blueprint") {
             state.view = WorkspaceView::Blueprint;
             state.graph_focus = !state.project.blueprint.nodes.empty();
@@ -369,6 +373,13 @@ int main(int argc, char* argv[]) {
                 };
                 for (int i = 0; i < 100 && workspace->Train().CanWatch() && !ready(); ++i, SDL_Delay(50)) watch.Advance(0);
                 for (int i = 0; i < 30; ++i) watch.Advance(0.1);
+            }
+            if (capture_view == "brain" && rendered_frames == 0) {  // tested, and on its way
+                workspace->Brain().StartTest(workspace->State(), app_config);
+                while (workspace->Brain().Test().Running()) SDL_Delay(20);
+                auto& preview = workspace->Preview();
+                for (int i = 0; i < 200 && preview.BrainDrives() && !preview.BrainReady(); ++i, SDL_Delay(50)) preview.Advance(0);
+                for (int i = 0; i < 15; ++i) preview.Advance(0.1);
             }
             if (capture_view == "preview" && rendered_frames == 0) {  // show it a moment after the start
                 auto& preview = workspace->Preview();

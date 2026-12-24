@@ -46,6 +46,8 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── scoring.h                 # Judge: when an episode ends (goal, crash, time) and its points from the reward settings
 │   ├── robot_pool.h              # Many robots of one scene at once, with IDs, episodes and recordings (threads: thread_pool.h, format: episode.h)
 │   ├── training.h                # The background training: starting, finding, commanding and watching it, and its main loop
+│   ├── brain.h                  # Trained brains of a project: find them, check whether they fit, let one decide
+│   ├── success_test.h           # 100 episodes with a brain, and how they ended
 │   ├── touch_rules.h             # What touching the ground or an object does, for every part
 │   ├── training_changes.h        # What changed since a training started, and whether its brain still fits
 │   ├── progress.h                # Reads progress.csv while it grows, for the curves
@@ -86,6 +88,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │       ├── reward_panel.h        # `#reward-modal`: Tier-2 Custom Python Reward script editor & live term breakdown preview
 │       ├── train_panel.h         # Train Mode, right: checks, start, pause, stop, go on, curves
 │       ├── about_panel.h         # Help > About Boron
+│       ├── brain_panel.h         # Preview: who drives, which brain, and its success test
 │       ├── touch_rules_panel.h   # Touch rules: the table in the Reward Tuner and the card of one part
 │       ├── watch_view.h          # Train Mode, middle: 1 to 8 robots side by side
 │       ├── running_trainings.h   # Project Hub: what trains in the background
@@ -98,6 +101,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   └── test_core_serializer.cpp  # Tests BuildInfo, slug sanitization, and project save/load round-trips
 ├── trainer/                      # Planned Python parts beside learner.py
 │   ├── reward_runner.py          # Evaluates vectorized Tier-2 custom Python reward hook on batched state tensors
+│   ├── brain.py                  # Lets a trained network decide, without learning (core/brain.h)
 │   └── brain_exporter.py         # Exports standalone deployment bundle (policy.py, weights.pt, policy.onnx, io_manifest.json)
 └── assets/                       # Built-in starter RC plane (.glb) and procedural obstacle templates
     ├── brand/                    # The logo pack, and the app icons made from it (`tools/make_app_icons.py`)

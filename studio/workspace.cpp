@@ -292,6 +292,7 @@ void StudioWorkspace::UpdatePreview() {
     if (editor_.mode != StudioMode::Preview) {
         if (preview_.Started()) {
             preview_.Stop();
+            brain_.Leave();
             viewport_.camera = edit_camera_;
         }
         return;
@@ -304,6 +305,7 @@ void StudioWorkspace::UpdatePreview() {
         preview_.Start(editor_.project, editor_.Revision());
         viewport_.ShowRobot(editor_.project, preview_.Poses(editor_.project));
     }
+    brain_.Update(editor_, preview_, config_);
     preview_.Advance(static_cast<double>(ImGui::GetIO().DeltaTime));
     if (preview_.TakeBreakdown()) {
         editor_.toast.Show("The physics became unstable and started over. A very light part or a very strong engine can cause this.", 8.0f);
@@ -330,7 +332,7 @@ void StudioWorkspace::RenderPreviewMode() {
     Dock("##right", ImVec2(tokens::InspectorWidth, area.y), [&] {
         const auto ref = core::FindEntity(editor_.project, editor_.selected);
         PanelHeader("Live", ref ? core::EntityName(editor_.project, *ref) : "");
-        PaddedScroll("##live", [&] { RenderPreviewPanel(editor_, preview_); });
+        PaddedScroll("##live", [&] { RenderPreviewPanel(editor_, preview_, [&] { brain_.Render(editor_, preview_, config_); }); });
     });
     ImGui::PopStyleVar();
 }

@@ -775,3 +775,14 @@ TEST_CASE("The app icon is a dark rounded square with a white logo") {
     CHECK(at(50, 70) == std::array<int, 4>{255, 255, 255, 255});  // the B
     CHECK(at(62, 58)[0] < 40);                                    // the hole in it
 }
+
+TEST_CASE("A progress bar stays inside its row, whatever it is told") {
+    boron::tests::HeadlessUiHarness ui;
+    for (const float share : {-1.0f, 0.0f, 0.5f, 1.0f, 7.0f}) {
+        ui.RunFrame([&] {
+            const float room = ImGui::GetContentRegionAvail().x;
+            boron::studio::ui::ProgressBar(share);
+            CHECK(ImGui::GetItemRectSize().x == doctest::Approx(room));
+        });
+    }
+}

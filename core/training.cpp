@@ -1,5 +1,6 @@
 #include "core/training.h"
 
+#include "core/brain.h"
 #include "core/file_io.h"
 #include "core/graph.h"
 #include "core/learner.h"
@@ -249,7 +250,7 @@ bool StartTraining(const fs::path& root, const fs::path& program, const ProjectD
                 out_error = "Could not create " + chosen.run + ": " + ec.message();
                 return false;
             }
-            if (!ReplaceFile(folder / "policy.py", net->code, out_error)) return false;
+            if (!ReplaceFile(folder / "policy.py", net->code, out_error) || !KeepTrainedProject(p, chosen.run, out_error)) return false;
         }
         status.started = status.updated = Now();
         if (!WriteProjectFiles(p, folder, out_error) || !Write(folder / "options.json", chosen, out_error) ||

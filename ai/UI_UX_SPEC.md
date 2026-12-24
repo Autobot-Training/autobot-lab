@@ -155,6 +155,7 @@ All Studio views assemble exclusively from these tested building blocks:
      * Only numbers can be typed. Pasting replaces the whole number and accepts `0.25`, `0,25`, `3e-4` and `0.25 kg` (the field's own unit); anything that is not clearly one number is ignored. `ui::PropertyVec3` follows the same paste rule.
      * When one setting limits another (Brain and Physics Rate, Mini-Batch and Batch Size, Blind Zone and Max Range), pass the other's value as the limit. Never change it silently.
    * `ui::TextField` — text without a label, for names and paths. `ui::SearchInput` is only for searching.
+   * `ui::ProgressBar(share)` — a thin line that fills the width of its row.
    * `ui::ColorSelect(id, &index, options, width)` — a small choice without a label for tables, each option in its own color.
    * `ui::ShortText(variant, tone, text, max_w)` — one line, shortened to a width, with the full text as tooltip.
    * `ui::PropertyString`, `ui::PropertyInputText`, `ui::PropertySelect`, `ui::PropertyVec3`, `ui::PropertyToggle`, `ui::PropertyValue` — label with a mono `.input`/`select`/read-only `.row` controls.
@@ -243,6 +244,11 @@ All Studio views assemble exclusively from these tested building blocks:
 5. **Preview Mode (`#screen-preview`):** One copy of the scene runs with MuJoCo in real time, starting at the spawn point. The project is not changed.
    * **Top right:** `Pause` / `Play` (`P`), `Reset`, speed (`0.1x` to `1x`), `Follow` (the view moves with the robot) and `Rays` (sensor rays in the 3D view). A computer that cannot keep up shows slow motion.
    * The Hierarchy only selects. Undo, delete, rename and drag wait until Edit Mode, and the camera returns to where it was there.
+   * **`Who Drives`:** `Me` or `Brain`. With `Brain`, a list offers every saved brain of the project with its score, `Best` first. The driver can change at any moment; the robot goes on from where it is.
+     * The brain only does what it learned, without the random tries of training. The motor sliders then show what it does and cannot be dragged.
+     * Time waits while the brain wakes up. When its episode ends, the next one starts after a moment from another place around the spawn point. `Reset` goes back to the middle.
+     * A notice says why when there is no brain, no Python, or the brain does not fit the robot any more (the same check as `Go On`). When it stops by itself, the user is driving again and gets `Try Again`.
+   * **`Success Test`:** 100 episodes from different starts, always the same ones, so brains can be compared. It runs in the background and shows how often the goal was reached and how the other episodes ended. A changed scene or another brain clears the result.
    * **Live panel:** `Motors` has one slider per engine. Hinges and pistons with limits go to a position; wheels and thrusters get a share of their force; `Release All` sets them back. `Sensors` lists the nearest distance of each sensor. Below is the selected engine, sensor or part (otherwise the whole robot) with a plot of the last 5 s, and a polar scope for `RayFan` and `DopplerRadar`.
    * A thruster shows an arrow, 1 m long at full power. A yellow cross marks where a ray hit.
    * **Problems:** a part without weight stops the preview and says so, with `Show in Edit Mode`. An engine with nothing to move and extreme weight differences are only warnings. When the physics becomes unstable, it pauses at the start and says why.
@@ -264,7 +270,7 @@ All Studio views assemble exclusively from these tested building blocks:
 
 ### Known differences between the design files and the rest of the plan
 These are not decided. Keep the plan as written until they are.
-* **Preview Mode:** the app has no `Blueprint Preview` strip yet, because no network drives the robot. It adds speed pills, `Follow`, `Rays`, motor sliders and a list of sensor values, which the design does not show.
+* **Preview Mode:** the app has no `Blueprint Preview` strip yet. It adds speed pills, `Follow`, `Rays`, motor sliders and a list of sensor values, which the design does not show.
 * **Ahead of the app:** the design also shows terrain sculpting, group boxes and custom code nodes, which are planned.
 * **Model files:** the app imports `.glb`, `.gltf`, `.obj` and `.stl`. The viewport shows the base colors and textures a model comes with; there are no controls to edit them. A missing texture or `.mtl` file is a warning in the dialog, not an error. `.stl` files store no units, so the dialog starts at millimetres and asks the user to check the size. They come in without colors, with +Z up; each solid of a text `.stl` is a separate piece, and a binary `.stl` is always one piece.
 * **Terrain size:** the design shows a `256×256` heightfield; new projects use `128×128`.

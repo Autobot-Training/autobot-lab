@@ -2208,6 +2208,18 @@ void BlueprintNode(const BlueprintNodeProps& props,
     ImGui::Dummy(ImVec2(w, h));
 }
 
+void ProgressBar(float share) {
+    constexpr float kHeight = 6.0f;
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float width = std::max(1.0f, ImGui::GetContentRegionAvail().x);
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(at, ImVec2(at.x + width, at.y + kHeight), ImGui::GetColorU32(tokens::BgViewport), kHeight / 2);
+    if (const float done = width * std::clamp(share, 0.0f, 1.0f); done >= 1) {
+        draw->AddRectFilled(at, ImVec2(at.x + done, at.y + kHeight), ImGui::GetColorU32(tokens::Accent), kHeight / 2);
+    }
+    ImGui::Dummy(ImVec2(width, kHeight));
+}
+
 void Notice(NoticeTone tone, std::string_view message) {
     const float w = std::max(100.0f, ImGui::GetContentRegionAvail().x);
     ImFont* font = ResolveFont(TextVariant::MonoValue);

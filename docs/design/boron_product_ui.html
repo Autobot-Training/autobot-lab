@@ -545,6 +545,7 @@
   .train-split { flex: 1; display: flex; min-height: 0; }
   .train-right { width: 292px; border-left: 1px solid var(--border); flex-shrink: 0; }
   .notice-warn { border: 1px solid var(--warning); border-radius: 3px; color: var(--warning); padding: 7px 10px; margin-bottom: 6px; font-family: var(--font-mono); font-size: 11px; }
+  .notice-ok { border: 1px solid var(--success); border-radius: 3px; color: var(--success); padding: 7px 10px; margin-bottom: 6px; font-family: var(--font-mono); font-size: 11px; }
   .watch-bar, .watch-view .end, .watch-view .about { white-space: nowrap; }
   .watch-bar { height: 38px; padding: 0 8px; display: flex; align-items: center; gap: 8px; background: var(--bg-panel); border-bottom: 1px solid var(--border); flex-shrink: 0; }
   .watch-grid { flex: 1; display: grid; gap: 1px; background: var(--border); min-height: 0; }
@@ -952,6 +953,8 @@
       <aside class="panel inspector">
         <div class="panel-hdr"><span>Thruster_Engine</span><span class="chip chip-orange">ENGINE</span></div>
         <div class="panel-body">
+          <div class="card-box" id="driver-card"></div>
+          <div class="card-box" id="success-card"></div>
           <div class="card-box">
             <div class="row"><span class="lbl">Max Thrust</span><input type="range" min="10" max="100" value="45" oninput="this.nextElementSibling.textContent=this.value+' N'"><span class="val">45 N</span></div>
             <div class="row"><span class="lbl">Response Lag</span><input type="range" min="0.01" max="0.2" step="0.01" value="0.05" oninput="this.nextElementSibling.textContent=this.value+' s'"><span class="val">0.05 s</span></div>
@@ -2028,6 +2031,24 @@ function toast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
 }
+
+// ===================== WHO DRIVES IN PREVIEW =====================
+let driver = 'brain', testDone = 87, testTimer;
+function renderDriver() {
+  const brain = driver === 'brain';
+  document.getElementById('driver-card').innerHTML = '<div class="card-title"><span>Who Drives</span></div><div class="filter-bar" style="width:max-content;">' +
+    [['me', 'Me'], ['brain', 'Brain']].map(d => '<button class="filter-pill' + (d[0] === driver ? ' active' : '') + '" onclick="driver=\'' + d[0] + '\'; renderDriver()">' + d[1] + '</button>').join('') + '</div>' +
+    (brain ? '<div style="margin-top:7px;">' + selRow('Brain', ['Best: +112.4', 'Newest: +104.9', 'Update 180: +98.2', 'Best, 2026-12-20 14:05: +61.0']) + '</div><div style="font-size:11px;color:var(--text-secondary);">It does what it learned, without trying things out.</div>' : '');
+  const card = document.getElementById('success-card');
+  card.style.display = brain ? '' : 'none';
+  card.innerHTML = '<div class="card-title"><span>Success Test</span></div>' + (testTimer
+    ? '<div style="font-size:11px;color:var(--text-secondary);">Episode ' + testDone + ' of 100...</div><div style="height:6px;border-radius:3px;background:var(--bg-viewport);margin:6px 0;"><div style="height:6px;border-radius:3px;background:var(--accent);width:' + testDone + '%;"></div></div><button class="btn btn-sm" onclick="endTest(0)">Cancel</button>'
+    : (testDone ? '<div class="notice-ok">Reached the goal 87 of 100 times.</div>' + valRow('Hit an Object', '9') + valRow('Ran Out of Time', '4') + valRow('Average Score', '+101.8') : '<div style="font-size:11px;color:var(--text-secondary);margin-bottom:6px;">Runs 100 episodes from different starts, as fast as this computer can.</div>') +
+      '<button class="btn btn-sm" onclick="startTest()">' + (testDone ? 'Test Again' : 'Start Test') + '</button>');
+}
+function endTest(n) { clearInterval(testTimer); testTimer = null; testDone = n; renderDriver(); }
+function startTest() { testDone = 0; testTimer = setInterval(() => { testDone += 5; testDone >= 100 ? endTest(100) : renderDriver(); }, 100); renderDriver(); }
+renderDriver();
 
 // ===================== DYNAMIC INSPECTOR =====================
 let inspTab = 'details', inspKind = 'sensor', inspKey = 'doppler';

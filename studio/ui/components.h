@@ -409,6 +409,8 @@ inline constexpr size_t kNodeHeaderRow = static_cast<size_t>(-1);
 void BlueprintNode(const BlueprintNodeProps& props,
                    const std::function<void(size_t row, bool input, ImVec2 min, ImVec2 max)>& on_pin = nullptr);
 enum class NoticeTone : uint8_t { Ok, Warning, Error };
+// How much of something is done, 0 to 1. Fills the width.
+void ProgressBar(float share);
 // A message that stays until its reason is gone. Long ones wrap.
 void Notice(NoticeTone tone, std::string_view message);
 void TrainLockBanner(std::string_view message, const std::function<void()>& right_actions = nullptr);
