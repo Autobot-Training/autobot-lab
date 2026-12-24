@@ -4,7 +4,7 @@
 
 #include <algorithm>
 
-namespace autobot::studio::ui {
+namespace boron::studio::ui {
 
 namespace {
 ChromeConfig g_chrome_config{};
@@ -125,4 +125,4 @@ void ApplySlateTheme(float layout_scale) {
     }
 }
 
-}  // namespace autobot::studio::ui
+}  // namespace boron::studio::ui

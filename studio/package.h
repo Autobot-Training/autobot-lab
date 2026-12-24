@@ -7,18 +7,18 @@
 #include <string_view>
 #include <vector>
 
-namespace autobot::studio {
+namespace boron::studio {
 
-// Zips the saved project folder (minus exports/ and temporary files) into a single .alab archive.
+// Zips the saved project folder (minus exports/ and temporary files) into a single .brn archive.
 // The caller saves the project first.
-bool ExportAlabPackage(
+bool ExportBrnPackage(
     const std::filesystem::path& project_dir,
     const std::filesystem::path& out_file,
     std::string& out_error);
 
 // Unpacks an archive into a new, uniquely named folder under `dest_parent` and loads it.
 // Archives are untrusted: entries that would escape the folder are rejected.
-bool ImportAlabPackage(
+bool ImportBrnPackage(
     const std::filesystem::path& archive,
     const std::filesystem::path& dest_parent,
     core::ProjectData& out_project,
@@ -49,4 +49,4 @@ bool ImportRobotRigFrom(
     core::ProjectData& project,
     std::string& out_error);
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

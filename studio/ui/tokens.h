@@ -8,7 +8,7 @@
 #include <string>
 #include <string_view>
 
-namespace autobot::studio::ui {
+namespace boron::studio::ui {
 
 namespace detail {
 
@@ -307,4 +307,4 @@ constexpr NodeCategoryColors GetNodeCategoryColors(NodeCategory category) noexce
     return {tokens::NodeCoreHdr, tokens::NodeCorePin};
 }
 
-}  // namespace autobot::studio::ui
+}  // namespace boron::studio::ui

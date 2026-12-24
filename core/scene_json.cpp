@@ -7,7 +7,7 @@
 
 #include <algorithm>
 
-namespace autobot::core {
+namespace boron::core {
 
 using nlohmann::json;
 
@@ -236,4 +236,4 @@ bool ProjectFromJson(const json& doc, ProjectData& out_project, std::string& out
     }
 }
 
-}  // namespace autobot::core
+}  // namespace boron::core

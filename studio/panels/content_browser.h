@@ -9,13 +9,13 @@
 #include <string_view>
 #include <vector>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 struct AssetDrop {
     int kind = 0;           // index into the built-in asset list, or -1 for a project model
     char glb[512] = {};     // path relative to the project, when kind == -1
 };
-inline constexpr const char* kAssetPayload = "AUTOBOT_ASSET";
+inline constexpr const char* kAssetPayload = "BORON_ASSET";
 
 // Adds an asset under what is selected in the hierarchy. For a double-click.
 void AddAsset(Editor& ed, const AssetDrop& asset);
@@ -53,7 +53,7 @@ struct ContentItem {
     std::string Key() const { return folder + "/" + name; }
 };
 
-// The folder-based asset panel under the 3D view (`#cb-dock` in autobot_lab_product_ui.html).
+// The folder-based asset panel under the 3D view (`#cb-dock` in boron_product_ui.html).
 class ContentBrowser {
 public:
     enum class SortBy : int { Name, Type, Folder, Size, Modified };
@@ -119,4 +119,4 @@ private:
     double next_refresh_ = 0;
 };
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

@@ -9,8 +9,8 @@
 #include <string_view>
 #include <utility>
 
-using namespace autobot::studio::ui;
-using autobot::tests::HeadlessUiHarness;
+using namespace boron::studio::ui;
+using boron::tests::HeadlessUiHarness;
 
 TEST_CASE("Typography primitives render all variants and tones without stack leaks") {
     HeadlessUiHarness ui;
@@ -272,7 +272,7 @@ TEST_CASE("Cards, Panels, Inspector Sliders, Scrubber, Modals, and Toasts work e
 
         ui.RunFrame([&] {
             ModalCard("export_modal", "Project Package, Export & Reuse", &modal_open, 520.0f,
-                [&] { Text(TextVariant::Body, "Export portable .alab archive"); },
+                [&] { Text(TextVariant::Body, "Export portable .brn archive"); },
                 [&] { Chip("Package Valid", ChipTone::Green); });
             toast.Render(0.1f);
         });

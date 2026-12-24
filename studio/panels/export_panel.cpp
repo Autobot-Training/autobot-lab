@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <filesystem>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 using namespace ui;
 namespace fs = std::filesystem;
@@ -124,9 +124,9 @@ void RenderExportModal(Editor& ed, bool* open, const ExportActions& actions) {
             Gap(3);
             SectionTitle("2. Export");
             const float third = (ImGui::GetContentRegionAvail().x - 16) / 3;
-            if (ExportCard("##alab", "Studio Package", "Whole project in one file.", "Export .alab",
-                           third, ButtonVariant::Primary) && actions.export_alab) {
-                actions.export_alab();
+            if (ExportCard("##brn", "Studio Package", "Whole project in one file.", "Export .brn",
+                           third, ButtonVariant::Primary) && actions.export_brn) {
+                actions.export_brn();
             }
             ImGui::SameLine();
             ExportCard("##mjz", "Native MuJoCo", "", "Export .mjz", third, ButtonVariant::Secondary,
@@ -158,4 +158,4 @@ void RenderExportModal(Editor& ed, bool* open, const ExportActions& actions) {
         });
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

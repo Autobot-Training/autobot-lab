@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 namespace fs = std::filesystem;
 
@@ -33,7 +33,7 @@ bool Unpack(const fs::path& archive, const fs::path& dest, std::string& out_erro
     Reader r;
     r.open = mz_zip_reader_init_file(&r.zip, archive.string().c_str(), 0);
     if (!r.open) {
-        out_error = "Not a readable .alab archive: " + archive.string();
+        out_error = "Not a readable .brn archive: " + archive.string();
         return false;
     }
 
@@ -101,7 +101,7 @@ bool IsSafeRelativePath(std::string_view name) {
     return true;
 }
 
-bool ExportAlabPackage(const fs::path& project_dir, const fs::path& out_file, std::string& out_error) {
+bool ExportBrnPackage(const fs::path& project_dir, const fs::path& out_file, std::string& out_error) {
     std::error_code ec;
     if (!fs::exists(project_dir / "project.json", ec)) {
         out_error = "No project.json found in: " + project_dir.string();
@@ -131,7 +131,7 @@ bool ExportAlabPackage(const fs::path& project_dir, const fs::path& out_file, st
             continue;
         }
         const auto ext = rel.extension();
-        if (it->is_regular_file() && ext != ".tmp" && ext != ".alab") {
+        if (it->is_regular_file() && ext != ".tmp" && ext != ".brn") {
             files.push_back(rel);
         }
     }
@@ -173,7 +173,7 @@ bool ExportAlabPackage(const fs::path& project_dir, const fs::path& out_file, st
     return false;
 }
 
-bool ImportAlabPackage(
+bool ImportBrnPackage(
     const fs::path& archive,
     const fs::path& dest_parent,
     core::ProjectData& out_project,
@@ -328,4 +328,4 @@ bool ImportRobotRigFrom(const fs::path& source_dir, core::ProjectData& project, 
     return true;
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

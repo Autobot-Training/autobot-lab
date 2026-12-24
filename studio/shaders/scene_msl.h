@@ -1,7 +1,7 @@
 #pragma once
 
 // Metal versions of scene.vert and scene.frag. Keep the three in step.
-namespace autobot::studio::shaders {
+namespace boron::studio::shaders {
 
 inline constexpr char kSceneMsl[] = R"msl(
 #include <metal_stdlib>
@@ -59,4 +59,4 @@ fragment float4 scene_fs(VsOut in [[stage_in]], texture2d<float> base_color [[te
 }
 )msl";
 
-}  // namespace autobot::studio::shaders
+}  // namespace boron::studio::shaders

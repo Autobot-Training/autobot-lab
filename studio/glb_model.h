@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 struct GlbImage {
     int width = 0, height = 0;
@@ -72,4 +72,4 @@ private:
     std::map<std::string, std::shared_ptr<const GlbModel>> models_;
 };
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

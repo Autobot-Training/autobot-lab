@@ -17,7 +17,7 @@
 namespace {
 
 void SetEnvPortable(const char* name, const std::string& val) {
-#if defined(AUTOBOT_PLATFORM_WINDOWS)
+#if defined(BORON_PLATFORM_WINDOWS)
     _putenv_s(name, val.c_str());
 #else
     setenv(name, val.c_str(), 1);
@@ -27,8 +27,8 @@ void SetEnvPortable(const char* name, const std::string& val) {
 }  // namespace
 
 TEST_CASE("ProjectCard, TemplateCard, and AppLogoIcon render and respond to clicks") {
-    using namespace autobot::studio::ui;
-    autobot::tests::HeadlessUiHarness ui;
+    using namespace boron::studio::ui;
+    boron::tests::HeadlessUiHarness ui;
 
     int project_clicks = 0;
     int template_clicks = 0;
@@ -36,7 +36,7 @@ TEST_CASE("ProjectCard, TemplateCard, and AppLogoIcon render and respond to clic
     ImVec2 tpl_center{};
 
     const std::vector<ProjectCardChip> chips = {
-        {".alab", ChipTone::Neutral},
+        {".brn", ChipTone::Neutral},
         {"16 Forks", ChipTone::Blue},
         {"PPO", ChipTone::Neutral},
     };
@@ -90,17 +90,17 @@ TEST_CASE("ProjectCard, TemplateCard, and AppLogoIcon render and respond to clic
 }
 
 TEST_CASE("WelcomePanel renders Frame 1 Project Hub, opens projects, and switches sidebar views headlessly") {
-    using namespace autobot;
+    using namespace boron;
     tests::HeadlessUiHarness ui(ImVec2(1240.0f, 760.0f));
 
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
     const std::filesystem::path temp_root =
-        std::filesystem::temp_directory_path() / ("autobot_hub_test_" + std::to_string(stamp));
+        std::filesystem::temp_directory_path() / ("boron_hub_test_" + std::to_string(stamp));
     const std::filesystem::path cfg_dir = temp_root / "config";
     const std::filesystem::path proj1_dir = temp_root / "rc_plane_proj";
     const std::filesystem::path proj2_dir = temp_root / "imported_rover_proj";
 
-    SetEnvPortable("AUTOBOT_CONFIG_DIR", cfg_dir.string());
+    SetEnvPortable("BORON_CONFIG_DIR", cfg_dir.string());
 
     core::ProjectData p1, p2;
     std::string err;
@@ -187,10 +187,10 @@ TEST_CASE("WelcomePanel renders Frame 1 Project Hub, opens projects, and switche
 }
 
 TEST_CASE("The hub imports an exported package and lists it as a project") {
-    using namespace autobot;
+    using namespace boron;
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-    const std::filesystem::path root = std::filesystem::temp_directory_path() / ("autobot_hub_import_" + std::to_string(stamp));
-    SetEnvPortable("AUTOBOT_CONFIG_DIR", (root / "config").string());
+    const std::filesystem::path root = std::filesystem::temp_directory_path() / ("boron_hub_import_" + std::to_string(stamp));
+    SetEnvPortable("BORON_CONFIG_DIR", (root / "config").string());
     studio::AppConfigManager config;
     config.SetDefaultProjectsDir((root / "projects").string());
     studio::WelcomePanel panel(config, core::GetBuildInfo());
@@ -198,10 +198,10 @@ TEST_CASE("The hub imports an exported package and lists it as a project") {
     core::ProjectData made;
     std::string err;
     REQUIRE(studio::CreateNewProjectOnDisk(root / "made", "Shared Plane", core::ProjectTemplateKind::StarterRcPlane, 2, made, err));
-    REQUIRE_MESSAGE(studio::ExportAlabPackage(made.project_dir, root / "shared.alab", err), err);
+    REQUIRE_MESSAGE(studio::ExportBrnPackage(made.project_dir, root / "shared.brn", err), err);
 
     std::optional<core::ProjectData> opened;
-    REQUIRE(panel.ImportPackage((root / "shared.alab").string(), opened));
+    REQUIRE(panel.ImportPackage((root / "shared.brn").string(), opened));
     REQUIRE(opened);
     CHECK(opened->name == "Shared Plane");
     CHECK(opened->parts.size() == made.parts.size());
@@ -211,17 +211,17 @@ TEST_CASE("The hub imports an exported package and lists it as a project") {
     CHECK(config.RecentProjects().front().name == "Shared Plane");
 
     opened.reset();
-    CHECK(!panel.ImportPackage((root / "nothing.alab").string(), opened));
+    CHECK(!panel.ImportPackage((root / "nothing.brn").string(), opened));
     CHECK(!opened);
     std::filesystem::remove_all(root);
 }
 
 TEST_CASE("A project can be renamed from its card without moving its folder") {
-    using namespace autobot;
+    using namespace boron;
     tests::HeadlessUiHarness ui(ImVec2(1240.0f, 760.0f));
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-    const std::filesystem::path root = std::filesystem::temp_directory_path() / ("autobot_hub_rename_" + std::to_string(stamp));
-    SetEnvPortable("AUTOBOT_CONFIG_DIR", (root / "config").string());
+    const std::filesystem::path root = std::filesystem::temp_directory_path() / ("boron_hub_rename_" + std::to_string(stamp));
+    SetEnvPortable("BORON_CONFIG_DIR", (root / "config").string());
     core::ProjectData made, loaded;
     std::string err;
     REQUIRE(studio::CreateNewProjectOnDisk(root / "rover", "Rover", core::ProjectTemplateKind::GroundRoverMaze, 2, made, err));

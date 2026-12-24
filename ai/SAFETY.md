@@ -1,4 +1,4 @@
-# Safety Rule Book: `Autobot Lab`
+# Safety Rule Book: `Boron`
 
 Limits and safeguards that protect the user's computer, work and robots.
 
@@ -22,7 +22,7 @@ Numbers for planned rules are starting points for low-end machines, not measurem
 ## 2. Projects and packages
 | Rule | Limit | Status |
 | :--- | :--- | :--- |
-| Unpacking `.alab` | At most 4 GB and 20,000 files, with checked file paths | Done |
+| Unpacking `.brn` | At most 4 GB and 20,000 files, with checked file paths | Done |
 | Saving and exporting | Write to a temporary file first, then replace | Done |
 | Newer project versions | Refuse with a clear message | Done |
 | Older project versions | Keep a backup before converting | Planned |

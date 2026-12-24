@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 // Native file pickers. SDL may call back from another thread, so results are queued and polled
 // from the UI thread. The queue outlives this object if a dialog is still open.
@@ -43,4 +43,4 @@ private:
     std::shared_ptr<Queue> queue_ = std::make_shared<Queue>();
 };
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

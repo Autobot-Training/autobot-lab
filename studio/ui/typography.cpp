@@ -8,7 +8,7 @@
 #include <filesystem>
 #include <span>
 
-namespace autobot::studio::ui {
+namespace boron::studio::ui {
 
 namespace {
 
@@ -55,10 +55,10 @@ const FontSet& ConfigureTypography(float pixel_density) {
 
     static constexpr const char* kSansRegularCandidates[] = {
         "assets/fonts/Inter-Regular.ttf",
-#if defined(AUTOBOT_PLATFORM_MACOS)
+#if defined(BORON_PLATFORM_MACOS)
         "/System/Library/Fonts/SFNS.ttf",
         "/System/Library/Fonts/Helvetica.ttc",
-#elif defined(AUTOBOT_PLATFORM_WINDOWS)
+#elif defined(BORON_PLATFORM_WINDOWS)
         "C:/Windows/Fonts/segoeui.ttf",
         "C:/Windows/Fonts/arial.ttf",
 #else
@@ -70,10 +70,10 @@ const FontSet& ConfigureTypography(float pixel_density) {
 
     static constexpr const char* kSansSemiBoldCandidates[] = {
         "assets/fonts/Inter-SemiBold.ttf",
-#if defined(AUTOBOT_PLATFORM_MACOS)
+#if defined(BORON_PLATFORM_MACOS)
         "/System/Library/Fonts/SFNS.ttf",
         "/System/Library/Fonts/Helvetica.ttc",
-#elif defined(AUTOBOT_PLATFORM_WINDOWS)
+#elif defined(BORON_PLATFORM_WINDOWS)
         "C:/Windows/Fonts/seguisb.ttf",
         "C:/Windows/Fonts/segoeuib.ttf",
         "C:/Windows/Fonts/segoeui.ttf",
@@ -87,10 +87,10 @@ const FontSet& ConfigureTypography(float pixel_density) {
 
     static constexpr const char* kSansBoldCandidates[] = {
         "assets/fonts/Inter-Bold.ttf",
-#if defined(AUTOBOT_PLATFORM_MACOS)
+#if defined(BORON_PLATFORM_MACOS)
         "/System/Library/Fonts/SFNS.ttf",
         "/System/Library/Fonts/Helvetica.ttc",
-#elif defined(AUTOBOT_PLATFORM_WINDOWS)
+#elif defined(BORON_PLATFORM_WINDOWS)
         "C:/Windows/Fonts/segoeuib.ttf",
         "C:/Windows/Fonts/arialbd.ttf",
 #else
@@ -102,9 +102,9 @@ const FontSet& ConfigureTypography(float pixel_density) {
 
     static constexpr const char* kMonoCandidates[] = {
         "assets/fonts/JetBrainsMono-Regular.ttf",
-#if defined(AUTOBOT_PLATFORM_MACOS)
+#if defined(BORON_PLATFORM_MACOS)
         "/System/Library/Fonts/Menlo.ttc",
-#elif defined(AUTOBOT_PLATFORM_WINDOWS)
+#elif defined(BORON_PLATFORM_WINDOWS)
         "C:/Windows/Fonts/CascadiaMono.ttf",
         "C:/Windows/Fonts/consola.ttf",
 #else
@@ -297,4 +297,4 @@ void KeyValueReadout(
     if (font) ImGui::PopFont();
 }
 
-}  // namespace autobot::studio::ui
+}  // namespace boron::studio::ui

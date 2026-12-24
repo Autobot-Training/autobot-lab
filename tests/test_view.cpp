@@ -4,8 +4,8 @@
 
 #include <doctest/doctest.h>
 
-using namespace autobot;
-using namespace autobot::studio;
+using namespace boron;
+using namespace boron::studio;
 
 TEST_CASE("Rays hit each proxy shape at the expected distance") {
     const Ray down{{0, 0, 10}, {0, 0, -1}};

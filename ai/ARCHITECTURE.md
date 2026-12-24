@@ -1,4 +1,4 @@
-# Master Build Specification: Motor-Agnostic Robotics Studio (`Autobot Lab`)
+# Master Build Specification: Motor-Agnostic Robotics Studio (`Boron`)
 
 ## 1. System Overview & Tech Stack
 A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop application that pairs an **Android Studio-style Project Hub** and a **distilled UE4-style 3D Robotics & Blueprint Editor** with a **native C++ headless multi-threaded MuJoCo physics core** and a crash-isolated **Python/PyTorch neural network training worker**. Designed from the ground up to run and train smoothly at 60 FPS UI on mid-range and low-end CPU laptops (zero dedicated GPU required).
@@ -8,17 +8,17 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 | **Build & Language** | C++20, CMake (`FetchContent` + prebuilt MuJoCo) | Core physics engine wrapper, shared-memory IPC, and native 60 FPS Studio UI |
 | **Physics Engine** | **Native C++ `libmujoco` (3.2.x / 3.3.x+ prebuilt binaries)** *(NOT Python `mujoco`)* | Headless rigid-body/articulated dynamics, heightfields, `mjSpec` in-memory compilation, `mjsSite` off-center force/wrench application, native C++ aero/wind callbacks, thread-safe CPU raycasting (`mj_multiRay` / `mj_ray` with surface normals), and lock-free multi-threaded `mjData` forking |
 | **Window, Dialogs & 3D RHI** | **SDL3 + `SDL_GPU` (Metal on macOS, Vulkan on Linux & Windows)** + GLM | Unified modern GPU backend (`imgui_impl_sdl3` + `imgui_impl_sdlgpu3`), native OS file/folder pickers, dynamic transfer-buffer terrain sculpting, offscreen viewport render target & engineering HUD overlays |
-| **3D Asset Loader** | `tinygltf` + own `.stl` and `.obj` readers | Imports `.glb`, `.gltf`, `.obj` and `.stl` models. A `.gltf` or `.obj` is converted on import (`studio/model_convert.h`) to one `.glb` in `assets/`, with its data, colors and textures inside, so projects and `.alab` packages never depend on loose files; retains triangle data for precision surface/edge snapping |
+| **3D Asset Loader** | `tinygltf` + own `.stl` and `.obj` readers | Imports `.glb`, `.gltf`, `.obj` and `.stl` models. A `.gltf` or `.obj` is converted on import (`studio/model_convert.h`) to one `.glb` in `assets/`, with its data, colors and textures inside, so projects and `.brn` packages never depend on loose files; retains triangle data for precision surface/edge snapping |
 | **Studio UI & Design System** | Dear ImGui (`docking`), Reusable `studio/ui/` Component System, ImGuizmo, ImPlot | Token-driven UE4 Slate components matching the design files in `docs/design/`, 3D gizmos, 60 FPS plots |
 | **Icons** | Tabler Icons (SVG, MIT) + NanoSVG | SVG files in `assets/icons/`, built into the program by CMake and drawn into the ImGui font atlas at startup |
 | **Testing Suite** | `doctest` + Headless Dear ImGui UI Harness (`ctest`) | Fast C++20 unit tests (`core`, `serializer`) + deterministic headless UI token, layout, style-stack & click interaction tests |
 | **NN Blueprint & Code UI** | `imgui-node-editor` 0.10.0 (pinned commit of its `develop` branch) + `ImGuiColorTextEdit` | UE4-style visual NN wiring (drag-from-Outliner part nodes, pin splitting, zoom/pan, group boxes, pulsing wires) + embedded Python code editor |
-| **Serialization & Export** | `nlohmann/json` + raw binary (`.bin`) + `miniz` + `stb_image_write` | Self-contained 1-scene project folders, viewport `thumbnail.png`, `.alab`/`.zip` archives, MuJoCo `.mjz`/`.xml`, and standalone Brain bundles (`.py` + `.pt` + `.onnx` + `io_manifest.json`) |
+| **Serialization & Export** | `nlohmann/json` + raw binary (`.bin`) + `miniz` + `stb_image_write` | Self-contained 1-scene project folders, viewport `thumbnail.png`, `.brn`/`.zip` archives, MuJoCo `.mjz`/`.xml`, and standalone Brain bundles (`.py` + `.pt` + `.onnx` + `io_manifest.json`) |
 | **Trainer & IPC Model** | Subprocess Python Worker + Shared Memory IPC + PyTorch (CPU-first) + `pybind11` | Crash-isolated Python worker importing `py_bridge` (`core`), executing code-generated `nn.Module` graphs, shape validation, custom rewards, and batched PPO/SAC updates while streaming Live Watch transforms & telemetry over shared memory |
 
 > **Companion Specifications & Authoritative Visual Reference:**
-> * **`docs/design/autobot_lab_product_ui.html`** — **Authoritative product UI prototype**: every screen, menu, dialog and workflow.
-> * **`docs/design/autobot_lab_component_library_design_system.html`** — **Authoritative component library**: design tokens, typography, UE4 Slate chrome and every reusable element. A build reference, not a page in the app. All Studio UI code MUST match both files via `studio/ui/`, except icons, which come from Tabler Icons.
+> * **`docs/design/boron_product_ui.html`** — **Authoritative product UI prototype**: every screen, menu, dialog and workflow.
+> * **`docs/design/boron_component_library_design_system.html`** — **Authoritative component library**: design tokens, typography, UE4 Slate chrome and every reusable element. A build reference, not a page in the app. All Studio UI code MUST match both files via `studio/ui/`, except icons, which come from Tabler Icons.
 > * See `ai/CONTEXT.md` for settled architectural decisions, rejected alternatives, physics/RL math, and implementation gotchas.
 > * See `ai/UI_UX_SPEC.md` for the **design rules every screen must follow**, the detailed screen-by-screen mapping to the design files, reusable `studio/ui/` component architecture, precision rigging, and Blueprint pin catalog.
 
@@ -29,11 +29,11 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 
 ```text
 /
-├── CMakeLists.txt                # Targets: `autobot_core`, `studio_ui`, `py_bridge`, `autobot_studio`, `autobot_tests`
+├── CMakeLists.txt                # Targets: `boron_core`, `studio_ui`, `py_bridge`, `boron_studio`, `boron_tests`
 ├── docs/
 │   └── design/
-│       ├── autobot_lab_product_ui.html # Authoritative product UI: screens, menus, dialogs
-│       └── autobot_lab_component_library_design_system.html # Authoritative design tokens & reusable elements
+│       ├── boron_product_ui.html # Authoritative product UI: screens, menus, dialogs
+│       └── boron_component_library_design_system.html # Authoritative design tokens & reusable elements
 ├── ai/
 │   ├── ARCHITECTURE.md           # Master system & subsystem build specification (this file)
 │   ├── CONTEXT.md                # Decision log, physics/RL formulas, IPC & threading design
@@ -60,7 +60,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── shaders/                  # Embedded header shaders (MSL for macOS Metal + SPIR-V bytecode for Linux/Win Vulkan)
 │   ├── view/renderer.h           # SDL_GPU mesh, heightfield transfer-buffer updates, CoM/lift/thrust HUD, wind, flight trail, sensor rays/cones
 │   ├── view/viewport.h           # 3D camera, triangle surface/edge/vertex snapping, symmetry rigging, terrain brushes, ImGuizmo
-│   ├── serializer.h              # Project folder I/O, thumbnail capture, binary heightfield, miniz .alab/.zip packaging
+│   ├── serializer.h              # Project folder I/O, thumbnail capture, binary heightfield, miniz .brn/.zip packaging
 │   ├── worker_client.h           # Spawns/monitors Python trainer subprocess, reads SHM Live Watch & telemetry, sends validate/train/export commands
 │   └── panels/                   # Composed strictly from `studio/ui/` reusable primitives
 │       ├── welcome_panel.h       # Project Hub (`#screen-hub`): 3-col Project Grid, Local/Imported filter, dashed cards, Starter Templates
@@ -95,7 +95,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 
 ### A. Project Hub, Project Model & Export (`#screen-hub`, `#export-modal`)
 * **Project Hub (`#screen-hub`):**
-  * Matches the product UI: persistent App Shell (menu bar + status bar), left `220px` `.hub-sidebar` (`Recent Projects`, `Starter Templates`, `Settings`, `Docs`, plus bottom `+ New Project`, `Open Folder...`, and `Import .alab Package` buttons), and `.hub-main` featuring search + `All | Local | Imported` `.filter-bar`, a 3-column `.proj-grid` of thumbnail `.proj-card`s (with `.chip` metadata and dashed `+ Create New Project` / `Import .alab Project` cards), and a 3-column `.tpl-grid` (`Aerial RC Flight`, `Ground Rover Maze`, `Blank 1-Scene Project`).
+  * Matches the product UI: persistent App Shell (menu bar + status bar), left `220px` `.hub-sidebar` (`Recent Projects`, `Starter Templates`, `Settings`, `Docs`, plus bottom `+ New Project`, `Open Folder...`, and `Import .brn Package` buttons), and `.hub-main` featuring search + `All | Local | Imported` `.filter-bar`, a 3-column `.proj-grid` of thumbnail `.proj-card`s (with `.chip` metadata and dashed `+ Create New Project` / `Import .brn Project` cards), and a 3-column `.tpl-grid` (`Aerial RC Flight`, `Ground Rover Maze`, `Blank 1-Scene Project`).
   * Creating a new project immediately establishes its directory on disk so imported model copies and checkpoints always have an authoritative path from second zero.
 * **Self-Contained Project Folder (`1 Project = 1 Scene`):**
   ```text
@@ -108,7 +108,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
   └── exports/            # Optional standalone exported brains
   ```
 * **Export & Reuse Formats:**
-  1. **Single-File Studio Package (`.alab` / `.zip` via `miniz`):** Bundles the project folder into one portable archive for sharing or backup.
+  1. **Single-File Studio Package (`.brn` / `.zip` via `miniz`):** Bundles the project folder into one portable archive for sharing or backup.
   2. **Standalone Trained Brain Export (`Export Brain` toolbar action):** Emits a clean deployment folder/archive containing:
      * `policy.py` — Standalone, zero-Studio-dependency `torch.nn.Module` including `RunningNorm` buffers and any custom node math.
      * `weights.pt` & `policy.onnx` — PyTorch checkpoint + portable ONNX graph for lightweight C++/embedded/Raspberry Pi inference.
@@ -168,8 +168,8 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 ---
 
 ## 4. Recommended Build Order (Milestones)
-1. **Milestone 1 (Foundation, Design System & Component Test Suite):** CMake C++20 multi-target setup (`autobot_core`, `studio_ui`, `py_bridge`, `autobot_studio`, `autobot_tests`) linking `SDL3` (`SDL_GPU`: Metal on macOS, Vulkan on Linux/Windows), Dear ImGui (`docking`), `nlohmann/json`, and `doctest`; **complete `studio/ui/` Design Tokens, Typography & Reusable UE4 Slate Component Library** matching the component library, verified by headless C++ UI unit & interaction tests (`ctest`) **before** building screen windows; followed by linking prebuilt `libmujoco`, `GLM`, `tinygltf`, `miniz`, `ImGuizmo`, `ImPlot`, `imgui-node-editor`, `ImGuiColorTextEdit`, `pybind11`, and composing the Project Hub (`#screen-hub`).
-2. **Milestone 2 (3D Studio, Precision Symmetry Rigging, Save/Export & Preview):** Heightfield sculpting + obstacle props + trigger volumes + `.glb` and `.stl` import with triangle surface/edge/vertex snapping + planar/radial **Mirror Symmetry** + CoM/Lift/Thrust HUD overlays + `Details` & `⚙ Settings` sibling tabs + `.alab` save/load + `mjSpec` (`mjsSite`) compiler + 60 FPS **Preview Mode**.
+1. **Milestone 1 (Foundation, Design System & Component Test Suite):** CMake C++20 multi-target setup (`boron_core`, `studio_ui`, `py_bridge`, `boron_studio`, `boron_tests`) linking `SDL3` (`SDL_GPU`: Metal on macOS, Vulkan on Linux/Windows), Dear ImGui (`docking`), `nlohmann/json`, and `doctest`; **complete `studio/ui/` Design Tokens, Typography & Reusable UE4 Slate Component Library** matching the component library, verified by headless C++ UI unit & interaction tests (`ctest`) **before** building screen windows; followed by linking prebuilt `libmujoco`, `GLM`, `tinygltf`, `miniz`, `ImGuizmo`, `ImPlot`, `imgui-node-editor`, `ImGuiColorTextEdit`, `pybind11`, and composing the Project Hub (`#screen-hub`).
+2. **Milestone 2 (3D Studio, Precision Symmetry Rigging, Save/Export & Preview):** Heightfield sculpting + obstacle props + trigger volumes + `.glb` and `.stl` import with triangle surface/edge/vertex snapping + planar/radial **Mirror Symmetry** + CoM/Lift/Thrust HUD overlays + `Details` & `⚙ Settings` sibling tabs + `.brn` save/load + `mjSpec` (`mjsSite`) compiler + 60 FPS **Preview Mode**.
 3. **Milestone 3 (Native C++ Physics Core, Timing Decimation & Subprocess SHM Bridge):** Engine actuators (saturation + lag $\alpha$) + Sensor `mj_multiRay` suite + wind/temperature/per-surface aero lift & drag callbacks + Tier-1 C++ reward stack + multi-threaded `mjData` `parallel_runner` (`Parallel Instances N`, `Physics Hz` / `Brain Hz` sub-stepping, worker thread priority) + `py_bridge` + crash-isolated Python `worker_daemon.py` over Shared Memory IPC.
 4. **Milestone 4 (UE4 NN Blueprint, Tier-2 Custom Rewards, Trainer & Brain Export):** Drag-from-Outliner part nodes + selective physical feature pins + `Split / Combine Pin` + `RunningNorm` & `HistoryStack(k)` + auto-shape inference + one-way custom code override & dummy-tensor validator + Tier-2 custom Python reward tab + batched PyTorch PPO/SAC loop + live `ImPlot` curves + **`Export Standalone Brain`** (`.py`, `.pt`, `.onnx`, `io_manifest.json`).
 5. **Milestone 5 (Live Watch Polish, Scrubber & Phase 2 Hooks):** Live Watch (`N-1 + 1`) mode with pulsing Blueprint wires, flight trails, force/wind overlays, 2D Polar Radar scope, Best/Worst Trajectory Scrubber, cross-project Robot/Environment import, and clean hooks for the Phase 2 BYO-API LLM Supervisor panel.

@@ -10,8 +10,8 @@
 #include <cmath>
 #include <limits>
 
-using namespace autobot::core;
-using autobot::tests::AddPart;
+using namespace boron::core;
+using boron::tests::AddPart;
 
 namespace {
 

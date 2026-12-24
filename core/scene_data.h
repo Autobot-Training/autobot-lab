@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-namespace autobot::core {
+namespace boron::core {
 
 struct BuildInfo {
     std::string_view version;
@@ -285,4 +285,4 @@ struct ProjectData {
     }
 };
 
-}  // namespace autobot::core
+}  // namespace boron::core

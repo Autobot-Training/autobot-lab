@@ -1,12 +1,12 @@
-# Project Context & Design Decisions: Motor-Agnostic Robotics Studio (`Autobot Lab`)
+# Project Context & Design Decisions: Motor-Agnostic Robotics Studio (`Boron`)
 
-This document captures the complete architectural decision log, rejected alternatives, physics & RL formulations, IPC/threading mechanics, and implementation guardrails pairing with `ai/ARCHITECTURE.md`, `ai/UI_UX_SPEC.md`, and the authoritative HTML design files **`docs/design/autobot_lab_product_ui.html`** (screens) and **`docs/design/autobot_lab_component_library_design_system.html`** (tokens and components).
+This document captures the complete architectural decision log, rejected alternatives, physics & RL formulations, IPC/threading mechanics, and implementation guardrails pairing with `ai/ARCHITECTURE.md`, `ai/UI_UX_SPEC.md`, and the authoritative HTML design files **`docs/design/boron_product_ui.html`** (screens) and **`docs/design/boron_component_library_design_system.html`** (tokens and components).
 
 ---
 
 ## License
 
-Autobot Lab, Copyright (C) 2026 Ozan Honamlioglu, is free software under the **GNU General Public License, version 3 or (at your option) any later version** (`GPL-3.0-or-later`), without any warranty. The full text is in [`LICENSE`](../LICENSE).
+Boron, Copyright (C) 2026 Ozan Honamlioglu, is free software under the **GNU General Public License, version 3 or (at your option) any later version** (`GPL-3.0-or-later`), without any warranty. The full text is in [`LICENSE`](../LICENSE).
 * Projects, models and trained networks that users make belong to them. The GPL covers the app, not its output.
 * Only add libraries whose license is compatible with GPLv3 (MIT, BSD, zlib and Apache 2.0 are), and keep their notices.
 
@@ -17,19 +17,19 @@ Autobot Lab, Copyright (C) 2026 Ozan Honamlioglu, is free software under the **G
 The goal is a lightweight, cross-platform (**Linux, macOS, Windows**) native **C++20** desktop studio built with **Android Studio's project launcher ergonomics** and **Unreal Engine 4's viewport/Blueprint workflow**, stripped of all game-dev bloat and purpose-built for Reinforcement Learning (RL) robotics on mid-range and low-end laptops (**CPU-first**, zero high-end GPU required).
 
 ### End-to-End User Workflow
-1. **Welcome Hub (Android Studio Style):** Launch into a clean Project Hub showing recent bot projects (with 3D thumbnails and rig summaries), Python/PyTorch readiness, and one-click **`+ New Bot Project`** or **`Open Folder / .alab`**. Creating a project immediately creates its self-contained directory on disk.
+1. **Welcome Hub (Android Studio Style):** Launch into a clean Project Hub showing recent bot projects (with 3D thumbnails and rig summaries), Python/PyTorch readiness, and one-click **`+ New Bot Project`** or **`Open Folder / .brn`**. Creating a project immediately creates its self-contained directory on disk.
 2. **Design World & Rig Precisely (Edit Mode):** Sculpt 3D terrain, drop props and A-to-B Trigger Volumes, import any number of 3D models (`.glb`, `.gltf`, `.obj`, `.stl`) as plain objects, add a `Robot` and drag objects under it to make them its parts, and snap on motor-agnostic **Engine** actuators, **Sensor** modules, and **Aero Surfaces** using triangle surface/edge snapping, **Planar/Radial Mirror Symmetry**, and live **CoM / Lift / Thrust vector overlays**.
 3. **Wire Brain & Configure Compute (Blueprint + `⚙ Settings`):** Drag robot parts straight from the Scene Outliner onto the UE4-style Blueprint canvas, expose rich body-frame physical pins, wire layers (`RunningNorm`, `HistoryStack`, `Linear`, custom Python overrides), set **`Parallel Instances (N)`**, **`Physics Hz`**, and **`Brain Hz`** in the right-hand `⚙ Settings` tab, preview live, train in the background without dropping 60 FPS UI smoothness, and click **`Export Brain`** for standalone deployment.
 
 ### Scope Boundaries
-* **In Scope (v0.1):** Android Studio-style Welcome Hub, distilled UE4-style 3D Studio Editor, precision symmetry rigging & CoM/Aero overlays, self-contained single-scene save/`.alab` packaging, native C++ multi-threaded MuJoCo physics core (`Physics Hz` / `Brain Hz` sub-stepping), Engine & Sensor suites, crash-isolated Python subprocess worker over Shared Memory IPC, UE4-style Blueprint with part drag-and-drop & one-way Python overrides, 2-Tier (C++ stack + custom Python) rewards, batched PyTorch PPO/SAC training, telemetry/scrubber UI, and standalone Brain export (`.py` + `.pt` + `.onnx` + `io_manifest.json`).
+* **In Scope (v0.1):** Android Studio-style Welcome Hub, distilled UE4-style 3D Studio Editor, precision symmetry rigging & CoM/Aero overlays, self-contained single-scene save/`.brn` packaging, native C++ multi-threaded MuJoCo physics core (`Physics Hz` / `Brain Hz` sub-stepping), Engine & Sensor suites, crash-isolated Python subprocess worker over Shared Memory IPC, UE4-style Blueprint with part drag-and-drop & one-way Python overrides, 2-Tier (C++ stack + custom Python) rewards, batched PyTorch PPO/SAC training, telemetry/scrubber UI, and standalone Brain export (`.py` + `.pt` + `.onnx` + `io_manifest.json`).
 * **Out of Scope (Phase 2 — leave clean hooks, do not build in v0.1):**
   * Hardware-specific mid-layer translator mapping abstract policies to physical ESCs/servos/PWM or ROS 2 hardware drivers.
   * BYO-API Frontier LLM Supervisor (`llm_panel.h`) operating outside the real-time loop for zero-shot Tier-2 Python reward generation, post-run reflection, and curriculum scaling.
 * **Default v0.1 Starter Archetype:** Simple RC plane (`.glb` model with 1 Nose/Tail Thruster + mirrored Aileron Hinges, Elevator Hinge, Rudder Hinge, and Wing Aero Surfaces) flying through sculpted terrain and cylinder tree proxies with wind, drag, and ray sensors active.
 
 ### How This Differs from ROS 2 & MoveIt 2
-| Dimension | ROS 2 | MoveIt 2 | Autobot Lab (This Studio) |
+| Dimension | ROS 2 | MoveIt 2 | Boron (This Studio) |
 | :--- | :--- | :--- | :--- |
 | **Primary Job** | Hardware messaging middleware (`DDS`, drivers, `ros2_control`) | Classical geometric path planning & IK (OMPL, CHOMP, PILZ) | Interactive 3D physics authoring + parallel RL brain training |
 | **Control Paradigm** | Arbitrary user nodes | Classical search/optimization planners | Learned Neural Networks (PyTorch PPO/SAC via UE4-style Blueprints) |
@@ -43,7 +43,7 @@ The goal is a lightweight, cross-platform (**Linux, macOS, Windows**) native **C
 
 | Area | Chosen Solution | Rejected Alternative | Why We Chose This |
 | :--- | :--- | :--- | :--- |
-| **App Architecture** | Standalone native C++20 app linking `libmujoco` directly | MuJoCo Studio viewer architecture | Full control over Welcome Hub, UE4-style dock layout, precision rigging gizmos, and `.alab` packaging. |
+| **App Architecture** | Standalone native C++20 app linking `libmujoco` directly | MuJoCo Studio viewer architecture | Full control over Welcome Hub, UE4-style dock layout, precision rigging gizmos, and `.brn` packaging. |
 | **Physics Engine** | **Native C++ `libmujoco` (3.2.x / 3.3.x+ official prebuilt binaries)** | Python `mujoco` package; or building `libmujoco` from source | Native C++ callbacks (`mjcb_passive`, `mjcb_control`) and C++ thread pools eliminate Python GIL & per-substep overhead. Official prebuilt binaries (`mjSpec` + `mj_multiRay` normals landed in MuJoCo 3.2+) cut initial CMake configure/build time from minutes to seconds. |
 | **Studio $\leftrightarrow$ Python Process Model** | **Crash-Isolated Python Subprocess (`worker_daemon.py`) + Shared Memory IPC** | Embedded Python (`pybind11::embed`) inside `studio` | Arbitrary user Python in custom Blueprint nodes or custom reward scripts can throw, hang, or segfault. Running Python in a child process importing `py_bridge` guarantees **the Studio UI never crashes or loses unsaved scene edits**, avoids GIL contention with the 60 FPS `SDL_GPU` render thread, and streams Live Watch transforms/telemetry over Shared Memory with near-zero latency. |
 | **Windowing & 3D Viewport Renderer** | **`SDL3` + `SDL_GPU` (Native Metal on macOS, Native Vulkan on Linux & Windows) + GLM** | Legacy OpenGL 4.1; Google Filament; or maintaining separate raw Metal + raw Vulkan codebases | Compiles cleanly via CMake `FetchContent` with zero external LunarG Vulkan SDK install required; runs first-class **Metal** on macOS (avoiding Apple's deprecated OpenGL 4.1 translation layer) and **Vulkan** on Linux/Windows (with automatic D3D12 fallback on older budget Windows laptops lacking Vulkan drivers). Supported officially by upstream Dear ImGui (`imgui_impl_sdl3` + `imgui_impl_sdlgpu3`), includes native OS file/folder dialogs (`SDL_ShowOpenFileDialog` / `SDL_ShowOpenFolderDialog`), and needs only ~3 small shaders embedded as MSL + SPIR-V C++ headers. |
@@ -55,7 +55,7 @@ The goal is a lightweight, cross-platform (**Linux, macOS, Windows**) native **C
 | **Blueprint Input UX** | **UE4 Drag-from-Outliner Part Nodes + Selective Feature Pins + Pin Splitting** | Giant flat list of global state variables | Keeps complex robots clean: users drag a specific wing/sensor/engine onto the canvas, click `+ Add Feature Pin` for body-frame physical signals, and right-click to split/combine vector or symmetry pins. |
 | **Code $\leftrightarrow$ UI Sync** | **One-Way Custom Override** | Two-way Python-to-slider AST parsing | Parsing arbitrary user Python back into sliders is brittle. Once unlocked, custom Python is the permanent source of truth. |
 | **Reward Architecture** | **Two-Tier: Native C++ Modular Stack + Optional Vectorized Python Hook** | Hardcoded task reward OR Python-only sub-step callbacks | Gives beginners instant zero-code slider rewards at native C++ speed while giving robotics engineers (and Phase 2 LLMs) arbitrary PyTorch reward math evaluated once per `Brain Hz` batch step. |
-| **Startup & Packaging** | **Android Studio Welcome Hub + `1 Project = 1 Scene` Folder + `.alab` (`miniz`)** | Booting into an unsaved blank scene; multi-scene projects | Establishing the project folder upfront eliminates temp-path asset bugs; `recent_projects.json` + `thumbnail.png` makes switching bots effortless. |
+| **Startup & Packaging** | **Android Studio Welcome Hub + `1 Project = 1 Scene` Folder + `.brn` (`miniz`)** | Booting into an unsaved blank scene; multi-scene projects | Establishing the project folder upfront eliminates temp-path asset bugs; `recent_projects.json` + `thumbnail.png` makes switching bots effortless. |
 | **Trained Policy Output** | **Standalone Brain Bundle (`policy.py`, `weights.pt`, `policy.onnx`, `io_manifest.json`)** | Studio-locked checkpoint files | Engineers can immediately run trained policies in external Python scripts or lightweight C++/ONNX embedded runtimes with frozen `RunningNorm` stats and documented actuator limits. |
 
 ---

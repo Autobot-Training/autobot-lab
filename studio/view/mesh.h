@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 struct Vertex {
     glm::vec3 pos;
@@ -49,4 +49,4 @@ float RaycastTerrain(const core::ProjectData& p, const Ray& ray, float max_dist 
 // `to_local` maps world to the shape's own frame; the shape is centred on that frame's origin.
 float RaycastShape(core::ProxyShape shape, const core::Vec3& half_extents, const glm::mat4& to_local, const Ray& ray);
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

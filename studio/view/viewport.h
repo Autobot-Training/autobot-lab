@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 // World poses to draw. Edit Mode derives them from the project; a simulation supplies its own.
 struct ScenePoses {
@@ -69,4 +69,4 @@ private:
     int drag_button_ = -1;
 };
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

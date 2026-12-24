@@ -14,7 +14,7 @@
 #include <filesystem>
 #include <functional>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 using namespace ui;
 
@@ -111,7 +111,7 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
         };
     };
     RenderExportModal(editor_, &export_open_,
-                      {[&] { ExportAlab(window); }, browse(kImportEnvironment), browse(kImportRobot)});
+                      {[&] { ExportBrn(window); }, browse(kImportEnvironment), browse(kImportRobot)});
     model_dialog_.Render(editor_);
     RenderMovePrompt(editor_);
     RenderConfirmExit();
@@ -128,9 +128,9 @@ void StudioWorkspace::RenderMenuBar(SDL_Window* window, std::string_view gpu_dri
     constexpr float kLogo = 18.0f;
     ImGui::SetCursorScreenPos(ImVec2(p.x + tokens::SpaceLg, bar.CenterY(kLogo)));
     AppLogoIcon(kLogo);
-    const ImVec2 title_sz = MeasureText(TextVariant::HeadingSm, "AUTOBOT LAB");
+    const ImVec2 title_sz = MeasureText(TextVariant::HeadingSm, "BORON");
     ImGui::SetCursorScreenPos(ImVec2(p.x + 38, bar.CenterY(title_sz.y)));
-    Text(TextVariant::HeadingSm, "AUTOBOT LAB");
+    Text(TextVariant::HeadingSm, "BORON");
 
     ImGui::SetCursorScreenPos(ImVec2(p.x + 38 + title_sz.x + 10, bar.CenterY(MeasureText(TextVariant::Label, "F").y + 6)));
     RenderMenus(window);
@@ -165,7 +165,7 @@ void StudioWorkspace::RenderMenus(SDL_Window* window) {
 
     menu("File", [&] {
         if (MenuItem("Save Project", {.shortcut = "Cmd/Ctrl+S"})) editor_.Save();
-        if (MenuItem("Export .alab Package...", {.disabled = !window})) ExportAlab(window);
+        if (MenuItem("Export .brn Package...", {.disabled = !window})) ExportBrn(window);
         if (MenuItem("Project Package, Export & Reuse...")) export_open_ = true;
         ImGui::Separator();
         if (MenuItem("Import 3D Model...", {.disabled = !window})) BrowseForModel(window);
@@ -189,7 +189,7 @@ void StudioWorkspace::RenderMenus(SDL_Window* window) {
         if (MenuItem("Train Mode")) editor_.mode = StudioMode::Train;
     });
     menu("Help", [&] {
-        ImGui::TextDisabled("Autobot Lab v%.*s", static_cast<int>(info_.version.size()), info_.version.data());
+        ImGui::TextDisabled("Boron v%.*s", static_cast<int>(info_.version.size()), info_.version.data());
         ImGui::TextDisabled("Docs: ai/ARCHITECTURE.md, ai/CONTEXT.md");
     });
     ImGui::Dummy(ImVec2(1, 1));
@@ -345,10 +345,10 @@ void StudioWorkspace::RenderStatusBar() {
     StatusBar(left, right);
 }
 
-void StudioWorkspace::ExportAlab(SDL_Window* window) {
+void StudioWorkspace::ExportBrn(SDL_Window* window) {
     if (window && editor_.Save()) {
-        dialogs_.SaveFile(window, kExportAlab, {{"Autobot Lab Package", "alab"}},
-                          editor_.project.project_dir + ".alab");
+        dialogs_.SaveFile(window, kExportBrn, {{"Boron Package", "brn"}},
+                          editor_.project.project_dir + ".brn");
     }
 }
 
@@ -429,9 +429,9 @@ void StudioWorkspace::HandleDialogs() {
         std::filesystem::path path = r.path;
         switch (r.tag) {
             case kImportModel: ImportModel(path); break;
-            case kExportAlab:
-                if (path.extension() != ".alab") path += ".alab";
-                editor_.toast.Show(ExportAlabPackage(editor_.project.project_dir, path, err)
+            case kExportBrn:
+                if (path.extension() != ".brn") path += ".brn";
+                editor_.toast.Show(ExportBrnPackage(editor_.project.project_dir, path, err)
                                        ? "Exported " + path.filename().string()
                                        : "Export failed: " + err, 4.0f);
                 break;
@@ -454,4 +454,4 @@ void StudioWorkspace::HandleDialogs() {
     }
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

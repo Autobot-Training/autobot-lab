@@ -10,7 +10,7 @@
 
 #include <string_view>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 // The open-project screen: menu bar, mode pills, the active view and the status bar.
 class StudioWorkspace {
@@ -44,7 +44,7 @@ public:
     Editor& State() noexcept { return editor_; }
 
 private:
-    enum DialogTag : int { kImportModel, kExportAlab, kImportEnvironment, kImportRobot };
+    enum DialogTag : int { kImportModel, kExportBrn, kImportEnvironment, kImportRobot };
 
     void RenderMenuBar(SDL_Window* window, std::string_view gpu_driver);
     void RenderMenus(SDL_Window* window);
@@ -52,7 +52,7 @@ private:
     void RenderSceneTab(SDL_Window* window);
     void RenderInspector();
     void RenderViewport();
-    void ExportAlab(SDL_Window* window);
+    void ExportBrn(SDL_Window* window);
     void BrowseForModel(SDL_Window* window);
     void OpenPendingModel();
     void RenderStatusBar();
@@ -78,4 +78,4 @@ private:
     float browser_height_;
 };
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 enum class EditTool : uint8_t { Move, Rotate, Scale, Raise, Lower, Smooth, PlaceTree, Trigger };
 enum class WorkspaceView : uint8_t { Scene, Blueprint };
@@ -105,4 +105,4 @@ private:
     std::vector<core::ProjectData> redo_;
 };
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

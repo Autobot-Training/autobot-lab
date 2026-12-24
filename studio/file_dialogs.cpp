@@ -2,7 +2,7 @@
 
 #include <SDL3/SDL_error.h>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 // Owns every string SDL needs until the callback runs, which frees it.
 struct FileDialogs::Request {
@@ -59,4 +59,4 @@ std::vector<FileDialogs::Result> FileDialogs::Poll() {
     return std::exchange(queue_->results, {});
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

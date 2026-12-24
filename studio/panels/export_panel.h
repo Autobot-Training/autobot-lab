@@ -4,10 +4,10 @@
 
 #include <functional>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 struct ExportActions {
-    std::function<void()> export_alab;
+    std::function<void()> export_brn;
     std::function<void()> import_environment;
     std::function<void()> import_robot;
 };
@@ -15,4 +15,4 @@ struct ExportActions {
 // Frame 6: project folder summary, package export and cross-project reuse.
 void RenderExportModal(Editor& ed, bool* open, const ExportActions& actions);
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

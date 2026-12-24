@@ -7,7 +7,7 @@
 
 #include <vector>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 using MeshId = int;     // 0 = none
 using TextureId = int;  // 0 = plain white
@@ -84,4 +84,4 @@ private:
     bool queued_ = false;
 };
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

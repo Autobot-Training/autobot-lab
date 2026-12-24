@@ -6,7 +6,7 @@
 #include <cmath>
 #include <utility>
 
-namespace autobot::core {
+namespace boron::core {
 
 namespace {
 
@@ -613,4 +613,4 @@ GraphReport CheckGraph(const ProjectData& p) {
     return report;
 }
 
-}  // namespace autobot::core
+}  // namespace boron::core

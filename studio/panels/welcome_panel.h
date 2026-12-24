@@ -13,7 +13,7 @@
 #include <string_view>
 #include <vector>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 // Frame 1: Project Hub (`#frame-hub` in docs/design/studio-ui-project.html, lines 445-531, 1073-1198)
 // Built 100% from `studio/ui/` design-system tokens, typography, and reusable components.
@@ -46,7 +46,7 @@ private:
 
     enum class DialogKind : uint8_t {
         OpenExistingProjectDir = 0,
-        ImportAlabPackage = 1,
+        ImportBrnPackage = 1,
         ChooseNewProjectParentDir = 2,
         ChooseDefaultProjectsDir = 3,
         ChoosePythonExecutable = 4,
@@ -65,7 +65,7 @@ private:
 
     void OpenNewProjectModal(core::ProjectTemplateKind preset_template);
     void TriggerNativeFolderDialog(SDL_Window* window, DialogKind kind, const std::string& start_dir);
-    void TriggerNativeFileDialog(SDL_Window* window, DialogKind kind, bool alab_filter);
+    void TriggerNativeFileDialog(SDL_Window* window, DialogKind kind, bool brn_filter);
     void ProcessPendingDialogResults(std::optional<core::ProjectData>& out_opened);
 
     void RenderTopBar(std::string_view gpu_driver);
@@ -118,4 +118,4 @@ private:
     std::array<DialogCallbackContext, 5> dialog_contexts_{};
 };
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

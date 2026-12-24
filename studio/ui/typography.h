@@ -8,7 +8,7 @@
 #include <string>
 #include <string_view>
 
-namespace autobot::studio::ui {
+namespace boron::studio::ui {
 
 // Semantic typography variants matching docs/design/studio-ui-project.html (lines 56-75, 347-531)
 enum class TextVariant : uint8_t {
@@ -79,4 +79,4 @@ void KeyValueReadout(
     std::string_view value,
     const ImVec4& value_color = tokens::TextPrimary);
 
-}  // namespace autobot::studio::ui
+}  // namespace boron::studio::ui

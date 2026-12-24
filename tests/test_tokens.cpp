@@ -28,7 +28,7 @@ float ContrastRatio(const ImVec4& fg, const ImVec4& bg) {
 }  // namespace
 
 TEST_CASE("Design tokens match docs/design/studio-ui-project.html hex palette verbatim") {
-    using namespace autobot::studio::ui;
+    using namespace boron::studio::ui;
 
     SUBCASE("Key CSS :root variables match exact RGB channels") {
         CHECK(ColorToHexString(tokens::BgProto)       == "#0D1014");
@@ -89,7 +89,7 @@ TEST_CASE("Design tokens match docs/design/studio-ui-project.html hex palette ve
 }
 
 TEST_CASE("ApplySlateTheme and ChromeConfig enforce HTML CSS metrics") {
-    using namespace autobot::studio::ui;
+    using namespace boron::studio::ui;
 
     ImGuiContext* ctx = ImGui::CreateContext();
     ImGui::SetCurrentContext(ctx);

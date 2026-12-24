@@ -17,7 +17,7 @@
 #include <cstring>
 #include <filesystem>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 namespace {
 
@@ -127,19 +127,19 @@ void WelcomePanel::TriggerNativeFolderDialog(
 void WelcomePanel::TriggerNativeFileDialog(
     SDL_Window* window,
     DialogKind kind,
-    bool alab_filter) {
+    bool brn_filter) {
     if (!window) {
         toast_.Show("File picker unavailable in headless mode");
         return;
     }
-    static constexpr SDL_DialogFileFilter kAlabFilters[] = {
-        {"Autobot Lab Package (.alab)", "alab;zip"},
+    static constexpr SDL_DialogFileFilter kBrnFilters[] = {
+        {"Boron Package (.brn)", "brn;zip"},
         {"All Files", "*"},
     };
     auto& ctx = dialog_contexts_[static_cast<size_t>(kind)];
-    if (alab_filter) {
+    if (brn_filter) {
         const char* start = config_.DefaultProjectsDir().empty() ? nullptr : config_.DefaultProjectsDir().c_str();
-        SDL_ShowOpenFileDialog(&WelcomePanel::OnNativeDialogFinished, &ctx, window, kAlabFilters, 2, start, false);
+        SDL_ShowOpenFileDialog(&WelcomePanel::OnNativeDialogFinished, &ctx, window, kBrnFilters, 2, start, false);
     } else {
         SDL_ShowOpenFileDialog(&WelcomePanel::OnNativeDialogFinished, &ctx, window, nullptr, 0, nullptr, false);
     }
@@ -165,7 +165,7 @@ void WelcomePanel::ProcessPendingDialogResults(std::optional<core::ProjectData>&
             case DialogKind::OpenExistingProjectDir:
                 TryOpenProjectDirectory(res.chosen_path, false, out_opened);
                 break;
-            case DialogKind::ImportAlabPackage: {
+            case DialogKind::ImportBrnPackage: {
                 std::error_code ec;
                 const std::filesystem::path chosen(res.chosen_path);
                 if (std::filesystem::is_directory(chosen, ec) && !ec) {
@@ -243,7 +243,7 @@ bool WelcomePanel::ImportPackage(
     std::optional<core::ProjectData>& out_opened) {
     core::ProjectData unpacked;
     std::string err;
-    if (!ImportAlabPackage(archive_path, config_.DefaultProjectsDir(), unpacked, err)) {
+    if (!ImportBrnPackage(archive_path, config_.DefaultProjectsDir(), unpacked, err)) {
         banner_error_ = err;
         return false;
     }
@@ -280,7 +280,7 @@ std::optional<core::ProjectData> WelcomePanel::Render(
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::tokens::BgVoid);
 
-    if (ImGui::Begin("##AutobotProjectHubShell", nullptr, kShellFlags)) {
+    if (ImGui::Begin("##BoronProjectHubShell", nullptr, kShellFlags)) {
         ImGui::PopStyleColor();
         ImGui::PopStyleVar(4);
 
@@ -368,7 +368,7 @@ void WelcomePanel::RenderTopBar(std::string_view gpu_driver) {
 
     // Brand icon + title + // version (vertically centered inside MenuBarHeight)
     const float logo_sz = 18.0f;
-    const float title_h = ui::MeasureText(ui::TextVariant::HeadingSm, "AUTOBOT LAB").y;
+    const float title_h = ui::MeasureText(ui::TextVariant::HeadingSm, "BORON").y;
     const float ver_h   = ui::MeasureText(ui::TextVariant::MonoValue, "//").y;
 
     ImGui::SetCursorScreenPos(ImVec2(bar.min.x + ui::tokens::SpaceLg, bar.CenterY(logo_sz)));
@@ -376,7 +376,7 @@ void WelcomePanel::RenderTopBar(std::string_view gpu_driver) {
 
     ImGui::SetCursorScreenPos(ImVec2(bar.min.x + ui::tokens::SpaceLg + logo_sz + 8.0f,
                                      bar.CenterY(title_h)));
-    ui::Text(ui::TextVariant::HeadingSm, "AUTOBOT LAB");
+    ui::Text(ui::TextVariant::HeadingSm, "BORON");
 
     ImGui::SameLine(0.0f, ui::tokens::SpaceMd);
     ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x,
@@ -443,8 +443,8 @@ void WelcomePanel::RenderSidebar(SDL_Window* window) {
     if (ui::Button("Open Folder...", {.variant = ui::ButtonVariant::Secondary, .width = -1.0f})) {
         TriggerNativeFolderDialog(window, DialogKind::OpenExistingProjectDir, config_.DefaultProjectsDir());
     }
-    if (ui::Button("Import .alab Package", {.variant = ui::ButtonVariant::Secondary, .width = -1.0f})) {
-        TriggerNativeFileDialog(window, DialogKind::ImportAlabPackage, true);
+    if (ui::Button("Import .brn Package", {.variant = ui::ButtonVariant::Secondary, .width = -1.0f})) {
+        TriggerNativeFileDialog(window, DialogKind::ImportBrnPackage, true);
     }
 
     ImGui::PopStyleVar();
@@ -526,13 +526,13 @@ void WelcomePanel::RenderProjectsAndTemplatesMain(
             status_txt = "LiDAR [16]";
             status_tone = ui::ChipTone::Teal;
         } else if (entry.is_imported) {
-            status_txt = ".alab";
+            status_txt = ".brn";
             status_tone = ui::ChipTone::Amber;
         }
 
         std::vector<ui::ProjectCardChip> chips;
         if (entry.is_imported) {
-            chips.push_back({".alab", ui::ChipTone::Neutral});
+            chips.push_back({".brn", ui::ChipTone::Neutral});
         }
         chips.push_back({std::to_string(entry.parallel_forks) + " Forks", ui::ChipTone::Blue});
         chips.push_back({entry.rl_algo, ui::ChipTone::Neutral});
@@ -592,13 +592,13 @@ void WelcomePanel::RenderProjectsAndTemplatesMain(
     advance_grid_slot();
 
     if (ui::DashedActionCard(
-            "##dashed_import_alab",
+            "##dashed_import_brn",
             ImVec2(card_w, 210.0f),
             "v",
             ui::tokens::NodeInputsPin,
-            "Import .alab Project",
+            "Import .brn Project",
             "Unpack portable archive via miniz")) {
-        TriggerNativeFileDialog(window, DialogKind::ImportAlabPackage, true);
+        TriggerNativeFileDialog(window, DialogKind::ImportBrnPackage, true);
     }
     if (grid_slot % cols != 0) {
         ImGui::NewLine();
@@ -733,7 +733,7 @@ void WelcomePanel::RenderSettingsMain(SDL_Window* window, std::string_view gpu_d
                 std::to_string(build_info_.recommended_instances) + " Default Training Forks)",
             ui::tokens::AccentHover);
         ui::Gap(ui::tokens::SpaceXs);
-        ui::PropertyValue("Portable Archive Format", ".alab (miniz single-file package)");
+        ui::PropertyValue("Portable Archive Format", ".brn (miniz single-file package)");
     });
 
     ui::Gap(10.0f);
@@ -742,7 +742,7 @@ void WelcomePanel::RenderSettingsMain(SDL_Window* window, std::string_view gpu_d
     ui::CardBox("hub_workspace_card", "Workspace & Storage Paths", [&] {
         ui::Text(ui::TextVariant::Label, "Default Projects Directory");
         ui::Gap(ui::tokens::SpaceXs);
-        ui::TextField("##default_proj_dir", "~/AutobotLabProjects", default_projects_buf_.data(), default_projects_buf_.size(), 360.0f);
+        ui::TextField("##default_proj_dir", "~/BoronProjects", default_projects_buf_.data(), default_projects_buf_.size(), 360.0f);
         ImGui::SameLine(0.0f, ui::tokens::SpaceSm);
         if (ui::Button("Browse...##projdir", {.size = ui::ButtonSize::Sm})) {
             TriggerNativeFolderDialog(window, DialogKind::ChooseDefaultProjectsDir, default_projects_buf_.data());
@@ -787,12 +787,12 @@ void WelcomePanel::RenderDocsMain() {
         {"doc_ui", "ai/UI_UX_SPEC.md",
          "Authoritative mapping of design tokens, UE4 Slate components, precision rigging, and Blueprint feature pins.",
          "ai/UI_UX_SPEC.md"},
-        {"doc_product", "docs/design/autobot_lab_product_ui.html",
+        {"doc_product", "docs/design/boron_product_ui.html",
          "Interactive prototype of the whole product: every screen and mode.",
-         "docs/design/autobot_lab_product_ui.html"},
-        {"doc_library", "docs/design/autobot_lab_component_library_design_system.html",
+         "docs/design/boron_product_ui.html"},
+        {"doc_library", "docs/design/boron_component_library_design_system.html",
          "Component library: design tokens and every reusable UI element.",
-         "docs/design/autobot_lab_component_library_design_system.html"},
+         "docs/design/boron_component_library_design_system.html"},
     }};
 
     for (const auto& d : kDocs) {
@@ -832,7 +832,7 @@ void WelcomePanel::RenderNewProjectModal(
             ui::Gap(ui::tokens::SpaceMd);
             ui::Text(ui::TextVariant::Label, "Parent Directory");
             ui::Gap(3.0f);
-            ui::TextField("##new_proj_parent", "~/AutobotLabProjects", new_project_parent_.data(), new_project_parent_.size(), 412.0f);
+            ui::TextField("##new_proj_parent", "~/BoronProjects", new_project_parent_.data(), new_project_parent_.size(), 412.0f);
             ImGui::SameLine(0.0f, ui::tokens::SpaceSm);
             if (ui::Button("Browse...##modal_dir", {.size = ui::ButtonSize::Sm, .width = 88.0f})) {
                 TriggerNativeFolderDialog(window, DialogKind::ChooseNewProjectParentDir, new_project_parent_.data());
@@ -980,4 +980,4 @@ void WelcomePanel::RenderBottomStatusBar(std::string_view gpu_driver) {
     ui::StatusBar(left_items, right_items);
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

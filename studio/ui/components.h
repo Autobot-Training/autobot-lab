@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-namespace autobot::studio::ui {
+namespace boron::studio::ui {
 
 // ============================================================================
 // 0. Brand Icon & Project Hub Cards (studio-ui-project.html lines 484-531, 1042-1047, 1102-1196)
@@ -260,7 +260,7 @@ bool HierarchyTreeRow(
     bool* arrow_clicked = nullptr);
 float HierarchyLabelOffset(int indent_level);  // from the left edge of the row
 
-// Line icons for the Content Browser (cbIconSvg in autobot_lab_product_ui.html).
+// Line icons for the Content Browser (cbIconSvg in boron_product_ui.html).
 enum class AssetIcon : uint8_t {
     Folder, Mesh, Thruster, Hinge, Piston, RayFan, Sonar, Radar, Altimeter,
     Spawn, Goal, Kill, Terrain, Cylinder, Sphere, Box, Blueprint, Checkpoint, Container, Robot,
@@ -354,4 +354,4 @@ private:
     float remaining_sec_ = 0.0f;
 };
 
-}  // namespace autobot::studio::ui
+}  // namespace boron::studio::ui

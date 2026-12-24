@@ -3,7 +3,7 @@
 #include "studio/editor.h"
 #include "studio/model_import.h"
 
-namespace autobot::studio {
+namespace boron::studio {
 
 // Asks for the units of a project model and whether to keep its pieces separate, then adds it.
 class AddModelDialog {
@@ -27,4 +27,4 @@ private:
     std::shared_ptr<const GlbModel> model_;
 };
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

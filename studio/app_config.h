@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 struct RecentProjectEntry {
     std::string name;
@@ -83,4 +83,4 @@ private:
     PythonEnvStatus python_status_;
 };
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

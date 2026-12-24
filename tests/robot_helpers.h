@@ -4,7 +4,7 @@
 
 #include <string>
 
-namespace autobot::tests {
+namespace boron::tests {
 
 // Puts a box in the robot, below `parent` or directly below the robot, the way the app does: as an
 // object that is moved in. Adds the robot if there is none.
@@ -16,4 +16,4 @@ inline std::string AddPart(core::ProjectData& p, const std::string& parent = cor
     return id;
 }
 
-}  // namespace autobot::tests
+}  // namespace boron::tests
