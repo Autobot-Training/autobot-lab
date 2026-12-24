@@ -21,6 +21,7 @@ namespace boron::core {
 struct TrainingOptions {
     std::string project_name;
     std::string project_dir;    // where the project itself is
+    std::string python;         // the Python that learns; empty = nobody learns and the engines wander about
     uint32_t robots = 4;
     uint32_t threads = 0;       // 0 = as many as this computer should spare
     float max_hours = 0;        // 0 = until it is stopped

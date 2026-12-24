@@ -50,6 +50,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── speed_test.h              # How fast this computer runs the user's scene, for several numbers of robots
 │   ├── torch_code.h              # The blueprint as PyTorch code, and trying it in the user's Python
 │   ├── python_env.h              # Finds the Pythons on the computer and says which can train
+│   ├── own_python.h              # Boron's own Python with PyTorch: set up, find, remove
 │   ├── process.h, device.h       # The only per-system code: running and detaching programs, file locks, priority; cores, memory, disk, battery
 │   ├── project_files.h           # project.json + terrain.bin on disk (file_io.h: safe replacing)
 │   └── py_bridge.cpp             # (planned) pybind11 module exposing zero-copy batched step(actions_batch) + state dict to Python

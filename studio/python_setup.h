@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/own_python.h"
 #include "core/python_env.h"
 #include "core/torch_code.h"
 
@@ -12,11 +13,15 @@
 
 namespace boron::studio {
 
+// A program that comes with Boron, next to the studio.
+std::filesystem::path ProgramFile(const char* name);
+
 // The Pythons on this computer, and the one that trains. It belongs to the computer, not to a project.
 // Looking for them and testing one happens beside the caller.
 class PythonSetup {
 public:
-    explicit PythonSetup(std::filesystem::path folder) : folder_(std::move(folder)) {}
+    // `folder` is for short-lived files, `own` for Boron's own copy.
+    PythonSetup(std::filesystem::path folder, std::filesystem::path own) : folder_(std::move(folder)), own_(std::move(own)) {}
     ~PythonSetup();
 
     void Find();                         // look through the computer again
@@ -36,6 +41,17 @@ public:
     bool Testing() const { return test_ && !test_->done; }
     const core::NetworkTest* TestOf(const std::filesystem::path& python) const;  // the last result
 
+    // Boron's own copy. Setting it up chooses it once it is done; call Update() to notice that.
+    void SetUpOwn();
+    void CancelSetUp() { if (own_job_) own_job_->cancel = true; }
+    bool SettingUp() const { return own_job_ && !own_job_->done; }
+    const core::SetupProgress* Progress() const { return SettingUp() ? &own_job_->progress : nullptr; }
+    bool RemoveOwn(const std::filesystem::path& trainings);
+    bool IsOwn(const core::PythonInfo& info) const;
+    const std::string& OwnError() const noexcept { return own_error_; }
+    // True once, when a setup has just succeeded; `chosen` is then set.
+    bool Update();
+
     const std::filesystem::path& Folder() const noexcept { return folder_; }  // for short-lived files
 
     std::string chosen;                  // kept by AppConfigManager; empty = the best one
@@ -47,13 +63,16 @@ private:
         std::vector<core::PythonInfo> found;
         std::filesystem::path python;
         core::NetworkTest test;
+        core::SetupProgress progress;
+        std::string error;
         std::thread thread;
         ~Job();
     };
     static std::unique_ptr<Job> Begin(std::function<void(Job&)> work);
 
-    std::filesystem::path folder_;
-    std::unique_ptr<Job> find_, test_;
+    std::filesystem::path folder_, own_;
+    std::string own_error_;
+    std::unique_ptr<Job> find_, test_, own_job_;
     std::vector<core::PythonInfo> found_;
     bool taken_ = false;                 // found_ has the result of find_
 };

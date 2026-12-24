@@ -182,6 +182,64 @@ file(READ ${BORON_HELP} help_json)
 file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/settings_help_data.h
     CONTENT "#pragma once\ninline constexpr char kSettingsHelpJson[] = R\"json(${help_json})json\";\n" @ONLY)
 
+# Files that belong to boron_core, built in the same way. In pieces, because some compilers limit how long one text may be.
+function(boron_embed header name file)
+    set(text "")
+    if(file)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${file})
+        file(READ ${file} text)
+    endif()
+    string(LENGTH "${text}" left)
+    set(out "#pragma once\ninline constexpr char ${name}[] = \"\"")
+    set(at 0)
+    while(at LESS left)
+        string(SUBSTRING "${text}" ${at} 8000 piece)
+        string(APPEND out "\nR\"text(${piece})text\"")
+        math(EXPR at "${at} + 8000")
+    endwhile()
+    file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/${header} CONTENT "${out};\n" @ONLY)
+endfunction()
+
+# ------------------------------------------------------------------------------
+# uv sets up Boron's own Python (core/own_python.h). It is copied next to the programs. The list of packages
+# belongs to the system: made with
+#   uv pip compile --python-version 3.13 --python-platform <system> [--torch-backend cpu] --generate-hashes --only-binary :all:
+# ------------------------------------------------------------------------------
+set(uv_version 0.14.0)
+string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" processor)
+if(APPLE AND CMAKE_OSX_ARCHITECTURES)
+    set(processor "${CMAKE_OSX_ARCHITECTURES}")
+endif()
+set(own_python "")
+if(APPLE AND processor STREQUAL "arm64")
+    set(own_python macos-arm64)
+    set(uv_file uv-aarch64-apple-darwin.tar.gz)
+    set(uv_hash 9f29a3f22aff771cb5695eb5e3f77e359177e6d09ea0278b0aa3928ec6b63fb1)
+elseif(WIN32 AND processor MATCHES "^(amd64|x86_64)$")
+    set(own_python windows-x64)
+    set(uv_file uv-x86_64-pc-windows-msvc.zip)
+    set(uv_hash 4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND processor MATCHES "^(amd64|x86_64)$")
+    set(own_python linux-x64)
+    set(uv_file uv-x86_64-unknown-linux-gnu.tar.gz)
+    set(uv_hash 5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND processor MATCHES "^(aarch64|arm64)$")
+    set(own_python linux-arm64)
+    set(uv_file uv-aarch64-unknown-linux-gnu.tar.gz)
+    set(uv_hash 8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef)
+endif()
+if(own_python)
+    FetchContent_Declare(uv
+        URL https://github.com/astral-sh/uv/releases/download/${uv_version}/${uv_file}
+        URL_HASH SHA256=${uv_hash}
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+    FetchContent_MakeAvailable(uv)
+    boron_embed(own_python_data.h kOwnPythonPackages ${CMAKE_CURRENT_SOURCE_DIR}/assets/python/${own_python}.txt)
+else()
+    boron_embed(own_python_data.h kOwnPythonPackages "")
+endif()
+
 # ------------------------------------------------------------------------------
 # Dependency 8: imgui-node-editor (NN Blueprint canvas). 0.10.0 before its release: 0.9.x opens
 # dropdowns in the wrong place and cannot set the zoom.
@@ -280,11 +338,14 @@ add_library(boron_core STATIC
     core/training_check.cpp
     core/python_env.cpp
     core/torch_code.cpp
+    core/own_python.cpp
 )
 
 target_include_directories(boron_core
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}
+    PRIVATE
+        ${CMAKE_CURRENT_BINARY_DIR}/generated
 )
 
 target_link_libraries(boron_core
@@ -403,6 +464,11 @@ else()
     target_compile_options(boron_trainer PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 add_dependencies(boron_studio boron_trainer)
+if(own_python)
+    add_custom_command(TARGET boron_studio POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${uv_SOURCE_DIR}/uv${CMAKE_EXECUTABLE_SUFFIX}
+            ${CMAKE_CURRENT_SOURCE_DIR}/assets/python/LICENSE-uv.txt $<TARGET_FILE_DIR:boron_studio>)
+endif()
 
 # ------------------------------------------------------------------------------
 # Target 5: boron_tests (C++20 doctest Unit + Headless UI Component Suite)
@@ -487,7 +553,7 @@ if(BUILD_TESTING)
     endif()
 
     add_dependencies(boron_tests boron_trainer)
-    target_compile_definitions(boron_tests PRIVATE BORON_TRAINER="$<TARGET_FILE:boron_trainer>")
+    target_compile_definitions(boron_tests PRIVATE BORON_TRAINER="$<TARGET_FILE:boron_trainer>" BORON_UV="${uv_SOURCE_DIR}/uv${CMAKE_EXECUTABLE_SUFFIX}")
 
     add_test(NAME boron_unit_and_ui_tests COMMAND boron_tests)
 endif()

@@ -167,7 +167,9 @@ Independent of `imgui-node-editor` headers. The rules live in `core/graph.h` and
 
 ### Python and PyTorch (`core/python_env.h`)
 * One Python per computer, chosen in the Project Hub's Settings. The best one is used until the user chooses. It is never saved in a project.
-* Boron **only reads** the user's Pythons and never installs anything into them. A private copy of Boron's own comes with training.
+* Boron **only reads** the user's Pythons and never installs anything into them.
+* **Boron's own copy (`core/own_python.h`)** is a complete Python in Boron's folder, not a virtual environment, so it needs no other Python and nothing is entered into the search path or the registry. `uv` (shipped next to the programs) sets it up after the user agreed. Exact versions and SHA-256 fingerprints are in `assets/python/`, one list per system. Not available on Intel Macs, for which PyTorch no longer exists.
+* To move to new versions: make the lists again (command in `CMakeLists.txt`), raise `kOwnPythonSetup`, and run the tests with `BORON_TEST_DOWNLOAD=1`.
 * Python 3.10 or newer with PyTorch 2. Tested so far: PyTorch **2.13**. Other 2.x versions work but are marked `Not Tested`; add a version to `kTestedTorch` only after the tests ran with it.
 * A chosen Python that disappears is reported, never replaced silently.
 * Python runs with a time limit, without a window, and never loads modules from the folder the studio was started in.

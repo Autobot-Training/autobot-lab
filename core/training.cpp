@@ -29,7 +29,7 @@ NLOHMANN_JSON_SERIALIZE_ENUM(TrainingState, {
     {TrainingState::Paused, "Paused"}, {TrainingState::Stopped, "Stopped"}, {TrainingState::TimeUp, "TimeUp"}, {TrainingState::Failed, "Failed"}})
 NLOHMANN_JSON_SERIALIZE_ENUM(TrainingCommand, {
     {TrainingCommand::Run, "Run"}, {TrainingCommand::Pause, "Pause"}, {TrainingCommand::Stop, "Stop"}})
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TrainingOptions, project_name, project_dir, robots, threads, max_hours, low_priority)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TrainingOptions, project_name, project_dir, python, robots, threads, max_hours, low_priority)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TrainingStatus, state, error, process, threads, started, updated, active_seconds,
                                                 decisions, episodes, goals, crashes, breakdowns, recent_score, recent_goals, times_real_time)
 
