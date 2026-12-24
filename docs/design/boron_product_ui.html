@@ -612,7 +612,16 @@
   .syn-num { color: var(--code-num); }
   .syn-cmt { color: var(--code-cmt); }
   .banner-err { margin-top: 8px; padding: 7px 10px; background: var(--code-err); border: 1px solid var(--danger); border-radius: 3px; font-family: var(--font-mono); font-size: 11px; color: #FFB6B6; }
+  .choice-row { display: flex; align-items: center; gap: 14px; padding: 8px 10px; border-radius: 3px; cursor: pointer; font-size: 12px; }
+  .choice-row:hover { background: var(--bg-hover); }
+  .choice-row.on { background: var(--bg-elevated); }
+  .choice-row.off { cursor: default; opacity: 0.45; background: none; }
+  .choice-dot { width: 12px; height: 12px; border: 1.5px solid var(--text-secondary); border-radius: 50%; box-sizing: border-box; }
+  .choice-row.on .choice-dot { border-color: var(--accent); background: radial-gradient(var(--accent) 45%, transparent 50%); }
+  .choice-title { display: inline-block; min-width: 130px; color: var(--text-primary); }
+  .choice-soft { color: var(--text-secondary); }
   .banner-ok { margin-top: 8px; padding: 7px 10px; background: rgba(46,196,134,0.16); border: 1px solid var(--success); border-radius: 3px; font-family: var(--font-mono); font-size: 11px; color: var(--success); }
+  .banner-warn { margin-top: 8px; padding: 7px 10px; background: rgba(240,168,48,0.14); border: 1px solid var(--warning); border-radius: 3px; font-family: var(--font-mono); font-size: 11px; color: var(--warning); }
 
   #toast { position: fixed; bottom: 32px; right: 16px; background: var(--bg-elevated); border: 1px solid var(--success); color: var(--text-primary); padding: 7px 13px; border-radius: 3px; font-size: 11.5px; font-weight: 500; box-shadow: 0 8px 24px rgba(0,0,0,0.55); opacity: 0; pointer-events: none; transform: translateY(6px); transition: all 0.18s ease; z-index: 600; }
   #toast.show { opacity: 1; transform: translateY(0); }
@@ -843,7 +852,7 @@
             <button class="btn btn-sm" title="Or right-click on the canvas" onclick="openAddMenu(event)">+ Add Node</button>
             <button class="btn btn-sm" title="Line the nodes up from left to right" onclick="bpLayout()">Auto-Layout</button>
             <button class="btn btn-sm" title="Go to the first problem" onclick="bpValidate()">Validate Graph</button>
-            <button class="btn btn-sm btn-primary" onclick="toast('Compiled BlueprintPolicy(nn.Module)')">Compile to PyTorch</button>
+            <button class="btn btn-sm btn-primary" onclick="openCompileModal()">Compile to PyTorch</button>
             <span class="chip chip-red" id="bp-pill" style="cursor:pointer;" onclick="bpValidate()">1 Problem</span>
             <div style="margin-left:auto;display:flex;align-items:center;gap:4px;">
               <button class="btn btn-sm" onclick="bpZoomBy(0.9)">&minus;</button>
@@ -1022,9 +1031,9 @@
     <!-- ==================== PROJECT HUB ==================== -->
     <section class="screen" id="screen-hub">
       <aside class="hub-sidebar">
-        <div class="hub-nav active">Recent Projects</div>
-        <div class="hub-nav" onclick="document.getElementById('tpl-sec').scrollIntoView({behavior:'smooth'})">Starter Templates</div>
-        <div class="hub-nav" onclick="toast('Settings: CPU threads = auto, OpenGL/Metal backend')">Settings</div>
+        <div class="hub-nav active" onclick="showHubSettings(false, this)">Recent Projects</div>
+        <div class="hub-nav" onclick="showHubSettings(false, this); document.getElementById('tpl-sec').scrollIntoView({behavior:'smooth'})">Starter Templates</div>
+        <div class="hub-nav" onclick="showHubSettings(true, this)">Settings</div>
         <div class="hub-nav" onclick="toast('Docs: ARCHITECTURE.md // libmujoco 4.2')">Docs</div>
         <div class="hub-footer-btns">
           <button class="btn btn-primary" onclick="openProject('New_Project')">+ New Project</button>
@@ -1032,7 +1041,24 @@
           <button class="btn" onclick="openExportModal()">Import .brn Package</button>
         </div>
       </aside>
-      <main class="hub-main">
+      <main class="hub-main" id="hub-settings" style="display:none;">
+        <div style="font-size:16px;font-weight:700;margin-bottom:12px;">Settings</div>
+        <div class="card-box">
+          <div class="card-title">Python for Training</div>
+          <div class="choice-row on"><span class="choice-dot"></span><div style="flex:1;"><div><span class="choice-title">Python 3.13.0</span><span class="choice-soft">PyTorch 2.13.0</span></div><div class="choice-soft">/Library/Frameworks/Python.framework/Versions/3.13/bin/python3.13</div></div><span class="chip chip-green">Recommended</span></div>
+          <div class="choice-row"><span class="choice-dot"></span><div style="flex:1;"><div><span class="choice-title">Python 3.12.8</span><span class="choice-soft">PyTorch 2.9.1</span></div><div class="choice-soft">~/miniconda3/envs/robots/bin/python3.12</div></div><span class="chip chip-amber">Not Tested</span></div>
+          <div class="choice-row off"><span class="choice-dot"></span><div style="flex:1;"><div><span class="choice-title">Python 3.14.3</span><span class="choice-soft">No PyTorch</span></div><div class="choice-soft">/opt/homebrew/opt/python@3.14/bin/python3.14</div></div><span class="chip">PyTorch Missing</span></div>
+          <div class="choice-row off"><span class="choice-dot"></span><div style="flex:1;"><div><span class="choice-title">Boron&#39;s Own Copy</span><span class="choice-soft">PyTorch included</span></div><div class="choice-soft">Kept apart from every other Python on this computer</div></div><span class="chip">Coming Soon</span></div>
+          <div style="display:flex;gap:8px;margin-top:8px;">
+            <button class="btn btn-sm btn-primary" onclick="toast('It works. A small network learned, and was saved and loaded.')">Test</button>
+            <button class="btn btn-sm">Search Again</button>
+            <input class="input" placeholder="Another Python or virtual environment" style="width:300px;">
+            <button class="btn btn-sm">Add</button>
+            <button class="btn btn-sm">Browse...</button>
+          </div>
+        </div>
+      </main>
+      <main class="hub-main" id="hub-projects">
         <div class="hub-top">
           <div>
             <div style="font-size:16px;font-weight:700;">Recent Projects</div>
@@ -1202,6 +1228,29 @@
 </div>
 
 <!-- MODAL: PACKAGE, EXPORT & REUSE -->
+<div class="backdrop" id="compile-modal">
+  <div class="modal-card" style="width:720px;">
+    <div class="modal-hdr"><span>Compile to PyTorch</span><button class="btn btn-sm" onclick="closeModals()">&times;</button></div>
+    <div class="modal-body">
+      <div class="banner-ok" style="margin:0 0 10px;">The network works with PyTorch 2.13.0. It decides, learns, saves and loads.</div>
+      <div class="row"><span>Inputs</span><span class="mono">21</span></div>
+      <div class="row"><span>Outputs</span><span class="mono">4</span></div>
+      <div class="row"><span>Weights</span><span class="mono">5,892</span></div>
+      <div class="row"><span>One Decision for 16 Robots</span><span class="mono">0.041 ms</span></div>
+      <pre class="mono" style="margin:8px 0 0;padding:8px;height:180px;overflow:auto;background:var(--bg-elevated);border:1px solid var(--border);border-radius:3px;font-size:11px;"># Made by Boron from the blueprint of "Forest_RC_Plane".
+import torch
+from torch import nn
+
+class Policy(nn.Module):
+    inputs, outputs = 21, 4
+    memory = []  # values that every robot remembers between two decisions</pre>
+    </div>
+    <div class="modal-footer" style="display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--border);">
+      <button class="btn">Copy Code</button><button class="btn btn-primary" onclick="closeModals()">Close</button>
+    </div>
+  </div>
+</div>
+
 <div class="backdrop" id="export-modal">
   <div class="modal-card" style="width:660px;">
     <div class="modal-hdr">
@@ -1379,6 +1428,10 @@ function computeCard() {
     numRow('Physics Rate', 500, { min: 50, max: 10000, unit: 'Hz', whole: true }) + numRow('Brain Rate', 50, { min: 1, max: 500, unit: 'Hz', whole: true }) +
     valRow('Steps per Action', '10') + numRow('Max Episode', 30, { min: 1, max: 3600, unit: 's' }));
 }
+function deviceCard() {
+  return card('This Computer', valRow('Processor', '12 cores') + valRow('Memory Free', '11 GB of 32 GB') + valRow('Disk Free', '212 GB') + valRow('Physics Speed', '1414x real time') + valRow('Best Instances', '8') +
+    '<div style="display:flex;gap:6px;margin-top:6px;"><button class="btn btn-sm">Test Speed</button><button class="btn btn-sm btn-primary">Use Best</button></div><div class="banner-warn">More than 8 instances add little speed on this computer.</div>');
+}
 function trainerCard() {
   return card('Trainer', selRow('Algorithm', ['PPO', 'SAC']) + selRow('Optimizer', ['Adam', 'AdamW']) + numRow('Batch Size', 2048, { min: 64, max: 1000000, whole: true }) +
     numRow('Mini-Batch', 64, { min: 16, max: 2048, whole: true }) + numRow('Epochs', 4, { min: 1, max: 100, smin: 1, smax: 10, whole: true }) +
@@ -1387,7 +1440,7 @@ function trainerCard() {
 function rewardCard() {
   const r = (label, v, top) => numRow(label, v, { min: 0, max: top * 100, smin: 0, smax: top });
   return card('Reward Tuner', r('Progress', 1.5, 5) + r('Goal Bonus', 100, 200) + r('Alive', 0, 1) + r('Crash Pen', 35, 100) + r('Clearance', 0.25, 1) + r('Attitude Pen', 0, 1) +
-    r('Effort Pen', 0, 0.2) + r('Smoothness', 0.02, 0.2) + r('Time Pen', 0.01, 0.1) + chkRow('Crash on Terrain', true));
+    r('Effort Pen', 0, 0.2) + r('Smoothness', 0.02, 0.2) + r('Time Pen', 0.01, 0.1) + chkRow('Crash on Terrain', true) + chkRow('Crash on Objects', true));
 }
 
 // ===================== ADD NODE LIST =====================
@@ -1562,6 +1615,12 @@ function resetLayout() {
 }
 
 function closeModals() { document.querySelectorAll('.backdrop').forEach(b => b.classList.remove('open')); }
+function showHubSettings(on, nav) {
+  document.querySelectorAll('.hub-nav').forEach(n => n.classList.toggle('active', n === nav));
+  document.getElementById('hub-settings').style.display = on ? '' : 'none';
+  document.getElementById('hub-projects').style.display = on ? 'none' : '';
+}
+function openCompileModal() { closeMenus(); document.getElementById('compile-modal').classList.add('open'); }
 function openExportModal() { closeMenus(); document.getElementById('export-modal').classList.add('open'); }
 function importModel() {
   closeMenus();
@@ -1607,7 +1666,7 @@ function renderInspector() {
   document.getElementById('insp-details').classList.toggle('active', inspTab === 'details');
   document.getElementById('insp-settings').classList.toggle('active', inspTab === 'settings');
   document.getElementById('insp-badge').textContent = bpSel ? nodeTitle(bpSel) : selectedName;
-  document.getElementById('insp-body').innerHTML = inspTab === 'settings' ? computeCard() + trainerCard() + rewardCard() : bpSel ? nodeInspector(bpSel) : detailsOf(inspKind, selectedName);
+  document.getElementById('insp-body').innerHTML = inspTab === 'settings' ? computeCard() + deviceCard() + trainerCard() + rewardCard() : bpSel ? nodeInspector(bpSel) : detailsOf(inspKind, selectedName);
 }
 function detailsOf(kind, name) {
   const mass = (v, max, min) => numRow('Mass', v, { min, max, unit: 'kg' }), shapes = ['Box', 'Cylinder', 'Capsule', 'Sphere'];

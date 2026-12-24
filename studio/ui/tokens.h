@@ -180,6 +180,7 @@ inline constexpr ImVec4 CodeNumbers        = ColorFromHex("#F78C6C");
 inline constexpr ImVec4 CodeComments       = ColorFromHex("#677385");
 inline constexpr ImVec4 CodeErrorFill      = ColorFromRGBA(229, 83, 83, 0.25f);
 inline constexpr ImVec4 BannerErrorText    = ColorFromHex("#FFB6B6");
+inline constexpr ImVec4 BannerWarningFill  = ColorFromRGBA(240, 168, 48, 0.14f);
 inline constexpr ImVec4 BannerOkFill       = ColorFromRGBA(46, 196, 134, 0.16f);
 
 // 6. Geometry, Spacing & Canonical Dimensions (lines 77-80, 89, 156, 242, 323, 347, 363-436, 446-825)

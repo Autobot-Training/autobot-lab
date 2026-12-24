@@ -2,6 +2,7 @@
 
 #include "core/scene_ops.h"
 #include "studio/panels/content_browser.h"
+#include "studio/panels/device_panel.h"
 
 #include <algorithm>
 #include <array>
@@ -682,7 +683,7 @@ void RenderDetailsPanel(Editor& ed) {
     ImGui::PopID();
 }
 
-void RenderSettingsPanel(Editor& ed) {
+void RenderSettingsPanel(Editor& ed, DevicePanel& device) {
     auto& p = ed.project;
     bool c = false;
     CardBox("##compute", "Compute", [&] {
@@ -695,6 +696,7 @@ void RenderSettingsPanel(Editor& ed) {
         PropertyValue("Steps per Action", std::to_string(p.sim.physics_hz / std::max(1u, p.sim.brain_hz)));
         c |= PropertyNumber("ep", "Max Episode", &p.sim.max_episode_sec, {.min = 1, .max = 3600, .unit = "s"});
     });
+    device.Render(ed);
     CardBox("##ppo", "Trainer", [&] {
         auto& t = p.trainer;
         int algo = t.algo == "SAC";
@@ -725,7 +727,8 @@ void RenderSettingsPanel(Editor& ed) {
         c |= PropertyNumber("eff", "Effort Pen", &r.effort_penalty, {.max = 20, .slider_max = 0.2});
         c |= PropertyNumber("smo", "Smoothness", &r.smoothness_penalty, {.max = 20, .slider_max = 0.2});
         c |= PropertyNumber("tim", "Time Pen", &r.time_penalty, {.max = 10, .slider_max = 0.1});
-        c |= PropertyToggle("cot", "Crash on Terrain", &r.crash_on_terrain);
+        c |= PropertyToggle("cot", "Crash on Terrain", &r.crash_on_terrain, "Wheels, rolling balls and legs may touch the ground. The body may not.");
+        c |= PropertyToggle("coo", "Crash on Objects", &r.crash_on_objects, "Touching any object outside the robot ends the episode.");
     });
     if (c) ed.Changed();
 }

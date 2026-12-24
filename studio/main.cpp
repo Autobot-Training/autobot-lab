@@ -112,7 +112,7 @@ int main(int argc, char* argv[]) {
     bool smoke_test = false;
     std::string cli_project_path;
     std::string capture_path;  // --capture out.bmp: render a few hidden frames, save the last one, exit
-    std::string capture_view;  // --view edit|list|model|preview|train|blueprint|export, or a folder such as Content/Sensors
+    std::string capture_view;  // --view edit|list|settings|model|preview|train|blueprint|export, or a folder such as Content/Sensors
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--smoke-test") == 0) {
@@ -196,7 +196,8 @@ int main(int argc, char* argv[]) {
 
     boron::studio::AppConfigManager app_config;
     app_config.Load();
-    app_config.ProbePythonEnvironment();
+    app_config.Python().Find();
+    if (!capture_path.empty()) app_config.Python().Wait();
 
     boron::studio::WelcomePanel welcome_panel(app_config, info);
 
@@ -235,6 +236,7 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    if (!workspace && capture_view == "settings") welcome_panel.ShowSettings();
     if (workspace && !capture_view.empty()) {
         using boron::studio::WorkspaceView;
         using boron::studio::ui::StudioMode;
@@ -253,6 +255,11 @@ int main(int argc, char* argv[]) {
         if (const auto models = boron::studio::ListModels(state.project.project_dir); capture_view == "model" && !models.empty()) {
             state.pending_model = models.front();
         }
+        if (capture_view == "compile") workspace->Compile().Open(state.project);
+        if (capture_view == "settings") {
+            workspace->ShowSettings();
+            workspace->Device().Tester().Start(state.project, state.project.sim.parallel_instances);
+        }
         if (capture_view == "list") workspace->Browser().list_view = true;
         if (capture_view.starts_with("Content")) workspace->Browser().Open(capture_view);
         if (capture_view == "export") workspace->OpenExportModal();
@@ -265,8 +272,7 @@ int main(int argc, char* argv[]) {
               << "GPU Backend: " << gpu_driver << " | Dear ImGui " << IMGUI_VERSION << " (docking)\n"
               << "Logical CPU Cores: " << info.logical_cpu_cores
               << " | Recommended Instances: " << info.recommended_instances << "\n"
-              << "Config File: " << app_config.ConfigFilePath().string() << "\n"
-              << app_config.PythonStatus().SummaryLabel() << "\n";
+              << "Config File: " << app_config.ConfigFilePath().string() << "\n";
 
     bool running = true;
     int rendered_frames = 0;
@@ -337,6 +343,8 @@ int main(int argc, char* argv[]) {
             }
         } else {
             workspace->Render(window, gpu_driver);
+            while (capture_view == "compile" && rendered_frames > 0 && !workspace->Compile().Result()) SDL_Delay(20);
+            while (capture_view == "settings" && workspace->Device().Tester().Running()) SDL_Delay(20);
             if (capture_view == "preview" && rendered_frames == 0) {  // show it a moment after the start
                 auto& preview = workspace->Preview();
                 for (size_t i = 0; preview.Sim() && i < workspace->State().project.engines.size(); ++i) preview.Sim()->SetCommand(i, 20);

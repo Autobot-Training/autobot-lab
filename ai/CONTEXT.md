@@ -45,7 +45,7 @@ The goal is a lightweight, cross-platform (**Linux, macOS, Windows**) native **C
 | :--- | :--- | :--- | :--- |
 | **App Architecture** | Standalone native C++20 app linking `libmujoco` directly | MuJoCo Studio viewer architecture | Full control over Welcome Hub, UE4-style dock layout, precision rigging gizmos, and `.brn` packaging. |
 | **Physics Engine** | **Native C++ `libmujoco` (4.2 official prebuilt binaries)** | Python `mujoco` package; or building `libmujoco` from source | Native C++ callbacks (`mjcb_passive`, `mjcb_control`) and C++ thread pools eliminate Python GIL & per-substep overhead. Official prebuilt binaries (`mjSpec` + `mj_multiRay` normals landed in MuJoCo 3.2+) cut initial CMake configure/build time from minutes to seconds. |
-| **Studio $\leftrightarrow$ Python Process Model** | **Crash-Isolated Python Subprocess (`worker_daemon.py`) + Shared Memory IPC** | Embedded Python (`pybind11::embed`) inside `studio` | Arbitrary user Python in custom Blueprint nodes or custom reward scripts can throw, hang, or segfault. Running Python in a child process importing `py_bridge` guarantees **the Studio UI never crashes or loses unsaved scene edits**, avoids GIL contention with the 60 FPS `SDL_GPU` render thread, and streams Live Watch transforms/telemetry over Shared Memory with near-zero latency. |
+| **Training Process Model** | **Its own program (`boron_trainer`) per project, sharing a folder with the studio** | Embedded Python (`pybind11::embed`) inside `studio`; a child process that ends with the studio | Training takes hours, so closing or crashing the studio must not end it, and several projects can train at once. The studio only reads and writes small files in the training's folder, which works the same on macOS, Windows and Linux. Python will run on the training's side, so user code that throws, hangs or crashes never touches the studio. |
 | **Windowing & 3D Viewport Renderer** | **`SDL3` + `SDL_GPU` (Native Metal on macOS, Native Vulkan on Linux & Windows) + GLM** | Legacy OpenGL 4.1; Google Filament; or maintaining separate raw Metal + raw Vulkan codebases | Compiles cleanly via CMake `FetchContent` with zero external LunarG Vulkan SDK install required; runs first-class **Metal** on macOS (avoiding Apple's deprecated OpenGL 4.1 translation layer) and **Vulkan** on Linux/Windows (with automatic D3D12 fallback on older budget Windows laptops lacking Vulkan drivers). Supported officially by upstream Dear ImGui (`imgui_impl_sdl3` + `imgui_impl_sdlgpu3`), includes native OS file/folder dialogs (`SDL_ShowOpenFileDialog` / `SDL_ShowOpenFolderDialog`), and needs only ~3 small shaders embedded as MSL + SPIR-V C++ headers. |
 | **3D Model Loader** | **`tinygltf`** for `.glb`/`.gltf`, own readers for `.stl` and `.obj` (retaining CPU triangle buffers for editor picking) | Assimp | Lightweight header-only glTF 2.0 loader preserving parent-child part trees while keeping CPU-side vertex/index arrays available for exact triangle surface, vertex, and edge-midpoint rigging snaps. |
 | **Core UI, Gizmos & Plots** | **Dear ImGui (`docking`) + `studio/ui/` Design System + ImGuizmo + ImPlot** | Raw ad-hoc ImGui calls in panels; Qt / Electron / WebView | Reusable web-style C++ UI primitives (`studio/ui/tokens.h`, `typography.h`, `components.h`) enforce 100% fidelity to the design files in `docs/design/`—including UE4 Slate bevels, font weights, and semantic chips—while running in <50 MB RAM at 60 FPS. |
@@ -118,14 +118,22 @@ Real flight/robot controllers run inner physics continuously while neural polici
 ### Foreground 60 FPS UI Protection (`Parallel Instances N`)
 * `⚙ Settings` auto-detects `L = std::thread::hardware_concurrency()` and defaults **`Parallel Instances (N)`** to `max(1, L - 2)`.
 * Worker threads default to **Below-Normal OS Thread Priority** (`setpriority` / `QoS_CLASS_UTILITY` on macOS / `THREAD_PRIORITY_BELOW_NORMAL` on Windows) so the foreground `SDL3` + `SDL_GPU` + ImGui UI thread always wins scheduling quanta and stays locked at 60 FPS even during heavy rollouts.
-* When **Live Watch** is enabled, worker `0` paces to real-time 60 FPS and publishes transforms, ray hits, force vectors, and active layer magnitudes into the Shared Memory live slot, while workers `1 .. N-1` run unthrottled headless rollouts.
+* **Watching** never slows the training down: any robot can be recorded by its ID, and the studio replays its latest whole episode at normal speed.
 
-### Subprocess + Shared Memory Layout (`shm_protocol.h`)
-* **Control Channel (Local Pipe / Domain Socket):** JSON-RPC messages between `studio` (`worker_client.h`) and `trainer/worker_daemon.py` for low-frequency actions (`validate_graph`, `start_train`, `pause_train`, `stop_train`, `sync_settings`, `export_brain`).
-* **Data Plane (Memory-Mapped Shared Memory Segment):**
-  * `LiveWatchFrame` (double-buffered sequence lock): body `xpos`/`xquat` array, sensor ray hit distances/velocities, engine force vectors, current step reward, and layer activation summaries for pulsing Blueprint wires.
-  * `TelemetryRingBuffer`: lock-free SPSC ring of batch metrics (mean reward, episode length, policy/value loss, entropy, steps/sec, action histogram bins).
-  * `TrajectorySnapshot` slots: compact Best Episode and Worst Crash circular buffers for the **Trajectory Scrubber**.
+### Background training (`core/training.h`)
+* `boron_trainer <folder>` runs one training. The studio starts it with `StartTraining()`, detached, and finds all trainings again with `FindTrainings()`.
+* One folder per project, named after a hash of the project's path, so a project trains only once at a time. It holds a copy of the project, so later edits do not reach the training.
+* **Files:** `options.json` and `status.json` (written every second), `command.json` (run, pause, stop), `watch.json` (IDs to record), `robot_<id>.episode` (latest recording). Every file is replaced in one go, so nobody reads half of it.
+* **Alive or not:** the program holds `lock` through the operating system, which lets go however the program ends. An unfinished training without its lock was interrupted.
+* **Watching** has to be repeated within 10 seconds, so a crashed studio does not leave recordings running. A recording is replaced only after it could be watched to its end.
+* `RobotPool` runs the robots: one shared scene, one `Simulation` each, IDs from 1. Results are the same on any number of threads.
+* Engines wander at random until the network drives them.
+* What differs between the systems is only in `core/process.cpp` and `core/device.cpp`. The Windows and Linux parts have not been built or run yet.
+
+### Device check (`core/training_check.h`)
+* `ReadDevice()` reads cores, memory, disk and battery. `SpeedTester` measures the user's own scene with 1 to 128 robots, physics only.
+* **Best number of robots:** the point from which four times as many add less than 40 % speed. Never a fixed number, and never taken from our computers.
+* `CheckTraining()` runs a list of small rules. Each returns nothing, a warning or an error. A new rule is one function. `StartTraining()` refuses on errors, so the studio cannot get around them.
 
 ---
 
@@ -149,15 +157,36 @@ Independent of `imgui-node-editor` headers. The rules live in `core/graph.h` and
 
 ---
 
+### Blueprint to PyTorch (`core/torch_code.h`)
+* The studio itself writes the code, in C++, so it can be read and copied without any Python. It needs nothing but PyTorch: one class `Policy` with `start(robots)` and `forward(obs, memory) -> (actions, memory)`, one row per robot.
+* `obs` holds every signal chosen on `State & Sensors`, in pin order, whether it is connected or not. `actions` has one value per engine of the network; -1 to 1 is the whole range of an engine, and the simulation cuts off the rest.
+* `HistoryStack`, `GRU` and `LSTM` keep nothing themselves. What they remember goes in and out as `memory`, so a robot that starts over only needs its rows set to 0.
+* `RunningNorm` changes only in `update()`, from what passed through while `watching`. Between a decision and learning from it the scales stay the same.
+* Layers are named after their node (`linear_12`), so weights still fit after other nodes were added.
+* Names of the user or of an imported project go into the code only as escaped strings.
+
+### Python and PyTorch (`core/python_env.h`)
+* One Python per computer, chosen in the Project Hub's Settings. The best one is used until the user chooses. It is never saved in a project.
+* Boron **only reads** the user's Pythons and never installs anything into them. A private copy of Boron's own comes with training.
+* Python 3.10 or newer with PyTorch 2. Tested so far: PyTorch **2.13**. Other 2.x versions work but are marked `Not Tested`; add a version to `kTestedTorch` only after the tests ran with it.
+* A chosen Python that disappears is reported, never replaced silently.
+* Python runs with a time limit, without a window, and never loads modules from the folder the studio was started in.
+
 ## 6. Two-Tier Reward & Batched RL Mechanics (`rl_loop.py`, `reward_runner.py`)
 
 ### Tier-1 C++ Stack + Tier-2 Vectorized Python Hook
-1. **Tier 1 (`core/reward_terms.h`):** Computes base scalar reward per fork across the `action_repeat` sub-steps:
-   $$r_{\text{base}} = w_{\text{prog}}(d_{t-1} - d_t) + w_{\text{goal}}\mathbb{I}_{\text{goal}} + w_{\text{alive}} - w_{\text{att}}\,\phi_{\text{tilt/spin}} - w_{\text{eff}}\|a_t\|^2 - w_{\text{smooth}}\|a_t - a_{t-1}\|^2 - w_{\text{crash}}\mathbb{I}_{\text{crash}}$$
+1. **Tier 1 (`core/scoring.h`, done):** `Judge` follows one episode and gives points per decision of the brain, from the numbers in the Reward Tuner:
+   * **Progress** per metre closer to the middle of the nearest goal, taken back when it moves away. **Goal Bonus** and **Crash Pen** once.
+   * Per decision: **Alive**, **Time Pen**, **Clearance** (rises to its full value as an object comes nearer than one robot length), **Attitude Pen** (leaning, 1 = upside down, plus spinning, 1 = 10 rad/s), **Effort Pen** (sum of squared power shares) and **Smoothness** (sum of squared changes of the commanded share).
+   * Because they count per decision, a higher Brain Rate makes the per-decision ones weigh more.
+   * Preview and training use the same `Judge`, so the score in Preview is the one training sees.
 2. **Tier 2 (`trainer/reward_runner.py`):** If enabled, passes batched `[N, ...]` PyTorch views of the post-step state dictionary, `actions`, and `base_reward` into the user's `custom_reward(state, actions, base_reward)` function once per `Brain Hz` tick. Validated on **Apply** with dummy `[2, ...]` tensors so shape or key typos are caught immediately in the editor.
 
 ### Termination vs. Time-Limit Truncation
-* `parallel_runner` emits **two separate boolean masks**: `terminated` (true physical failure/Kill Zone or one-shot Goal completion) and `truncated` (`episode_time >= max_episode_sec`).
+* **What ends an episode** (`EpisodeEnd`): touching the goal, a crash, or `Max Episode`. Crashes are: touching a kill zone, touching any object (`Crash on Objects`), touching the ground (`Crash on Terrain`), falling off the terrain, unstable physics. They are looked for after every physics step.
+* **Who may touch the ground:** whatever moves against the body, so wheels, rolling balls and legs, and everything attached to them. The body and what is fixed to it may not.
+* **Starts** are spread over the spawn point's box and turned by up to its `Yaw Jitter`, never inside an object. The seed is made from robot and episode, so every run is the same. Preview always starts in the middle.
+* `RobotPool::Results()` says for each robot whether its episode ended and how. `TimeUp` is a truncation, everything else a real end.
 * In GAE / SAC targets, `truncated` steps bootstrap $V(s_{\text{terminal\_obs}})$ before auto-resetting the fork, preventing artificial value boundary bias on survival tasks.
 
 ### Actor-Critic PPO Core Loss
@@ -171,4 +200,4 @@ $$\mathcal{L} = -\mathbb{E}\Big[\min\big(\rho_t(\theta) A_t,\; \text{clip}(\rho_
 2. **MuJoCo Global Callback Thread Safety:** `mjcb_passive` and `mjcb_control` are global function pointers invoked concurrently by all $N$ worker threads. Store all per-fork context (`ForkContext*`) in `d->userdata` and read `const SimConfig*` immutably—never mutate global/static variables inside callbacks.
 3. **Fork Compatibility for ImGui Ecosystem:** Pin `SDL3`, `imgui` (`docking`, using built-in `imgui_impl_sdl3` + `imgui_impl_sdlgpu3`), `ImGuizmo`, `implot`, `imgui-node-editor` (pinned `develop` commit; 0.9.x opens dropdowns in the wrong place and cannot set the zoom), and `ImGuiColorTextEdit` to tested tags/commits in CMake `FetchContent`. Note that `ImGuizmo`, `ImPlot`, `imgui-node-editor`, and `ImGuiColorTextEdit` emit pure `ImDrawList` geometry and are 100% graphics-API agnostic across Metal and Vulkan.
 4. **Enforce Headless `core` Target in CMake:** Build `core` as its own CMake target with **only** `libmujoco` and C++20 STL headers linked—if anyone accidentally `#include`s an `SDL3`, Metal, Vulkan, or ImGui header inside `core/`, the build must fail immediately.
-5. **Clean Orphan Cleanup for Subprocess & SHM:** `worker_daemon.py` must monitor parent `studio` heartbeat/pipe EOF so if `studio` is force-killed, the background Python process exits promptly and unlinks its Shared Memory segment.
+5. **A training outlives the studio on purpose.** Never tie `boron_trainer` to its parent. Python workers it starts later must end with it, not with the studio.

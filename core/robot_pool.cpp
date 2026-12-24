@@ -1,0 +1,121 @@
+#include "core/robot_pool.h"
+
+#include "core/graph.h"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace boron::core {
+
+namespace {
+
+constexpr uint32_t kMaxFrames = 6000;  // two minutes at 50 decisions a second
+
+}  // namespace
+
+std::unique_ptr<RobotPool> RobotPool::Create(const ProjectData& p, uint32_t robots, uint32_t threads, std::string& out_error) {
+    const auto scene = PrepareScene(p, Driver::Network, out_error);
+    if (!scene) return nullptr;
+    robots = std::max(1u, robots);
+    std::unique_ptr<RobotPool> pool(new RobotPool(std::clamp(threads, 1u, robots)));
+    const auto& sim = scene->project.sim;
+    pool->physics_steps_ = StepsPerDecision(sim);
+    pool->steps_per_frame_ = 1 + (DecisionsPerEpisode(sim) - 1) / kMaxFrames;
+    for (const EngineMount* e : NetworkEngines(scene->project)) pool->engines_.push_back(static_cast<size_t>(e - scene->project.engines.data()));
+    for (size_t i = 0; i < scene->compiled.obstacles.size(); ++i) {
+        if (scene->compiled.obstacles[i].body != 0) pool->movable_.push_back(static_cast<uint32_t>(i));
+    }
+    pool->robots_.resize(robots);
+    pool->results_.resize(robots);
+    for (size_t i = 0; i < robots; ++i) {
+        pool->robots_[i].sim = Simulation::Create(scene, out_error);
+        if (!pool->robots_[i].sim) return nullptr;
+        pool->Begin(i);
+    }
+    return pool;
+}
+
+void RobotPool::Begin(size_t index) {
+    Slot& slot = robots_[index];
+    slot.sim->Reset(Seed(static_cast<uint32_t>(index + 1), slot.episodes + 1));
+    slot.judge.Start(*slot.sim);
+    slot.recording = slot.watched;
+    if (!slot.recording) return;
+    slot.episode = {};
+    slot.episode.robot = static_cast<uint32_t>(index + 1);
+    slot.episode.number = slot.episodes + 1;
+    slot.episode.frame_seconds = static_cast<float>(steps_per_frame_ * physics_steps_ * slot.sim->TimeStep());
+    slot.episode.parts = static_cast<uint32_t>(slot.sim->Scene().project.parts.size());
+    slot.episode.objects = movable_;
+    Record(slot);
+}
+
+void RobotPool::Record(Slot& slot) {
+    for (size_t i = 0; i < slot.episode.parts; ++i) slot.episode.Add(slot.sim->PartPose(i));
+    for (const uint32_t i : movable_) slot.episode.Add(slot.sim->ObstaclePose(i));
+}
+
+void RobotPool::StepOne(size_t index, std::span<const float> actions) {
+    Slot& slot = robots_[index];
+    for (size_t i = 0; i < engines_.size(); ++i) slot.sim->SetCommand(engines_[i], 100 * actions[index * engines_.size() + i]);
+    bool stable = true;
+    for (uint32_t i = 0; i < physics_steps_ && stable && !slot.judge.Event(); ++i) {
+        stable = slot.sim->Step();
+        if (stable) slot.judge.Look(*slot.sim);
+    }
+    Result& result = results_[index];
+    result = {slot.judge.Decide(*slot.sim, stable).Total(), slot.judge.Over()};
+    if (slot.recording && stable && (result.ended || slot.judge.Decisions() % steps_per_frame_ == 0)) Record(slot);
+    if (!result.ended) return;
+
+    result.end = slot.judge.Event()->end;
+    const float score = slot.judge.Sum().Total();
+    const bool goal = result.end == EpisodeEnd::Goal;
+    ++slot.episodes;
+    {
+        const std::lock_guard lock(mutex_);
+        ++totals_.episodes;
+        totals_.goals += goal;
+        totals_.crashes += IsCrash(result.end);
+        totals_.breakdowns += !stable;
+        recent_.emplace_back(score, goal);
+        if (recent_.size() > kRecent) recent_.pop_front();
+        if (slot.recording) {
+            slot.episode.end = result.end;
+            slot.episode.score = score;
+            std::erase_if(finished_, [&](const Episode& e) { return e.robot == slot.episode.robot; });
+            finished_.push_back(std::move(slot.episode));
+        }
+    }
+    Begin(index);
+}
+
+void RobotPool::Step(std::span<const float> actions) {
+    if (actions.size() != robots_.size() * engines_.size()) return;
+    pool_.ForEach(robots_.size(), [&](size_t i) { StepOne(i, actions); });
+}
+
+RobotPool::Totals RobotPool::Sum() const {
+    const std::lock_guard lock(mutex_);
+    Totals out = totals_;
+    for (const auto& [score, goal] : recent_) {
+        out.recent_score += static_cast<double>(score) / static_cast<double>(recent_.size());
+        out.recent_goals += (goal ? 1.0 : 0.0) / static_cast<double>(recent_.size());
+    }
+    return out;
+}
+
+void RobotPool::Watch(std::span<const uint32_t> ids) {
+    for (size_t i = 0; i < robots_.size(); ++i) {
+        robots_[i].watched = std::find(ids.begin(), ids.end(), static_cast<uint32_t>(i + 1)) != ids.end();
+        if (!robots_[i].watched) robots_[i].recording = false;
+    }
+}
+
+std::vector<Episode> RobotPool::TakeRecordings() {
+    const std::lock_guard lock(mutex_);
+    return std::exchange(finished_, {});
+}
+
+}  // namespace boron::core

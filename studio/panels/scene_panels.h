@@ -4,10 +4,12 @@
 
 namespace boron::studio {
 
+class DevicePanel;
+
 // Frame 2 panels. Each fills the current content region.
 void RenderHierarchyPanel(Editor& ed);
 void RenderDetailsPanel(Editor& ed);
-void RenderSettingsPanel(Editor& ed);
+void RenderSettingsPanel(Editor& ed, DevicePanel& device);
 
 // Runs after any edit to the selected entity: mirrors it to its partner and records the change.
 void EntityEdited(Editor& ed);

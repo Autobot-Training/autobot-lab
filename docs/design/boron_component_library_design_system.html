@@ -546,7 +546,16 @@
   .syn-num { color: var(--code-num); }
   .syn-cmt { color: var(--code-cmt); }
   .banner-err { margin-top: 8px; padding: 7px 10px; background: var(--code-err); border: 1px solid var(--danger); border-radius: 3px; font-family: var(--font-mono); font-size: 11px; color: #FFB6B6; }
+  .choice-row { display: flex; align-items: center; gap: 14px; padding: 8px 10px; border-radius: 3px; cursor: pointer; font-size: 12px; }
+  .choice-row:hover { background: var(--bg-hover); }
+  .choice-row.on { background: var(--bg-elevated); }
+  .choice-row.off { cursor: default; opacity: 0.45; background: none; }
+  .choice-dot { width: 12px; height: 12px; border: 1.5px solid var(--text-secondary); border-radius: 50%; box-sizing: border-box; }
+  .choice-row.on .choice-dot { border-color: var(--accent); background: radial-gradient(var(--accent) 45%, transparent 50%); }
+  .choice-title { display: inline-block; min-width: 130px; color: var(--text-primary); }
+  .choice-soft { color: var(--text-secondary); }
   .banner-ok { margin-top: 8px; padding: 7px 10px; background: rgba(46,196,134,0.16); border: 1px solid var(--success); border-radius: 3px; font-family: var(--font-mono); font-size: 11px; color: var(--success); }
+  .banner-warn { margin-top: 8px; padding: 7px 10px; background: rgba(240,168,48,0.14); border: 1px solid var(--warning); border-radius: 3px; font-family: var(--font-mono); font-size: 11px; color: var(--warning); }
   .banner-warn { margin-top: 8px; padding: 7px 10px; background: rgba(240,168,48,0.14); border: 1px solid rgba(240,168,48,0.5); border-radius: 3px; font-family: var(--font-mono); font-size: 11px; color: var(--warning); }
 
   /* Scrubber */
@@ -974,6 +983,17 @@
           </div>
         </article>
 
+        <article class="story-card" id="st-choices" data-keywords="choice row radio list python pytorch pick select">
+          <div class="story-hdr"><span class="story-title">Choice Rows</span><span class="story-spec">.choice-row</span></div>
+          <div class="story-note">One of several things to choose from. Ones that cannot be chosen stay in the list, greyed out, with the reason as chip and tooltip.</div>
+          <div class="story-stage" style="display:block;">
+          <div class="choice-row on"><span class="choice-dot"></span><div style="flex:1;"><div><span class="choice-title">Python 3.13.0</span><span class="choice-soft">PyTorch 2.13.0</span></div><div class="choice-soft">/Library/Frameworks/Python.framework/Versions/3.13/bin/python3.13</div></div><span class="chip chip-green">Recommended</span></div>
+          <div class="choice-row"><span class="choice-dot"></span><div style="flex:1;"><div><span class="choice-title">Python 3.12.8</span><span class="choice-soft">PyTorch 2.9.1</span></div><div class="choice-soft">~/miniconda3/envs/robots/bin/python3.12</div></div><span class="chip chip-amber">Not Tested</span></div>
+          <div class="choice-row off"><span class="choice-dot"></span><div style="flex:1;"><div><span class="choice-title">Python 3.14.3</span><span class="choice-soft">No PyTorch</span></div><div class="choice-soft">/opt/homebrew/opt/python@3.14/bin/python3.14</div></div><span class="chip">PyTorch Missing</span></div>
+          <div class="choice-row off"><span class="choice-dot"></span><div style="flex:1;"><div><span class="choice-title">Boron&#39;s Own Copy</span><span class="choice-soft">PyTorch included</span></div><div class="choice-soft">Kept apart from every other Python on this computer</div></div><span class="chip">Coming Soon</span></div>
+          </div>
+        </article>
+
         <article class="story-card" id="st-sliders" data-keywords="number numeric field paste limits sliders range bitmask geomgroup mask sensor engine">
           <div class="story-hdr">
             <span class="story-title">Number Settings &amp; GeomGroup Bitmask</span>
@@ -1343,6 +1363,7 @@
             <div class="card-box">
               <div class="card-title"><span>Validation Banners</span></div>
               <div class="banner-ok">OK: Dummy tensor torch.zeros(1, 64) &rarr; [1, 64]</div>
+              <div class="banner-warn">More than 8 instances add little speed on this computer.</div>
               <div class="banner-err">Error: shape mismatch expected [1, 64], got [1, 32]</div>
               <div class="banner-warn">Warning: Sensor ray count &gt; 64 may slow CPU training</div>
             </div>
@@ -1483,7 +1504,7 @@ function trainerCard() {
 function rewardCard() {
   const r = (label, v, top) => numRow(label, v, { min: 0, max: top * 100, smin: 0, smax: top });
   return card('Reward Tuner', r('Progress', 1.5, 5) + r('Goal Bonus', 100, 200) + r('Alive', 0, 1) + r('Crash Pen', 35, 100) + r('Clearance', 0.25, 1) + r('Attitude Pen', 0, 1) +
-    r('Effort Pen', 0, 0.2) + r('Smoothness', 0.02, 0.2) + r('Time Pen', 0.01, 0.1) + chkRow('Crash on Terrain', true));
+    r('Effort Pen', 0, 0.2) + r('Smoothness', 0.02, 0.2) + r('Time Pen', 0.01, 0.1) + chkRow('Crash on Terrain', true) + chkRow('Crash on Objects', true));
 }
 
 // ===================== ADD NODE LIST =====================

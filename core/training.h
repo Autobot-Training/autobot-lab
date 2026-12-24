@@ -1,0 +1,84 @@
+#pragma once
+
+#include "core/scene_data.h"
+#include "core/training_check.h"
+
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+// A training is a program of its own. It and the studio only share a folder, one per project:
+//   project.json, terrain.bin   the project as it was when the training started
+//   options.json, status.json   how it runs, and how far it is
+//   command.json, watch.json    what the studio wants: pause, stop, record these robots
+//   robot_<id>.episode          the latest recording of a watched robot
+//   lock                        held while the program is alive
+namespace boron::core {
+
+struct TrainingOptions {
+    std::string project_name;
+    std::string project_dir;    // where the project itself is
+    uint32_t robots = 4;
+    uint32_t threads = 0;       // 0 = as many as this computer should spare
+    float max_hours = 0;        // 0 = until it is stopped
+    bool low_priority = true;   // the studio and other programs go first
+};
+
+enum class TrainingState : uint8_t {
+    Starting, Running, Paused,
+    Stopped,      // by the user
+    TimeUp,       // max_hours are over
+    Failed,       // `error` says why
+    Interrupted,  // the program ended without a reason: a crash, or the computer was switched off
+};
+
+struct TrainingStatus {
+    TrainingState state = TrainingState::Starting;
+    std::string error;
+    int64_t process = 0;
+    uint32_t threads = 0;
+    int64_t started = 0, updated = 0;   // seconds since 1970
+    double active_seconds = 0;          // without pauses
+    uint64_t decisions = 0;             // of all robots together
+    uint64_t episodes = 0, goals = 0, crashes = 0, breakdowns = 0;
+    double recent_score = 0, recent_goals = 0;  // of the last episodes, see RobotPool::Totals
+    double times_real_time = 0;         // simulated seconds per second lately, all robots together
+};
+
+struct Training {
+    std::filesystem::path folder;
+    TrainingOptions options;
+    TrainingStatus status;
+    bool Active() const { return status.state <= TrainingState::Paused; }
+};
+
+enum class TrainingCommand : uint8_t { Run, Pause, Stop };
+
+// The folder of a project's training. `root` holds the trainings of all projects.
+std::filesystem::path TrainingFolder(const std::filesystem::path& root, const std::filesystem::path& project_dir);
+
+// Starts training a copy of `p` in the background. `program` is boron_trainer. A project trains only once
+// at a time; an earlier, finished training of it is replaced. Refuses what CheckTraining() calls an error.
+bool StartTraining(const std::filesystem::path& root, const std::filesystem::path& program, const ProjectData& p,
+                   const TrainingOptions& options, std::string& out_error);
+
+std::vector<Training> FindTrainings(const std::filesystem::path& root);  // newest first
+std::optional<Training> ReadTraining(const std::filesystem::path& folder);
+
+bool SendCommand(const std::filesystem::path& folder, TrainingCommand command, std::string& out_error);
+
+// Asks for recordings of these robots. Repeat it every few seconds while someone watches: the training
+// stops recording when it has not heard anything for kWatchSeconds, so a crashed studio costs it nothing.
+inline constexpr int kWatchSeconds = 10;
+bool WatchRobots(const std::filesystem::path& folder, std::span<const uint32_t> ids, std::string& out_error);
+std::filesystem::path RecordingFile(const std::filesystem::path& folder, uint32_t robot);
+
+// The whole life of a training, inside its own program. Returns the program's exit code.
+int RunTraining(const std::filesystem::path& folder);
+// Ends it from a signal handler, to be marked as interrupted.
+void InterruptTraining() noexcept;
+
+}  // namespace boron::core

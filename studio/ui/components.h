@@ -235,10 +235,23 @@ bool PropertyVec3(const char* id, std::string_view label, float* xyz, float spee
 
 bool PropertyString(const char* id, std::string_view label, std::string* value, float input_width = 150.0f);
 
-bool PropertyToggle(const char* id, std::string_view label, bool* value);
+bool PropertyToggle(const char* id, std::string_view label, bool* value, const char* tooltip = nullptr);
 
 // Text field without a label, for names and paths. A negative width leaves that much room on the right.
 bool TextField(const char* id, const char* placeholder, char* buffer, size_t buffer_size, float width);
+
+// Text to read and copy, such as code. Scrolls in both directions.
+void CodeView(const char* id, const std::string& text, float height);
+
+// One of several things to choose from, with a radio dot: title and value on the first line, `detail` below,
+// a chip on the right. Returns true when it is clicked.
+struct ChoiceRowProps {
+    std::string_view title, value, detail, chip;
+    ChipTone tone = ChipTone::Neutral;
+    bool selected = false, disabled = false;
+    const char* tooltip = nullptr;
+};
+bool ChoiceRow(const char* id, const ChoiceRowProps& props);
 
 bool SearchInput(
     const char* id,
@@ -350,8 +363,9 @@ struct BlueprintNodeProps {
 inline constexpr size_t kNodeHeaderRow = static_cast<size_t>(-1);
 void BlueprintNode(const BlueprintNodeProps& props,
                    const std::function<void(size_t row, bool input, ImVec2 min, ImVec2 max)>& on_pin = nullptr);
-// Long messages wrap.
-void ValidationBanner(bool is_valid, std::string_view message);
+enum class NoticeTone : uint8_t { Ok, Warning, Error };
+// A message that stays until its reason is gone. Long ones wrap.
+void Notice(NoticeTone tone, std::string_view message);
 void TrainLockBanner(std::string_view message, const std::function<void()>& right_actions = nullptr);
 
 // Multi-stop reward gradient timeline track with draggable needle (lines 760-780, 1524-1526)

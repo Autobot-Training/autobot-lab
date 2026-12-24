@@ -38,7 +38,7 @@ void NotBuiltYet(std::string_view title, std::string_view text) {
 StudioWorkspace::StudioWorkspace(
     core::ProjectData project, AppConfigManager& config, const core::BuildInfo& info, SDL_GPUDevice* device)
     : editor_(std::move(project)), config_(config), info_(info), viewport_(device),
-      browser_height_(config.ContentBrowserHeight()) {
+      device_(config.TrainingsDir()), browser_height_(config.ContentBrowserHeight()) {
     browser_.Refresh(editor_.project);
     if (const auto missing = MissingModels(editor_.project); !missing.empty()) {
         editor_.toast.Show("Model file missing: " + missing.front() + ". Shown as a red shape.", 10.0f);
@@ -113,6 +113,7 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
             if (window) dialogs_.OpenFolder(window, tag, start);
         };
     };
+    compile_.Render(config_);
     RenderExportModal(editor_, &export_open_,
                       {[&] { ExportBrn(window); }, [&] { BrowseForMjz(window); }, browse(kImportEnvironment), browse(kImportRobot)});
     model_dialog_.Render(editor_);
@@ -232,7 +233,10 @@ void StudioWorkspace::RenderEditMode(SDL_Window* window) {
     if (DockTabs("##views", kViews, &tab)) editor_.view = static_cast<WorkspaceView>(tab);
     const bool blueprint = editor_.view == WorkspaceView::Blueprint;
     if (!blueprint) editor_.graph_focus = false;  // never delete a node that cannot be seen
-    if (blueprint) blueprint_.Render(editor_);
+    if (blueprint) {
+        blueprint_.Render(editor_);
+        if (blueprint_.TakeCompileRequest()) compile_.Open(editor_.project);
+    }
     else RenderSceneTab(window);
     ImGui::EndChild();
     ImGui::PopStyleVar();
@@ -362,7 +366,7 @@ void StudioWorkspace::RenderInspector() {
     PaddedScroll(right_tab_ == 0 ? (editor_.graph_focus ? "##node_details" : "##details") : "##settings", [&] {
         static constexpr std::array<std::string_view, 2> kTabs = {"Details", "Settings"};
         FilterPills("##tabs", kTabs, &right_tab_);
-        if (right_tab_ != 0) RenderSettingsPanel(editor_);
+        if (right_tab_ != 0) RenderSettingsPanel(editor_, device_);
         else if (editor_.graph_focus) RenderNodeDetails(editor_);
         else RenderDetailsPanel(editor_);
     });
@@ -412,8 +416,7 @@ void StudioWorkspace::RenderViewport() {
 }
 
 void StudioWorkspace::RenderStatusBar() {
-    const auto& py = config_.PythonStatus();
-    const std::string trainer = py.torch_found ? "PyTorch CPU" : (py.python_found ? "Python (no torch)" : "No Python");
+    const std::string trainer = config_.Python().Summary();
     const std::array<std::pair<std::string_view, std::string_view>, 3> left = {{
         {"Project", editor_.project.name}, {"Physics", "C++ libmujoco"}, {"Trainer", trainer}}};
     const std::string rates = std::to_string(editor_.project.sim.physics_hz) + "/" +

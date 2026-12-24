@@ -1,16 +1,13 @@
 #include "studio/serializer.h"
 
 #include "core/graph.h"
-#include "core/scene_json.h"
+#include "core/project_files.h"
 #include "core/scene_ops.h"
 #include "studio/model_import.h"
-
-#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
-#include <fstream>
 
 namespace boron::studio {
 
@@ -37,43 +34,6 @@ std::vector<float> GenerateInitialHeightfield(
         }
     }
     return grid;
-}
-
-bool WriteHeightfieldBinary(
-    const std::filesystem::path& bin_path,
-    const std::vector<float>& heights,
-    std::string& out_error) {
-    std::ofstream out(bin_path, std::ios::binary | std::ios::trunc);
-    if (!out.is_open()) {
-        out_error = "Failed to write terrain heightfield: " + bin_path.string();
-        return false;
-    }
-    if (!heights.empty()) {
-        out.write(
-            reinterpret_cast<const char*>(heights.data()),
-            static_cast<std::streamsize>(heights.size() * sizeof(float)));
-    }
-    out.flush();
-    if (!out.good()) {
-        out_error = "I/O error writing terrain heightfield: " + bin_path.string();
-        return false;
-    }
-    return true;
-}
-
-bool ReadHeightfieldBinary(
-    const std::filesystem::path& bin_path,
-    size_t expected_count,
-    std::vector<float>& out_heights) {
-    std::error_code ec;
-    const auto bytes = std::filesystem::file_size(bin_path, ec);
-    if (ec || bytes != expected_count * sizeof(float)) {
-        return false;
-    }
-    out_heights.resize(expected_count);
-    std::ifstream in(bin_path, std::ios::binary);
-    in.read(reinterpret_cast<char*>(out_heights.data()), static_cast<std::streamsize>(bytes));
-    return in.good() && std::all_of(out_heights.begin(), out_heights.end(), [](float h) { return std::isfinite(h); });
 }
 
 core::TriggerVolume MakeTrigger(
@@ -364,47 +324,12 @@ bool SaveProjectToDisk(
         return false;
     }
 
-    if (project.terrain_heights.size() != static_cast<size_t>(project.terrain_width) * project.terrain_height) {
-        out_error = "Terrain size does not match its grid.";
-        return false;
-    }
-
     const std::filesystem::path dir(project.project_dir);
     std::error_code ec;
     std::filesystem::create_directories(dir / "assets", ec);
     std::filesystem::create_directories(dir / "checkpoints", ec);
 
-    // Write to temporary files first so a failed save never truncates the previous one.
-    const std::filesystem::path terrain_tmp = dir / "terrain.bin.tmp";
-    if (!WriteHeightfieldBinary(terrain_tmp, project.terrain_heights, out_error)) {
-        return false;
-    }
-
-    const std::filesystem::path json_tmp = dir / "project.json.tmp";
-    {
-        std::ofstream out(json_tmp, std::ios::trunc);
-        try {
-            out << core::ProjectToJson(project).dump(2) << "\n";
-        } catch (const std::exception& ex) {
-            out_error = std::string("Could not encode project: ") + ex.what();
-            return false;
-        }
-        out.flush();
-        if (!out.good()) {
-            out_error = "Failed to write project file: " + json_tmp.string();
-            return false;
-        }
-    }
-
-    std::filesystem::rename(terrain_tmp, dir / "terrain.bin", ec);
-    if (!ec) {
-        std::filesystem::rename(json_tmp, dir / "project.json", ec);
-    }
-    if (ec) {
-        out_error = "Could not replace project files: " + ec.message();
-        return false;
-    }
-    return true;
+    return core::WriteProjectFiles(project, dir, out_error);
 }
 
 bool LoadProjectFromDisk(
@@ -426,34 +351,12 @@ bool LoadProjectFromDisk(
         return false;
     }
 
-    std::ifstream in(json_path);
-    if (!in.is_open()) {
-        out_error = "Could not open: " + json_path.string();
-        return false;
-    }
-
-    nlohmann::json j;
-    try {
-        in >> j;
-    } catch (const std::exception& ex) {
-        out_error = std::string("Invalid project.json: ") + ex.what();
-        return false;
-    }
-
     core::ProjectData proj;
-    if (!core::ProjectFromJson(j, proj, out_error)) {
+    if (!core::ReadProjectFiles(json_path, proj, out_error)) {
         return false;
     }
     const auto canon = std::filesystem::weakly_canonical(project_dir, ec);
     proj.project_dir = (!ec && !canon.empty()) ? canon.string() : project_dir.string();
-
-    const size_t expected_cells =
-        static_cast<size_t>(proj.terrain_width) * proj.terrain_height;
-    if (!ReadHeightfieldBinary(project_dir / "terrain.bin", expected_cells, proj.terrain_heights)) {
-        // Opening it with flat ground would let the next save destroy the real terrain.
-        out_error = "terrain.bin is missing or damaged in: " + project_dir.string();
-        return false;
-    }
 
     UncenterMeshes(proj);
     out_project = std::move(proj);

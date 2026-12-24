@@ -78,7 +78,6 @@ WelcomePanel::WelcomePanel(AppConfigManager& config, const core::BuildInfo& buil
     : config_(config), build_info_(build_info) {
     CopyStringToBuffer("RC_Plane_Forest_A_to_B", new_project_name_);
     CopyStringToBuffer(config_.DefaultProjectsDir(), new_project_parent_);
-    CopyStringToBuffer(config_.CustomPythonPath(), custom_python_buf_);
     CopyStringToBuffer(config_.DefaultProjectsDir(), default_projects_buf_);
 
     for (size_t i = 0; i < dialog_contexts_.size(); ++i) {
@@ -185,9 +184,7 @@ void WelcomePanel::ProcessPendingDialogResults(std::optional<core::ProjectData>&
                 toast_.Show("Updated default projects folder");
                 break;
             case DialogKind::ChoosePythonExecutable:
-                CopyStringToBuffer(res.chosen_path, custom_python_buf_);
-                config_.SetCustomPythonPath(res.chosen_path);
-                toast_.Show("Updated Python interpreter");
+                python_.Add(config_, res.chosen_path);
                 break;
         }
     }
@@ -326,7 +323,7 @@ std::optional<core::ProjectData> WelcomePanel::Render(
         if (ImGui::BeginChild("##HubMain", ImVec2(main_w, workspace_h),
                               ImGuiChildFlags_AlwaysUseWindowPadding)) {
             if (!banner_error_.empty()) {
-                ui::ValidationBanner(false, banner_error_);
+                ui::Notice(ui::NoticeTone::Error, banner_error_);
                 ui::Gap(ui::tokens::SpaceMd);
             }
 
@@ -651,57 +648,9 @@ void WelcomePanel::RenderSettingsMain(SDL_Window* window, std::string_view gpu_d
              "Manage Python RL dependencies, native physics/GPU runtime status, and default project directories.");
     ui::Gap(14.0f);
 
-    // Card 1: Python & RL Packages
-    const auto& py = config_.PythonStatus();
-    ui::CardBox("hub_python_card", "Python & RL Packages", [&] {
-        // Package status chips
-        if (py.python_found) {
-            ui::Chip("Python " + py.version_string, ui::ChipTone::Green);
-        } else {
-            ui::Chip("Python 3: Missing", ui::ChipTone::Red);
-        }
-        ImGui::SameLine(0.0f, ui::tokens::SpaceSm);
-        ui::Chip(py.torch_found ? "torch: Ready" : "torch: Missing",
-                 py.torch_found ? ui::ChipTone::Green : ui::ChipTone::Amber);
-        ImGui::SameLine(0.0f, ui::tokens::SpaceSm);
-        ui::Chip(py.numpy_found ? "numpy: Ready" : "numpy: Missing",
-                 py.numpy_found ? ui::ChipTone::Green : ui::ChipTone::Amber);
-        ImGui::SameLine(0.0f, ui::tokens::SpaceSm);
-        ui::Chip(py.onnx_found ? "onnx: Ready" : "onnx: Optional",
-                 py.onnx_found ? ui::ChipTone::Teal : ui::ChipTone::Neutral);
-
-        ui::Gap(ui::tokens::SpaceMd);
-        ui::PropertyValue(
-            "Active Interpreter",
-            py.executable_path.empty() ? "(not detected)" : py.executable_path);
-
-        if (!py.torch_found || !py.numpy_found) {
-            ui::Gap(ui::tokens::SpaceXs);
-            ui::PropertyValue(
-                "Install Required Packages",
-                "pip install torch numpy onnx",
-                ui::tokens::Warning);
-        }
-
-        ui::Gap(ui::tokens::SpaceMd);
-        ui::Text(ui::TextVariant::Label, "Custom Python / Virtualenv Executable (optional)");
-        ui::Gap(ui::tokens::SpaceXs);
-        ui::TextField("##custom_py_path", "/path/to/.venv/bin/python3", custom_python_buf_.data(), custom_python_buf_.size(), 360.0f);
-        ImGui::SameLine(0.0f, ui::tokens::SpaceSm);
-        if (ui::Button("Browse...##py", {.size = ui::ButtonSize::Sm})) {
-            TriggerNativeFileDialog(window, DialogKind::ChoosePythonExecutable, false);
-        }
-        ImGui::SameLine(0.0f, ui::tokens::SpaceSm);
-        if (ui::Button("Apply & Scan", {.variant = ui::ButtonVariant::Primary, .size = ui::ButtonSize::Sm})) {
-            config_.SetCustomPythonPath(custom_python_buf_.data());
-            toast_.Show("Scanned Python packages");
-        }
-        ImGui::SameLine(0.0f, ui::tokens::SpaceSm);
-        if (ui::Button("Auto-Detect", {.size = ui::ButtonSize::Sm})) {
-            CopyStringToBuffer("", custom_python_buf_);
-            config_.SetCustomPythonPath("");
-            toast_.Show("Reset to automatic Python discovery");
-        }
+    // Card 1: Python
+    ui::CardBox("hub_python_card", "Python for Training", [&] {
+        python_.Render(config_, [&] { TriggerNativeFileDialog(window, DialogKind::ChoosePythonExecutable, false); });
     });
 
     ui::Gap(10.0f);
@@ -842,7 +791,7 @@ void WelcomePanel::RenderNewProjectModal(
 
             if (!modal_error_.empty()) {
                 ui::Gap(ui::tokens::SpaceMd);
-                ui::ValidationBanner(false, modal_error_);
+                ui::Notice(ui::NoticeTone::Error, modal_error_);
             }
         },
         [&] {
@@ -918,7 +867,7 @@ void WelcomePanel::RenderRenameModal() {
             }
             if (!rename_error_.empty()) {
                 ui::Gap(ui::tokens::SpaceMd);
-                ui::ValidationBanner(false, rename_error_);
+                ui::Notice(ui::NoticeTone::Error, rename_error_);
             }
         },
         [&] {
@@ -937,13 +886,8 @@ void WelcomePanel::RenderRenameModal() {
 }
 
 void WelcomePanel::RenderBottomStatusBar(std::string_view gpu_driver) {
-    const auto& py = config_.PythonStatus();
-    const std::string py_short = py.python_found
-        ? (py.torch_found ? ("PyTorch CPU (" + py.version_string + ")") : ("Python " + py.version_string + " (no torch)"))
-        : "Python Missing";
-    const ImVec4 py_col = (py.python_found && py.torch_found)
-        ? ui::tokens::Success
-        : (py.python_found ? ui::tokens::Warning : ui::tokens::Danger);
+    const std::string py_short = config_.Python().Summary();
+    const ImVec4 py_col = config_.Python().Active() ? ui::tokens::Success : ui::tokens::Warning;
 
     const std::array<std::pair<std::string_view, std::string_view>, 2> left_items = {{
         {"Workspace", "Project Hub"},

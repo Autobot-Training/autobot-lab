@@ -68,11 +68,14 @@ struct Simulation::State {
         double next_update = 0;
     };
 
-    ProjectData project;
-    CompiledScene scene;
+    std::shared_ptr<const PreparedScene> scene;
     std::unique_ptr<mjData, FreeData> data;
     std::vector<Mount> mounts;
     std::mt19937 random;
+    std::vector<int> robot_geoms, object_geoms, goal_geoms, kill_geoms;
+    int terrain_geom = -1;
+    Vec3 up = {0, 0, 1};             // the world's up when the robot stands, seen from the robot
+    float robot_size = 0, lowest_ground = 0;
     // Reused by every reading.
     std::vector<mjtNum> dirs, distances;
     std::vector<int> geoms;
@@ -81,41 +84,103 @@ struct Simulation::State {
 Simulation::Simulation() : s_(std::make_unique<State>()) {}
 Simulation::~Simulation() = default;
 
+std::shared_ptr<const PreparedScene> PrepareScene(const ProjectData& p, Driver driver, std::string& out_error) {
+    auto scene = std::make_shared<PreparedScene>();
+    scene->project = p;
+    if (!CompileScene(p, driver, scene->compiled, out_error)) return nullptr;
+    return scene;
+}
+
 std::unique_ptr<Simulation> Simulation::Create(const ProjectData& p, Driver driver, std::string& out_error) {
+    auto scene = PrepareScene(p, driver, out_error);
+    return scene ? Create(std::move(scene), out_error) : nullptr;
+}
+
+std::unique_ptr<Simulation> Simulation::Create(std::shared_ptr<const PreparedScene> scene, std::string& out_error) {
     std::unique_ptr<Simulation> sim(new Simulation());
     State& s = *sim->s_;
-    if (!CompileScene(p, driver, s.scene, out_error)) return nullptr;
-    s.data.reset(mj_makeData(s.scene.model.get()));
+    s.scene = std::move(scene);
+    const ProjectData& p = s.scene->project;
+    s.data.reset(mj_makeData(s.scene->compiled.model.get()));
     if (!s.data) {
         out_error = "not enough memory";
         return nullptr;
     }
-    s.project = p;
     for (const auto& sensor : p.sensors) {
         auto& mount = s.mounts.emplace_back();
         Rigid offset;
         if (const auto* part = OwningPart(p, sensor.id, &offset)) {
-            mount.body = s.scene.parts[static_cast<size_t>(part - p.parts.data())];
+            mount.body = s.scene->compiled.parts[static_cast<size_t>(part - p.parts.data())];
             mount.local = offset * Rigid{MatFromEulerDeg(sensor.rot_deg), sensor.pos};
             for (const Vec3& dir : SensorRays(sensor)) mount.dirs.push_back(mount.local.rot * dir);
         }
         sim->readings_.emplace_back();
     }
+    const mjModel* m = s.scene->compiled.model.get();
+    const int robot = s.scene->compiled.robot;
+    s.terrain_geom = mj_name2id(m, mjOBJ_GEOM, "Terrain");
+    for (int g = 0; g < m->ngeom; ++g) {
+        if (robot >= 0 && m->body_rootid[m->geom_bodyid[g]] == robot) s.robot_geoms.push_back(g);
+        else if (g != s.terrain_geom && (m->geom_contype[g] || m->geom_conaffinity[g])) s.object_geoms.push_back(g);
+    }
+    for (const auto& t : p.triggers) {
+        // Triggers come right after the terrain, in the project's order.
+        const int g = s.terrain_geom + 1 + static_cast<int>(&t - p.triggers.data());
+        if (t.kind == TriggerKind::GoalZone) s.goal_geoms.push_back(g);
+        if (t.kind == TriggerKind::KillZone) s.kill_geoms.push_back(g);
+    }
+    if (!p.terrain_heights.empty()) s.lowest_ground = *std::min_element(p.terrain_heights.begin(), p.terrain_heights.end());
     sim->Reset();
+    if (robot >= 0) {
+        s.up = Transposed(BodyPose(s.data.get(), robot).rot) * Vec3{0, 0, 1};
+        const Vec3 at = ToVec(s.data->xpos + 3 * robot);
+        for (const int g : s.robot_geoms) s.robot_size = std::max(s.robot_size, 2 * (Length(ToVec(s.data->geom_xpos + 3 * g) - at) + static_cast<float>(m->geom_rbound[g])));
+    }
     return sim;
 }
 
-void Simulation::Reset() {
-    const mjModel* m = s_->scene.model.get();
-    mj_resetDataKeyframe(m, s_->data.get(), 0);
-    mj_forward(m, s_->data.get());
-    s_->random.seed(0);  // the same every time
+void Simulation::Reset(uint32_t seed) {
+    const mjModel* m = s_->scene->compiled.model.get();
+    mjData* d = s_->data.get();
+    s_->random.seed(seed);
+    // A start inside an object would end the episode at once.
+    for (int attempt = 0; attempt < 20; ++attempt) {
+        mj_resetDataKeyframe(m, d, 0);
+        if (seed != 0) ScatterStart();
+        mj_forward(m, d);
+        const auto event = seed != 0 ? Event() : std::nullopt;
+        if (!event || event->end != EpisodeEnd::HitObject) break;
+    }
     UpdateSensors(true);
+}
+
+void Simulation::ScatterStart() {
+    const ProjectData& p = s_->scene->project;
+    const mjModel* m = s_->scene->compiled.model.get();
+    mjData* d = s_->data.get();
+    const int robot = s_->scene->compiled.robot;
+    const auto spawn = std::find_if(p.triggers.begin(), p.triggers.end(), [](const auto& t) { return t.kind == TriggerKind::SpawnPoint; });
+    if (robot < 0 || spawn == p.triggers.end()) return;
+    // Not std::uniform_real_distribution, which differs between systems.
+    const auto spread = [&](float most) { return most * (static_cast<float>(s_->random()) / 2147483647.5f - 1.0f); };
+    Rigid start = SpawnPose(p);
+    for (size_t i = 0; i < 3; ++i) start.pos[i] += spread(std::abs(spawn->half_extents[i]));
+    const Mat3 turn = MatFromEulerDeg({0, 0, spread(spawn->yaw_jitter_deg)});
+    start.rot = turn * start.rot;
+    start = ClearOfGround(p, start);
+    const int joint = m->body_jntadr[robot];
+    mjtNum* q = d->qpos + m->jnt_qposadr[joint];
+    const auto quat = QuatFromMat(start.rot);
+    std::copy(start.pos.begin(), start.pos.end(), q);
+    std::copy(quat.begin(), quat.end(), q + 3);
+    mjtNum* v = d->qvel + m->jnt_dofadr[joint];
+    const Vec3 speed = turn * ToVec(v);
+    std::copy(speed.begin(), speed.end(), v);
 }
 
 bool Simulation::Step() {
     mjData* d = s_->data.get();
-    mj_step(s_->scene.model.get(), d);
+    mj_step(s_->scene->compiled.model.get(), d);
     // MuJoCo starts over by itself after an impossible number, and counts it here.
     for (const int w : {mjWARN_BADQPOS, mjWARN_BADQVEL, mjWARN_BADQACC, mjWARN_BADCTRL}) {
         if (d->warning[w].number > 0) {
@@ -127,39 +192,41 @@ bool Simulation::Step() {
     return true;
 }
 
+const PreparedScene& Simulation::Scene() const { return *s_->scene; }
 double Simulation::Time() const { return s_->data->time; }
-double Simulation::TimeStep() const { return s_->scene.model->opt.timestep; }
+uint64_t Simulation::Memory() const { return s_->data->nbuffer + s_->data->narena; }
+double Simulation::TimeStep() const { return s_->scene->compiled.model->opt.timestep; }
 
-Rigid Simulation::PartPose(size_t i) const { return BodyPose(s_->data.get(), s_->scene.parts[i]); }
+Rigid Simulation::PartPose(size_t i) const { return BodyPose(s_->data.get(), s_->scene->compiled.parts[i]); }
 
 Rigid Simulation::ObstaclePose(size_t i) const {
-    const auto& at = s_->scene.obstacles[i];
+    const auto& at = s_->scene->compiled.obstacles[i];
     return BodyPose(s_->data.get(), at.body) * at.local;
 }
 
 void Simulation::SetCommand(size_t i, float value) {
-    const auto& engine = s_->scene.engines[i];
+    const auto& engine = s_->scene->compiled.engines[i];
     if (engine.actuator < 0 || !std::isfinite(value)) return;
-    const bool hinge = s_->project.engines[i].kind == EngineKind::Hinge;
+    const bool hinge = s_->scene->project.engines[i].kind == EngineKind::Hinge;
     const double unit = engine.control == EngineControl::Power ? 100 : hinge ? kRadToDeg : 1;
-    const mjtNum* range = s_->scene.model->actuator_ctrlrange + 2 * engine.actuator;
+    const mjtNum* range = s_->scene->compiled.model->actuator_ctrlrange + 2 * engine.actuator;
     s_->data->ctrl[engine.actuator] = std::clamp(static_cast<double>(value) / unit, range[0], range[1]);
 }
 
 void Simulation::ReleaseEngines() {
-    const mjModel* m = s_->scene.model.get();
+    const mjModel* m = s_->scene->compiled.model.get();
     std::copy_n(m->key_ctrl, m->nu, s_->data->ctrl);
 }
 
 EngineState Simulation::Engine(size_t i) const {
-    const mjModel* m = s_->scene.model.get();
+    const mjModel* m = s_->scene->compiled.model.get();
     const mjData* d = s_->data.get();
-    const auto& engine = s_->scene.engines[i];
+    const auto& engine = s_->scene->compiled.engines[i];
     EngineState out;
     out.control = engine.control;
     if (engine.actuator < 0) return out;
     out.works = true;
-    const double turn = s_->project.engines[i].kind == EngineKind::Hinge ? kRadToDeg : 1;
+    const double turn = s_->scene->project.engines[i].kind == EngineKind::Hinge ? kRadToDeg : 1;
     const double unit = engine.control == EngineControl::Power ? 100 : turn;
     out.command = static_cast<float>(d->ctrl[engine.actuator] * unit);
     out.lowest = static_cast<float>(m->actuator_ctrlrange[2 * engine.actuator] * unit);
@@ -172,15 +239,95 @@ EngineState Simulation::Engine(size_t i) const {
     return out;
 }
 
+Simulation::Share Simulation::PowerShare(size_t i) const {
+    const EngineState now = Engine(i);
+    if (!now.works) return {};
+    const float most = s_->scene->project.engines[i].max_force, half = 0.5f * (now.highest - now.lowest);
+    return {half > 0 ? (now.command - now.lowest) / half - 1 : 0.0f, most > 0 ? now.force / most : 0.0f};
+}
+
+std::optional<RobotEvent> Simulation::Event() const {
+    const mjModel* m = s_->scene->compiled.model.get();
+    mjData* d = s_->data.get();
+    const RewardSettings& rules = s_->scene->project.rewards;
+    const int robot = s_->scene->compiled.robot;
+    if (robot < 0) return std::nullopt;
+    const auto name = [&](int geom) {
+        const char* text = mj_id2name(m, mjOBJ_GEOM, geom);
+        return std::string(text ? text : "");
+    };
+    const auto touched = [&](const std::vector<int>& zones) -> std::optional<std::pair<int, int>> {
+        for (const int zone : zones) {
+            for (const int g : s_->robot_geoms) {
+                const float apart = Length(ToVec(d->geom_xpos + 3 * zone) - ToVec(d->geom_xpos + 3 * g));
+                if (static_cast<double>(apart) > m->geom_rbound[zone] + m->geom_rbound[g]) continue;
+                if (mj_geomDistance(m, d, g, zone, 0.001, nullptr) <= 0) return std::pair(g, zone);
+            }
+        }
+        return std::nullopt;
+    };
+    if (const auto hit = touched(s_->kill_geoms)) return RobotEvent{EpisodeEnd::KillZone, name(hit->first), name(hit->second)};
+    for (int c = 0; c < d->ncon; ++c) {
+        const mjContact& contact = d->contact[c];
+        if (contact.geom[0] < 0 || contact.geom[1] < 0 || contact.dist > 0) continue;
+        int mine = contact.geom[0], other = contact.geom[1];
+        if (m->body_rootid[m->geom_bodyid[mine]] != robot) std::swap(mine, other);
+        if (m->body_rootid[m->geom_bodyid[mine]] != robot || m->body_rootid[m->geom_bodyid[other]] == robot) continue;
+        if (other != s_->terrain_geom) {
+            if (rules.crash_on_objects) return RobotEvent{EpisodeEnd::HitObject, name(mine), name(other)};
+        } else if (rules.crash_on_terrain) {
+            int body = m->geom_bodyid[mine];
+            while (body != robot && m->body_jntnum[body] == 0) body = m->body_parentid[body];
+            if (body == robot) return RobotEvent{EpisodeEnd::HitGround, name(mine), {}};
+        }
+    }
+    if (ToVec(d->xpos + 3 * robot)[2] < s_->lowest_ground - 1) return RobotEvent{EpisodeEnd::Fell};
+    if (const auto hit = touched(s_->goal_geoms)) return RobotEvent{EpisodeEnd::Goal, name(hit->first), name(hit->second)};
+    return std::nullopt;
+}
+
+std::optional<float> Simulation::GoalDistance() const {
+    const auto& scene = s_->scene->compiled;
+    if (scene.robot < 0 || s_->goal_geoms.empty()) return std::nullopt;
+    const Vec3 at = ToVec(s_->data->xpos + 3 * scene.parts[0]);
+    float nearest = INFINITY;
+    for (const int g : s_->goal_geoms) nearest = std::min(nearest, Length(ToVec(s_->data->geom_xpos + 3 * g) - at));
+    return nearest;
+}
+
+RobotMotion Simulation::Motion() const {
+    const int robot = s_->scene->compiled.robot;
+    if (robot < 0) return {};
+    mjtNum v[6];
+    mj_objectVelocity(s_->scene->compiled.model.get(), s_->data.get(), mjOBJ_XBODY, robot, v, 0);
+    const Vec3 up = BodyPose(s_->data.get(), robot).rot * s_->up;
+    return {std::clamp(0.5f * (1 - up[2]), 0.0f, 1.0f), Length(ToVec(v))};
+}
+
+float Simulation::Crowding() const {
+    const mjModel* m = s_->scene->compiled.model.get();
+    mjData* d = s_->data.get();
+    double nearest = s_->robot_size;
+    if (nearest <= 0) return 0;
+    for (const int g : s_->robot_geoms) {
+        for (const int o : s_->object_geoms) {
+            const float apart = Length(ToVec(d->geom_xpos + 3 * o) - ToVec(d->geom_xpos + 3 * g));
+            if (static_cast<double>(apart) > m->geom_rbound[o] + m->geom_rbound[g] + nearest) continue;
+            nearest = std::min(nearest, std::max(0.0, mj_geomDistance(m, d, g, o, nearest, nullptr)));
+        }
+    }
+    return 1 - static_cast<float>(nearest) / s_->robot_size;
+}
+
 PartState Simulation::Part(size_t i) const {
-    const mjModel* m = s_->scene.model.get();
+    const mjModel* m = s_->scene->compiled.model.get();
     const mjData* d = s_->data.get();
-    const int body = s_->scene.parts[i];
+    const int body = s_->scene->compiled.parts[i];
     const Vec3 at = ToVec(d->xpos + 3 * body);
     PartState out;
     out.speed = Length(PointVelocity(m, d, body, at));
-    out.height = at[2] - TerrainHeightAt(s_->project, at[0], at[1]);
-    if (const int joint = s_->scene.rollers[i]; joint >= 0) {
+    out.height = at[2] - TerrainHeightAt(s_->scene->project, at[0], at[1]);
+    if (const int joint = s_->scene->compiled.rollers[i]; joint >= 0) {
         const mjtNum* v = d->qvel + m->jnt_dofadr[joint];
         out.spin = static_cast<float>((m->jnt_type[joint] == mjJNT_BALL ? mju_norm3(v) : std::abs(v[0])) * kRadToDeg);
     }
@@ -205,15 +352,15 @@ void Simulation::UpdateSensors(bool all) {
         // Half a step of slack, so that rounding never delays an update by a whole step.
         if (mount.body < 0 || now + 0.5 * TimeStep() < mount.next_update) continue;
         Read(i);
-        const double every = 1.0 / std::max(1u, s_->project.sensors[i].update_hz);
+        const double every = 1.0 / std::max(1u, s_->scene->project.sensors[i].update_hz);
         mount.next_update = std::max(mount.next_update + every, now);
     }
 }
 
 void Simulation::Read(size_t i) {
-    const mjModel* m = s_->scene.model.get();
+    const mjModel* m = s_->scene->compiled.model.get();
     mjData* d = s_->data.get();
-    const SensorMount& spec = s_->project.sensors[i];
+    const SensorMount& spec = s_->scene->project.sensors[i];
     const auto& mount = s_->mounts[i];
     SensorReading& out = readings_[i];
 

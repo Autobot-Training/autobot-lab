@@ -1,4 +1,5 @@
 #include "core/graph.h"
+#include "studio/panels/device_panel.h"
 #include "studio/serializer.h"
 #include "studio/panels/content_browser.h"
 #include "studio/panels/blueprint_panel.h"
@@ -6,6 +7,7 @@
 #include "studio/workspace.h"
 #include "tests/ui_test_harness.h"
 
+#include <SDL3/SDL_timer.h>
 #include <doctest/doctest.h>
 
 #include <chrono>
@@ -88,6 +90,7 @@ TEST_CASE("Workspace renders every view and guards unsaved changes on exit") {
 }
 
 TEST_CASE("Every asset can be added, inspected, deleted and undone") {
+    studio::DevicePanel device(TempPath());
     tests::HeadlessUiHarness ui(ImVec2(400, 2000));
     const auto dir = TempPath();
     studio::Editor ed(MakeProject(dir));
@@ -115,7 +118,7 @@ TEST_CASE("Every asset can be added, inspected, deleted and undone") {
     CHECK(ed.project.engines.size() == 7);
     CHECK(ed.project.sensors.size() == 6);
     const uint64_t rev = ed.Revision();
-    ui.RunFrame([&] { studio::RenderSettingsPanel(ed); });
+    ui.RunFrame([&] { studio::RenderSettingsPanel(ed, device); });
     CHECK(ed.Revision() == rev);  // drawing alone must not mark the project changed
     studio::DeleteSelected(ed);
     CHECK(ed.project.sensors.size() == 5);
@@ -843,5 +846,37 @@ TEST_CASE("Preview runs a copy of the scene and leaves the project alone") {
     ed.mode = studio::ui::StudioMode::Edit;
     ui.RunRootFrame(draw);
     CHECK(!preview.Started());
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("This Computer: test the speed, then use the best number of instances") {
+    tests::HeadlessUiHarness ui(ImVec2(400, 900));
+    const auto dir = TempPath();
+    core::ProjectData p = MakeProject(dir);
+    p.sim.parallel_instances = 200;
+    studio::Editor ed(std::move(p));
+    studio::DevicePanel panel(dir / "trainings");
+    const auto draw = [&] { panel.Render(ed); };
+    // Presses down a column until something happens.
+    const auto press = [&](float x, const auto& done) {
+        for (float y = 40; y < 400 && !done(); y += 8) ui.ClickAt(ImVec2(x, y), draw);
+        return done();
+    };
+    ui.RunFrame(draw);
+    REQUIRE(press(50, [&] { return panel.Tester().Running(); }));
+    for (int i = 0; i < 3000 && panel.Tester().Running(); ++i) SDL_Delay(10);
+    REQUIRE_MESSAGE(panel.Tester().Result(), panel.Tester().Error());
+    const uint32_t best = panel.Tester().Result()->BestRobots();
+    REQUIRE(best < 200);
+    const auto warns = [&] {
+        for (const auto& note : panel.Check(ed)) if (note.text.starts_with("More than")) return true;
+        return false;
+    };
+    CHECK(warns());
+    REQUIRE(press(130, [&] { return ed.project.sim.parallel_instances != 200; }));
+    CHECK(ed.project.sim.parallel_instances == best);
+    CHECK(ed.Dirty());
+    CHECK(!warns());
+    CHECK(panel.Tester().Result()->scene == core::SceneFingerprint(ed.project));
     std::filesystem::remove_all(dir);
 }

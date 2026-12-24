@@ -62,7 +62,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GraphGroup, id, label, bounds, c
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(BlueprintGraph, nodes, pins, links, groups, next_id)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     RewardSettings, progress, goal_bonus, alive, time_penalty, attitude_penalty, effort_penalty,
-    smoothness_penalty, clearance, crash_penalty, crash_on_terrain, custom_enabled, custom_python)
+    smoothness_penalty, clearance, crash_penalty, crash_on_terrain, crash_on_objects, custom_enabled, custom_python)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     TrainerSettings, algo, optimizer, batch_size, mini_batch, epochs, learning_rate, gamma,
     gae_lambda, clip_eps, value_coef, entropy_coef, checkpoint_every)
