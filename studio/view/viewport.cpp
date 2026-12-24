@@ -219,12 +219,36 @@ void Viewport::DrawScene(const core::ProjectData& p, const ScenePoses& poses, co
         renderer_.Line(tip, tip + back + side, color, true);
         renderer_.Line(tip, tip + back - side, color, true);
     }
+    if (show_rays) {
+        const auto ref = core::FindEntity(p, selected);
+        const bool one = ref && ref->kind == core::EntityKind::Sensor;  // it stands out from the others
+        for (size_t i = 0; i < poses.readings.size(); ++i) DrawRays(poses.readings[i], !one || ref->index == i ? 1.0f : 0.25f);
+    }
     for (const auto& s : p.sensors) {
         const auto f = frame_of(s.part_id);
         if (!f) continue;
         const glm::vec3 a = ToGlm(f->Apply(s.pos));
         const glm::vec3 d = ToGlm(f->rot * (core::MatFromEulerDeg(s.rot_deg) * core::Vec3{1, 0, 0}));
         renderer_.Line(a, a + d * 0.3f, s.id == selected ? highlight : Rgba(tk::NodeInputsPin), true);
+    }
+}
+
+void Viewport::DrawRays(const core::SensorReading& reading, float strength) {
+    const glm::vec3 from = ToGlm(reading.origin);
+    const glm::vec4 seen = Rgba(tk::NodeInputsPin, 0.8f * strength), nothing = Rgba(tk::NodeInputsPin, 0.18f * strength);
+    const glm::vec4 end = Rgba(tk::Warning, strength);
+    for (const auto& ray : reading.rays) {
+        const glm::vec3 dir = ToGlm(ray.dir), to = from + dir * ray.distance;
+        if (!ray.hit) {
+            renderer_.Line(from, to, nothing, glm::vec4(glm::vec3(nothing), 0), false);
+            continue;
+        }
+        renderer_.Line(from, to, seen);
+        // A small cross where it hit, about the same size on screen at any distance.
+        const float size = 0.006f * glm::length(camera.Eye() - to);
+        const glm::vec3 side = glm::normalize(glm::cross(camera.Eye() - to, glm::vec3(0, 0, 1)) + glm::vec3(1e-6f, 0, 0));
+        renderer_.Line(to - side * size, to + side * size, end, true);
+        renderer_.Line(to - glm::vec3(0, 0, size), to + glm::vec3(0, 0, size), end, true);
     }
 }
 

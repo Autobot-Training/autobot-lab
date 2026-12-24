@@ -324,6 +324,8 @@ void StudioWorkspace::RenderPreviewHud(ImVec2 origin, float width) {
             if (FilterPills("##speed", kSpeeds, &speed)) preview_.speed = kFactors[static_cast<size_t>(speed)];
             ImGui::SameLine();
             ToggleButton("Follow", &viewport_.follow, ButtonSize::Sm);
+            ImGui::SameLine();
+            ToggleButton("Rays", &viewport_.show_rays, ButtonSize::Sm);
         });
         hud_width_ = ImGui::GetItemRectSize().x;
     }

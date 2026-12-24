@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -66,6 +67,7 @@ public:
     PartState Part(size_t i) const;
     // As of its last update, which follows the sensor's own rate.
     const SensorReading& Sensor(size_t i) const { return readings_[i]; }
+    std::span<const SensorReading> Sensors() const { return readings_; }
 
 private:
     struct State;

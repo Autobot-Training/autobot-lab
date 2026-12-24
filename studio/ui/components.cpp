@@ -2060,6 +2060,31 @@ void LinePlot(const char* id, std::span<const float> values, const LinePlotProps
     label(lo, b.y - 4 - text_h);
 }
 
+void PolarScope(const char* id, std::span<const ScopePoint> points, std::string_view range_label, float size) {
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float room = ImGui::GetContentRegionAvail().x;
+    ImGui::PushID(id);
+    ImGui::Dummy(ImVec2(std::max(room, size), size));
+    ImGui::PopID();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float r = size * 0.5f - 1;
+    const ImVec2 c(std::floor(at.x + std::max(room, size) * 0.5f), std::floor(at.y + size * 0.5f));
+    dl->AddCircleFilled(c, r, ToImU32(tokens::BgInset), 64);
+    for (const float ring : {0.25f, 0.5f, 0.75f}) dl->AddCircle(c, r * ring, ToImU32(tokens::GridMinor), 64);
+    dl->AddLine(ImVec2(c.x - r, c.y), ImVec2(c.x + r, c.y), ToImU32(tokens::GridMinor));
+    dl->AddLine(ImVec2(c.x, c.y - r), ImVec2(c.x, c.y + r), ToImU32(tokens::GridMinor));
+    dl->AddCircle(c, r, ToImU32(tokens::Border), 64);
+    const auto place = [&](const ScopePoint& p) {
+        const float d = r * std::clamp(p.distance, 0.0f, 1.0f);
+        return ImVec2(c.x - std::sin(p.angle) * d, c.y - std::cos(p.angle) * d);
+    };
+    for (const ScopePoint& p : points) dl->AddLine(c, place(p), ToImU32(p.color, p.hit ? 0.35f : 0.12f));
+    for (const ScopePoint& p : points) if (p.hit) dl->AddCircleFilled(place(p), 2.5f, ToImU32(p.color));
+    dl->AddCircleFilled(c, 3, ToImU32(tokens::TextPrimary));
+    const ImVec2 text = MeasureText(TextVariant::MonoValue, range_label);
+    DrawTextShadowed(dl, TextVariant::MonoValue, ImVec2(at.x + std::max(room, size) - text.x, at.y + size - text.y), tokens::TextSecondary, range_label, false);
+}
+
 void BlueprintPinDot(const ImVec4& pin_color, bool is_error) {
     const ImVec2 p_min = ImGui::GetCursorScreenPos();
     const float d = tokens::PinDotDiameter;

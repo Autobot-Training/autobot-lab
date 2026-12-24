@@ -241,7 +241,7 @@ int main(int argc, char* argv[]) {
         auto& state = workspace->State();
         if (capture_view == "preview") {
             state.mode = StudioMode::Preview;
-            if (!state.project.engines.empty()) state.selected = state.project.engines.back().id;
+            if (!state.project.sensors.empty()) state.selected = state.project.sensors.front().id;
         }
         if (capture_view == "train") state.mode = StudioMode::Train;
         if (capture_view == "blueprint") {

@@ -706,3 +706,14 @@ TEST_CASE("Line plots draw any number of values without leaving their frame") {
         });
     }
 }
+
+TEST_CASE("The polar scope fills the width and keeps its height") {
+    HeadlessUiHarness ui(ImVec2(300, 300));
+    const std::vector<ScopePoint> points = {{0, 0.5f}, {1.5f, 7.0f}, {-3.0f, 1.0f, tokens::Danger, false}};
+    ui.RunFrame([&] {
+        const float room = ImGui::GetContentRegionAvail().x;
+        PolarScope("##s", points, "40 m");
+        CHECK(ImGui::GetItemRectSize().x == doctest::Approx(room));
+        CHECK(ImGui::GetItemRectSize().y == tokens::ScopeSize);
+    });
+}

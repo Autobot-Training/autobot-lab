@@ -824,6 +824,11 @@ TEST_CASE("Preview runs a copy of the scene and leaves the project alone") {
     CHECK(preview.Sim()->Engine(0).command == doctest::Approx(10));
     preview.Sim()->ReleaseEngines();
     CHECK(preview.Sim()->Engine(0).command == 0);
+    for (const auto& s : ed.project.sensors) {
+        ed.selected = s.id;
+        ui.RunRootFrame(draw);
+        ui.RunRootFrame(draw);
+    }
     preview.Reset();
     CHECK(preview.Sim()->Time() == 0);
 

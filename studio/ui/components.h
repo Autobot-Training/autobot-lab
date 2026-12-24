@@ -314,6 +314,15 @@ struct LinePlotProps {
 };
 void LinePlot(const char* id, std::span<const float> values, const LinePlotProps& props);
 
+// A sensor's surroundings from above, centered in the available width. Ahead is up.
+struct ScopePoint {
+    float angle = 0;      // rad, positive to the left
+    float distance = 1;   // 0 = here, 1 = the edge
+    ImVec4 color = tokens::NodeInputsPin;
+    bool hit = true;      // false draws only a faint ray
+};
+void PolarScope(const char* id, std::span<const ScopePoint> points, std::string_view range_label, float size = tokens::ScopeSize);
+
 void BlueprintPinDot(const ImVec4& pin_color, bool is_error = false);
 
 // A network node: coloured header with a title and size, and one row per pin or line of text.

@@ -1,12 +1,14 @@
 #pragma once
 
 #include "core/scene_ops.h"
+#include "core/simulation.h"
 #include "studio/editor.h"
 #include "studio/glb_model.h"
 #include "studio/view/camera.h"
 #include "studio/view/renderer.h"
 
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -18,6 +20,7 @@ struct ScenePoses {
     std::vector<core::Rigid> obstacles;
     std::vector<core::Vec3> triggers;
     std::vector<float> engine_power;  // -1 to 1 of the max force, only in a simulation
+    std::span<const core::SensorReading> readings;  // likewise
 };
 ScenePoses EditPoses(const core::ProjectData& p);
 
@@ -33,6 +36,8 @@ public:
 
     // While on, the view moves along with the robot in Preview.
     bool follow = true;
+    // Whether the sensors' rays are drawn in Preview.
+    bool show_rays = true;
     // Glides to the robot, or stays when there is none.
     void ShowRobot(const core::ProjectData& p, const ScenePoses& poses);
 
@@ -49,6 +54,7 @@ private:
     void BeginScene(const core::ProjectData& p, uint64_t revision);
     void DrawScene(const core::ProjectData& p, const ScenePoses& poses, const std::string& selected);
     void DrawShape(core::ProxyShape shape, const core::Vec3& half, const glm::mat4& model, const glm::vec4& color, bool translucent = false);
+    void DrawRays(const core::SensorReading& reading, float strength);
     void WireBox(const glm::mat4& model, const core::Vec3& half, const glm::vec4& color, bool on_top);
     // Draws model `node` (-1 = all). False when the file could not be loaded.
     bool DrawModel(const core::ProjectData& p, const std::string& relpath, int node, const glm::mat4& model);
