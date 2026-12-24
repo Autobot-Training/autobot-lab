@@ -129,8 +129,10 @@ void RenderExportModal(Editor& ed, bool* open, const ExportActions& actions) {
                 actions.export_brn();
             }
             ImGui::SameLine();
-            ExportCard("##mjz", "Native MuJoCo", "", "Export .mjz", third, ButtonVariant::Secondary,
-                       "Needs physics (Step 13).");
+            if (ExportCard("##mjz", "Native MuJoCo", "Physics only, no 3D models.", "Export .mjz", third,
+                           ButtonVariant::Secondary) && actions.export_mjz) {
+                actions.export_mjz();
+            }
             ImGui::SameLine();
             ExportCard("##brain", "Standalone Brain", "", "Export Brain", third,
                        ButtonVariant::Secondary, "Needs training (Step 17).");

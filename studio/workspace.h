@@ -44,7 +44,7 @@ public:
     Editor& State() noexcept { return editor_; }
 
 private:
-    enum DialogTag : int { kImportModel, kExportBrn, kImportEnvironment, kImportRobot };
+    enum DialogTag : int { kImportModel, kExportBrn, kExportMjz, kImportEnvironment, kImportRobot };
 
     void RenderMenuBar(SDL_Window* window, std::string_view gpu_driver);
     void RenderMenus(SDL_Window* window);
@@ -53,6 +53,7 @@ private:
     void RenderInspector();
     void RenderViewport();
     void ExportBrn(SDL_Window* window);
+    void BrowseForMjz(SDL_Window* window);
     void BrowseForModel(SDL_Window* window);
     void OpenPendingModel();
     void RenderStatusBar();

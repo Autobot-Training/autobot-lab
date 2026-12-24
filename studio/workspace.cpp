@@ -2,6 +2,7 @@
 
 #include "studio/model_import.h"
 #include "studio/package.h"
+#include "core/scene_compiler.h"
 #include "core/scene_ops.h"
 #include "studio/panels/export_panel.h"
 #include "studio/panels/scene_panels.h"
@@ -111,7 +112,7 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
         };
     };
     RenderExportModal(editor_, &export_open_,
-                      {[&] { ExportBrn(window); }, browse(kImportEnvironment), browse(kImportRobot)});
+                      {[&] { ExportBrn(window); }, [&] { BrowseForMjz(window); }, browse(kImportEnvironment), browse(kImportRobot)});
     model_dialog_.Render(editor_);
     RenderMovePrompt(editor_);
     RenderConfirmExit();
@@ -347,6 +348,10 @@ void StudioWorkspace::ExportBrn(SDL_Window* window) {
     }
 }
 
+void StudioWorkspace::BrowseForMjz(SDL_Window* window) {
+    if (window) dialogs_.SaveFile(window, kExportMjz, {{"MuJoCo model", "mjz"}}, editor_.project.project_dir + ".mjz");
+}
+
 void StudioWorkspace::BrowseForModel(SDL_Window* window) {
     if (window) dialogs_.OpenFile(window, kImportModel, {{"3D model (.glb, .gltf, .obj, .stl)", "glb;gltf;obj;stl"}}, "");
 }
@@ -429,6 +434,11 @@ void StudioWorkspace::HandleDialogs() {
                 editor_.toast.Show(ExportBrnPackage(editor_.project.project_dir, path, err)
                                        ? "Exported " + path.filename().string()
                                        : "Export failed: " + err, 4.0f);
+                break;
+            case kExportMjz:
+                if (path.extension() != ".mjz") path += ".mjz";
+                editor_.toast.Show(core::ExportMjz(editor_.project, path, err) ? "Exported " + path.filename().string()
+                                                                               : "Export failed: " + err, 6.0f);
                 break;
             case kImportEnvironment:
             case kImportRobot: {

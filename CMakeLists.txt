@@ -224,8 +224,7 @@ if(APPLE)
     endif()
     set_target_properties(mujoco PROPERTIES
         IMPORTED_LOCATION ${MUJOCO_DIR}/mujoco.framework/Versions/A/libmujoco.${MUJOCO_VERSION}.dylib
-        INTERFACE_COMPILE_OPTIONS "-iframework${MUJOCO_DIR}"
-        INTERFACE_LINK_OPTIONS "-Wl,-rpath,${MUJOCO_DIR}")
+        INTERFACE_COMPILE_OPTIONS "-iframework${MUJOCO_DIR}")
 else()
     if(WIN32)
         set(mujoco_file windows-x86_64.zip)
