@@ -141,7 +141,11 @@ Real flight/robot controllers run inner physics continuously while neural polici
 * Networks with `GRU` or `LSTM` learn from 16 decisions in a row, all others from single ones.
 * `Dropout` stays off while PPO learns. Tried with it on, robots explored more and more and got worse.
 * The worker times one thread against several at the start and takes the faster. Small networks are often faster on one.
-* Checkpoints go into the project, `checkpoints/<date and time>/`: the newest 10, `best.pt` and `progress.csv`. A training that starts from nothing gets a new folder. Going on needs the same blueprint.
+* Checkpoints go into the project, `checkpoints/<date and time>/`: the newest 10, `best.pt` and `progress.csv`. A training that starts from nothing gets a new folder.
+* **Going on** (`core/training_changes.h`): the project is compared with the training's copy.
+  * Another network does not fit the old brain. Then only the training's copy can go on, or a new brain starts. Names do not count.
+  * Other robot parts, rewards, scene or learning settings are allowed and listed for the user.
+  * Unless only learning settings changed, `TrainingOptions::rules` goes up. The learner sees that the checkpoint has other rules, renames `best.pt` to `best_until_<update>.pt`, starts the best score anew and measures the size of rewards again.
 * SAC is in the settings but not built; `CheckTraining()` refuses it.
 
 ### Device check (`core/training_check.h`)

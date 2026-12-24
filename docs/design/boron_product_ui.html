@@ -550,6 +550,7 @@
   #screen-train { flex-direction: column; }
   .train-split { flex: 1; display: flex; min-height: 0; }
   .train-right { width: 292px; border-left: 1px solid var(--border); flex-shrink: 0; }
+  .notice-warn { border: 1px solid var(--warning); border-radius: 3px; color: var(--warning); padding: 7px 10px; margin-bottom: 6px; font-family: var(--font-mono); font-size: 11px; }
   .watch-bar, .watch-view .end, .watch-view .about { white-space: nowrap; }
   .watch-bar { height: 38px; padding: 0 8px; display: flex; align-items: center; gap: 8px; background: var(--bg-panel); border-bottom: 1px solid var(--border); flex-shrink: 0; }
   .watch-grid { flex: 1; display: grid; gap: 1px; background: var(--border); min-height: 0; }
@@ -988,6 +989,7 @@
             <div class="filter-bar" id="watch-speed"></div>
             <button class="btn btn-sm btn-toggle-on" onclick="this.classList.toggle('btn-toggle-on')">Follow</button>
             <button class="btn btn-sm btn-primary" id="btn-watch-all" onclick="enlargeRobot(null)">Show All</button>
+            <span class="chip chip-amber" id="watch-note" style="display:none;">Paused, showing the last recordings</span>
           </div>
           <div class="watch-grid" id="watch-grid"></div>
         </div>
@@ -1010,6 +1012,16 @@
                 <button class="btn" id="btn-train-pause" onclick="toggleTrainPause()">Pause</button>
                 <button class="btn btn-danger" onclick="toast('Saved a checkpoint. Go On continues from there.')">Stop</button>
               </div>
+            </div>
+            <!-- After a training, when the project changed since it started -->
+            <div class="card-box">
+              <div class="card-title">Changed Since the Last Training</div>
+              <div class="notice-warn">Robot: Chassis: Mass from 4 to 8. The brain learned with the old one and may drive worse at first.</div>
+              <div class="notice-warn">Rewards: Crash Pen from 35 to 60. The score may drop at first.</div>
+              <div class="choice-soft" style="margin:8px 0;">Scene: Removed Tree_25.</div>
+              <button class="btn btn-primary" style="width:100%;margin-bottom:5px;">Go On With Changes</button>
+              <button class="btn" style="width:100%;margin-bottom:5px;">Go On As Before</button>
+              <button class="btn" style="width:100%;">Start From Scratch</button>
             </div>
             <div class="card-box"><div class="card-title">Average Score</div><canvas class="curve" id="curve-score" width="260" height="114"></canvas></div>
             <div class="card-box"><div class="card-title">Reached the Goal</div><canvas class="curve" id="curve-goal" width="260" height="114"></canvas></div>
@@ -2386,7 +2398,7 @@ function drawPlots() {
   drawCurve('curve-loss', [0.9, 0.55, 0.42, 0.34, 0.26, 0.20, 0.15, 0.12], '#A675E8');
 }
 function togglePrevPlay() { prevPlaying = !prevPlaying; document.getElementById('btn-prev-play').textContent = prevPlaying ? 'Pause' : 'Resume'; }
-function toggleTrainPause() { trainPaused = !trainPaused; document.getElementById('btn-train-pause').textContent = trainPaused ? 'Resume' : 'Pause'; }
+function toggleTrainPause() { trainPaused = !trainPaused; document.getElementById('watch-note').style.display = trainPaused ? '' : 'none'; document.getElementById('btn-train-pause').textContent = trainPaused ? 'Resume' : 'Pause'; }
 // The robots of a training, side by side. Double-click one to see only it.
 function renderWatch() {
   const pills = (id, list, now, fn) => { document.getElementById(id).innerHTML = list.map(v => '<button class="filter-pill' + (v === now ? ' active' : '') + '" onclick="' + fn + '(' + v + ')">' + v + (id === 'watch-speed' ? 'x' : '') + '</button>').join(''); };

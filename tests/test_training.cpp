@@ -451,6 +451,67 @@ size_t Checkpoints(const fs::path& run) {
 
 }  // namespace
 
+TEST_CASE("Changes since a training are found and named") {
+    const TempFolder dir;
+    ProjectData old = Rover(dir.path / "p", 5);
+    CHECK_FALSE(NetworkMisfit(old, old).empty());  // it has no layers yet
+    auto& g = old.blueprint;
+    const int layer = AddNode(g, NodeType::Linear, {0, 0});
+    for (auto& n : g.nodes) if (n.id == layer) n.params["out_features"] = static_cast<float>(old.engines.size());
+    REQUIRE(Connect(g, AllSignalsPin(g), PinIn(old, layer)) != 0);
+    for (const auto& n : g.nodes) {
+        if (n.type != NodeType::EngineOutput) continue;
+        const auto out = std::find_if(g.pins.begin(), g.pins.end(), [&](const auto& pin) { return pin.node_id == layer && pin.kind == PinKind::Output; });
+        REQUIRE(Connect(g, out->id, PinIn(old, n.id)) != 0);
+    }
+    const auto texts = [&](const ProjectData& p, ChangeKind kind) {
+        std::vector<std::string> out;
+        for (const auto& c : ChangesSince(old, p)) if (c.kind == kind) out.push_back(c.text);
+        return ListText(out, 10);
+    };
+    CHECK(ChangesSince(old, old).empty());
+    ProjectData p = old;
+    p.obstacles[0].name = "Oak";  // names, order and look do not matter
+    std::swap(p.obstacles[0].order, p.obstacles[1].order);
+    p.sim.ui_friendly_priority = !p.sim.ui_friendly_priority;
+    p.robot_pose.pos[0] += 3;
+    CHECK(ChangesSince(old, p).empty());
+    CHECK(NetworkMisfit(old, p).empty());
+
+    p = old;
+    p.trainer.learning_rate = 0.001f;
+    CHECK(texts(p, ChangeKind::Learning) == "Learn Rate from 0.0003 to 0.001");
+    CHECK(SameRules(ChangesSince(old, p)));
+    p.rewards.crash_penalty = 60;
+    p.rewards.crash_on_objects = false;
+    CHECK(texts(p, ChangeKind::Rewards) == "Crash On Objects from on to off, Crash Pen from 35 to 60");
+    CHECK_FALSE(SameRules(ChangesSince(old, p)));
+    const std::string gone = p.obstacles.back().name;
+    p.obstacles.pop_back();
+    p.obstacles[0].transform.pos[0] += 1;
+    p.terrain_heights[7] += 1;
+    CHECK(texts(p, ChangeKind::Scene) == p.obstacles[0].name + ": Position, Removed " + gone + ", Terrain");
+    p.parts[0].mass = old.parts[0].mass * 2;
+    CHECK(texts(p, ChangeKind::Robot).find(p.parts[0].name + ": Mass from ") == 0);
+    CHECK(NetworkMisfit(old, p).empty());
+
+    // What the network reads and controls.
+    ProjectData q = old;
+    for (auto& n : q.blueprint.nodes) if (n.id == layer) n.title = "Last Layer";
+    CHECK(NetworkMisfit(old, q).empty());
+    for (auto& n : q.blueprint.nodes) if (n.id == layer) n.params["bias"] = 0;
+    CHECK(NetworkMisfit(old, q).find("the layers") != std::string::npos);
+    q = old;
+    for (auto& s : q.sensors) if (s.kind == SensorKind::RayFan) s.num_rays = 32;
+    CHECK(NetworkMisfit(old, q).find("it reads 16 values from ") != std::string::npos);
+    q = old;
+    q.engines[0].in_network = false;
+    CHECK(NetworkMisfit(old, q).find("it still controls " + old.engines[0].name) != std::string::npos);
+    const std::vector<std::string> five = {"a", "b", "c", "d", "e"};
+    CHECK(ListText(five, 3) == "a, b, c and 2 more");
+    CHECK(ListText(five, 4) == "a, b, c, d, e");
+}
+
 TEST_CASE("The network learns, is saved, and goes on where it stopped") {
     if (TorchPython().empty()) return;
     const TempFolder dir;
@@ -459,7 +520,6 @@ TEST_CASE("The network learns, is saved, and goes on where it stopped") {
     TrainingOptions options{.project_name = p.name, .project_dir = p.project_dir, .python = TorchPython(), .robots = 8, .seed = 1};
     const fs::path folder = TrainingFolder(dir.Trainings(), p.project_dir);
     std::string err;
-    CHECK_FALSE(GoOnProblem(dir.Trainings(), p, p.project_dir).empty());
     REQUIRE_MESSAGE(StartTraining(dir.Trainings(), BORON_TRAINER, p, options, err), err);
     const auto now = [&] { return ReadTraining(folder)->status; };
     CHECK(WaitFor([&] { return now().recent_goals > 0.9 || now().state > TrainingState::Paused; }, 90));
@@ -499,13 +559,54 @@ TEST_CASE("The network learns, is saved, and goes on where it stopped") {
     // The trainer dies: Python ends with it, and the training can go on from the last checkpoint.
     Kill(now().process);
     REQUIRE(WaitFor([&] { return now().state == TrainingState::Interrupted; }));
-    CHECK(GoOnProblem(dir.Trainings(), p, p.project_dir).empty());
-    ProjectData renamed = p;
-    renamed.name = "Other";
-    CHECK(GoOnProblem(dir.Trainings(), renamed, p.project_dir).empty());
-    AddSignal(renamed, renamed.parts[0].id, "altitude");
-    CHECK(GoOnProblem(dir.Trainings(), renamed, p.project_dir).find("blueprint changed") != std::string::npos);
-    CHECK_FALSE(StartTraining(dir.Trainings(), BORON_TRAINER, renamed, options, err));
+    const auto check = [&](const ProjectData& project) {
+        const auto last = ReadTraining(folder);
+        const auto trained = TrainedProject(*last, err);
+        REQUIRE_MESSAGE(trained, err);
+        return CheckGoOn(*last, *trained, project);
+    };
+    CHECK(check(p).problem.empty());
+    CHECK(check(p).changes.empty());
+    ProjectData changed = p;
+    changed.name = "Other";
+    changed.engines[0].name = "Renamed";
+    CHECK(check(changed).problem.empty());
+    CHECK(check(changed).changes.empty());
+    ProjectData more = changed;
+    AddSignal(more, more.parts[0].id, "altitude");
+    CHECK(check(more).problem.find("it cannot read") != std::string::npos);
+    CHECK(check(more).as_before);
+    CHECK_FALSE(StartTraining(dir.Trainings(), BORON_TRAINER, more, options, err));
+
+    // Other rewards: it keeps what it knows, but the best score starts anew and the old best brain stays.
+    const auto until = [&] {
+        size_t n = 0;
+        for (const auto& entry : fs::directory_iterator(run)) n += entry.path().filename().string().starts_with("best_until_");
+        return n;
+    };
+    changed.rewards.goal_bonus = 1;
+    changed.rewards.progress = 0.1f;
+    CHECK(check(changed).changes.size() == 2);
+    const auto rich = now();
+    CHECK(rich.best_score > 50);
+    REQUIRE_MESSAGE(StartTraining(dir.Trainings(), BORON_TRAINER, changed, options, err), err);
+    CHECK_FALSE(now().has_best);
+    CHECK(now().episodes == rich.episodes);
+    CHECK(WaitFor([&] { return now().has_best && now().episodes > rich.episodes + 300; }, 60));
+    CHECK(now().recent_goals > 0.9);
+    CHECK(now().best_score < 10);
+    CHECK(until() == 1);
+    CHECK(fs::exists(run / "best.pt"));
+    CHECK(ReadTraining(folder)->options.run == run.string());
+    REQUIRE(SendCommand(folder, TrainingCommand::Stop, err));
+    REQUIRE(WaitFor([&] { return now().state == TrainingState::Stopped; }, 30));
+    // Without further changes the best score stays.
+    REQUIRE_MESSAGE(StartTraining(dir.Trainings(), BORON_TRAINER, changed, options, err), err);
+    CHECK(now().has_best);
+    REQUIRE(WaitFor([&] { return now().state == TrainingState::Running; }, 60));
+    CHECK(until() == 1);
+    REQUIRE(SendCommand(folder, TrainingCommand::Stop, err));
+    REQUIRE(WaitFor([&] { return now().state == TrainingState::Stopped; }, 30));
 
     // From scratch: a folder of its own, and the old brain stays.
     options.go_on = false;
@@ -579,12 +680,12 @@ TEST_CASE("The Train screen starts, pauses, stops and goes on") {
         const auto show = [&] { panel.Refresh(ed); ui.RunFrame(frame); };
         show();
         CHECK_FALSE(panel.Current());
-        CHECK_FALSE(panel.Start(ed, config, false));  // no Python yet
+        CHECK_FALSE(panel.Start(ed, config, studio::TrainStart::Scratch));  // no Python yet
         CHECK(panel.Error() == "Training needs a Python with PyTorch.");
         config.Python().Find();
         config.Python().Wait();
         show();
-        REQUIRE_MESSAGE(panel.Start(ed, config, false), panel.Error());
+        REQUIRE_MESSAGE(panel.Start(ed, config, studio::TrainStart::Scratch), panel.Error());
         const auto state = [&] { show(); return panel.Current()->status.state; };
         CHECK(WaitFor([&] { return state() == TrainingState::Running && panel.Current()->status.updates > 0; }, 60));
         panel.Send(TrainingCommand::Pause);
@@ -594,10 +695,31 @@ TEST_CASE("The Train screen starts, pauses, stops and goes on") {
         panel.Send(TrainingCommand::Stop);
         CHECK(WaitFor([&] { return state() == TrainingState::Stopped; }, 30));
         CHECK_FALSE(panel.Current()->status.checkpoint.empty());
-        REQUIRE_MESSAGE(panel.Start(ed, config, true), panel.Error());
+        REQUIRE_MESSAGE(panel.Start(ed, config, studio::TrainStart::GoOn), panel.Error());
         CHECK(panel.Current()->Active());
         panel.Send(TrainingCommand::Stop);
         CHECK(WaitFor([&] { return state() == TrainingState::Stopped; }, 60));
+
+        // One more engine, which the old brain cannot control. The old robot can go on.
+        const auto run = panel.Current()->options.run;
+        AddEngine(ed.project, EngineKind::Thruster, ed.project.parts[0].id);
+        ed.project.sim.parallel_instances = 4;
+        show();
+        CHECK(panel.GoOn().problem.find("it cannot control " + ed.project.engines.back().name) != std::string::npos);
+        CHECK(panel.GoOn().as_before);
+        CHECK_FALSE(panel.Start(ed, config, studio::TrainStart::GoOn));
+        REQUIRE_MESSAGE(panel.Start(ed, config, studio::TrainStart::AsBefore), panel.Error());
+        CHECK(panel.Current()->options.robots == 8);
+        CHECK(panel.Current()->options.run == run);
+        CHECK(ed.project.engines.size() == 3);
+        CHECK(WaitFor([&] { return state() == TrainingState::Running; }, 60));
+        panel.Send(TrainingCommand::Stop);
+        CHECK(WaitFor([&] { return state() == TrainingState::Stopped; }, 60));
+        // Kept out of the network it is only a change, and the last training is still the old robot.
+        ed.project.engines.back().in_network = false;
+        show();
+        CHECK(panel.GoOn().problem.empty());
+        CHECK(panel.GoOn().changes.size() == 2);
     }
     if (before) setenv("BORON_CONFIG_DIR", old.c_str(), 1);
     else unsetenv("BORON_CONFIG_DIR");

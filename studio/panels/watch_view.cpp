@@ -27,6 +27,12 @@ const char* EmptyText(TrainingState state) {
     }
 }
 
+// Moving pictures look like a training that goes on.
+const char* ReplayNote(TrainingState state) {
+    if (state == TrainingState::Paused) return "Paused, showing the last recordings";
+    return state > TrainingState::Paused ? "Ended, showing the last recordings" : nullptr;
+}
+
 struct Outcome {
     const char* text;
     ChipTone tone;
@@ -101,7 +107,7 @@ void WatchView::Bar(const core::Training& training, Viewport& viewport, AppConfi
             }
         },
         [&] {
-            if (Button(session_.playing ? "Hold" : "Play", {.size = ButtonSize::Sm, .tooltip = "Holds the pictures. The training itself goes on"})) {
+            if (Button(session_.playing ? "Hold" : "Play", {.size = ButtonSize::Sm, .tooltip = "Only the pictures. The training itself is not affected"})) {
                 session_.playing = !session_.playing;
             }
         },
@@ -111,6 +117,7 @@ void WatchView::Bar(const core::Training& training, Viewport& viewport, AppConfi
         },
         [&] { ToggleButton("Follow", &viewport.follow, ButtonSize::Sm); },
         [&] { if (enlarged_ && Button("Show All", {.variant = ButtonVariant::Primary, .size = ButtonSize::Sm})) enlarged_.reset(); },
+        [&] { if (const char* note = ReplayNote(training.status.state)) Chip(note, ChipTone::Amber); },
     }, tokens::SpaceMd);
     ImGui::SetCursorScreenPos(bar.Below());
 }

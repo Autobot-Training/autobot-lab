@@ -22,6 +22,34 @@ std::string Decimal(double value, const char* format) {
     return text;
 }
 
+// One line for each kind. The robot and the rewards also say what to expect.
+void ShowChanges(const std::vector<core::ProjectChange>& changes) {
+    struct Group {
+        core::ChangeKind kind;
+        const char* title;
+        const char* effect;
+    };
+    static constexpr Group kGroups[] = {
+        {core::ChangeKind::Robot, "Robot: ", " The brain learned with the old one and may drive worse at first."},
+        {core::ChangeKind::Rewards, "Rewards: ", " The score may drop at first."},
+        {core::ChangeKind::Scene, "Scene: ", nullptr},
+        {core::ChangeKind::Learning, "Learning: ", nullptr},
+    };
+    for (const Group& g : kGroups) {
+        std::vector<std::string> texts;
+        for (const auto& c : changes) if (c.kind == g.kind) texts.push_back(c.text);
+        if (texts.empty()) continue;
+        const std::string text = g.title + core::ListText(texts, 4) + ".";
+        if (g.effect) Notice(NoticeTone::Warning, text + g.effect);
+        else Paragraph(TextVariant::Label, TextTone::Secondary, text);
+        Gap(tokens::SpaceSm);
+    }
+    if (!core::SameRules(changes)) {
+        Paragraph(TextVariant::Label, TextTone::Secondary, "The best score starts anew with these changes. The best brain so far is kept.");
+        Gap(tokens::SpaceXs);
+    }
+}
+
 }  // namespace
 
 void TrainPanel::Update(const Editor& ed) {
@@ -30,10 +58,14 @@ void TrainPanel::Update(const Editor& ed) {
 
 void TrainPanel::Refresh(const Editor& ed) {
     next_refresh_ = Clock::now() + std::chrono::milliseconds(500);
+    const auto before = training_ && !training_->Active() ? std::optional(training_->status.started) : std::nullopt;
     training_ = core::ReadTraining(core::TrainingFolder(trainings_, ed.project.project_dir));
     if (training_ && !training_->Active()) {
         asked_.reset();
-        go_on_problem_ = core::GoOnProblem(trainings_, ed.project, ed.project.project_dir);
+        std::string why;
+        if (!trained_ || before != training_->status.started || trained_->project_dir != training_->options.project_dir) trained_ = core::TrainedProject(*training_, why);
+        if (trained_) go_on_ = core::CheckGoOn(*training_, *trained_, ed.project);
+        else go_on_ = {.problem = why};
     } else if (training_ && asked_ && HasDone(*asked_, training_->status.state)) {
         asked_.reset();
     }
@@ -41,16 +73,21 @@ void TrainPanel::Refresh(const Editor& ed) {
     can_watch_ = training_ && (training_->Active() || core::HasRecordings(training_->folder));
 }
 
-bool TrainPanel::Start(const Editor& ed, AppConfigManager& config, bool go_on) {
+bool TrainPanel::Start(const Editor& ed, AppConfigManager& config, TrainStart how) {
     error_.clear();
+    if (how == TrainStart::AsBefore && (!training_ || !trained_)) {
+        error_ = "There is no training to go on with.";
+        return false;
+    }
     const auto* python = config.Python().Active();
     if (!python) {
         error_ = "Training needs a Python with PyTorch.";
         return false;
     }
     const core::TrainingOptions options{.project_name = ed.project.name, .project_dir = ed.project.project_dir, .python = python->path.string(),
-                                        .robots = ed.project.sim.parallel_instances, .low_priority = ed.project.sim.ui_friendly_priority, .go_on = go_on};
-    const bool started = core::StartTraining(trainings_, ProgramFile("boron_trainer"), ed.project, options, error_);
+                                        .robots = how == TrainStart::AsBefore ? training_->options.robots : ed.project.sim.parallel_instances,
+                                        .low_priority = ed.project.sim.ui_friendly_priority, .go_on = how != TrainStart::Scratch};
+    const bool started = core::StartTraining(trainings_, ProgramFile("boron_trainer"), how == TrainStart::AsBefore ? *trained_ : ed.project, options, error_);
     Refresh(ed);
     return started;
 }
@@ -70,6 +107,45 @@ void TrainPanel::Numbers() {
     if (s.has_best) PropertyValue("Best Saved Score", ScoreText(s.best_score), tokens::Success);
     PropertyValue("Times Learned", GroupedNumber(static_cast<int64_t>(s.updates)));
     if (!s.checkpoint.empty()) PropertyValue("Last Checkpoint", s.checkpoint);
+}
+
+void TrainPanel::StartButtons(const Editor& ed, AppConfigManager& config, bool blocked, bool ready) {
+    const auto button = [&](const char* label, TrainStart how, ButtonVariant variant, const char* tooltip, float width = 0) {
+        // The checks are about the open project, not about the one it trained with.
+        const bool disabled = !ready || (blocked && how != TrainStart::AsBefore);
+        if (Button(label, {.variant = variant, .disabled = disabled, .width = width, .tooltip = tooltip})) Start(ed, config, how);
+    };
+    const char* const scratch = "Begins with a new brain and the project as it is now. Earlier checkpoints are kept";
+    if (!training_ || !go_on_.as_before) {
+        button("Start Training", TrainStart::Scratch, ButtonVariant::Primary, scratch);
+        if (training_ && !training_->options.run.empty()) {
+            Gap(tokens::SpaceSm);
+            Paragraph(TextVariant::Label, TextTone::Secondary, go_on_.problem);
+        }
+        return;
+    }
+    if (go_on_.problem.empty() && go_on_.changes.empty()) {
+        ControlRow("##start_actions", {
+            [&] { button("Go On", TrainStart::GoOn, ButtonVariant::Primary, "Continues the last training from its newest checkpoint"); },
+            [&] { button("Start From Scratch", TrainStart::Scratch, ButtonVariant::Secondary, scratch); },
+        });
+        return;
+    }
+
+    if (!go_on_.problem.empty()) {
+        Notice(NoticeTone::Warning, go_on_.problem);
+    } else {
+        Text(TextVariant::CardTitle, TextTone::Secondary, "Changed Since the Last Training");
+        Gap(tokens::SpaceXs);
+        ShowChanges(go_on_.changes);
+    }
+    Gap(tokens::SpaceSm);
+    const float width = ImGui::GetContentRegionAvail().x;
+    const bool fits = go_on_.problem.empty();
+    if (fits) button("Go On With Changes", TrainStart::GoOn, ButtonVariant::Primary, "Keeps what the brain has learned and continues with the project as it is now", width);
+    button("Go On As Before", TrainStart::AsBefore, fits ? ButtonVariant::Secondary : ButtonVariant::Primary,
+           "Keeps what the brain has learned and continues with the project it trained with. Your changes stay in the open project", width);
+    button("Start From Scratch", TrainStart::Scratch, ButtonVariant::Secondary, scratch, width);
 }
 
 void TrainPanel::Running() {
@@ -113,7 +189,7 @@ void TrainPanel::Curves() {
     plot("##try_curve", "Trying Things Out", &P::exploration, {.lowest = 0, .highest = 0, .color = tokens::Warning});
     plot("##loss_curve", "Value Loss", &P::value_loss, {.lowest = 0, .highest = 0, .color = tokens::NodeActPin});
     Gap(tokens::SpaceSm);
-    Paragraph(TextVariant::Label, TextTone::Secondary, "From the start until now, " + GroupedNumber(static_cast<int64_t>(progress_.Points().back().episodes)) + " episodes.");
+    Paragraph(TextVariant::Label, TextTone::Secondary, "From the start until now, " + GroupedNumber(static_cast<int64_t>(training_->status.episodes)) + " episodes.");
 }
 
 void TrainPanel::Render(Editor& ed, AppConfigManager& config, DevicePanel& device) {
@@ -136,20 +212,7 @@ void TrainPanel::Render(Editor& ed, AppConfigManager& config, DevicePanel& devic
             Gap(tokens::SpaceSm);
             ShowNotes(notes, "Ready to train on this computer.");
             Gap(tokens::SpaceSm);
-            const bool can_go_on = training_ && go_on_problem_.empty();
-            const auto start = [&] {
-                if (Button(can_go_on ? "Start From Scratch" : "Start Training", {.variant = can_go_on ? ButtonVariant::Secondary : ButtonVariant::Primary, .disabled = blocked || !ready,
-                           .tooltip = "Begins with a new brain. Earlier checkpoints are kept"})) Start(ed, config, false);
-            };
-            const auto go_on = [&] {
-                if (Button("Go On", {.variant = ButtonVariant::Primary, .disabled = blocked || !ready, .tooltip = "Continues the last training from its newest checkpoint"})) Start(ed, config, true);
-            };
-            if (can_go_on) ControlRow("##start_actions", {go_on, start});
-            else start();
-            if (training_ && !can_go_on && !training_->options.run.empty()) {
-                Gap(tokens::SpaceSm);
-                Paragraph(TextVariant::Label, TextTone::Secondary, go_on_problem_);
-            }
+            StartButtons(ed, config, blocked, ready);
         });
         Gap(tokens::SpaceMd);
         if (!ready && !python.Finding()) {

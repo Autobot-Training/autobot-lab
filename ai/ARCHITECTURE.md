@@ -46,6 +46,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── scoring.h                 # Judge: when an episode ends (goal, crash, time) and its points from the reward settings
 │   ├── robot_pool.h              # Many robots of one scene at once, with IDs, episodes and recordings (threads: thread_pool.h, format: episode.h)
 │   ├── training.h                # The background training: starting, finding, commanding and watching it, and its main loop
+│   ├── training_changes.h        # What changed since a training started, and whether its brain still fits
 │   ├── progress.h                # Reads progress.csv while it grows, for the curves
 │   ├── learner.h                 # Talks to trainer/learner.py over pipes, message by message
 │   ├── training_check.h          # What speaks against a training on this computer: a list of small rules

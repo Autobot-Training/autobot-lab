@@ -23,6 +23,7 @@ public:
         uint32_t robots = 1, threads = 1;
         std::filesystem::path run;      // where the checkpoints go
         std::filesystem::path resume;   // a checkpoint to go on from, or empty
+        uint32_t rules = 0;             // see TrainingOptions; best.pt starts anew when the checkpoint has others
         uint32_t seed = 0;              // 0 = different every time
     };
     static std::unique_ptr<Learner> Start(const std::filesystem::path& python, const std::filesystem::path& folder, const Setup& setup, size_t actions,

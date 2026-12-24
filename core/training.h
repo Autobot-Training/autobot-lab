@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/scene_data.h"
+#include "core/training_changes.h"
 #include "core/training_check.h"
 
 #include <cstdint>
@@ -31,6 +32,7 @@ struct TrainingOptions {
     float max_hours = 0;        // 0 = until it is stopped
     bool low_priority = true;   // the studio and other programs go first
     bool go_on = false;         // from the last checkpoint of the project's previous training
+    uint32_t rules = 0;         // set by StartTraining: one more whenever scores can no longer be compared with those before
     uint32_t seed = 0;          // 0 = different every time
 };
 
@@ -78,8 +80,15 @@ std::filesystem::path TrainingFolder(const std::filesystem::path& root, const st
 bool StartTraining(const std::filesystem::path& root, const std::filesystem::path& program, const ProjectData& p,
                    const TrainingOptions& options, std::string& out_error);
 
-// Empty when StartTraining can go on where this project's last training ended, otherwise why not.
-std::string GoOnProblem(const std::filesystem::path& root, const ProjectData& p, const std::string& project_dir);
+// Whether a training can go on from its last checkpoint.
+struct GoOnCheck {
+    std::string problem;                 // why not with the project as it is now; empty = it can
+    bool as_before = false;              // whether it can with TrainedProject()
+    std::vector<ProjectChange> changes;  // since it started; empty when there is a problem
+};
+GoOnCheck CheckGoOn(const Training& last, const ProjectData& trained, const ProjectData& p);
+// The project as it was when the training started.
+std::optional<ProjectData> TrainedProject(const Training& t, std::string& out_error);
 
 std::vector<Training> FindTrainings(const std::filesystem::path& root);  // newest first
 std::optional<Training> ReadTraining(const std::filesystem::path& folder);

@@ -32,7 +32,7 @@ NLOHMANN_JSON_SERIALIZE_ENUM(TrainingState, {
     {TrainingState::Paused, "Paused"}, {TrainingState::Stopped, "Stopped"}, {TrainingState::TimeUp, "TimeUp"}, {TrainingState::Failed, "Failed"}})
 NLOHMANN_JSON_SERIALIZE_ENUM(TrainingCommand, {
     {TrainingCommand::Run, "Run"}, {TrainingCommand::Pause, "Pause"}, {TrainingCommand::Stop, "Stop"}})
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TrainingOptions, project_name, project_dir, python, run, robots, threads, max_hours, low_priority, go_on, seed)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TrainingOptions, project_name, project_dir, python, run, robots, threads, max_hours, low_priority, go_on, rules, seed)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TrainingStatus, state, error, process, threads, started, updated, active_seconds, decisions, episodes, goals,
                                                 crashes, breakdowns, recent_score, recent_goals, updates, exploration, checkpoint, best_score, has_best, warning, times_real_time)
 
@@ -131,9 +131,6 @@ private:
     std::map<uint32_t, View> views_;
 };
 
-// The first line names the project, which may change.
-std::string WithoutTitle(const std::string& code) { return code.substr(std::min(code.find('\n'), code.size())); }
-
 std::string DateAndTime() {
     const std::time_t now = std::time(nullptr);
     std::tm local{};
@@ -195,13 +192,26 @@ bool StartTraining(const fs::path& root, const fs::path& program, const ProjectD
     if (!options.python.empty()) {
         if (!(net = WriteTorchCode(p, out_error))) return false;
         if (options.go_on) {
-            if (!(out_error = GoOnProblem(root, p, options.project_dir)).empty()) return false;
             const auto old = ReadTraining(folder);
+            if (!old) {
+                out_error = "There is no training to go on with.";
+                return false;
+            }
+            const auto trained = TrainedProject(*old, out_error);
+            if (!trained) return false;
+            const auto check = CheckGoOn(*old, *trained, p);
+            if (!(out_error = check.problem).empty()) return false;
             chosen.run = old->options.run;
+            chosen.rules = old->options.rules;
             status = old->status;  // the counters go on as well
             status.state = TrainingState::Starting;
             status.error.clear();
             status.warning.clear();
+            if (!SameRules(check.changes)) {
+                ++chosen.rules;
+                status.has_best = false;
+                status.best_score = 0;
+            }
         } else {
             const fs::path all = fs::path(options.project_dir) / "checkpoints";
             fs::path run = all / DateAndTime();
@@ -254,17 +264,25 @@ bool StartTraining(const fs::path& root, const fs::path& program, const ProjectD
     return false;
 }
 
-std::string GoOnProblem(const fs::path& root, const ProjectData& p, const std::string& project_dir) {
-    const auto old = ReadTraining(TrainingFolder(root, project_dir));
-    if (!old || old->options.run.empty() || NewestCheckpoint(old->options.run).empty()) return "There is no checkpoint to go on from.";
-    if (old->Active()) return "This project is already training.";
-    std::string code, error;
-    const auto net = WriteTorchCode(p, error);
-    if (!net) return error;
-    if (!ReadFile(old->folder / "policy.py", code, error) || WithoutTitle(code) != WithoutTitle(net->code)) {
-        return "The blueprint changed since the last training, so it cannot go on from there.";
+GoOnCheck CheckGoOn(const Training& last, const ProjectData& trained, const ProjectData& p) {
+    GoOnCheck out;
+    if (last.options.run.empty() || NewestCheckpoint(last.options.run).empty()) {
+        out.problem = "There is no checkpoint to go on from.";
+    } else if (last.Active()) {
+        out.problem = "This project is already training.";
+    } else {
+        out.as_before = true;
+        out.problem = NetworkMisfit(trained, p);
+        if (out.problem.empty()) out.changes = ChangesSince(trained, p);
     }
-    return {};
+    return out;
+}
+
+std::optional<ProjectData> TrainedProject(const Training& t, std::string& out_error) {
+    ProjectData p;
+    if (!ReadProjectFiles(t.folder / "project.json", p, out_error)) return std::nullopt;
+    p.project_dir = t.options.project_dir;
+    return p;
 }
 
 std::optional<Training> ReadTraining(const fs::path& folder) {
@@ -344,7 +362,7 @@ int RunTraining(const fs::path& folder) {
         if (!options.python.empty()) {
             // The network and the physics take turns, so they do not compete for the processor.
             const Learner::Setup setup{.trainer = p.trainer, .robots = pool->Robots(), .threads = std::min(pool->Threads(), kLearnerThreads),
-                                       .run = options.run, .resume = options.go_on ? NewestCheckpoint(options.run) : fs::path(), .seed = options.seed};
+                                       .run = options.run, .resume = options.go_on ? NewestCheckpoint(options.run) : fs::path(), .rules = options.rules, .seed = options.seed};
             learner = Learner::Start(options.python, folder, setup, pool->Actions(), error);
             if (!learner) return fail(error);
         }

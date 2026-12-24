@@ -336,6 +336,7 @@ add_library(boron_core STATIC
     core/scoring.cpp
     core/robot_pool.cpp
     core/training.cpp
+    core/training_changes.cpp
     core/device.cpp
     core/speed_test.cpp
     core/training_check.cpp
