@@ -10,6 +10,7 @@ using Onnx = core::BrainExport::Onnx;
 
 void ExportBrainPanel::Open(const Editor& ed) {
     open_ = true;
+    show_powers_ = false;
     exporter_.Cancel();
     choice_.Refresh(ed.project, true);
 }
@@ -23,8 +24,26 @@ void ExportBrainPanel::Start(const Editor& ed, AppConfigManager& config) {
     exporter_.Start(ed.project, python->path, brain->file, *net);
 }
 
+std::string SafePowerText(const core::ProjectData& p) {
+    int all = 0, on = 0;
+    for (const auto& e : p.engines) {
+        if (!e.in_network) continue;
+        ++all;
+        on += e.safe_power != 0;
+    }
+    if (on == 0) return all == 1 ? "the engine is off" : "all engines off";
+    if (on == all) return all == 1 ? "the engine keeps running" : "all engines keep running";
+    return std::to_string(on) + " of " + std::to_string(all) + (on == 1 ? " engines keeps running" : " engines keep running");
+}
+
 void ExportBrainPanel::SafePowers(Editor& ed) {
-    CardBox("##safe", "Safe Power", [&] {
+    ControlRow("##safe", {
+        [&] { Text(TextVariant::Label, "If a sensor fails: " + SafePowerText(ed.project)); },
+        [&] { if (Button(show_powers_ ? "Hide" : "Change", {.size = ButtonSize::Sm})) show_powers_ = !show_powers_; },
+    });
+    if (!show_powers_) return;
+    Gap(tokens::SpaceXs);
+    CardBox("##powers", "Safe Power", [&] {
         Paragraph(TextVariant::Label, TextTone::Secondary, "What each engine does when a sensor fails. Zero is not always safe: a drone would fall.");
         Gap(tokens::SpaceXs);
         for (auto& e : ed.project.engines) {

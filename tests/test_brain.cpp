@@ -6,6 +6,7 @@
 #include "core/training.h"
 #include "studio/file_dialogs.h"
 #include "studio/panels/brain_panel.h"
+#include "studio/panels/export_brain_panel.h"
 #include "studio/preview.h"
 #include "studio/workspace.h"
 #include "tests/graph_helpers.h"
@@ -134,6 +135,13 @@ TEST_CASE("Someone else can take over the driving at any moment") {
     CHECK(hand->Part(0).speed == doctest::Approx(brain->Part(0).speed).epsilon(0.01));
 }
 
+namespace {
+const ProjectData& WithEngines(ProjectData& p, size_t engines) {
+    p.engines.assign(engines, EngineMount{});
+    return p;
+}
+}  // namespace
+
 TEST_CASE("The manifest names every input and engine with its unit and limits") {
     const TempFolder dir;
     ProjectData p = tests::Rover(dir.path / "p", 5);
@@ -172,6 +180,16 @@ TEST_CASE("The manifest names every input and engine with its unit and limits") 
     if (const auto all = WriteManifest(p, err)) {
         for (const auto& i : nlohmann::json::parse(*all)["inputs"]) CHECK_MESSAGE(!i["meaning"].get<std::string>().empty(), i["name"].get<std::string>());
     } else FAIL(err);
+
+    ProjectData robot;
+    CHECK(studio::SafePowerText(WithEngines(robot, 1)) == "the engine is off");
+    CHECK(studio::SafePowerText(WithEngines(robot, 3)) == "all engines off");
+    robot.engines[1].safe_power = 40;
+    CHECK(studio::SafePowerText(robot) == "1 of 3 engines keeps running");
+    robot.engines[0].safe_power = -5;
+    CHECK(studio::SafePowerText(robot) == "2 of 3 engines keep running");
+    robot.engines[2].in_network = false;  // not the brain's
+    CHECK(studio::SafePowerText(robot) == "all engines keep running");
 
     CHECK(studio::FolderUrl("/a b/\xC3\xA4%#") == "file:///a%20b/%C3%A4%25%23");
 }
@@ -560,6 +578,9 @@ TEST_CASE("The export window writes a brain and forgets the result when the robo
         ui.RunRootFrame(draw);
         CHECK(ws.State().Revision() == revision);  // looking changes nothing
         REQUIRE_MESSAGE(ws.ExportBrain().Exporter().Result(), ws.ExportBrain().Exporter().Error());
+        ws.ExportBrain().ShowSafePowers(true);
+        ui.RunRootFrame(draw);
+        CHECK(ws.State().Revision() == revision);
         ws.State().project.engines[0].safe_power = 10;
         ws.State().Changed();
         ui.RunRootFrame(draw);

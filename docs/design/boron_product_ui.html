@@ -2066,13 +2066,16 @@ function startTest() { testDone = 0; testTimer = setInterval(() => { testDone +=
 renderDriver();
 
 // ===================== EXPORT BRAIN =====================
-function openBrainModal() { renderBrainExport(''); document.getElementById('brain-modal').classList.add('open'); }
+let safeOpen = false, safePower = 0;
+function safeText() { return safePower ? 'the engine keeps running' : 'the engine is off'; }
+function openBrainModal() { safeOpen = false; renderBrainExport(''); document.getElementById('brain-modal').classList.add('open'); }
 function renderBrainExport(state) {
   document.getElementById('brain-go').textContent = state === 'done' ? 'Export Again' : 'Export Brain';
   document.getElementById('brain-go').disabled = state === 'busy';
   document.getElementById('brain-body').innerHTML = selRow('Brain', ['Best: +112.4', 'Newest: +104.9', 'Update 180: +98.2']) +
-    '<div class="card-box" style="margin:8px 0;"><div class="card-title"><span>Safe Power</span></div><div style="font-size:11px;color:var(--text-secondary);margin-bottom:6px;">What each engine does when a sensor fails. Zero is not always safe: a drone would fall.</div>' +
-    '<div class="row"><span class="lbl">Thruster</span><input type="range" min="-100" max="100" value="0" oninput="this.nextElementSibling.textContent=this.value+\' %\'"><span class="val">0 %</span></div></div>' +
+    '<div style="display:flex;align-items:center;gap:8px;margin:8px 0;font-size:11px;"><span>If a sensor fails: <span id="safe-text">' + safeText() + '</span></span><button class="btn btn-sm" onclick="safeOpen=!safeOpen; renderBrainExport(\'' + state + '\')">' + (safeOpen ? 'Hide' : 'Change') + '</button></div>' +
+    '<div class="card-box" style="margin:8px 0;' + (safeOpen ? '' : 'display:none;') + '"><div class="card-title"><span>Safe Power</span></div><div style="font-size:11px;color:var(--text-secondary);margin-bottom:6px;">What each engine does when a sensor fails. Zero is not always safe: a drone would fall.</div>' +
+    '<div class="row"><span class="lbl">Thruster</span><input type="range" min="-100" max="100" value="' + safePower + '" oninput="safePower=+this.value; this.nextElementSibling.textContent=safePower+\' %\'; document.getElementById(\'safe-text\').textContent=safeText()"><span class="val">' + safePower + ' %</span></div></div>' +
     '<div class="notice-warn">On a real robot, test with low power and an emergency stop first. The brain has only driven a simulation.</div>' +
     (state === 'busy' ? '<div style="font-size:11px;color:var(--text-secondary);">Writing the files and comparing them with the original...</div>'
       : state === 'done' ? '<div class="notice-ok">Exported. The files decide like the original brain.</div>' + valRow('Folder', 'exports/Forest_RC_Plane_2026-12-24_14-05-33') + valRow('PyTorch', 'Checked') + valRow('ONNX', 'Checked') + '<button class="btn btn-sm">Open Folder</button>' : '');
