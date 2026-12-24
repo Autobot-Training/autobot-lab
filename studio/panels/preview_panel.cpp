@@ -1,5 +1,6 @@
 #include "studio/panels/preview_panel.h"
 
+#include "core/touch_rules.h"
 #include "core/scene_ops.h"
 
 #include <algorithm>
@@ -57,7 +58,8 @@ void ScoreCard(const core::ProjectData& p, const core::Judge& judge) {
         row("Goal Bonus", r.goal_bonus, sum.goal);
         row("Alive", r.alive, sum.alive);
         row("Crash Pen", r.crash_penalty, sum.crash);
-        row("Clearance", r.crash_on_objects ? r.clearance : 0, sum.clearance);
+        row("Clearance", core::AvoidsObjects(p) ? r.clearance : 0, sum.clearance);
+        row("Touch Pen", core::UsesTouchPenalty(p) ? r.touch_penalty : 0, sum.touch);
         row("Attitude Pen", r.attitude_penalty, sum.attitude);
         row("Effort Pen", r.effort_penalty, sum.effort);
         row("Smoothness", r.smoothness_penalty, sum.smoothness);

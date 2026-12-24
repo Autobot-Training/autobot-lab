@@ -11,8 +11,8 @@ uint32_t DecisionsPerEpisode(const SimulationSettings& s);  // until the time is
 
 // What each reward setting has given or taken.
 struct Points {
-    float progress = 0, goal = 0, alive = 0, time = 0, attitude = 0, effort = 0, smoothness = 0, clearance = 0, crash = 0;
-    float Total() const { return progress + goal + alive + time + attitude + effort + smoothness + clearance + crash; }
+    float progress = 0, goal = 0, alive = 0, time = 0, attitude = 0, effort = 0, smoothness = 0, clearance = 0, touch = 0, crash = 0;
+    float Total() const { return progress + goal + alive + time + attitude + effort + smoothness + clearance + touch + crash; }
     Points& operator+=(const Points& b);
 };
 
@@ -21,6 +21,7 @@ struct Points {
 //   Goal Bonus   once, for touching the goal
 //   Alive        per decision
 //   Crash        once
+//   Touch Pen    per second, for every part that touches something its rule takes points for
 //   Clearance    per decision, up to its full value the closer an object is, from one robot length on
 //   Attitude     per decision, for leaning over (1 = upside down) and spinning (1 = 10 rad/s)
 //   Effort       per decision, for the squared share of every engine's power
@@ -45,6 +46,7 @@ private:
     Points sum_;
     std::optional<float> goal_distance_;
     std::vector<float> commands_;
+    double touch_seconds_ = 0;  // since the last decision, of all parts together
     uint32_t decisions_ = 0;
     bool over_ = false;
 };

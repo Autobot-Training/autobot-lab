@@ -80,6 +80,9 @@ public:
     float ContentBrowserHeight() const noexcept { return content_browser_height_; }
     void SetContentBrowserHeight(float height);
 
+    int TrainViews() const noexcept { return train_views_; }  // robots on screen in Train Mode: 1, 2, 4 or 8
+    void SetTrainViews(int count);
+
     const std::vector<RecentProjectEntry>& RecentProjects() const noexcept { return recent_projects_; }
 
 private:
@@ -92,6 +95,7 @@ private:
     std::filesystem::path config_file_path_;
     std::string default_projects_dir_;
     float content_browser_height_ = 220.0f;
+    int train_views_ = 4;
     std::vector<RecentProjectEntry> recent_projects_;
     PythonSetup python_;
 };

@@ -34,7 +34,14 @@ public:
     // Preview Mode: shows `poses`. Things can be selected but not changed.
     void PreviewFrame(Editor& ed, const ScenePoses& poses);
 
-    // While on, the view moves along with the robot in Preview.
+    // Train Mode: shows several copies of a scene at once, each in an ImGui window of its own. They share the
+    // camera, so turning one turns all. Call StartWatching() first, with the robot where it starts.
+    void StartWatching(const core::ProjectData& p, const ScenePoses& start);
+    // Returns whether this view was double-clicked.
+    bool WatchFrame(const core::ProjectData& p, uint64_t revision, const ScenePoses& poses, int view);
+    static constexpr int kMaxViews = SceneRenderer::kMaxViews;
+
+    // While on, the view moves along with the robot in Preview and Train Mode.
     bool follow = true;
     // Whether the sensors' rays are drawn in Preview.
     bool show_rays = true;
@@ -46,6 +53,9 @@ public:
     // Nearest entity under the ray, or empty. Without `models`, imported meshes are tested as boxes.
     static std::string Pick(const core::ProjectData& p, const ScenePoses& poses, const Ray& ray, ModelCache* models = nullptr);
 
+    // Whether an object stands between the camera and `robot`, a point on the robot.
+    static bool Hides(const core::Obstacle& o, const core::Rigid& pose, const glm::vec3& robot, const glm::vec3& eye);
+
     ModelCache& Models() noexcept { return models_; }
 
     OrbitCamera camera;
@@ -56,7 +66,8 @@ public:
     }
 
 private:
-    void BeginScene(const core::ProjectData& p, uint64_t revision);
+    void BeginScene(const core::ProjectData& p, uint64_t revision, int view = 0);
+    OrbitCamera WatchCamera(const core::ProjectData& p, const ScenePoses& start) const;
     void DrawScene(const core::ProjectData& p, const ScenePoses& poses, const std::string& selected);
     void DrawShape(core::ProxyShape shape, const core::Vec3& half, const glm::mat4& model, const glm::vec4& color, bool translucent = false);
     void DrawRays(const core::SensorReading& reading, float strength);
@@ -83,7 +94,7 @@ private:
     SceneRenderer renderer_;
     ModelCache models_;
     std::map<std::string, GpuModel> gpu_models_;
-    MeshId box_, sphere_, cylinder_, cone_, terrain_ = 0;
+    MeshId box_, sphere_, cylinder_, cone_, terrain_ = 0, grid_ = 0;
     std::vector<float> terrain_cache_;
     uint64_t terrain_revision_ = 0;
     ImVec2 origin_{}, size_{};
@@ -91,6 +102,9 @@ private:
     CameraGlide glide_;
     std::optional<core::Vec3> followed_;  // where the robot was last frame
     int drag_button_ = -1;
+    int drag_view_ = -1;            // which of several views is dragged
+    std::optional<glm::vec3> keep_visible_;  // objects between the camera and this are see-through
+    glm::vec3 watch_start_{0.0f};   // where the shared camera expects the robot
 };
 
 }  // namespace boron::studio

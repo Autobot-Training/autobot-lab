@@ -224,6 +224,7 @@ inline constexpr float ContentToolbarHeight = 34.0f;
 inline constexpr float MiniBlueprintHeight = 148.0f;
 inline constexpr float ScrubberHeight      = 142.0f;
 inline constexpr float ScrubberTrackHeight = 24.0f;
+inline constexpr float PlaybackBarHeight   = 10.0f;
 
 inline constexpr float ToolBtnWidth        = 28.0f;
 inline constexpr float ToolBtnHeight       = 26.0f;

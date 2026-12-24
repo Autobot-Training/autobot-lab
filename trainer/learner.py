@@ -116,12 +116,12 @@ class Learner:
         self.steps = -(-self.steps // self.sequence) * self.sequence
 
         self.updates, self.saved_at, self.best = 0, 0, -math.inf
+        self.warm = bool(s["resume"])
         if s["resume"]:
             self.load(s["resume"])
         # A new network first only looks around, to learn how large each value usually is.
         if s["threads"] > 1:
             self.choose_threads(s["threads"])
-        self.warm = bool(s["resume"])
         self.running = torch.zeros(self.robots)  # points of the current episode, for the size of rewards
 
     def choose_threads(self, most):
@@ -151,7 +151,7 @@ class Learner:
 
     def state(self, score):
         return {
-            "format": 1, "code": self.code, "updates": self.updates, "score": score, "best": self.best,
+            "format": 1, "code": self.code, "updates": self.updates, "score": score, "best": self.best, "rules": self.set["rules"],
             "policy": self.policy.state_dict(), "critic": self.critic.state_dict(), "log_std": self.log_std.detach(),
             "optimizer": self.optimizer.state_dict(), "returns": self.returns.state_dict(),
         }
@@ -165,9 +165,17 @@ class Learner:
         self.optimizer.load_state_dict(state["optimizer"])
         for group in self.optimizer.param_groups:
             group["lr"] = self.set["learning_rate"]  # the user may have changed it
-        self.returns.load_state_dict(state["returns"])
         self.updates = self.saved_at = state["updates"]
-        self.best = state["best"]
+        if state.get("rules", 0) == self.set["rules"]:
+            self.returns.load_state_dict(state["returns"])
+            self.best = state["best"]
+            return
+        # The robot, the rewards or the scene changed: old scores say nothing about new ones. It looks around
+        # once to learn how large rewards are now, and the best brain so far keeps a file of its own.
+        self.warm = False
+        best = os.path.join(self.set["run"], "best.pt")
+        if os.path.exists(best):
+            os.replace(best, os.path.join(self.set["run"], "best_until_%06d.pt" % self.updates))
 
     def save(self, episodes, score):
         """Never ends the training: what went wrong is reported instead."""

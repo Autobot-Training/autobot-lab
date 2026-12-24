@@ -123,9 +123,12 @@ Real flight/robot controllers run inner physics continuously while neural polici
 ### Background training (`core/training.h`)
 * `boron_trainer <folder>` runs one training. The studio starts it with `StartTraining()`, detached, and finds all trainings again with `FindTrainings()`.
 * One folder per project, named after a hash of the project's path, so a project trains only once at a time. It holds a copy of the project, so later edits do not reach the training.
-* **Files:** `options.json` and `status.json` (written every second), `command.json` (run, pause, stop), `watch.json` (IDs to record), `robot_<id>.episode` (latest recording). Every file is replaced in one go, so nobody reads half of it.
+* **Files:** `options.json` and `status.json` (written every second), `command.json` (run, pause, stop), `watch.json` (IDs to record), `robot_<id>.episode` (latest recording; also `robot_best` and `robot_worst`). Every file is replaced in one go, so nobody reads half of it.
 * **Alive or not:** the program holds `lock` through the operating system, which lets go however the program ends. An unfinished training without its lock was interrupted.
-* **Watching** has to be repeated within 10 seconds, so a crashed studio does not leave recordings running. A recording is replaced only after it could be watched to its end.
+* **Watching** has to be repeated within 10 seconds, so a crashed studio does not leave recordings running. A recording is replaced only after it could be watched to its end at 4x.
+* **A deleted folder** ends its training, because nobody could see or stop it any more.
+* **Best and worst** are found per 100 episodes of all robots together. Every robot is recorded only while someone watches them. With many robots or parts a recording has fewer pictures per second, so all together stay around 512 MB.
+* **The studio** shows the scene from the training's folder, not the open project, which may have changed. One `SceneRenderer` draws all views, so meshes are on the graphics card once.
 * `RobotPool` runs the robots: one shared scene, one `Simulation` each, IDs from 1. Results are the same on any number of threads.
 * Engines wander at random until the network drives them.
 * What differs between the systems is only in `core/process.cpp` and `core/device.cpp`. The Windows and Linux parts have not been built or run yet.
@@ -138,7 +141,11 @@ Real flight/robot controllers run inner physics continuously while neural polici
 * Networks with `GRU` or `LSTM` learn from 16 decisions in a row, all others from single ones.
 * `Dropout` stays off while PPO learns. Tried with it on, robots explored more and more and got worse.
 * The worker times one thread against several at the start and takes the faster. Small networks are often faster on one.
-* Checkpoints go into the project, `checkpoints/<date and time>/`: the newest 10, `best.pt` and `progress.csv`. A training that starts from nothing gets a new folder. Going on needs the same blueprint.
+* Checkpoints go into the project, `checkpoints/<date and time>/`: the newest 10, `best.pt` and `progress.csv`. A training that starts from nothing gets a new folder.
+* **Going on** (`core/training_changes.h`): the project is compared with the training's copy.
+  * Another network does not fit the old brain. Then only the training's copy can go on, or a new brain starts. Names do not count.
+  * Other robot parts, rewards, scene or learning settings are allowed and listed for the user.
+  * Unless only learning settings changed, `TrainingOptions::rules` goes up. The learner sees that the checkpoint has other rules, renames `best.pt` to `best_until_<update>.pt`, starts the best score anew and measures the size of rewards again.
 * SAC is in the settings but not built; `CheckTraining()` refuses it.
 
 ### Device check (`core/training_check.h`)
@@ -196,8 +203,10 @@ Independent of `imgui-node-editor` headers. The rules live in `core/graph.h` and
 2. **Tier 2 (`trainer/reward_runner.py`):** If enabled, passes batched `[N, ...]` PyTorch views of the post-step state dictionary, `actions`, and `base_reward` into the user's `custom_reward(state, actions, base_reward)` function once per `Brain Hz` tick. Validated on **Apply** with dummy `[2, ...]` tensors so shape or key typos are caught immediately in the editor.
 
 ### Termination vs. Time-Limit Truncation
-* **What ends an episode** (`EpisodeEnd`): touching the goal, a crash, or `Max Episode`. Crashes are: touching a kill zone, touching any object (`Crash on Objects`), touching the ground (`Crash on Terrain`), falling off the terrain, unstable physics. They are looked for after every physics step.
-* **Who may touch the ground:** whatever moves against the body, so wheels, rolling balls and legs, and everything attached to them. The body and what is fixed to it may not.
+* **What ends an episode** (`EpisodeEnd`): touching the goal, a crash, or `Max Episode`. Crashes are: touching a kill zone, a part touching the ground or an object while its touch rule is `Crash`, falling off the terrain, unstable physics. They are looked for after every physics step.
+* **Touch rules** (`core/touch_rules.h`): every part has one for the ground and one for objects: `Allowed`, `LosePoints` or `Crash`. `Automatic` is a guess that never looks at names: whatever moves against the body (wheels, rolling balls, legs, and what is attached to them) may touch the ground, the body and what is fixed to it may not, and nothing may touch objects.
+  * It is often wrong for planes (flaps) and drones (landing legs), so the user decides. Files only hold what the user chose.
+  * `LosePoints` costs the **Touch Pen** per second and part, measured in every physics step. **Clearance** leaves out parts that may touch objects.
 * **Starts** are spread over the spawn point's box and turned by up to its `Yaw Jitter`, never inside an object. The seed is made from robot and episode, so every run is the same. Preview always starts in the middle.
 * `RobotPool::Results()` says for each robot whether its episode ended and how. `TimeUp` is a truncation, everything else a real end.
 * In GAE / SAC targets, `truncated` steps bootstrap $V(s_{\text{terminal\_obs}})$ before auto-resetting the fork, preventing artificial value boundary bias on survival tasks.

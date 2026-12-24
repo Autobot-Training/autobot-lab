@@ -32,7 +32,7 @@ NLOHMANN_JSON_SERIALIZE_ENUM(TrainingState, {
     {TrainingState::Paused, "Paused"}, {TrainingState::Stopped, "Stopped"}, {TrainingState::TimeUp, "TimeUp"}, {TrainingState::Failed, "Failed"}})
 NLOHMANN_JSON_SERIALIZE_ENUM(TrainingCommand, {
     {TrainingCommand::Run, "Run"}, {TrainingCommand::Pause, "Pause"}, {TrainingCommand::Stop, "Stop"}})
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TrainingOptions, project_name, project_dir, python, run, robots, threads, max_hours, low_priority, go_on, seed)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TrainingOptions, project_name, project_dir, python, run, robots, threads, max_hours, low_priority, go_on, rules, seed)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TrainingStatus, state, error, process, threads, started, updated, active_seconds, decisions, episodes, goals,
                                                 crashes, breakdowns, recent_score, recent_goals, updates, exploration, checkpoint, best_score, has_best, warning, times_real_time)
 
@@ -101,23 +101,35 @@ private:
 class Recorder {
 public:
     explicit Recorder(fs::path folder) : folder_(std::move(folder)) {}
-    void Take(std::vector<Episode> episodes) {
-        for (auto& e : episodes) {
-            auto& next = next_save_[e.robot];
-            if (Clock::now() < next) continue;
+    void Take(RobotPool& pool) {
+        for (auto& e : pool.TakeRecordings()) {
+            const uint32_t id = e.robot;
+            views_[id].waiting = std::move(e);
+        }
+        auto [best, worst] = pool.TakeExtremes();
+        if (best) views_[kBestEpisode].waiting = std::move(best);
+        if (worst) views_[kWorstEpisode].waiting = std::move(worst);
+        Save(false);
+    }
+    void Save(bool at_once) {
+        for (auto& [id, view] : views_) {
+            if (!view.waiting || (!at_once && Clock::now() < view.next)) continue;
             std::string error;
-            SaveEpisode(e, RecordingFile(folder_, e.robot), error);  // a full disk must not end the training
-            next = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(std::max(1.0, e.Seconds())));
+            SaveEpisode(*view.waiting, RecordingFile(folder_, id), error);  // a full disk must not end the training
+            const double seconds = std::max(1.0, view.waiting->Seconds() / static_cast<double>(kMaxWatchSpeed));
+            view.next = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(seconds));
+            view.waiting.reset();
         }
     }
 
 private:
+    struct View {
+        std::optional<Episode> waiting;
+        Clock::time_point next{};
+    };
     fs::path folder_;
-    std::map<uint32_t, Clock::time_point> next_save_;
+    std::map<uint32_t, View> views_;
 };
-
-// The first line names the project, which may change.
-std::string WithoutTitle(const std::string& code) { return code.substr(std::min(code.find('\n'), code.size())); }
 
 std::string DateAndTime() {
     const std::time_t now = std::time(nullptr);
@@ -146,7 +158,16 @@ fs::path TrainingFolder(const fs::path& root, const fs::path& project_dir) {
     return root / name;
 }
 
-fs::path RecordingFile(const fs::path& folder, uint32_t robot) { return folder / ("robot_" + std::to_string(robot) + ".episode"); }
+fs::path RecordingFile(const fs::path& folder, uint32_t robot) {
+    const std::string name = robot == kBestEpisode ? "best" : robot == kWorstEpisode ? "worst" : std::to_string(robot);
+    return folder / ("robot_" + name + ".episode");
+}
+
+bool HasRecordings(const fs::path& folder) {
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(folder, ec)) if (entry.path().extension() == ".episode") return true;
+    return false;
+}
 
 bool StartTraining(const fs::path& root, const fs::path& program, const ProjectData& p, const TrainingOptions& options, std::string& out_error) {
     TrainingPlan plan;
@@ -171,13 +192,26 @@ bool StartTraining(const fs::path& root, const fs::path& program, const ProjectD
     if (!options.python.empty()) {
         if (!(net = WriteTorchCode(p, out_error))) return false;
         if (options.go_on) {
-            if (!(out_error = GoOnProblem(root, p, options.project_dir)).empty()) return false;
             const auto old = ReadTraining(folder);
+            if (!old) {
+                out_error = "There is no training to go on with.";
+                return false;
+            }
+            const auto trained = TrainedProject(*old, out_error);
+            if (!trained) return false;
+            const auto check = CheckGoOn(*old, *trained, p);
+            if (!(out_error = check.problem).empty()) return false;
             chosen.run = old->options.run;
+            chosen.rules = old->options.rules;
             status = old->status;  // the counters go on as well
             status.state = TrainingState::Starting;
             status.error.clear();
             status.warning.clear();
+            if (!SameRules(check.changes)) {
+                ++chosen.rules;
+                status.has_best = false;
+                status.best_score = 0;
+            }
         } else {
             const fs::path all = fs::path(options.project_dir) / "checkpoints";
             fs::path run = all / DateAndTime();
@@ -230,17 +264,25 @@ bool StartTraining(const fs::path& root, const fs::path& program, const ProjectD
     return false;
 }
 
-std::string GoOnProblem(const fs::path& root, const ProjectData& p, const std::string& project_dir) {
-    const auto old = ReadTraining(TrainingFolder(root, project_dir));
-    if (!old || old->options.run.empty() || NewestCheckpoint(old->options.run).empty()) return "There is no checkpoint to go on from.";
-    if (old->Active()) return "This project is already training.";
-    std::string code, error;
-    const auto net = WriteTorchCode(p, error);
-    if (!net) return error;
-    if (!ReadFile(old->folder / "policy.py", code, error) || WithoutTitle(code) != WithoutTitle(net->code)) {
-        return "The blueprint changed since the last training, so it cannot go on from there.";
+GoOnCheck CheckGoOn(const Training& last, const ProjectData& trained, const ProjectData& p) {
+    GoOnCheck out;
+    if (last.options.run.empty() || NewestCheckpoint(last.options.run).empty()) {
+        out.problem = "There is no checkpoint to go on from.";
+    } else if (last.Active()) {
+        out.problem = "This project is already training.";
+    } else {
+        out.as_before = true;
+        out.problem = NetworkMisfit(trained, p);
+        if (out.problem.empty()) out.changes = ChangesSince(trained, p);
     }
-    return {};
+    return out;
+}
+
+std::optional<ProjectData> TrainedProject(const Training& t, std::string& out_error) {
+    ProjectData p;
+    if (!ReadProjectFiles(t.folder / "project.json", p, out_error)) return std::nullopt;
+    p.project_dir = t.options.project_dir;
+    return p;
 }
 
 std::optional<Training> ReadTraining(const fs::path& folder) {
@@ -320,7 +362,7 @@ int RunTraining(const fs::path& folder) {
         if (!options.python.empty()) {
             // The network and the physics take turns, so they do not compete for the processor.
             const Learner::Setup setup{.trainer = p.trainer, .robots = pool->Robots(), .threads = std::min(pool->Threads(), kLearnerThreads),
-                                       .run = options.run, .resume = options.go_on ? NewestCheckpoint(options.run) : fs::path(), .seed = options.seed};
+                                       .run = options.run, .resume = options.go_on ? NewestCheckpoint(options.run) : fs::path(), .rules = options.rules, .seed = options.seed};
             learner = Learner::Start(options.python, folder, setup, pool->Actions(), error);
             if (!learner) return fail(error);
         }
@@ -372,6 +414,9 @@ int RunTraining(const fs::path& folder) {
             if (now >= next_look) {
                 next_look = now + std::chrono::milliseconds(100);
                 SaysCommand(folder, command);
+                std::error_code ec;
+                // Without its folder nobody could see or stop it any more.
+                if (!fs::exists(folder / "options.json", ec) && !ec) command = TrainingCommand::Stop;
                 pool->Watch(Watched(folder));
             }
             const bool paused = command == TrainingCommand::Pause;
@@ -384,6 +429,7 @@ int RunTraining(const fs::path& folder) {
             const bool over = state > TrainingState::Paused;
             // The system does not wait long for a program that it wants to end.
             if (over) {
+                recorder.Save(true);
                 finish(g_interrupted ? 4 : 60);
                 learner.reset();
             }
@@ -417,13 +463,14 @@ int RunTraining(const fs::path& folder) {
                     learned(info);
                 }
             } else if (paused) {
+                recorder.Save(true);
                 if (learner && !saved) saved = waiting = learner->Send(Learner::Command::Save, *pool);
                 else std::this_thread::sleep_for(std::chrono::milliseconds(50));
             } else {
                 saved = false;
                 pool->Step(learner ? actions : wander.Next());
                 status.decisions += pool->Robots();
-                recorder.Take(pool->TakeRecordings());
+                recorder.Take(*pool);
                 if (learner && !learner->Send(Learner::Command::Moved, *pool)) return fail(learner->Error());
                 waiting = learner != nullptr;
             }

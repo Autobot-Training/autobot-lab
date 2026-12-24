@@ -8,6 +8,7 @@
 #include <deque>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -57,10 +58,16 @@ public:
     // What Reset() gets for an episode of a robot, both counted from 1.
     static uint32_t Seed(uint32_t robot, uint64_t episode) { return robot * 7919u + static_cast<uint32_t>(episode) * 104729u; }
 
-    // Records these robots, by ID, from their next episode on. Unknown IDs are ignored.
+    // Records these robots, by ID, from their next episode on. Unknown IDs are ignored. With kBestEpisode or
+    // kWorstEpisode every robot is recorded, as nobody knows beforehand who will do best.
     void Watch(std::span<const uint32_t> ids);
     // The newest finished recording of each watched robot, once.
     std::vector<Episode> TakeRecordings();
+    // The best and the worst of every kRecent episodes, once. The first ones come at once and may still change.
+    struct Extremes {
+        std::optional<Episode> best, worst;
+    };
+    Extremes TakeExtremes();
 
     const Simulation& Robot(uint32_t id) const { return *robots_[id - 1].sim; }
 
@@ -69,12 +76,14 @@ private:
         std::unique_ptr<Simulation> sim;
         Judge judge;
         uint64_t episodes = 0;
-        bool watched = false, recording = false;
+        bool watched = false;    // by its ID
+        bool recording = false;
         Episode episode;
     };
     explicit RobotPool(size_t threads) : pool_(threads) {}
     void Begin(size_t index);
     void Record(Slot& slot);
+    void Compare(const Episode& e);   // with the best and the worst
     void Observe(size_t index, std::vector<float>& to);
     void StepOne(size_t index, std::span<const float> actions);
 
@@ -88,6 +97,9 @@ private:
     std::vector<float> observations_, last_;
     mutable std::mutex mutex_;        // guards what follows
     std::vector<Episode> finished_;
+    bool find_extremes_ = false, first_round_ = true;
+    size_t round_ = 0;                // episodes looked at in this round of kRecent
+    Extremes round_extremes_, extremes_;
     Totals totals_;
     std::deque<std::pair<float, bool>> recent_;  // score, and whether it reached the goal
     ThreadPool pool_;                 // last, so its threads end first

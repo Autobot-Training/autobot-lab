@@ -70,6 +70,11 @@ struct Joints {
     std::vector<size_t> idle;                            // hinges and pistons that cannot move anything
     std::set<std::string> rolling;                       // parts that turn freely
     const RobotPart* stuck = nullptr;                    // would roll, but has to stay fixed
+
+    bool Moves(const ProjectData& p, const RobotPart& part) const {
+        for (const RobotPart* at = &part; at; at = OwningPart(p, at->parent_id)) if (of_part.contains(at->id) || rolling.contains(at->id)) return true;
+        return false;
+    }
 };
 Joints FindJoints(const ProjectData& p) {
     Joints out;
@@ -80,11 +85,7 @@ Joints FindJoints(const ProjectData& p) {
         else out.idle.push_back(i);
     }
     for (const auto& part : p.parts) if (part.roll != RollKind::None && !TurnedByHinge(p, part)) out.rolling.insert(part.id);
-    const auto fixed_to_robot = [&](const RobotPart& part) {
-        for (const RobotPart* at = &part; at; at = OwningPart(p, at->parent_id)) if (out.of_part.contains(at->id) || out.rolling.contains(at->id)) return false;
-        return true;
-    };
-    if (!p.parts.empty() && std::none_of(p.parts.begin(), p.parts.end(), fixed_to_robot)) {
+    if (!p.parts.empty() && std::all_of(p.parts.begin(), p.parts.end(), [&](const auto& part) { return out.Moves(p, part); })) {
         const auto top = std::find_if(p.parts.begin(), p.parts.end(), [&](const auto& part) { return !OwningPart(p, part.parent_id); });
         if (top != p.parts.end()) {
             auto& moved = out.of_part[top->id];
@@ -477,6 +478,13 @@ Rigid ClearOfGround(const ProjectData& p, Rigid start) {
 
 void CompiledScene::Deleter::operator()(mjModel_* m) const { mj_deleteModel(m); }
 void CompiledScene::Deleter::operator()(mjSpec_* s) const { mj_deleteSpec(s); }
+
+std::vector<bool> MovingParts(const ProjectData& p) {
+    const Joints joints = FindJoints(p);
+    std::vector<bool> out;
+    for (const auto& part : p.parts) out.push_back(joints.Moves(p, part));
+    return out;
+}
 
 std::vector<PhysicsProblem> CheckPhysics(const ProjectData& p) {
     std::vector<PhysicsProblem> out;

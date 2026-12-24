@@ -736,3 +736,31 @@ TEST_CASE("A control row centers controls of different heights") {
     CHECK(small_min.y + small_max.y == tall_min.y + tall_max.y);
     CHECK(tall_min.x - small_max.x == 6);
 }
+
+TEST_CASE("Long button labels are shortened, and keep the end that matters") {
+    using boron::studio::ui::ShortLabel;
+    CHECK(ShortLabel("Chassis Details", {}) == "Chassis Details");
+    CHECK(ShortLabel("Chassis Details", {.max_length = 15}) == "Chassis Details");
+    CHECK(ShortLabel("DriveWheel_Left_Front", {.max_length = 10}) == "DriveWh...");
+    CHECK(ShortLabel("DriveWheel_Left_Front Details", {.max_length = 22, .keep_end = " Details"}) == "DriveWheel_... Details");
+    CHECK(ShortLabel("Front Left Wheel", {.max_length = 9}) == "Front...");  // no space before the dots
+    CHECK(ShortLabel("\u00c4\u00d6\u00dc\u00c4\u00d6\u00dc", {.max_length = 5}) == "\u00c4\u00d6...");  // characters, not bytes
+    CHECK(ShortLabel("ABCDEF", {.max_length = 2}) == "A...");
+
+    // A shorter label makes a narrower button, which still works.
+    boron::tests::HeadlessUiHarness ui;
+    float whole = 0, cut = 0;
+    bool clicked = false;
+    ImVec2 at;
+    const auto draw = [&] {
+        boron::studio::ui::Button("A very long name##a");
+        whole = ImGui::GetItemRectSize().x;
+        clicked |= boron::studio::ui::Button("A very long name##b", {.limit = {.max_length = 8}});
+        cut = ImGui::GetItemRectSize().x;
+        at = ImGui::GetItemRectMin();
+    };
+    ui.RunFrame(draw);
+    CHECK(cut < whole);
+    ui.ClickAt(ImVec2(at.x + 5, at.y + 5), draw);
+    CHECK(clicked);
+}

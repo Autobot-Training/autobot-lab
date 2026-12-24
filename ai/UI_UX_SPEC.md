@@ -45,7 +45,7 @@ These apply to every screen, panel and dialog in `studio/`:
 | **Content Browser** (in Edit Mode) | `#cb-dock`, `.cb-tree`, `.cb-toolbar`, `.cb-crumbs`, `.cb-grid`, `.cb-tile`, `.cb-table` | `studio/panels/content_browser.h` |
 | **NN Blueprint** (center tab in Edit Mode) | `#view-blueprint`, `.bp-bar`, `.bp-canvas`, `.bp-group`, `.bp-node`, `.pin-row` | `studio/panels/blueprint_panel.h` (groups, custom code and compiling are planned) |
 | **Preview Mode** | `#screen-preview`, `.mini-bp` | `studio/panels/preview_panel.h`, `studio/preview.h` (the mini Blueprint is planned) |
-| **Train Mode & Scrubber** | `#screen-train`, `.train-banner`, `.train-left`, `.headless-cover`, `.scrubber`, `.scrub-track`, `.train-right` | `studio/panels/train_panel.h` (start, pause, stop; the rest is planned) |
+| **Train Mode** | `#screen-train`, `.watch-bar`, `.watch-grid`, `.watch-view`, `.playback`, `.train-right` | `studio/panels/train_panel.h`, `studio/panels/watch_view.h` |
 | **Add 3D Model dialog** | `#import-modal` | `studio/panels/model_panel.h` |
 | **Package, Export & Reuse dialog** | `#export-modal`, `.tree-box`, `.exp-grid`, `.reuse-item` | `studio/panels/export_panel.h`, `studio/package.h` |
 | **Node code and reward script dialogs** | `#code-modal`, `#reward-modal`, `.code-shell`, `.banner-err`, `.banner-ok` | planned |
@@ -110,8 +110,8 @@ Matches the `:root` variables of both design files. `BgProto` is only used by th
 * **UE4 Bevel Mode (`ue4_bevel = true` by default):**
   * Top-to-bottom subtle sheen (`rgba(255,255,255,0.08)` $\rightarrow$ `rgba(0,0,0,0.14)`), `1px` top inner highlight (`rgba(255,255,255,0.10)`), `1px` active downward press shift (`translateY(1px)`), primary blue vertical gradient (`#4B9BF2` $\rightarrow$ `#2F7BD3`, border `#205B9E`), warning/train amber gradient (`#F6B94E` $\rightarrow$ `#D9921D`, border `#A46B0F`, dark `#13161B` text with no shadow).
 * **Bar & Panel Dimensions (product UI):**
-  * Heights: title bar `28px` | menu bar `38px` | status bar `24px` | `.panel-hdr`: `27px` | `.dock-tab`: `25px` | `.modal-hdr`: `35px` | `.train-banner`: `30px` | `.bp-bar`: `34px`
-  * Widths: `.hub-sidebar`: `220px` | `.hierarchy`: `225px` | `.inspector`: `290px` | `.train-left`: `256px` | `.train-right`: `292px`
+  * Heights: title bar `28px` | menu bar `38px` | status bar `24px` | `.panel-hdr`: `27px` | `.dock-tab`: `25px` | `.modal-hdr`: `35px` | `.bp-bar`: `34px`
+  * Widths: `.hub-sidebar`: `220px` | `.hierarchy`: `225px` | `.inspector`: `290px` | `.train-right`: `292px`
   * `.cb-dock`: `200px` H (`.cb-tree`: `168px` W, `.cb-toolbar`: `30px` H, `.cb-tile`: `112px` min W) | `.mini-bp`: `142px` H | `.scrubber`: `138px` H (`.scrub-track`: `24px` H) | `.tool-btn`: `28x26`
 * **The app is deliberately a little larger** to suit its enlarged fonts (for example menu bar `40px`, blueprint bar `38px`, panel header `31px`, Content Browser `220px`). `studio/ui/tokens.h` holds the real values; do not shrink them to match the HTML.
 
@@ -122,7 +122,7 @@ Matches the `:root` variables of both design files. `BgProto` is only used by th
 All Studio views assemble exclusively from these tested building blocks:
 
 1. **Buttons & Tool Controls:**
-   * `ui::Button(label, ButtonProps)` — Variants: `Secondary` (default dark), `Primary` (blue), `Success` (green), `Warning` (amber), `Danger` (red), `ToggleOn` (translucent accent), `Ghost`; sizes: `Md` (`5px 10px`), `Sm` (`3px 8px`), `FullWidth`; respects `disabled` (`0.45` opacity) and `ue4_bevel`.
+   * `ui::Button(label, ButtonProps)` — Variants: `Secondary` (default dark), `Primary` (blue), `Success` (green), `Warning` (amber), `Danger` (red), `ToggleOn` (translucent accent), `Ghost`; sizes: `Md` (`5px 10px`), `Sm` (`3px 8px`), `FullWidth`; respects `disabled` (`0.45` opacity) and `ue4_bevel`. `limit = {.max_length, .keep_end}` shortens labels with names in them (`DriveWheel_... Details`); the tooltip then has the full text. `FilterPills` takes the same limit.
    * `ui::ToolButton(id, glyph, active, tooltip)` — `28x26` floating viewport tool button.
 2. **Mode Switchers, Filter Bars & Bitmasks:**
    * `ui::ModePills(&active_mode)` — Segmented, centered in the menu bar: `EDIT` / `PREVIEW` / `TRAIN` pill.
@@ -151,9 +151,13 @@ All Studio views assemble exclusively from these tested building blocks:
      * Only numbers can be typed. Pasting replaces the whole number and accepts `0.25`, `0,25`, `3e-4` and `0.25 kg` (the field's own unit); anything that is not clearly one number is ignored. `ui::PropertyVec3` follows the same paste rule.
      * When one setting limits another (Brain and Physics Rate, Mini-Batch and Batch Size, Blind Zone and Max Range), pass the other's value as the limit. Never change it silently.
    * `ui::TextField` — text without a label, for names and paths. `ui::SearchInput` is only for searching.
+   * `ui::ColorSelect(id, &index, options, width)` — a small choice without a label for tables, each option in its own color.
+   * `ui::ShortText(variant, tone, text, max_w)` — one line, shortened to a width, with the full text as tooltip.
    * `ui::PropertyString`, `ui::PropertyInputText`, `ui::PropertySelect`, `ui::PropertyVec3`, `ui::PropertyToggle`, `ui::PropertyValue` — label with a mono `.input`/`select`/read-only `.row` controls.
    * `ui::WithRowHelp(help, rows)` — `.help-btn`: a question mark behind the label of every row that has a help text.
    * `ui::ChoiceRow(id, props)` — `.choice-row`: one of several things to choose from, with a radio dot, a second line and a chip. Ones that cannot be chosen are greyed out, with the reason as tooltip.
+   * `ui::ActionRow(id, props, actions)` — `.action-row`: title, chip and a second line, with buttons on the right.
+   * `ui::Paragraph(variant, tone, text)` — text that wraps at the panel's edge.
    * `ui::CodeView(id, text, height)` — text to read and copy, such as code.
 6. **Navigation, Hierarchy, Assets, Blueprint & Scrubber Primitives:**
    * `ui::HubNavItem(label, active)` — `.hub-nav` with `3px` left accent bar.
@@ -168,6 +172,8 @@ All Studio views assemble exclusively from these tested building blocks:
    * `ui::BlueprintNode(props, on_pin)` — `.bp-node` with coloured header and pin rows, and a red mark when it has a problem. It knows nothing about the canvas library, so the Preview mini-blueprint can use it too.
    * `ui::LinePlot(id, values, props)` — values over time, newest on the right. The scale grows to fit.
    * `ui::PolarScope(id, points, range_label)` — a sensor's surroundings from above, ahead is up.
+   * `ui::PlaybackBar(id, &seconds, total)` — `.playback`: how far a recording has played, as a thin line to click or drag.
+   * `ui::GridFor(count, area)` — columns and rows for equal views, so each is as large as possible.
    * `ui::BlueprintPinDot(pin_color, is_error)` — `9x9` `.pin-dot`.
    * `ui::Notice(tone, message)` — `Ok` (green), `Warning` (amber) or `Error` (red): `.banner-ok` / `.banner-warn` / `.banner-err`. The one component for messages that stay until their reason is gone. A warning leaves the choice to the user; an error means it cannot work.
    * `ui::TrainLockBanner(...)`, `ui::ScrubberTrack(...)`, `ui::StatusBar(...)`, and `ui::ToastManager`.
@@ -203,7 +209,9 @@ All Studio views assemble exclusively from these tested building blocks:
      * Deleting `Robot` deletes everything in it (undo restores it). Training starts the robot at the spawn point, wherever it was built.
    * **Preview, `Score` card:** the points of the current run, one row per reward setting that is not 0, and the time left. When the episode ends, a notice says how (`Chassis hit Tree_3`) and the score stays; the robot can still be driven, and `Reset` starts a new episode.
    * **Settings, `This Computer` card:** processor, free memory and free disk space. `Test Speed` runs the user's own robot for a few seconds and shows the speed at the chosen instances and the best number for this computer; `Use Best` applies it. Below are the notices of the training check, or a green one when nothing speaks against training. The same check is used wherever a training can start.
-   * **Settings Help:** every setting in the `Settings` tab has a question mark. It opens one window with all settings, section by section, scrolled to that one. It shows the value now, the default and what higher and lower do. `Help > Settings Help` opens it at the top.
+   * **Inspector tabs:** the first is named after the selection (`Chassis Details`, or `Environment Details` when nothing is selected), the second is always `Project Settings`. Long names are shortened to 26 characters, `Details` always stays. The header shows the project's name only on `Project Settings`.
+   * **Touch Rules:** a table in the Reward Tuner with a row for each part and the columns `Ground` and `Objects`, and the same two choices in the details of a part. Our guesses are faint, the user's own choices bright. Each list starts with `Automatic: <guess>`; `Reset to Automatic` clears all. More than 8 parts scroll.
+   * **Settings Help:** every setting in the `Project Settings` tab has a question mark. It opens one window with all settings, section by section, scrolled to that one. It shows the value now, the default and what higher and lower do. `Help > Settings Help` opens it at the top.
      * The texts are in `assets/help/settings.json` and are built into the program. Values and defaults come from the code (`SettingValuesOf`).
      * A new setting needs a text there with the same title as its label, and a line in `SettingValuesOf`. A test fails without them.
    * **Precision Rigging Extensions** (not drawn in the design files): Triangle surface/edge/vertex snapping, Planar/Radial **Mirror Symmetry** (`Wing_L` $\leftrightarrow$ `Wing_R`), and toggleable CoM / Thrust Line-of-Action / Aero Lift HUD overlays.
@@ -235,16 +243,25 @@ All Studio views assemble exclusively from these tested building blocks:
    * A thruster shows an arrow, 1 m long at full power. A yellow cross marks where a ray hit.
    * **Problems:** a part without weight stops the preview and says so, with `Show in Edit Mode`. An engine with nothing to move and extreme weight differences are only warnings. When the physics becomes unstable, it pauses at the start and says why.
    * Wind and lift are not simulated yet.
-6. **Train Mode, as built:** one column of cards. Before a training: `Start Training` with the instances, the Python and every warning or error, and the Python list when none is ready. While it runs: time, episodes, average score, goals, best saved score, last checkpoint and speed, with `Pause` / `Resume` and `Stop`, which saves first. Afterwards: `Go On` from the last checkpoint, or `Start From Scratch`, which keeps earlier checkpoints.
-   **Planned (`#screen-train`):** Amber lock banner (`Scene Editing Locked During Training · N Forks (N-1 Headless + 1 Live Watch) | 500 Hz` with `Pause`, `Stop`, `Live Watch: ON/OFF`), left `Reward & RL Settings` (PPO hyperparameters, Reward Tuner, `Open Reward Script` → `#reward-modal`), center viewport (`Headless Mode Active` cover when Live Watch is off) + `Trajectory Scrubber` (`Best Episode` / `Worst Crash`, `Step- / Play / Step+ / Loop`), and right `Telemetry` (`Mean Reward & Episode Length`, `Action Distribution & Losses`, `2D Polar Radar Scope`).
+6. **Train Mode (`#screen-train`):**
+   * **Before the first training:** one column with `Start Training`: the instances, the Python and every warning or error, and the Python list when none is ready.
+   * **Middle, once it trains:** 1, 2, 4 or 8 robots side by side (`Robots on Screen`), in even rows that fill the space. The number is remembered. Each view shows:
+     * its name (`Robot 3`), a button that opens a searchable list of all IDs, `Best Lately` and `Worst Lately` (of the last 100 episodes of all robots);
+     * how the episode ended and its score, its number, and a playback line that can be dragged.
+   * A training runs hundreds of times faster than real time, so a view plays a finished episode and then the newest one of that robot. `Hold` and `0.5x` to `4x` change only the pictures, never the training.
+   * Double-click a view to see only it; `Show All` or another double-click goes back. All views share one camera; `Follow` keeps it on each robot. Objects between the camera and the robot become see-through.
+   * The views show the scene as it was when the training started, also when the project has changed since. They stay after the training ended.
+   * **Right panel:** time, episodes, average score, goals, best saved score, last checkpoint and speed, with `Pause` / `Resume` and `Stop`, which saves first. Below are the curves `Average Score`, `Reached the Goal`, `Trying Things Out` (exploration) and `Value Loss`, from the first episode until now. Afterwards: `Go On` from the last checkpoint, or `Start From Scratch`, which keeps earlier checkpoints.
+   * **When the project changed since the last training**, the changes are listed by `Robot`, `Rewards`, `Scene` and `Learning`, the first two as warnings. The choices are then `Go On With Changes`, `Go On As Before` (the training's own copy; the open project stays as it is) and `Start From Scratch`. When the network changed, a warning names what does not fit, and `Go On With Changes` is missing.
+   * While paused or ended, a chip in the bar says that the views show the last recordings.
+   * **Project Hub:** `Trainings in the Background` lists what trains while no project is open, with `Watch` (opens the project in Train Mode), `Pause` and `Stop`. Trainings that ended by themselves stay listed for a day.
 7. **Add 3D Model dialog (`#import-modal`):** Opens when an imported model is put in the scene. Shows the file, its contents and its size, and asks for the model's units and whether to keep its pieces separate. Collision boxes are fitted automatically. `+ Import...` itself opens the system file picker and has no dialog.
 8. **Package, Export & Reuse dialog (`#export-modal`):** Project folder tree, `Studio Package` (`.brn`), `Native MuJoCo` (`.mjz`) and `Standalone Brain` export, and `Import Environment` / `Import Robot Rig` from another project.
 
 ### Known differences between the design files and the rest of the plan
 These are not decided. Keep the plan as written until they are.
 * **Preview Mode:** the app has no `Blueprint Preview` strip yet, because no network drives the robot. It adds speed pills, `Follow`, `Rays`, motor sliders and a list of sensor values, which the design does not show.
-* **Ahead of the app:** the design also shows Train Mode, terrain sculpting, group boxes and custom code nodes, which are planned.
-* **Settings:** Train Mode repeats the trainer and reward cards from `Details | Settings`. Whether both stay is open.
+* **Ahead of the app:** the design also shows terrain sculpting, group boxes and custom code nodes, which are planned.
 * **Model files:** the app imports `.glb`, `.gltf`, `.obj` and `.stl`. The viewport shows the base colors and textures a model comes with; there are no controls to edit them. A missing texture or `.mtl` file is a warning in the dialog, not an error. `.stl` files store no units, so the dialog starts at millimetres and asks the user to check the size. They come in without colors, with +Z up; each solid of a text `.stl` is a separate piece, and a binary `.stl` is always one piece.
 * **Terrain size:** the design shows a `256×256` heightfield; new projects use `128×128`.
 

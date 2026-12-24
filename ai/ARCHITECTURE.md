@@ -46,6 +46,9 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── scoring.h                 # Judge: when an episode ends (goal, crash, time) and its points from the reward settings
 │   ├── robot_pool.h              # Many robots of one scene at once, with IDs, episodes and recordings (threads: thread_pool.h, format: episode.h)
 │   ├── training.h                # The background training: starting, finding, commanding and watching it, and its main loop
+│   ├── touch_rules.h             # What touching the ground or an object does, for every part
+│   ├── training_changes.h        # What changed since a training started, and whether its brain still fits
+│   ├── progress.h                # Reads progress.csv while it grows, for the curves
 │   ├── learner.h                 # Talks to trainer/learner.py over pipes, message by message
 │   ├── training_check.h          # What speaks against a training on this computer: a list of small rules
 │   ├── speed_test.h              # How fast this computer runs the user's scene, for several numbers of robots
@@ -59,6 +62,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 ├── trainer/learner.py            # The learning (PPO), built into the program and written into the training's folder
 ├── studio/                       # Native C++ Editor (SDL3 + SDL_GPU [Metal / Vulkan] + Dear ImGui)
 │   ├── main.cpp                  # App shell (#menu-bar, mode pills, #workspace frames, #status-bar)
+│   ├── watch.h                   # Plays the recordings of a training, several at once
 │   ├── preview.h                 # Preview Mode's running copy: real-time clock, pause, slow motion, recorded values
 │   ├── app_config.h              # Per-user persistent state (recent_projects.json, default projects dir, chosen Python)
 │   ├── python_setup.h            # The Pythons found, the chosen one and its test; belongs to the computer, not a project
@@ -80,7 +84,10 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │       ├── export_panel.h        # `#export-modal`: project package, export & reuse
 │       ├── blueprint_panel.h     # NN Blueprint center tab (`#view-blueprint` + `#code-modal`): category-colored nodes, group freeze, ImGuiColorTextEdit modal
 │       ├── reward_panel.h        # `#reward-modal`: Tier-2 Custom Python Reward script editor & live term breakdown preview
-│       ├── train_panel.h         # Train Mode: checks, start, pause, stop, go on. Curves and live views are planned
+│       ├── train_panel.h         # Train Mode, right: checks, start, pause, stop, go on, curves
+│       ├── touch_rules_panel.h   # Touch rules: the table in the Reward Tuner and the card of one part
+│       ├── watch_view.h          # Train Mode, middle: 1 to 8 robots side by side
+│       ├── running_trainings.h   # Project Hub: what trains in the background
 │       └── llm_panel.h           # (Phase 2) BYO-API Frontier LLM Supervisor chat & reward reflection
 ├── tests/                        # C++20 `doctest` Unit + Headless Dear ImGui Component Test Suite (`ctest`)
 │   ├── test_main.cpp             # doctest runner entrypoint
@@ -133,9 +140,9 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
   * **Aero Surface Tagging:** Any part/wing can toggle an **Aero Surface** modifier (planform area, chord/span directions, lift/drag coefficients) evaluated in `env_fields.h`.
   * **Engineering HUD Overlays:** Live **CoM sphere**, **Aerodynamic Center / Lift vectors**, **Thrust line-of-action rays**, translucent **Sensor FOV cones/rays**, **Collision Proxies**, **Wind Streaks**, and reward-colored **Flight Trails**.
 * **Content Browser (`content_browser.h`):** Folder-based asset panel docked under the 3D view. Built-in engines, sensors, triggers, parts and collision proxies are grouped by folder beside the project's own models and checkpoints. Double-click or drag to add. See `ai/UI_UX_SPEC.md`.
-* **Right-Dock Sibling Tabs (`[ Details ]` & `[ ⚙ Settings ]`):**
-  * `Details` inspects the currently selected entity.
-  * `⚙ Settings` provides direct, zero-popup control over:
+* **Right-Dock Sibling Tabs (`[ <Name> Details ]` & `[ Project Settings ]`):**
+  * `<Name> Details` inspects the currently selected entity and is named after it.
+  * `Project Settings` is the same whatever is selected. It provides direct, zero-popup control over:
     * **Parallel Instances ($N$):** Slider defaulting to `max(1, Logical_CPU_Cores - 2)` + **Worker Thread Priority** (`UI-Friendly Below-Normal` default vs. `Max Throughput`) so foreground 60 FPS UI never stutters on low/mid-end laptops.
     * **Simulation & Brain Timing:** **`Physics Rate (Hz)`** (default `500 Hz`, `dt = 2 ms`) and **`Brain / Control Rate (Hz)`** (default `50 Hz` $\rightarrow$ `10x` physics sub-steps per policy step), plus `Max Episode Duration (sec)`.
     * **World Physics Globals:** Gravity vector/presets, wind + gust turbulence, ambient temperature / air-density gradient.
@@ -167,7 +174,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 ### E. Two-Tier Reward System, RL Loop & Telemetry (`scoring.h`, `reward_panel.h`, `reward_runner.py`, `rl_loop.py`, `training_panel.h`)
 * **Tier 1 — Native C++ Modular Reward Stack:** Zero-code toggleable terms in `⚙ Settings` running at native C++ speed: **Goal Progress Shaping** ($\Delta d$) + **Goal Reached Bonus**, **Alive / Pace Term**, **Attitude / Spin Stability Penalty**, **Actuator Effort & Action-Smoothness Penalty** ($\|a_t\|^2$, $\|a_t - a_{t-1}\|^2$), and **Crash / Kill-Zone Penalty**.
 * **Tier 2 — Vectorized Custom Python Reward Hook:** Optional `ImGuiColorTextEdit` script defining `custom_reward(state: dict[str, Tensor], actions: Tensor, base_reward: Tensor) -> Tensor`, evaluated once per `Brain Hz` step across `[N, ...]` tensors, validated on Apply, and serving as the exact hook Phase 2's LLM Supervisor writes into.
-* **Telemetry & Visual Debugging:** 60 FPS `ImPlot` reward/survival/loss curves + action saturation histograms, floating **2D Polar Radar Scope**, **watching** any robot by ID as a replay of its latest episode, and Best/Worst **Trajectory Scrubber**.
+* **Telemetry & Visual Debugging:** curves of score, goals, exploration and value loss; **watching** 1 to 8 robots side by side, by ID or as the best and worst of the last 100 episodes, as replays of whole episodes. Planned: action saturation histograms and a floating **2D Polar Radar Scope**.
 
 ### F. Frontier LLM Supervisor (Phase 2 — `llm_panel.h`)
 * Operates outside the real-time loop via user BYO-API keys to write Tier-2 Python rewards from natural language, reflect on post-run crash/reward telemetry, and orchestrate progressive curriculum ramps.
@@ -179,4 +186,4 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 2. **Milestone 2 (3D Studio, Precision Symmetry Rigging, Save/Export & Preview):** Heightfield sculpting + obstacle props + trigger volumes + `.glb` and `.stl` import with triangle surface/edge/vertex snapping + planar/radial **Mirror Symmetry** + CoM/Lift/Thrust HUD overlays + `Details` & `⚙ Settings` sibling tabs + `.brn` save/load + `mjSpec` (`mjsSite`) compiler + 60 FPS **Preview Mode**.
 3. **Milestone 3 (Native C++ Physics Core, Timing Decimation & Subprocess SHM Bridge):** Engine actuators (saturation + lag $\alpha$) + Sensor `mj_multiRay` suite + wind/temperature/per-surface aero lift & drag callbacks + Tier-1 C++ reward stack + multi-threaded `mjData` `parallel_runner` (`Parallel Instances N`, `Physics Hz` / `Brain Hz` sub-stepping, worker thread priority) + `py_bridge` + crash-isolated Python `worker_daemon.py` over Shared Memory IPC.
 4. **Milestone 4 (UE4 NN Blueprint, Tier-2 Custom Rewards, Trainer & Brain Export):** Drag-from-Outliner part nodes + selective physical feature pins + `Split / Combine Pin` + `RunningNorm` & `HistoryStack(k)` + auto-shape inference + one-way custom code override & dummy-tensor validator + Tier-2 custom Python reward tab + batched PyTorch PPO/SAC loop + live `ImPlot` curves + **`Export Standalone Brain`** (`.py`, `.pt`, `.onnx`, `io_manifest.json`).
-5. **Milestone 5 (Watching Polish, Scrubber & Phase 2 Hooks):** Watching a grid of robots with pulsing Blueprint wires, flight trails, force/wind overlays, 2D Polar Radar scope, Best/Worst Trajectory Scrubber, cross-project Robot/Environment import, and clean hooks for the Phase 2 BYO-API LLM Supervisor panel.
+5. **Milestone 5 (Watching Polish, Scrubber & Phase 2 Hooks):** Watching a grid of robots with pulsing Blueprint wires, flight trails, force/wind overlays, 2D Polar Radar scope, cross-project Robot/Environment import, and clean hooks for the Phase 2 BYO-API LLM Supervisor panel.

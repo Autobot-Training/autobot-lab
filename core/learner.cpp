@@ -28,7 +28,7 @@ std::unique_ptr<Learner> Learner::Start(const fs::path& python, const fs::path& 
         {"optimizer", t.optimizer}, {"batch_size", std::max(1u, t.batch_size)}, {"mini_batch", std::max(1u, t.mini_batch)}, {"epochs", std::max(1u, t.epochs)},
         {"learning_rate", t.learning_rate}, {"gamma", t.gamma}, {"gae_lambda", t.gae_lambda}, {"clip_eps", t.clip_eps}, {"value_coef", t.value_coef},
         {"entropy_coef", t.entropy_coef}, {"checkpoint_every", t.checkpoint_every}, {"robots", setup.robots}, {"threads", setup.threads},
-        {"seed", setup.seed}, {"run", Utf8(setup.run)}, {"resume", Utf8(setup.resume)}};
+        {"rules", setup.rules}, {"seed", setup.seed}, {"run", Utf8(setup.run)}, {"resume", Utf8(setup.resume)}};
     if (!ReplaceFile(folder / "learner.json", settings.dump(2, ' ', false, json::error_handler_t::replace), out_error) ||
         !ReplaceFile(folder / "learner.py", kLearnerCode, out_error)) return nullptr;
     std::unique_ptr<Learner> out(new Learner);

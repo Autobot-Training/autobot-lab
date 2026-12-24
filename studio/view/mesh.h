@@ -26,6 +26,7 @@ struct MeshData {
 };
 
 uint32_t PackColor(glm::vec3 c);
+uint32_t PackRgba(const glm::vec4& c);
 
 // Unit primitives: half extents, radius and half height are all 1. Cone points along +Z from z=0 to 1.
 MeshData MakeBox();
@@ -33,6 +34,8 @@ MeshData MakeSphere();
 MeshData MakeCylinder();
 MeshData MakeCone();
 MeshData MakeTerrain(const core::ProjectData& project);
+// A grid draped over the terrain: every 8 cells, brighter every 32. Two ends for each line.
+std::vector<Vertex> MakeTerrainGrid(const core::ProjectData& project);
 
 inline glm::vec3 ToGlm(const core::Vec3& v) { return {v[0], v[1], v[2]}; }
 inline core::Vec3 FromGlm(const glm::vec3& v) { return {v.x, v.y, v.z}; }

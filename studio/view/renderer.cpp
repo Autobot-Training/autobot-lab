@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <bit>
 #include <cstring>
+#include <utility>
 
 namespace boron::studio {
 
@@ -49,11 +50,6 @@ SDL_GPUShader* LoadShader(SDL_GPUDevice* dev, bool vertex) {
     return shader;
 }
 
-Uint32 PackRgba(const glm::vec4& c) {
-    const auto u8 = [](float v) { return static_cast<Uint32>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
-    return u8(c.r) | (u8(c.g) << 8) | (u8(c.b) << 16) | (u8(c.a) << 24);
-}
-
 }  // namespace
 
 SceneRenderer::SceneRenderer(SDL_GPUDevice* device) : device_(device) {
@@ -83,7 +79,7 @@ SceneRenderer::~SceneRenderer() {
     for (MeshId id = 1; id <= static_cast<MeshId>(meshes_.size()); ++id) Release(id);
     for (TextureId id = 1; id <= static_cast<TextureId>(textures_.size()); ++id) ReleaseTexture(id);
     if (white_) SDL_ReleaseGPUTexture(device_, white_);
-    ReleaseTargets();
+    for (View& view : views_) ReleaseTargets(view);
     for (auto* p : {solid_pipe_, translucent_pipe_, line_pipe_, overlay_pipe_}) {
         if (p) SDL_ReleaseGPUGraphicsPipeline(device_, p);
     }
@@ -145,17 +141,17 @@ void SceneRenderer::CreatePipelines() {
     if (fs) SDL_ReleaseGPUShader(device_, fs);
 }
 
-void SceneRenderer::ReleaseTargets() {
-    for (auto** t : {&color_, &resolve_, &depth_}) {
+void SceneRenderer::ReleaseTargets(View& view) {
+    for (auto** t : {&view.color, &view.resolve, &view.depth}) {
         if (*t) SDL_ReleaseGPUTexture(device_, *t);
         *t = nullptr;
     }
 }
 
-void SceneRenderer::CreateTargets(Uint32 w, Uint32 h) {
-    ReleaseTargets();
-    width_ = w;
-    height_ = h;
+void SceneRenderer::CreateTargets(View& view, Uint32 w, Uint32 h) {
+    ReleaseTargets(view);
+    view.width = w;
+    view.height = h;
     const auto make = [&](SDL_GPUTextureFormat fmt, SDL_GPUTextureUsageFlags usage, SDL_GPUSampleCount samples) {
         SDL_GPUTextureCreateInfo ti{};
         ti.type = SDL_GPU_TEXTURETYPE_2D;
@@ -168,10 +164,10 @@ void SceneRenderer::CreateTargets(Uint32 w, Uint32 h) {
         ti.sample_count = samples;
         return SDL_CreateGPUTexture(device_, &ti);
     };
-    resolve_ = make(kColorFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, SDL_GPU_SAMPLECOUNT_1);
-    if (samples_ != SDL_GPU_SAMPLECOUNT_1) color_ = make(kColorFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, samples_);
-    depth_ = make(depth_format_, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, samples_);
-    binding_ = {resolve_, sampler_};
+    view.resolve = make(kColorFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, SDL_GPU_SAMPLECOUNT_1);
+    if (samples_ != SDL_GPU_SAMPLECOUNT_1) view.color = make(kColorFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, samples_);
+    view.depth = make(depth_format_, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, samples_);
+    view.binding = {view.resolve, sampler_};
 }
 
 SDL_GPUBuffer* SceneRenderer::UploadBuffer(SDL_GPUBufferUsageFlags usage, const void* data, size_t bytes) {
@@ -204,7 +200,17 @@ MeshId SceneRenderer::Upload(const MeshData& mesh) {
     if (device_ && !mesh.indices.empty()) {
         g.vertices = UploadBuffer(SDL_GPU_BUFFERUSAGE_VERTEX, mesh.vertices.data(), mesh.vertices.size() * sizeof(Vertex));
         g.indices = UploadBuffer(SDL_GPU_BUFFERUSAGE_INDEX, mesh.indices.data(), mesh.indices.size() * sizeof(uint32_t));
-        g.index_count = static_cast<Uint32>(mesh.indices.size());
+        g.count = static_cast<Uint32>(mesh.indices.size());
+    }
+    meshes_.push_back(g);
+    return static_cast<MeshId>(meshes_.size());
+}
+
+MeshId SceneRenderer::UploadLines(std::span<const Vertex> ends) {
+    GpuMesh g;
+    if (device_ && !ends.empty()) {
+        g.vertices = UploadBuffer(SDL_GPU_BUFFERUSAGE_VERTEX, ends.data(), ends.size_bytes());
+        g.count = static_cast<Uint32>(ends.size());
     }
     meshes_.push_back(g);
     return static_cast<MeshId>(meshes_.size());
@@ -268,25 +274,27 @@ void SceneRenderer::ReleaseTexture(TextureId id) {
     tex = nullptr;
 }
 
-void SceneRenderer::Begin(int width_px, int height_px, const glm::mat4& view_proj, const glm::vec3& eye) {
-    solid_.clear();
-    translucent_.clear();
-    lines_.clear();
-    overlay_lines_.clear();
-    view_proj_ = view_proj;
-    eye_ = eye;
-    queued_ = true;
+void SceneRenderer::Begin(int width_px, int height_px, const glm::mat4& view_proj, const glm::vec3& eye, int view) {
+    view_ = &views_[static_cast<size_t>(std::clamp(view, 0, kMaxViews - 1))];
+    view_->solid.clear();
+    view_->translucent.clear();
+    view_->line_meshes.clear();
+    view_->lines.clear();
+    view_->overlay_lines.clear();
+    view_->view_proj = view_proj;
+    view_->eye = eye;
+    view_->queued = true;
     const auto w = static_cast<Uint32>(std::clamp(width_px, 1, 8192));
     const auto h = static_cast<Uint32>(std::clamp(height_px, 1, 8192));
-    if (device_ && (w != width_ || h != height_)) CreateTargets(w, h);
+    if (device_ && (w != view_->width || h != view_->height)) CreateTargets(*view_, w, h);
 }
 
 void SceneRenderer::Mesh(MeshId mesh, const glm::mat4& model, const glm::vec4& color, TextureId texture, float alpha_cutoff) {
-    if (mesh > 0) solid_.push_back({mesh, model, color, texture, alpha_cutoff});
+    if (mesh > 0) view_->solid.push_back({mesh, model, color, texture, alpha_cutoff});
 }
 
 void SceneRenderer::Translucent(MeshId mesh, const glm::mat4& model, const glm::vec4& color) {
-    if (mesh > 0) translucent_.push_back({mesh, model, color});
+    if (mesh > 0) view_->translucent.push_back({mesh, model, color});
 }
 
 void SceneRenderer::Line(const glm::vec3& a, const glm::vec3& b, const glm::vec4& color, bool on_top) {
@@ -294,17 +302,21 @@ void SceneRenderer::Line(const glm::vec3& a, const glm::vec3& b, const glm::vec4
 }
 
 void SceneRenderer::Line(const glm::vec3& a, const glm::vec3& b, const glm::vec4& ca, const glm::vec4& cb, bool on_top) {
-    auto& out = on_top ? overlay_lines_ : lines_;
+    auto& out = on_top ? view_->overlay_lines : view_->lines;
     out.push_back({a, {0, 0, 1}, PackRgba(ca)});
     out.push_back({b, {0, 0, 1}, PackRgba(cb)});
 }
 
 void SceneRenderer::Render(SDL_GPUCommandBuffer* cmd) {
-    if (!device_ || !queued_ || !resolve_ || !depth_ || !solid_pipe_ || !translucent_pipe_ || !line_pipe_ || !overlay_pipe_ || !white_ || !surface_sampler_) return;
-    queued_ = false;
+    if (!device_ || !solid_pipe_ || !translucent_pipe_ || !line_pipe_ || !overlay_pipe_ || !white_ || !surface_sampler_) return;
+    for (View& view : views_) {
+        if (std::exchange(view.queued, false) && view.resolve && view.depth) RenderView(cmd, view);
+    }
+}
 
-    std::vector<Vertex> all_lines = lines_;
-    all_lines.insert(all_lines.end(), overlay_lines_.begin(), overlay_lines_.end());
+void SceneRenderer::RenderView(SDL_GPUCommandBuffer* cmd, View& view) {
+    std::vector<Vertex> all_lines = view.lines;
+    all_lines.insert(all_lines.end(), view.overlay_lines.begin(), view.overlay_lines.end());
     SDL_GPUBuffer* line_buf = all_lines.empty()
         ? nullptr
         : UploadBuffer(SDL_GPU_BUFFERUSAGE_VERTEX, all_lines.data(), all_lines.size() * sizeof(Vertex));
@@ -312,16 +324,16 @@ void SceneRenderer::Render(SDL_GPUCommandBuffer* cmd) {
     SDL_GPUColorTargetInfo ct{};
     ct.clear_color = {0.1255f, 0.149f, 0.188f, 1.0f};  // #202630
     ct.load_op = SDL_GPU_LOADOP_CLEAR;
-    if (color_) {
-        ct.texture = color_;
-        ct.resolve_texture = resolve_;
+    if (view.color) {
+        ct.texture = view.color;
+        ct.resolve_texture = view.resolve;
         ct.store_op = SDL_GPU_STOREOP_RESOLVE;
     } else {
-        ct.texture = resolve_;
+        ct.texture = view.resolve;
         ct.store_op = SDL_GPU_STOREOP_STORE;
     }
     SDL_GPUDepthStencilTargetInfo dt{};
-    dt.texture = depth_;
+    dt.texture = view.depth;
     dt.clear_depth = 1.0f;
     dt.load_op = SDL_GPU_LOADOP_CLEAR;
     dt.store_op = SDL_GPU_STOREOP_DONT_CARE;
@@ -331,11 +343,11 @@ void SceneRenderer::Render(SDL_GPUCommandBuffer* cmd) {
     SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &ct, 1, &dt);
     const auto push = [&](const glm::mat4& model, const glm::vec4& tint, bool lit, TextureId texture, float alpha_cutoff) {
         Uniforms u;
-        u.view_proj = view_proj_;
+        u.view_proj = view.view_proj;
         u.model = model;
         u.normal_mat = glm::transpose(glm::inverse(model));
         u.tint = tint;
-        u.eye_lit = glm::vec4(eye_, lit ? 1.0f : 0.0f);
+        u.eye_lit = glm::vec4(view.eye, lit ? 1.0f : 0.0f);
         u.params = glm::vec4(alpha_cutoff, 0, 0, 0);
         SDL_PushGPUVertexUniformData(cmd, 0, &u, sizeof(u));
         SDL_GPUTexture* tex = texture > 0 ? textures_[static_cast<size_t>(texture - 1)] : nullptr;
@@ -350,7 +362,7 @@ void SceneRenderer::Render(SDL_GPUCommandBuffer* cmd) {
             const SDL_GPUBufferBinding vb{g.vertices, 0}, ib{g.indices, 0};
             SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
             SDL_BindGPUIndexBuffer(pass, &ib, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-            SDL_DrawGPUIndexedPrimitives(pass, g.index_count, 1, 0, 0, 0);
+            SDL_DrawGPUIndexedPrimitives(pass, g.count, 1, 0, 0, 0);
         }
     };
     const auto draw_lines = [&](SDL_GPUGraphicsPipeline* pipe, size_t first, size_t count) {
@@ -363,11 +375,20 @@ void SceneRenderer::Render(SDL_GPUCommandBuffer* cmd) {
     };
 
     SDL_BindGPUGraphicsPipeline(pass, solid_pipe_);
-    draw(solid_);
-    draw_lines(line_pipe_, 0, lines_.size());
+    draw(view.solid);
+    SDL_BindGPUGraphicsPipeline(pass, line_pipe_);
+    for (const MeshId id : view.line_meshes) {
+        const GpuMesh& g = meshes_[static_cast<size_t>(id - 1)];
+        if (!g.vertices) continue;
+        push(glm::mat4(1.0f), glm::vec4(1.0f), false, 0, 0);
+        const SDL_GPUBufferBinding vb{g.vertices, 0};
+        SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
+        SDL_DrawGPUPrimitives(pass, g.count, 1, 0, 0);
+    }
+    draw_lines(line_pipe_, 0, view.lines.size());
     SDL_BindGPUGraphicsPipeline(pass, translucent_pipe_);
-    draw(translucent_);
-    draw_lines(overlay_pipe_, lines_.size(), overlay_lines_.size());
+    draw(view.translucent);
+    draw_lines(overlay_pipe_, view.lines.size(), view.overlay_lines.size());
     SDL_EndGPURenderPass(pass);
     if (line_buf) SDL_ReleaseGPUBuffer(device_, line_buf);
 }

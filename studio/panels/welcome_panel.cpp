@@ -75,7 +75,7 @@ int IndexFromTemplateKind(core::ProjectTemplateKind kind) noexcept {
 }  // namespace
 
 WelcomePanel::WelcomePanel(AppConfigManager& config, const core::BuildInfo& build_info)
-    : config_(config), build_info_(build_info) {
+    : config_(config), build_info_(build_info), trainings_(config.TrainingsDir()) {
     CopyStringToBuffer("RC_Plane_Forest_A_to_B", new_project_name_);
     CopyStringToBuffer(config_.DefaultProjectsDir(), new_project_parent_);
     CopyStringToBuffer(config_.DefaultProjectsDir(), default_projects_buf_);
@@ -430,6 +430,8 @@ void WelcomePanel::RenderProjectsAndTemplatesMain(
     SDL_Window* window,
     std::optional<core::ProjectData>& out_opened) {
     const float avail_w = ImGui::GetContentRegionAvail().x;
+
+    if (const std::string dir = trainings_.Render(); !dir.empty()) watch_ = TryOpenProjectDirectory(dir, false, out_opened);
 
     // 1. .hub-top Header Row (lines 1087-1100)
     const ImVec2 top_start = ImGui::GetCursorScreenPos();

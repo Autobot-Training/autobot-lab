@@ -548,18 +548,21 @@
 
   /* ==================== TRAIN MODE ==================== */
   #screen-train { flex-direction: column; }
-  .train-banner { height: 30px; background: rgba(240,168,48,0.14); border-bottom: 1px solid rgba(240,168,48,0.45); padding: 0 12px; display: flex; align-items: center; justify-content: space-between; color: var(--warning); font-size: 11px; font-weight: 600; flex-shrink: 0; }
   .train-split { flex: 1; display: flex; min-height: 0; }
-  .train-left { width: 256px; border-right: 1px solid var(--border); flex-shrink: 0; }
   .train-right { width: 292px; border-left: 1px solid var(--border); flex-shrink: 0; }
-  .headless-cover { position: absolute; inset: 0; background: rgba(19,22,27,0.93); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 8px; z-index: 12; }
-  .headless-cover.show { display: flex; }
-  .scrubber { height: 138px; border-top: 1px solid var(--border); background: var(--bg-panel); display: flex; flex-direction: column; flex-shrink: 0; }
-  .scrub-track { position: relative; height: 24px; margin: 8px 10px 6px; border-radius: 3px; border: 1px solid var(--border); background: linear-gradient(90deg, #E55353 0%, #F0A830 30%, #2EC486 60%, #2EC486 100%); cursor: pointer; }
-  .scrub-track.crash { background: linear-gradient(90deg, #F0A830 0%, #F0A830 38%, #E55353 76%, #E55353 100%); }
-  .scrub-needle { position: absolute; top: -2px; bottom: -2px; width: 3px; background: #FFFFFF; box-shadow: 0 0 6px rgba(0,0,0,0.9); pointer-events: none; }
-  .scrub-readout { display: flex; gap: 10px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 10.5px; color: var(--text-secondary); }
-  .scrub-readout strong { color: var(--text-primary); }
+  .notice-warn { border: 1px solid var(--warning); border-radius: 3px; color: var(--warning); padding: 7px 10px; margin-bottom: 6px; font-family: var(--font-mono); font-size: 11px; }
+  .watch-bar, .watch-view .end, .watch-view .about { white-space: nowrap; }
+  .watch-bar { height: 38px; padding: 0 8px; display: flex; align-items: center; gap: 8px; background: var(--bg-panel); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .watch-grid { flex: 1; display: grid; gap: 1px; background: var(--border); min-height: 0; }
+  .watch-view { position: relative; min-width: 0; min-height: 0; background: var(--bg-viewport); overflow: hidden; }
+  .watch-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .watch-view .who { position: absolute; left: 6px; top: 6px; }
+  .watch-view .end { position: absolute; right: 6px; top: 8px; }
+  .watch-view .about { position: absolute; left: 6px; bottom: 12px; font-size: 11px; color: var(--text-secondary); }
+  .playback { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--bg-hover); }
+  .playback div { height: 100%; background: var(--accent); }
+  .curve { width: 100%; height: 114px; background: #13161B; border: 1px solid #323A47; border-radius: 3px; }
+  .action-row { display: flex; align-items: center; gap: 6px; padding: 6px 0; }
 
   /* ==================== PROJECT HUB ==================== */
   .hub-sidebar { width: 220px; background: var(--bg-panel); border-right: 1px solid var(--border); padding: 12px; display: flex; flex-direction: column; flex-shrink: 0; }
@@ -571,6 +574,9 @@
   .hub-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
   .filter-bar { display: inline-flex; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 3px; padding: 2px; gap: 2px; }
   .filter-pill { background: transparent; border: 1px solid transparent; color: var(--text-secondary); padding: 3px 9px; font-size: 11px; }
+  .touch-row { display: grid; grid-template-columns: minmax(0, 1fr) 82px 82px; gap: 6px; align-items: center; margin-bottom: 5px; font-size: 11px; color: var(--text-secondary); }
+  .touch-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .touch-cell { width: 82px; appearance: none; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 3px; padding: 3px 6px; font-size: 11px; }
   .filter-pill.active { background: var(--bg-elevated); border-color: var(--border); color: var(--text-primary); }
   .proj-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
   .proj-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; }
@@ -901,8 +907,8 @@
         <div class="panel-hdr"><span>Inspector</span><span class="sub" id="insp-badge">Doppler_Radar</span></div>
         <div class="panel-body">
           <div class="filter-bar" style="margin-bottom:8px;">
-            <button class="filter-pill active" id="insp-details" onclick="setInspTab('details')">Details</button>
-            <button class="filter-pill" id="insp-settings" onclick="setInspTab('settings')">Settings</button>
+            <button class="filter-pill active" id="insp-details" onclick="setInspTab('details')">Doppler_Radar Details</button>
+            <button class="filter-pill" id="insp-settings" onclick="setInspTab('settings')">Project Settings</button>
           </div>
           <div id="insp-body"></div>
         </div>
@@ -977,69 +983,53 @@
 
     <!-- ==================== TRAIN MODE ==================== -->
     <section class="screen" id="screen-train">
-      <div class="train-banner">
-        <span>Scene Editing Locked During Training &middot; 16 Forks (15 Headless + 1 Live Watch) | 500 Hz</span>
-        <div style="display:flex;gap:6px;align-items:center;">
-          <button class="btn btn-sm btn-warning" id="btn-train-pause" onclick="toggleTrainPause()">Pause</button>
-          <button class="btn btn-sm btn-danger" onclick="setAppMode('edit')">Stop</button>
-          <button class="btn btn-sm btn-success" id="btn-live-watch" onclick="toggleLiveWatch()">Live Watch: ON</button>
-        </div>
-      </div>
       <div class="train-split">
-        <aside class="panel train-left">
-          <div class="panel-hdr"><span>Reward &amp; RL Settings</span></div>
-          <div class="panel-body">
-            <div id="train-cards"></div>
-            <button class="btn" style="width:100%;" onclick="openRewardModal()">Open Reward Script</button>
-          </div>
-        </aside>
         <div class="center-col">
-          <div class="vp-wrap">
-            <canvas id="canvas-train"></canvas>
-            <div class="vp-hud">
-              <div class="hud-pill"><strong style="color:var(--warning);">Live Watch Thread #0</strong><span>|</span><span>15 Headless</span></div>
-            </div>
-            <div class="headless-cover" id="headless-cover">
-              <div style="font-size:15px;font-weight:700;color:var(--warning);">Headless Mode Active (16 Forks)</div>
-              <div class="mono" style="color:var(--text-secondary);">18,640 steps/sec &middot; 3D render paused</div>
-              <button class="btn btn-success" onclick="toggleLiveWatch()">Enable Live Watch</button>
-            </div>
+          <div class="watch-bar">
+            <span class="choice-soft">Robots on Screen</span>
+            <div class="filter-bar" id="watch-count"></div>
+            <button class="btn btn-sm" id="btn-watch-hold" onclick="toggleWatchHold()">Hold</button>
+            <div class="filter-bar" id="watch-speed"></div>
+            <button class="btn btn-sm btn-toggle-on" onclick="this.classList.toggle('btn-toggle-on')">Follow</button>
+            <button class="btn btn-sm btn-primary" id="btn-watch-all" onclick="enlargeRobot(null)">Show All</button>
+            <span class="chip chip-amber" id="watch-note" style="display:none;">Paused, showing the last recordings</span>
           </div>
-          <div class="scrubber">
-            <div class="panel-hdr">
-              <span>Trajectory Scrubber</span>
-              <div style="display:flex;gap:4px;">
-                <button class="btn btn-sm btn-success" id="btn-scrub-best" onclick="setScrubTab('best')">Best Episode (+742.5)</button>
-                <button class="btn btn-sm" id="btn-scrub-crash" onclick="setScrubTab('crash')">Worst Crash (-35.0)</button>
-              </div>
-            </div>
-            <div class="scrub-track" id="scrub-track" onclick="scrubAt(event)">
-              <div class="scrub-needle" id="scrub-needle" style="left:36%;"></div>
-            </div>
-            <div style="display:flex;align-items:center;gap:6px;padding:0 10px 8px;">
-              <button class="btn btn-sm" onclick="stepScrub(-1)">Step-</button>
-              <button class="btn btn-sm btn-primary" id="btn-scrub-play" onclick="toggleScrubPlay()">Play</button>
-              <button class="btn btn-sm" onclick="stepScrub(1)">Step+</button>
-              <button class="btn btn-sm btn-toggle-on" onclick="this.classList.toggle('btn-toggle-on')">Loop</button>
-              <div class="scrub-readout" id="scrub-readout" style="margin-left:8px;"></div>
-            </div>
-          </div>
+          <div class="watch-grid" id="watch-grid"></div>
         </div>
         <aside class="panel train-right">
-          <div class="panel-hdr"><span>Telemetry</span><span class="chip chip-amber">LIVE</span></div>
+          <div class="panel-hdr"><span>Training</span><span class="mono">Forest_RC_Plane</span></div>
           <div class="panel-body">
             <div class="card-box">
-              <div class="card-title"><span>Mean Reward &amp; Episode Length</span></div>
-              <canvas id="plot-train" width="260" height="114" style="width:100%;height:114px;background:#13161B;border:1px solid #323A47;border-radius:3px;"></canvas>
+              <div class="card-title"><span>Training</span><span class="chip chip-green">Training</span></div>
+              <div class="row"><span>Time</span><span class="mono">12 min 5 s</span></div>
+              <div class="row"><span>Episodes</span><span class="mono">5,214</span></div>
+              <div class="row"><span>Average Score</span><span class="mono">+26.1</span></div>
+              <div class="row"><span>Reached the Goal</span><span class="mono">40 %</span></div>
+              <div class="row"><span>Best Saved Score</span><span class="mono" style="color:var(--success);">+31.8</span></div>
+              <div class="row"><span>Times Learned</span><span class="mono">1,204</span></div>
+              <div class="row"><span>Last Checkpoint</span><span class="mono">update_001200.pt</span></div>
+              <div class="row"><span>Instances</span><span class="mono">8</span></div>
+              <div class="row"><span>Speed</span><span class="mono">412x real time</span></div>
+              <div class="choice-soft" style="margin:8px 0;">Score and goals are of the last 100 episodes. The training goes on when you close Boron.</div>
+              <div style="display:flex;gap:6px;">
+                <button class="btn" id="btn-train-pause" onclick="toggleTrainPause()">Pause</button>
+                <button class="btn btn-danger" onclick="toast('Saved a checkpoint. Go On continues from there.')">Stop</button>
+              </div>
             </div>
+            <!-- After a training, when the project changed since it started -->
             <div class="card-box">
-              <div class="card-title"><span>Action Distribution &amp; Losses</span></div>
-              <canvas id="plot-hist" width="260" height="72" style="width:100%;height:72px;background:#13161B;border:1px solid #323A47;border-radius:3px;"></canvas>
+              <div class="card-title">Changed Since the Last Training</div>
+              <div class="notice-warn">Robot: Chassis: Mass from 4 to 8. The brain learned with the old one and may drive worse at first.</div>
+              <div class="notice-warn">Rewards: Crash Pen from 35 to 60. The score may drop at first.</div>
+              <div class="choice-soft" style="margin:8px 0;">Scene: Removed Tree_25.</div>
+              <button class="btn btn-primary" style="width:100%;margin-bottom:5px;">Go On With Changes</button>
+              <button class="btn" style="width:100%;margin-bottom:5px;">Go On As Before</button>
+              <button class="btn" style="width:100%;">Start From Scratch</button>
             </div>
-            <div class="card-box" style="display:flex;flex-direction:column;align-items:center;">
-              <div class="card-title" style="width:100%;"><span>2D Polar Radar Scope</span><span class="chip chip-teal">DOPPLER</span></div>
-              <canvas id="radar-train" width="168" height="168" style="background:#13161B;border:1px solid #323A47;border-radius:50%;"></canvas>
-            </div>
+            <div class="card-box"><div class="card-title">Average Score</div><canvas class="curve" id="curve-score" width="260" height="114"></canvas></div>
+            <div class="card-box"><div class="card-title">Reached the Goal</div><canvas class="curve" id="curve-goal" width="260" height="114"></canvas></div>
+            <div class="card-box"><div class="card-title">Trying Things Out</div><canvas class="curve" id="curve-try" width="260" height="114"></canvas></div>
+            <div class="card-box"><div class="card-title">Value Loss</div><canvas class="curve" id="curve-loss" width="260" height="114"></canvas></div>
           </div>
         </aside>
       </div>
@@ -1076,6 +1066,13 @@
         </div>
       </main>
       <main class="hub-main" id="hub-projects">
+        <div class="card-box">
+          <div class="card-title">Trainings in the Background</div>
+          <div class="action-row"><div style="flex:1;"><div><span class="choice-title">Forest_RC_Plane</span> <span class="chip chip-green">Training</span></div><div class="choice-soft">Score +26.1, reached the goal 40 %, 12 min 5 s, 8 instances</div></div>
+            <button class="btn btn-sm btn-primary" onclick="openProject('Forest_RC_Plane'); setAppMode('train')">Watch</button><button class="btn btn-sm">Pause</button><button class="btn btn-sm btn-danger">Stop</button></div>
+          <div class="action-row"><div style="flex:1;"><div><span class="choice-title">Rover_Maze</span> <span class="chip chip-amber">Paused</span></div><div class="choice-soft">Score -3.0, reached the goal 2 %, 1 h 2 min, 16 instances</div></div>
+            <button class="btn btn-sm btn-primary">Watch</button><button class="btn btn-sm btn-primary">Resume</button><button class="btn btn-sm btn-danger">Stop</button></div>
+        </div>
         <div class="hub-top">
           <div>
             <div style="font-size:16px;font-weight:700;">Recent Projects</div>
@@ -1460,10 +1457,20 @@ function trainerCard() {
     numRow('Mini-Batch', 64, { min: 16, max: 2048, whole: true }) + numRow('Epochs', 4, { min: 1, max: 100, smin: 1, smax: 10, whole: true }) +
     numRow('Learn Rate', 0.0003, { min: 1e-7, max: 1 }) + numRow('Gamma', 0.99, { min: 0, max: 0.9999, smin: 0.8, smax: 0.999 }) + numRow('Entropy', 0, { min: 0, max: 1 })));
 }
+// Faint = our guess, bright = chosen by the user.
+function touchCell(rule, own) {
+  const names = ['Automatic', 'Allowed', 'Lose Points', 'Crash'], color = { 'Allowed': 'var(--success)', 'Lose Points': 'var(--warning)', 'Crash': '#FF9B9B' };
+  return '<select class="touch-cell" style="color:' + color[rule] + ';opacity:' + (own ? 1 : 0.65) + ';" onchange="this.style.opacity=1">' + names.map(n => '<option' + (n === rule ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>';
+}
+function touchTable() {
+  const rows = [['Fuselage', 'Crash', 0], ['Wing_L', 'Crash', 0], ['Aileron_L_Flap', 'Crash', 1], ['Fin', 'Crash', 0]];
+  return '<div class="touch-row"><span>Part</span><span>Ground</span><span>Objects</span></div>' +
+    rows.map(x => '<div class="touch-row"><span title="' + x[0] + '">' + x[0] + '</span>' + touchCell(x[1], x[2]) + touchCell('Crash', 0) + '</div>').join('') + '<button class="btn btn-sm">Reset to Automatic</button>';
+}
 function rewardCard() {
   const r = (label, v, top) => numRow(label, v, { min: 0, max: top * 100, smin: 0, smax: top });
   return withHelp(card('Reward Tuner', r('Progress', 1.5, 5) + r('Goal Bonus', 100, 200) + r('Alive', 0, 1) + r('Crash Pen', 35, 100) + r('Clearance', 0.25, 1) + r('Attitude Pen', 0, 1) +
-    r('Effort Pen', 0, 0.2) + r('Smoothness', 0.02, 0.2) + r('Time Pen', 0.01, 0.1) + chkRow('Crash on Terrain', true) + chkRow('Crash on Objects', true)));
+    r('Effort Pen', 0, 0.2) + r('Smoothness', 0.02, 0.2) + r('Time Pen', 0.01, 0.1) + numRow('Touch Pen', 5, { min: 0, max: 1000, smin: 0, smax: 20 }) + valRow('Touch Rules', '1 changed') + touchTable()));
 }
 
 // ===================== SETTINGS HELP =====================
@@ -1650,7 +1657,7 @@ const HELP = [
    {
     "id": "reward.clearance",
     "title": "Clearance",
-    "text": "Takes points for being closer to an object than one robot length. Only works while Crash on Objects is on.",
+    "text": "Takes points for being closer to an object than one robot length. Only counts for parts that may not touch objects, see Touch Rules.",
     "higher": "Keeps more distance.",
     "lower": "Passes closer.",
     "default": "0.25"
@@ -1688,17 +1695,17 @@ const HELP = [
     "default": "0.01"
    },
    {
-    "id": "reward.crash_terrain",
-    "title": "Crash on Terrain",
-    "text": "The attempt ends when the robot's body touches the ground. Wheels, rolling balls and legs may touch it.",
-    "default": "On"
-   },
+    "id": "touch-pen",
+    "title": "Touch Pen", "default": "5",
+    "text": "Points taken per second, for every part that touches something while its touch rule is Lose Points.",
+    "higher": "Avoids touching more.",
+    "lower": "Minds touching less."
+  },
    {
-    "id": "reward.crash_objects",
-    "title": "Crash on Objects",
-    "text": "The attempt ends when the robot touches any object outside itself. Switch it off for robots that push things.",
-    "default": "On"
-   }
+    "id": "touch-rules",
+    "title": "Touch Rules", "default": "Automatic",
+    "text": "What happens when a part touches the ground, or an object outside the robot. Allowed: nothing. Lose Points: the attempt goes on, but costs the Touch Pen. Crash: the attempt ends and costs the Crash Pen. Boron guesses at first: parts that move against the body, such as wheels and legs, may touch the ground, all others may not. Change what does not fit your robot, such as the landing legs of a drone or the flaps of a plane."
+  }
   ]
  }
 ];
@@ -1831,13 +1838,15 @@ let cbVisible = true;
 let selectedName = 'Doppler_Radar';
 let hubFilter = 'all';
 
-let simTime = 0, prevPlaying = true, trainPaused = false, liveWatch = true;
+let simTime = 0, prevPlaying = true, trainPaused = false;
 let orbitYaw = 0.0, panX = 0, panY = 0, zoom = 1.0;
 let dragMode = null, lastMX = 0, lastMY = 0;
 
 let bpScale = 0.78, bpX = 0, bpY = 60, bpPan = false, bpSX = 0, bpSY = 0;
 let wingFrozen = true, customFixed = false;
-let scrubStep = 48, scrubMode = 'best', scrubPlaying = false;
+const WATCHED = [['Best Lately', 'Goal +742.5', 'green', 'Robot 5, Episode 651'], ['Robot 1', 'Goal +688.0', 'green', 'Episode 652'], ['Robot 2', 'Crash -35.0', 'red', 'Episode 648'], ['Robot 3', 'Time Up +12.4', 'amber', 'Episode 650'],
+  ['Robot 4', 'Goal +701.2', 'green', 'Episode 653'], ['Robot 5', 'Goal +742.5', 'green', 'Episode 651'], ['Robot 6', 'Crash -8.1', 'red', 'Episode 655'], ['Worst Lately', 'Crash -35.0', 'red', 'Robot 2, Episode 648']];
+let watchCount = 4, watchSpeed = 1, watchHold = false, watchBig = null, watchTime = 0;
 
 const BROKEN_CODE = [
   "import torch",
@@ -1907,7 +1916,7 @@ function setAppMode(mode) {
     pT.classList.add('active-train');
     hw.textContent = '16 Forks | 500 Hz | 60 FPS';
     drawPlots();
-    renderScrub();
+    renderWatch();
   } else {
     hw.textContent = 'MuJoCo: Offline | metal | 118 FPS';
   }
@@ -1997,10 +2006,19 @@ let inspTab = 'details', inspKind = 'sensor', inspKey = 'doppler';
 function setInspTab(tab) { closeMenus(); inspTab = tab; renderInspector(); }
 const DELETE_BTN = '<button class="btn btn-sm btn-danger" onclick="toast(\'Deleted \' + selectedName)">Delete</button>';
 function placeRows(pos, scale) { return vecRow('Position (m)', pos) + vecRow('Rotation (deg)', ['0.0', '0.0', '0.0']) + (scale ? vecRow('Scale', ['1.000', '1.000', '1.000']) : ''); }
+// At most `max` characters, with "..." before an end that must stay.
+function shortLabel(text, max, end) {
+  if (text.length <= max) return text;
+  const keep = end && text.endsWith(end) ? end : '';
+  return text.slice(0, Math.max(1, max - 3 - keep.length)).trimEnd() + '...' + keep;
+}
 function renderInspector() {
   document.getElementById('insp-details').classList.toggle('active', inspTab === 'details');
   document.getElementById('insp-settings').classList.toggle('active', inspTab === 'settings');
-  document.getElementById('insp-badge').textContent = bpSel ? nodeTitle(bpSel) : selectedName;
+  const name = bpSel ? nodeTitle(bpSel) : selectedName, tab = document.getElementById('insp-details');
+  tab.textContent = shortLabel(name + ' Details', 26, ' Details');
+  tab.title = name + ' Details';
+  document.getElementById('insp-badge').textContent = inspTab === 'settings' ? 'Forest_RC_Plane' : '';
   document.getElementById('insp-body').innerHTML = inspTab === 'settings' ? computeCard() + deviceCard() + trainerCard() + rewardCard() : bpSel ? nodeInspector(bpSel) : detailsOf(inspKind, selectedName);
 }
 function detailsOf(kind, name) {
@@ -2388,20 +2406,36 @@ function drawPlotCanvas(id) {
   ln([0.78, 0.62, 0.48, 0.36, 0.28, 0.22, 0.18, 0.15], '#F0A830', 1.4);
   ln([0.68, 0.54, 0.42, 0.34, 0.26, 0.20, 0.15, 0.12], '#A675E8', 1.4);
 }
+function drawCurve(id, pts, col) {
+  const cv = document.getElementById(id), ctx = cv.getContext('2d'), w = cv.width, h = cv.height;
+  ctx.clearRect(0, 0, w, h); ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.beginPath();
+  pts.forEach((v, i) => { const x = (i / (pts.length - 1)) * w, y = h - v * (h - 14) - 7; if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+  ctx.stroke();
+}
 function drawPlots() {
-  drawPlotCanvas('plot-preview'); drawPlotCanvas('plot-train');
-  const h = document.getElementById('plot-hist');
-  if (h) { const ctx = h.getContext('2d'); ctx.clearRect(0, 0, h.width, h.height); [14, 24, 38, 52, 48, 34, 22, 12].forEach((v, i) => { ctx.fillStyle = 'rgba(56,182,204,0.72)'; ctx.fillRect(10 + i * 31, h.height - v - 6, 20, v); }); }
+  drawPlotCanvas('plot-preview');
+  drawCurve('curve-score', [0.05, 0.2, 0.34, 0.42, 0.58, 0.68, 0.78, 0.88], '#2EC486');
+  drawCurve('curve-goal', [0, 0, 0.02, 0.08, 0.16, 0.25, 0.33, 0.4], '#5AA2F2');
+  drawCurve('curve-try', [0.9, 0.8, 0.7, 0.6, 0.52, 0.45, 0.4, 0.36], '#F0A830');
+  drawCurve('curve-loss', [0.9, 0.55, 0.42, 0.34, 0.26, 0.20, 0.15, 0.12], '#A675E8');
 }
 function togglePrevPlay() { prevPlaying = !prevPlaying; document.getElementById('btn-prev-play').textContent = prevPlaying ? 'Pause' : 'Resume'; }
-function toggleTrainPause() { trainPaused = !trainPaused; document.getElementById('btn-train-pause').textContent = trainPaused ? 'Resume' : 'Pause'; }
-function toggleLiveWatch() {
-  liveWatch = !liveWatch;
-  const btn = document.getElementById('btn-live-watch');
-  btn.textContent = 'Live Watch: ' + (liveWatch ? 'ON' : 'OFF');
-  btn.className = liveWatch ? 'btn btn-sm btn-success' : 'btn btn-sm';
-  document.getElementById('headless-cover').classList.toggle('show', !liveWatch);
+function toggleTrainPause() { trainPaused = !trainPaused; document.getElementById('watch-note').style.display = trainPaused ? '' : 'none'; document.getElementById('btn-train-pause').textContent = trainPaused ? 'Resume' : 'Pause'; }
+// The robots of a training, side by side. Double-click one to see only it.
+function renderWatch() {
+  const pills = (id, list, now, fn) => { document.getElementById(id).innerHTML = list.map(v => '<button class="filter-pill' + (v === now ? ' active' : '') + '" onclick="' + fn + '(' + v + ')">' + v + (id === 'watch-speed' ? 'x' : '') + '</button>').join(''); };
+  pills('watch-count', [1, 2, 4, 8], watchBig === null ? watchCount : 0, 'setWatchCount');
+  pills('watch-speed', [0.5, 1, 2, 4], watchSpeed, 'setWatchSpeed');
+  document.getElementById('btn-watch-all').style.display = watchBig === null ? 'none' : '';
+  const shown = watchBig === null ? WATCHED.slice(0, watchCount).map((_, i) => i) : [watchBig];
+  const grid = document.getElementById('watch-grid');
+  grid.style.gridTemplateColumns = 'repeat(' + ({ 1: 1, 2: 2, 4: 2, 8: 4 })[shown.length] + ', minmax(0, 1fr))';
+  grid.innerHTML = shown.map(i => { const w = WATCHED[i]; return '<div class="watch-view" ondblclick="enlargeRobot(' + (watchBig === null ? i : 'null') + ')"><canvas id="watch-' + i + '"></canvas><button class="btn btn-sm who" title="Choose whom to watch">' + w[0] + '</button><span class="chip chip-' + w[2] + ' end">' + w[1] + '</span><span class="about">' + w[3] + '</span><div class="playback"><div id="play-' + i + '"></div></div></div>'; }).join('');
 }
+function setWatchCount(n) { watchCount = n; watchBig = null; renderWatch(); }
+function setWatchSpeed(v) { watchSpeed = v; renderWatch(); }
+function enlargeRobot(i) { watchBig = i; renderWatch(); }
+function toggleWatchHold() { watchHold = !watchHold; document.getElementById('btn-watch-hold').textContent = watchHold ? 'Play' : 'Hold'; }
 
 // ===================== BLUEPRINT & CODE EDITOR =====================
 const bpCv = document.getElementById('bp-canvas'), bpWorld = document.getElementById('bp-world');
@@ -2616,26 +2650,8 @@ function applyCode() {
   drawBpWires();
 }
 
-// ===================== SCRUBBER & HUB =====================
-function renderScrub() {
-  document.getElementById('scrub-needle').style.left = ((scrubStep / 128) * 100) + '%';
-  const rew = scrubMode === 'best' ? (scrubStep * 5.8).toFixed(1) : (-scrubStep * 0.28).toFixed(1);
-  document.getElementById('scrub-readout').innerHTML =
-    '<span>Step <strong>' + scrubStep + '/128</strong></span><span>Pos <strong>(' + (scrubStep * 0.42).toFixed(1) + ', 2.4, 12.1)</strong></span>' +
-    '<span>Vel <strong>14.2 m/s</strong></span><span>Hdg <strong>+12&deg;</strong></span>' +
-    '<span>Reward <strong style="color:' + (scrubMode === 'best' ? '#2EC486' : '#E55353') + ';">' + rew + '</strong></span>';
-}
-function setScrubTab(m) {
-  scrubMode = m;
-  document.getElementById('scrub-track').classList.toggle('crash', m === 'crash');
-  document.getElementById('btn-scrub-best').className = m === 'best' ? 'btn btn-sm btn-success' : 'btn btn-sm';
-  document.getElementById('btn-scrub-crash').className = m === 'crash' ? 'btn btn-sm btn-danger' : 'btn btn-sm';
-  renderScrub();
-}
-function scrubAt(e) { const r = e.currentTarget.getBoundingClientRect(); scrubStep = Math.max(0, Math.min(128, Math.round(((e.clientX - r.left) / r.width) * 128))); renderScrub(); }
-function stepScrub(d) { scrubStep = Math.max(0, Math.min(128, scrubStep + d)); renderScrub(); }
-function toggleScrubPlay() { scrubPlaying = !scrubPlaying; document.getElementById('btn-scrub-play').textContent = scrubPlaying ? 'Pause' : 'Play'; }
-function setHubFilter(k, btn) { hubFilter = k; document.querySelectorAll('.filter-pill').forEach(b => b.classList.remove('active')); btn.classList.add('active'); filterHub(); }
+// ===================== HUB =====================
+function setHubFilter(k, btn) { hubFilter = k; btn.parentElement.querySelectorAll('.filter-pill').forEach(b => b.classList.remove('active')); btn.classList.add('active'); filterHub(); }
 function filterHub() { const q = document.getElementById('hub-search').value.toLowerCase(); document.querySelectorAll('#hub-grid .proj-card[data-kind]').forEach(c => { c.style.display = ((hubFilter === 'all' || c.dataset.kind === hubFilter) && c.dataset.name.includes(q)) ? 'flex' : 'none'; }); }
 
 // ===================== KEYBOARD SHORTCUTS =====================
@@ -2657,10 +2673,12 @@ function tick(ts) {
   const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016); lastTs = ts;
   if (appMode === 'preview') { if (prevPlaying) simTime += dt; drawFlight('canvas-preview', simTime); drawRadar('radar-preview', simTime); }
   else if (appMode === 'train') {
-    if (!trainPaused) simTime += dt;
-    if (liveWatch) drawFlight('canvas-train', simTime);
-    drawRadar('radar-train', simTime);
-    if (scrubPlaying && Math.random() < 0.25) { scrubStep = (scrubStep + 1) % 129; renderScrub(); }
+    if (!watchHold) watchTime += dt * watchSpeed;
+    document.querySelectorAll('.watch-view canvas').forEach(cv => {
+      const i = Number(cv.id.slice(6)), t = watchTime + i * 0.7;
+      drawFlight(cv.id, t);
+      document.getElementById('play-' + i).style.width = ((t * 0.14) % 1) * 100 + '%';
+    });
   }
   requestAnimationFrame(tick);
 }
@@ -2669,12 +2687,11 @@ window.addEventListener('resize', () => {
 });
 
 updateTitleBar();
-document.getElementById('train-cards').innerHTML = trainerCard() + rewardCard();
 selectHierarchy('doppler');
 cbRender();
 drawEditCanvas();
 drawPlots();
-renderScrub();
+renderWatch();
 updateBpTransform();
 drawBpWires();
 requestAnimationFrame(tick);

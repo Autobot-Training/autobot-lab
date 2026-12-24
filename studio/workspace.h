@@ -10,6 +10,7 @@
 #include "studio/panels/device_panel.h"
 #include "studio/panels/model_panel.h"
 #include "studio/panels/settings_help.h"
+#include "studio/panels/watch_view.h"
 #include "studio/preview.h"
 #include "studio/view/viewport.h"
 
@@ -46,6 +47,7 @@ public:
     CompilePanel& Compile() noexcept { return compile_; }
 
     TrainPanel& Train() noexcept { return train_; }
+    WatchView& Watch() noexcept { return watch_; }
     DevicePanel& Device() noexcept { return device_; }
     void ShowSettings() noexcept { right_tab_ = 1; }
     SettingsHelp& Help() noexcept { return help_; }
@@ -68,7 +70,7 @@ private:
     void RenderMenuBar(SDL_Window* window, std::string_view gpu_driver);
     void RenderMenus(SDL_Window* window);
     void RenderEditMode(SDL_Window* window);
-    // Starts, runs or ends the preview to match the mode.
+    // Starts, runs or ends the preview to match the mode, and gives Edit Mode its camera back.
     void UpdatePreview();
     void RenderPreviewMode();
     void RenderTrainMode();
@@ -90,7 +92,8 @@ private:
     core::BuildInfo info_;
     Viewport viewport_;
     PreviewSession preview_;
-    OrbitCamera edit_camera_;  // to return to after a preview
+    OrbitCamera edit_camera_;  // to return to after a preview or after watching a training
+    bool watching_ = false;    // the robots of a training
     FileDialogs dialogs_;
     AddModelDialog model_dialog_;
     bool asked_for_model_ = false;
@@ -103,6 +106,7 @@ private:
     BlueprintPanel blueprint_;
     CompilePanel compile_;
     TrainPanel train_;
+    WatchView watch_;
     DevicePanel device_;
     SettingsHelp help_;
     bool show_browser_ = true;

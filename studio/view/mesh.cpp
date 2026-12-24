@@ -120,6 +120,37 @@ MeshData MakeCone() {
     return m;
 }
 
+uint32_t PackRgba(const glm::vec4& c) {
+    const auto u8 = [](float v) { return static_cast<uint32_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+    return u8(c.r) | (u8(c.g) << 8) | (u8(c.b) << 16) | (u8(c.a) << 24);
+}
+
+std::vector<Vertex> MakeTerrainGrid(const core::ProjectData& p) {
+    std::vector<Vertex> out;
+    const int w = static_cast<int>(p.terrain_width), h = static_cast<int>(p.terrain_height);
+    if (p.terrain_heights.size() != static_cast<size_t>(w) * static_cast<size_t>(h)) return out;
+    const int step = std::max(8, std::max(w, h) / 32);
+    const auto add = [&](int x, int y, int line) {
+        out.push_back({{(static_cast<float>(x) - 0.5f * static_cast<float>(w - 1)) * p.terrain_cell_size,
+                        (static_cast<float>(y) - 0.5f * static_cast<float>(h - 1)) * p.terrain_cell_size,
+                        p.terrain_heights[static_cast<size_t>(y * w + x)] + 0.02f},
+                       {0, 0, 1}, PackRgba({0.62f, 0.70f, 0.82f, line % (step * 4) == 0 ? 0.45f : 0.16f})});
+    };
+    for (int y = 0; y < h; y += step) {
+        for (int x = 0; x + 1 < w; ++x) {
+            add(x, y, y);
+            add(x + 1, y, y);
+        }
+    }
+    for (int x = 0; x < w; x += step) {
+        for (int y = 0; y + 1 < h; ++y) {
+            add(x, y, x);
+            add(x, y + 1, x);
+        }
+    }
+    return out;
+}
+
 MeshData MakeTerrain(const core::ProjectData& p) {
     MeshData m;
     const int w = static_cast<int>(p.terrain_width), h = static_cast<int>(p.terrain_height);

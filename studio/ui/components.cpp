@@ -25,6 +25,18 @@ std::string_view VisibleLabelText(const char* label) noexcept {
     return std::string_view(label, static_cast<size_t>(end - label));
 }
 
+std::string FitText(TextVariant variant, std::string_view text, float max_w) {
+    if (MeasureText(variant, text).x <= max_w) return std::string(text);
+    std::string out(text);
+    while (!out.empty()) {
+        // Drop one whole UTF-8 character.
+        while (!out.empty() && (static_cast<unsigned char>(out.back()) & 0xC0) == 0x80) out.pop_back();
+        if (!out.empty()) out.pop_back();
+        if (MeasureText(variant, out + "...").x <= max_w) break;
+    }
+    return out + "...";
+}
+
 struct ResolvedButtonPalette {
     ImVec4 fill_top;
     ImVec4 fill_bottom;
@@ -516,8 +528,21 @@ bool TemplateCard(
 // ============================================================================
 // 1. Buttons & Viewport Tool Buttons
 // ============================================================================
+std::string ShortLabel(std::string_view label, const LabelLimit& limit) {
+    const auto starts = [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; };  // of a UTF-8 character
+    const auto length = [&](std::string_view text) { return static_cast<size_t>(std::count_if(text.begin(), text.end(), starts)); };
+    if (limit.max_length == 0 || length(label) <= limit.max_length) return std::string(label);
+    const std::string_view end = label.ends_with(limit.keep_end) ? limit.keep_end : std::string_view{};
+    const size_t taken = length(end) + 3;
+    size_t left = limit.max_length > taken ? limit.max_length - taken : 1, at = 0;
+    for (; at < label.size() - end.size(); ++at) if (starts(label[at]) && left-- == 0) break;
+    while (at > 0 && label[at - 1] == ' ') --at;
+    return std::string(label.substr(0, at)) + "..." + std::string(end);
+}
+
 bool Button(const char* label, const ButtonProps& props) {
-    const std::string_view visible = VisibleLabelText(label);
+    const std::string_view whole = VisibleLabelText(label);
+    const std::string visible = ShortLabel(whole, props.limit);
     const ImVec2 text_sz = MeasureText(TextVariant::Control, visible);
 
     const ImVec2 pad = (props.size == ButtonSize::Sm) ? ImVec2(8.0f, 3.0f) : ImVec2(10.0f, 5.0f);
@@ -538,6 +563,8 @@ bool Button(const char* label, const ButtonProps& props) {
     }
     if (props.tooltip && props.tooltip[0] != '\0' && hovered) {
         Tooltip(props.tooltip);
+    } else if (hovered && visible.size() != whole.size()) {
+        Tooltip(std::string(whole).c_str());
     }
 
     const bool bevel_on = GetChromeConfig().ue4_bevel_enabled;
@@ -731,10 +758,12 @@ bool ModePills(const char* id, StudioMode* active_mode) {
     return changed;
 }
 
-bool FilterPills(const char* id, std::span<const std::string_view> labels, int* active_index) {
-    if (!active_index || labels.empty()) {
+bool FilterPills(const char* id, std::span<const std::string_view> whole, int* active_index, const LabelLimit& limit) {
+    if (!active_index || whole.empty()) {
         return false;
     }
+    std::vector<std::string> labels;
+    for (const auto& text : whole) labels.push_back(ShortLabel(text, limit));
 
     ImGui::PushID(id);
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -775,6 +804,7 @@ bool FilterPills(const char* id, std::span<const std::string_view> labels, int* 
 
         if (hovered) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            if (labels[i].size() != whole[i].size()) Tooltip(std::string(whole[i]).c_str());
         }
 
         ResolvedButtonPalette pal{};
@@ -1568,6 +1598,37 @@ bool PropertySelect(
     return changed;
 }
 
+bool ColorSelect(const char* id, int* current_index, std::span<const ColorOption> options, float width) {
+    if (!current_index || options.empty()) return false;
+    const ColorOption& now = options[static_cast<size_t>(std::clamp(*current_index, 0, static_cast<int>(options.size()) - 1))];
+    const std::string shown(now.chosen_text.empty() ? now.text : now.chosen_text);
+    ImVec4 color = now.color;
+    if (now.faint) color.w *= 0.6f;
+    bool changed = false;
+    ImFont* font = ResolveFont(TextVariant::Label);
+    if (font) ImGui::PushFont(font);
+    ImGui::SetNextItemWidth(width);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(tokens::SpaceSm, ImGui::GetStyle().FramePadding.y));
+    ImGui::PushStyleColor(ImGuiCol_Text, color);
+    const bool open = ImGui::BeginCombo(id, shown.c_str(), ImGuiComboFlags_NoArrowButton | ImGuiComboFlags_HeightLargest);
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
+    if (open) {
+        for (int i = 0; i < static_cast<int>(options.size()); ++i) {
+            const ColorOption& o = options[static_cast<size_t>(i)];
+            ImGui::PushStyleColor(ImGuiCol_Text, o.color);
+            if (ImGui::Selectable(std::string(o.text).c_str(), i == *current_index) && i != *current_index) {
+                *current_index = i;
+                changed = true;
+            }
+            ImGui::PopStyleColor();
+        }
+        ImGui::EndCombo();
+    }
+    if (font) ImGui::PopFont();
+    return changed;
+}
+
 void PropertyValue(
     std::string_view label,
     std::string_view mono_value,
@@ -1678,6 +1739,57 @@ bool ChoiceRow(const char* id, const ChoiceRowProps& props) {
     DrawTextShadowed(dl, TextVariant::Label, ImVec2(x, y + line + 2), soft, props.detail, false);
     dl->PopClipRect();
     return clicked;
+}
+
+void ActionRow(const char* id, const ActionRowProps& props, const std::function<void()>& actions) {
+    ImGui::PushID(id);
+    const float line = MeasureText(TextVariant::Body, "Ag").y, small = MeasureText(TextVariant::Label, "Ag").y;
+    const ImVec2 a = ImGui::GetCursorScreenPos();
+    const float w = std::max(120.0f, ImGui::GetContentRegionAvail().x), h = line + small + 14;
+    // The size of the buttons is only known once drawn, so each frame uses that of the last one.
+    ImGuiStorage* storage = ImGui::GetStateStorage();
+    const ImGuiID width_id = ImGui::GetID("##width"), height_id = ImGui::GetID("##height");
+    const float actions_w = storage->GetFloat(width_id), actions_h = storage->GetFloat(height_id);
+    const float right = a.x + w - actions_w;
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->PushClipRect(a, ImVec2(right - tokens::SpaceMd, a.y + h), true);
+    const float y = std::floor(a.y + 6);
+    DrawTextShadowed(dl, TextVariant::Body, ImVec2(a.x, y), tokens::TextPrimary, props.title, false);
+    if (!props.chip.empty()) {
+        const ImVec2 size = MeasureText(TextVariant::MonoChip, props.chip);
+        const ImVec2 min(std::floor(a.x + MeasureText(TextVariant::Body, props.title).x + tokens::SpaceMd), std::floor(y + (line - size.y) * 0.5f) - 2);
+        const ImVec2 max(min.x + size.x + 12, min.y + size.y + 4);
+        const ChipColors colors = GetChipColors(props.tone);
+        dl->AddRectFilled(min, max, ToImU32(colors.background), tokens::RadiusSm);
+        dl->AddRect(min, max, ToImU32(colors.border), tokens::RadiusSm);
+        DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(min.x + 6, min.y + 2), colors.text, props.chip, false);
+    }
+    DrawTextShadowed(dl, TextVariant::Label, ImVec2(a.x, y + line + 2), tokens::TextSecondary, props.detail, false);
+    dl->PopClipRect();
+
+    ImGui::SetCursorScreenPos(ImVec2(right, std::floor(a.y + (h - actions_h) * 0.5f)));
+    ImGui::BeginGroup();
+    if (actions) actions();
+    ImGui::EndGroup();
+    const ImVec2 size = ImGui::GetItemRectSize();
+    storage->SetFloat(width_id, size.x);
+    storage->SetFloat(height_id, size.y);
+    ImGui::SetCursorScreenPos(a);
+    ImGui::Dummy(ImVec2(w, h));
+    ImGui::PopID();
+}
+
+void Paragraph(TextVariant variant, TextTone tone, std::string_view text) {
+    ImGui::PushTextWrapPos(0.0f);
+    Text(variant, tone, text);
+    ImGui::PopTextWrapPos();
+}
+
+void ShortText(TextVariant variant, TextTone tone, std::string_view text, float max_w) {
+    const std::string shown = FitText(variant, text, max_w);
+    Text(variant, tone, shown);
+    if (shown.size() != text.size() && ImGui::IsItemHovered()) Tooltip(std::string(text).c_str());
 }
 
 void Gap(float height) { ImGui::Dummy(ImVec2(0.0f, height)); }
@@ -1973,22 +2085,6 @@ bool HierarchyTreeRow(
     }
     return clicked;
 }
-
-namespace {
-
-std::string FitText(TextVariant variant, std::string_view text, float max_w) {
-    if (MeasureText(variant, text).x <= max_w) return std::string(text);
-    std::string out(text);
-    while (!out.empty()) {
-        // Drop one whole UTF-8 character.
-        while (!out.empty() && (static_cast<unsigned char>(out.back()) & 0xC0) == 0x80) out.pop_back();
-        if (!out.empty()) out.pop_back();
-        if (MeasureText(variant, out + "...").x <= max_w) break;
-    }
-    return out + "...";
-}
-
-}  // namespace
 
 std::string_view AssetIconName(AssetIcon icon) noexcept {
     switch (icon) {
@@ -2342,6 +2438,38 @@ void TrainLockBanner(std::string_view message, const std::function<void()>& righ
 
     ImGui::SetCursorScreenPos(p_min);
     ImGui::Dummy(ImVec2(w, tokens::TrainBannerHeight));
+}
+
+bool PlaybackBar(const char* id, double* seconds, double total) {
+    const float w = std::max(20.0f, ImGui::GetContentRegionAvail().x);
+    ImGui::InvisibleButton(id, ImVec2(w, tokens::PlaybackBarHeight));
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    const bool held = ImGui::IsItemActive(), hovered = ImGui::IsItemHovered();
+    if (hovered || held) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    if (held) *seconds = total * static_cast<double>(std::clamp((ImGui::GetIO().MousePos.x - a.x) / w, 0.0f, 1.0f));
+    const float top = b.y - (hovered || held ? 6.0f : 3.0f);
+    const float x = a.x + w * (total > 0 ? static_cast<float>(std::clamp(*seconds / total, 0.0, 1.0)) : 1.0f);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(ImVec2(a.x, top), b, ToImU32(tokens::BgHover));
+    dl->AddRectFilled(ImVec2(a.x, top), ImVec2(x, b.y), ToImU32(tokens::Accent));
+    return held;
+}
+
+std::pair<size_t, size_t> GridFor(size_t count, ImVec2 area) {
+    count = std::max<size_t>(count, 1);
+    constexpr float kWide = 1.4f;  // the shape a view of a scene likes best
+    std::pair<size_t, size_t> best{count, 1};
+    float largest = -1;
+    for (size_t columns = 1; columns <= count; ++columns) {
+        if (count % columns != 0) continue;
+        const size_t rows = count / columns;
+        const float size = std::min(area.x / static_cast<float>(columns) / kWide, area.y / static_cast<float>(rows));
+        if (size > largest) {
+            largest = size;
+            best = {columns, rows};
+        }
+    }
+    return best;
 }
 
 bool ScrubberTrack(

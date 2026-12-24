@@ -336,6 +336,8 @@ add_library(boron_core STATIC
     core/scoring.cpp
     core/robot_pool.cpp
     core/training.cpp
+    core/training_changes.cpp
+    core/touch_rules.cpp
     core/device.cpp
     core/speed_test.cpp
     core/training_check.cpp
@@ -343,6 +345,7 @@ add_library(boron_core STATIC
     core/torch_code.cpp
     core/own_python.cpp
     core/learner.cpp
+    core/progress.cpp
 )
 
 target_include_directories(boron_core
@@ -419,6 +422,11 @@ add_executable(boron_studio
     studio/panels/python_panel.cpp
     studio/panels/compile_panel.cpp
     studio/panels/train_panel.cpp
+    studio/panels/training_look.cpp
+    studio/panels/touch_rules_panel.cpp
+    studio/panels/watch_view.cpp
+    studio/panels/running_trainings.cpp
+    studio/watch.cpp
     studio/python_setup.cpp
     studio/file_dialogs.cpp
     studio/editor.cpp
@@ -498,6 +506,7 @@ if(BUILD_TESTING)
         tests/test_graph.cpp
         tests/test_physics.cpp
         tests/test_training.cpp
+        tests/test_watching.cpp
         tests/test_scoring.cpp
         tests/test_python.cpp
         tests/test_observation.cpp
@@ -519,6 +528,11 @@ if(BUILD_TESTING)
         studio/panels/python_panel.cpp
         studio/panels/compile_panel.cpp
         studio/panels/train_panel.cpp
+        studio/panels/training_look.cpp
+        studio/panels/touch_rules_panel.cpp
+        studio/panels/watch_view.cpp
+        studio/panels/running_trainings.cpp
+        studio/watch.cpp
         studio/python_setup.cpp
         studio/file_dialogs.cpp
         studio/editor.cpp

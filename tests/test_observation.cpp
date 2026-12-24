@@ -26,7 +26,7 @@ struct Bot {
         p.parts[0].half_extents = {0.2f, 0.2f, 0.2f};
         p.parts[0].mass = 2;
         p.sim.gravity = {0, 0, 0};
-        p.rewards.crash_on_terrain = p.rewards.crash_on_objects = false;
+        for (auto& part : p.parts) part.touch_ground = part.touch_objects = TouchRule::Allowed;
     }
     std::unique_ptr<Simulation> Sim() const {
         std::string err;

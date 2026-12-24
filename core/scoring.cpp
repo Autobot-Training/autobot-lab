@@ -23,6 +23,7 @@ Points& Points::operator+=(const Points& b) {
     effort += b.effort;
     smoothness += b.smoothness;
     clearance += b.clearance;
+    touch += b.touch;
     crash += b.crash;
     return *this;
 }
@@ -34,7 +35,9 @@ void Judge::Start(const Simulation& sim) {
 }
 
 void Judge::Look(const Simulation& sim) {
-    if (!event_) event_ = sim.Event();
+    if (event_) return;
+    event_ = sim.Event();
+    touch_seconds_ += sim.CostlyTouches() * sim.TimeStep();
 }
 
 Points Judge::Decide(const Simulation& sim, bool stable) {
@@ -58,9 +61,10 @@ Points Judge::Decide(const Simulation& sim, bool stable) {
             now.effort -= r.effort_penalty * share.force * share.force;
             now.smoothness -= r.smoothness_penalty * change * change;
         }
-        // Where touching is allowed, coming close is too.
-        if (r.crash_on_objects && r.clearance > 0) now.clearance = -r.clearance * sim.Crowding();
+        now.touch = -r.touch_penalty * static_cast<float>(touch_seconds_);
+        if (r.clearance > 0) now.clearance = -r.clearance * sim.Crowding();
     }
+    touch_seconds_ = 0;
     now.time = -r.time_penalty;
     if (!event_ && decisions_ >= DecisionsPerEpisode(p.sim)) event_ = RobotEvent{.end = EpisodeEnd::TimeUp};
     over_ = event_.has_value();

@@ -73,6 +73,13 @@ enum class ButtonSize : uint8_t {
     Sm,             // .btn-sm (padding: 3px 8px)
 };
 
+// Shortens long labels, such as names the user chose, with "...". The full text is then in the tooltip.
+struct LabelLimit {
+    size_t max_length = 0;             // in characters, 0 = any
+    std::string_view keep_end = {};    // never cut off when the label ends with it, such as " Details"
+};
+std::string ShortLabel(std::string_view label, const LabelLimit& limit);
+
 struct ButtonProps {
     ButtonVariant variant = ButtonVariant::Secondary;
     ButtonSize size = ButtonSize::Md;
@@ -80,6 +87,7 @@ struct ButtonProps {
     float width = 0.0f;         // 0 = hug text, <0 or >0 = explicit width
     float height = 0.0f;        // 0 = standard size height
     const char* tooltip = nullptr;
+    LabelLimit limit = {};
 };
 
 bool Button(const char* label, const ButtonProps& props = {});
@@ -97,7 +105,7 @@ enum class StudioMode : uint8_t {
 };
 
 bool ModePills(const char* id, StudioMode* active_mode);
-bool FilterPills(const char* id, std::span<const std::string_view> labels, int* active_index);
+bool FilterPills(const char* id, std::span<const std::string_view> labels, int* active_index, const LabelLimit& limit = {});
 // Tabs on the top edge of a panel (.dock-tab-bar). Fills the width.
 bool DockTabs(const char* id, std::span<const std::string_view> labels, int* active_index);
 bool GeomGroupMaskRow(const char* id, uint32_t* mask_bits, int bit_count = 5, float total_width = 0.0f);
@@ -147,6 +155,12 @@ void ModalCard(
 // x or Esc, always above the panels. The body fills it and scrolls by itself where it needs to.
 // `raise` brings it to the front.
 void FloatingWindow(const char* id, std::string_view title, bool* open, ImVec2 pos, ImVec2 size, bool raise, const std::function<void()>& body);
+
+// Text that goes on in the next line where the panel ends.
+void Paragraph(TextVariant variant, TextTone tone, std::string_view text);
+
+// One line of at most `max_w` pixels, shortened with "..." and then with the full text as tooltip.
+void ShortText(TextVariant variant, TextTone tone, std::string_view text, float max_w);
 
 // Vertical space between two items. Pass a tokens::Space value.
 void Gap(float height);
@@ -232,6 +246,15 @@ bool PropertySelect(
     std::span<const char* const> options,
     float select_width = 96.0f);
 
+// A small choice without a label, for tables. The chosen option is written in its own color.
+struct ColorOption {
+    std::string_view text;
+    ImVec4 color;
+    std::string_view chosen_text = {};  // shown instead of `text` once it is chosen
+    bool faint = false;                 // chosen by us, not by the user
+};
+bool ColorSelect(const char* id, int* current_index, std::span<const ColorOption> options, float width);
+
 void PropertyValue(
     std::string_view label,
     std::string_view mono_value,
@@ -267,6 +290,13 @@ struct ChoiceRowProps {
     const char* tooltip = nullptr;
 };
 bool ChoiceRow(const char* id, const ChoiceRowProps& props);
+
+// Something with buttons: title and chip on the first line, `detail` below, `actions` on the right.
+struct ActionRowProps {
+    std::string_view title, detail, chip;
+    ChipTone tone = ChipTone::Neutral;
+};
+void ActionRow(const char* id, const ActionRowProps& props, const std::function<void()>& actions);
 
 bool SearchInput(
     const char* id,
@@ -389,6 +419,12 @@ bool ScrubberTrack(
     int* current_step,
     int max_steps,
     bool crash_mode = false);
+
+// How far a recording has played, as a thin line over the full width. Click or drag it to go elsewhere.
+bool PlaybackBar(const char* id, double* seconds, double total);
+
+// Columns and rows for `count` equal views in `area`, so that each is as large as possible and none is left empty.
+std::pair<size_t, size_t> GridFor(size_t count, ImVec2 area);
 
 struct StatusBarRightItem {
     std::string_view key;

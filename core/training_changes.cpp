@@ -1,0 +1,234 @@
+#include "core/training_changes.h"
+
+#include "core/graph.h"
+#include "core/scene_json.h"
+#include "core/scene_ops.h"
+#include "core/torch_code.h"
+#include "core/touch_rules.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <map>
+#include <set>
+#include <string_view>
+
+namespace boron::core {
+namespace {
+
+using nlohmann::json;
+
+// Nothing in here changes how a robot moves or learns.
+const std::set<std::string_view> kUnnoticed = {
+    "id", "name", "order", "symmetry_partner_id", "glb_relpath", "glb_node", "mesh_centered", "ui_friendly_priority", "file",
+    "touch_ground", "touch_objects"};
+
+// As the panels call them. Every other key reads well once its underscores are gone.
+const std::map<std::string_view, const char*> kLabels = {
+    {"pos", "Position"}, {"rot_deg", "Rotation"}, {"parent_id", "Place in the Hierarchy"}, {"part_id", "Place in the Hierarchy"},
+    {"proxy_center", "Shape Center"}, {"roll", "Rolls"}, {"roll_friction", "Bearing Friction"}, {"aero", "Aero Surface"},
+    {"yaw_jitter_deg", "Yaw Jitter"}, {"initial_speed", "Start Speed"}, {"lag_alpha", "Response Lag"}, {"range_min", "Min"},
+    {"range_max", "Max"}, {"in_network", "Controlled by the Network"}, {"num_rays", "Rays"}, {"fov_deg", "Field of View"},
+    {"min_range", "Blind Zone"}, {"noise_std", "Noise Std"}, {"update_hz", "Update Rate"}, {"geomgroup", "Group"}, {"geomgroup_mask", "Sees"},
+    {"parallel_instances", "Instances"}, {"physics_hz", "Physics Rate"}, {"brain_hz", "Brain Rate"}, {"max_episode_sec", "Max Episode"},
+    {"base_wind", "Wind"}, {"wind_gust_amplitude", "Gusts"}, {"ambient_temp_celsius", "Temp"}, {"width", "Terrain Width"},
+    {"height", "Terrain Height"}, {"cell_size", "Terrain Cell Size"}, {"crash_penalty", "Crash Pen"}, {"attitude_penalty", "Attitude Pen"},
+    {"effort_penalty", "Effort Pen"}, {"smoothness_penalty", "Smoothness"}, {"time_penalty", "Time Pen"}, {"touch_penalty", "Touch Pen"}, {"custom_enabled", "Custom Reward"},
+    {"custom_python", "Custom Reward Script"}, {"algo", "Algorithm"}, {"mini_batch", "Mini-Batch"}, {"learning_rate", "Learn Rate"},
+    {"entropy_coef", "Entropy"}, {"gae_lambda", "GAE Lambda"}, {"clip_eps", "Clip"}, {"value_coef", "Value Weight"}, {"checkpoint_every", "Checkpoint Every"}};
+
+std::string LabelOf(std::string_view key) {
+    if (const auto it = kLabels.find(key); it != kLabels.end()) return it->second;
+    std::string out(key);
+    bool first = true;
+    for (char& c : out) {
+        if (c == '_') c = ' ';
+        else if (first) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        first = c == ' ';
+    }
+    return out;
+}
+
+// Empty for values that are too long to read in a list.
+std::string ValueText(const json& v) {
+    if (v.is_boolean()) return v.get<bool>() ? "on" : "off";
+    if (v.is_string()) return v.get_ref<const std::string&>().size() <= 20 ? v.get<std::string>() : "";
+    if (!v.is_number()) return {};
+    char text[32];
+    std::snprintf(text, sizeof(text), "%.5g", v.get<double>());
+    return text;
+}
+
+// The fields that differ, "Mass from 1 to 2" or only "Position".
+void Fields(const json& a, const json& b, std::vector<std::string>& out) {
+    for (const auto& [key, now] : b.items()) {
+        const auto before = a.find(key);
+        if (kUnnoticed.contains(key) || before == a.end() || *before == now) continue;
+        if (key == "transform") {
+            Fields(*before, now, out);
+            continue;
+        }
+        std::string text = LabelOf(key);
+        const std::string from = ValueText(*before), to = ValueText(now);
+        if (!key.ends_with("_id") && !from.empty() && !to.empty() && from != to) text += " from " + from + " to " + to;
+        out.push_back(std::move(text));
+    }
+}
+
+class Differences {
+public:
+    Differences(const ProjectData& a, const ProjectData& b) : a_(ProjectToJson(a)), b_(ProjectToJson(b)) {}
+
+    void Settings(ChangeKind kind, const char* section, std::initializer_list<const char*> keys = {}) {
+        json a = a_.at(section), b = b_.at(section);
+        if (keys.size()) {
+            const auto only = [&](const json& all) {
+                json some = json::object();
+                for (const char* key : keys) some[key] = all.at(key);
+                return some;
+            };
+            a = only(a);
+            b = only(b);
+        }
+        std::vector<std::string> fields;
+        Fields(a, b, fields);
+        for (auto& f : fields) out.push_back({kind, std::move(f)});
+    }
+
+    void Entities(ChangeKind kind, const char* section, const char* list) {
+        const json &a = a_.at(section).at(list), &b = b_.at(section).at(list);
+        std::map<std::string, const json*> before;
+        for (const auto& e : a) before[e.at("id").get<std::string>()] = &e;
+        for (const auto& e : b) {
+            const auto name = e.at("name").get<std::string>();
+            const auto old = before.find(e.at("id").get<std::string>());
+            if (old == before.end()) {
+                out.push_back({kind, "Added " + name});
+                continue;
+            }
+            std::vector<std::string> fields;
+            Fields(*old->second, e, fields);
+            before.erase(old);
+            if (!fields.empty()) out.push_back({kind, name + ": " + ListText(fields, 3)});
+        }
+        for (const auto& e : a) {
+            if (before.contains(e.at("id").get<std::string>())) out.push_back({kind, "Removed " + e.at("name").get<std::string>()});
+        }
+    }
+
+    std::vector<ProjectChange> out;
+
+private:
+    json a_, b_;
+};
+
+// By what counts in the end, so Automatic and the same choice by hand are equal.
+void TouchChanges(const ProjectData& a, const ProjectData& b, std::vector<ProjectChange>& out) {
+    const auto before = TouchRulesOf(a), now = TouchRulesOf(b);
+    const auto text = [](TouchRule r) { return r == TouchRule::Allowed ? "Allowed" : r == TouchRule::LosePoints ? "Lose Points" : "Crash"; };
+    for (size_t i = 0; i < b.parts.size(); ++i) {
+        const auto* old = FindPart(a, b.parts[i].id);
+        if (!old) continue;
+        const TouchRules& was = before[static_cast<size_t>(old - a.parts.data())];
+        const auto add = [&](const char* what, TouchRule from, TouchRule to) {
+            if (from != to) out.push_back({ChangeKind::Rewards, b.parts[i].name + ": Touches " + what + " from " + text(from) + " to " + text(to)});
+        };
+        add("Ground", was.ground, now[i].ground);
+        add("Objects", was.objects, now[i].objects);
+    }
+}
+
+// Reading a file repairs and limits values, so both sides have to go through it.
+ProjectData AsRead(const ProjectData& p) {
+    ProjectData out;
+    std::string error;
+    if (!ProjectFromJson(ProjectToJson(p), out, error)) return p;
+    return out;
+}
+
+// The network without the names in it, which the user may change.
+std::string NamelessCode(ProjectData p, std::string& out_error) {
+    p.name.clear();
+    for (auto& part : p.parts) part.name = part.id;
+    for (auto& e : p.engines) e.name = e.id;
+    for (auto& s : p.sensors) s.name = s.id;
+    for (auto& n : p.blueprint.nodes) n.title.clear();
+    const auto net = WriteTorchCode(p, out_error);
+    return net ? net->code : std::string();
+}
+
+std::string SignalName(const ProjectData& p, const Signal& s) {
+    const auto ref = FindEntity(p, s.source_id);
+    if (!ref || ref->kind == EntityKind::Robot) return s.label;
+    return ref->kind == EntityKind::Sensor ? EntityName(p, *ref) : EntityName(p, *ref) + " " + s.label;
+}
+
+size_t ValuesOf(const Signal& s) {
+    size_t n = 1;
+    for (const int d : s.shape) n *= static_cast<size_t>(std::max(0, d));
+    return n;
+}
+
+}  // namespace
+
+std::string ListText(std::span<const std::string> items, size_t most) {
+    // "and 1 more" would take the place of the one it hides.
+    const size_t shown = items.size() <= most + 1 ? items.size() : most;
+    std::string out;
+    for (size_t i = 0; i < shown; ++i) out += (i ? ", " : "") + items[i];
+    if (shown < items.size()) out += " and " + std::to_string(items.size() - shown) + " more";
+    return out;
+}
+
+std::vector<ProjectChange> ChangesSince(const ProjectData& trained, const ProjectData& now) {
+    Differences d(AsRead(trained), AsRead(now));
+    for (const char* list : {"parts", "engines", "sensors", "containers"}) d.Entities(ChangeKind::Robot, "robot_rig", list);
+    // Where it stands does not matter, episodes start at the spawn point.
+    if (trained.robot_pose.rot_deg != now.robot_pose.rot_deg) d.out.push_back({ChangeKind::Robot, "Rotation of the robot"});
+    d.Settings(ChangeKind::Rewards, "rewards");
+    TouchChanges(trained, now, d.out);
+    for (const char* list : {"triggers", "obstacles", "containers"}) d.Entities(ChangeKind::Scene, "environment", list);
+    if (trained.terrain_width != now.terrain_width || trained.terrain_height != now.terrain_height ||
+        trained.terrain_cell_size != now.terrain_cell_size || trained.terrain_heights != now.terrain_heights) d.out.push_back({ChangeKind::Scene, "Terrain"});
+    d.Settings(ChangeKind::Scene, "environment", {"gravity", "base_wind", "wind_gust_amplitude", "ambient_temp_celsius"});
+    d.Settings(ChangeKind::Scene, "simulation_settings", {"physics_hz", "brain_hz", "max_episode_sec"});
+    d.Settings(ChangeKind::Learning, "simulation_settings", {"parallel_instances"});
+    d.Settings(ChangeKind::Learning, "trainer");
+    return std::move(d.out);
+}
+
+bool SameRules(std::span<const ProjectChange> changes) {
+    return std::all_of(changes.begin(), changes.end(), [](const ProjectChange& c) { return c.kind == ChangeKind::Learning; });
+}
+
+std::string NetworkMisfit(const ProjectData& trained, const ProjectData& now) {
+    std::vector<std::string> why;
+    const auto engines_before = NetworkEngines(trained), engines_now = NetworkEngines(now);
+    const auto has_engine = [](const auto& all, const std::string& id) { return std::any_of(all.begin(), all.end(), [&](const auto* e) { return e->id == id; }); };
+    for (const auto* e : engines_now) if (!has_engine(engines_before, e->id)) why.push_back("it cannot control " + e->name);
+    for (const auto* e : engines_before) if (!has_engine(engines_now, e->id)) why.push_back("it still controls " + e->name);
+
+    const auto signals_before = ChosenSignals(trained), signals_now = ChosenSignals(now);
+    const auto find = [](const std::vector<Signal>& all, const Signal& s) {
+        return std::find_if(all.begin(), all.end(), [&](const Signal& o) { return o.source_id == s.source_id && o.key == s.key; });
+    };
+    for (const auto& s : signals_now) {
+        const auto old = find(signals_before, s);
+        if (old == signals_before.end()) why.push_back("it cannot read " + SignalName(now, s));
+        else if (ValuesOf(*old) != ValuesOf(s)) {
+            why.push_back("it reads " + std::to_string(ValuesOf(*old)) + " values from " + SignalName(now, s) + ", not " + std::to_string(ValuesOf(s)));
+        }
+    }
+    for (const auto& s : signals_before) if (find(signals_now, s) == signals_now.end()) why.push_back("it still reads " + SignalName(trained, s));
+    if (!why.empty()) return "The old brain does not fit: " + ListText(why, 3) + ".";
+
+    std::string error;
+    const std::string code = NamelessCode(now, error);
+    if (code.empty()) return error + (error.ends_with('.') ? "" : ".");
+    if (code != NamelessCode(trained, error)) return "The old brain does not fit: the layers in the blueprint changed.";
+    return {};
+}
+
+}  // namespace boron::core
