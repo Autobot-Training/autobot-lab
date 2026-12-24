@@ -143,6 +143,11 @@ void ModalCard(
     const std::function<void()>& body,
     const std::function<void()>& footer = nullptr);
 
+// A window that stays open while the user works in the rest of the studio. Dragged by its header, closed with
+// x or Esc, always above the panels. The body fills it and scrolls by itself where it needs to.
+// `raise` brings it to the front.
+void FloatingWindow(const char* id, std::string_view title, bool* open, ImVec2 pos, ImVec2 size, bool raise, const std::function<void()>& body);
+
 // Vertical space between two items. Pass a tokens::Space value.
 void Gap(float height);
 
@@ -229,6 +234,14 @@ void PropertyValue(
     std::string_view label,
     std::string_view mono_value,
     const ImVec4& value_color = tokens::TextPrimary);
+
+// Puts a question mark behind the label of every PropertyNumber, Select, Value and Toggle in `rows` that
+// `has` knows. `lit` is the label whose mark stays highlighted. Returns the label whose mark was clicked, or "".
+struct RowHelp {
+    std::function<bool(std::string_view label)> has;
+    std::string_view lit = {};
+};
+std::string WithRowHelp(const RowHelp& help, const std::function<void()>& rows);
 
 // Three drag fields under the label; double-click a field to type an exact value.
 bool PropertyVec3(const char* id, std::string_view label, float* xyz, float speed = 0.01f, const char* fmt = "%.3f");

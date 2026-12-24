@@ -170,10 +170,6 @@ TEST_CASE("WelcomePanel renders Frame 1 Project Hub, opens projects, and switche
     ui.ClickAtRoot(ImVec2(90.0f, 120.0f), render_hub2);
     CHECK(ui.TotalRenderedVertices() > 150);
 
-    // Click "Docs & Tutorials" nav item in left sidebar
-    ui.ClickAtRoot(ImVec2(90.0f, 152.0f), render_hub2);
-    CHECK(ui.TotalRenderedVertices() > 150);
-
     // Click "Recent Projects" nav item to return to Project Grid
     ui.ClickAtRoot(ImVec2(90.0f, 56.0f), render_hub2);
 

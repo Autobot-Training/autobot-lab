@@ -7,6 +7,9 @@
 #include <chrono>
 #include <filesystem>
 #include <span>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace boron::studio {
 
@@ -22,6 +25,8 @@ public:
 
     void Render(Editor& ed);
     std::vector<core::CheckNote> Check(const Editor& ed);
+    // The rows of the card, as label and value.
+    std::vector<std::pair<std::string, std::string>> Rows(const Editor& ed);
     core::SpeedTester& Tester() noexcept { return tester_; }
 
 private:

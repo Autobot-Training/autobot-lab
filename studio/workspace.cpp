@@ -40,9 +40,42 @@ StudioWorkspace::StudioWorkspace(
     : editor_(std::move(project)), config_(config), info_(info), viewport_(device),
       device_(config.TrainingsDir()), browser_height_(config.ContentBrowserHeight()) {
     browser_.Refresh(editor_.project);
+    RestoreView();
     if (const auto missing = MissingModels(editor_.project); !missing.empty()) {
         editor_.toast.Show("Model file missing: " + missing.front() + ". Shown as a red shape.", 10.0f);
     }
+}
+
+void StudioWorkspace::RememberView() {
+    const auto& p = editor_.project;
+    const OrbitCamera& cam = preview_.Started() ? edit_camera_ : viewport_.camera;
+    config_.SetProjectView(p.project_dir, {
+        .camera_target = {cam.target.x, cam.target.y, cam.target.z},
+        .camera_yaw = cam.yaw, .camera_pitch = cam.pitch, .camera_distance = cam.distance,
+        .selected = editor_.selected,
+        .collapsed = {editor_.collapsed.begin(), editor_.collapsed.end()},
+        .blueprint = editor_.view == WorkspaceView::Blueprint,
+        .settings = right_tab_ == 1});
+}
+
+void StudioWorkspace::RestoreView() {
+    const auto view = config_.ViewOf(editor_.project.project_dir);
+    if (!view) return;
+    // Things may be gone, for example when the last changes were not saved.
+    const auto exists = [&](const std::string& id) {
+        return id == kSelectEnvironment || id == kSelectTerrain || core::FindEntity(editor_.project, id);
+    };
+    OrbitCamera cam;
+    cam.target = {view->camera_target[0], view->camera_target[1], view->camera_target[2]};
+    cam.yaw = view->camera_yaw;
+    cam.pitch = view->camera_pitch;
+    cam.distance = view->camera_distance;
+    viewport_.StartAt(cam);
+    if (exists(view->selected)) editor_.Select(view->selected);
+    editor_.revealed = editor_.selected;  // leaves the rows above it as they were
+    for (const auto& id : view->collapsed) if (exists(id)) editor_.collapsed.insert(id);
+    editor_.view = view->blueprint ? WorkspaceView::Blueprint : WorkspaceView::Scene;
+    right_tab_ = view->settings ? 1 : 0;
 }
 
 void StudioWorkspace::RequestExit(Exit target) {
@@ -121,7 +154,10 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
     RenderConfirmExit();
     editor_.toast.Render(ImGui::GetIO().DeltaTime);
     ImGui::End();
+    if (help_.IsOpen()) help_.Render(editor_.project, device_.Rows(editor_));
 
+    if (was_dirty_ && !editor_.Dirty()) RememberView();
+    was_dirty_ = editor_.Dirty();
     editor_.TickHistory(ImGui::IsAnyItemActive() || ImGui::IsMouseDown(ImGuiMouseButton_Left));
 }
 
@@ -189,7 +225,8 @@ void StudioWorkspace::RenderMenus(SDL_Window* window) {
     });
     menu("Help", [&] {
         ImGui::TextDisabled("Boron v%.*s", static_cast<int>(info_.version.size()), info_.version.data());
-        ImGui::TextDisabled("Docs: ai/ARCHITECTURE.md, ai/CONTEXT.md");
+        ImGui::Separator();
+        if (MenuItem("Settings Help")) help_.Open();
     });
     ImGui::Dummy(ImVec2(1, 1));
 }
@@ -366,7 +403,7 @@ void StudioWorkspace::RenderInspector() {
     PaddedScroll(right_tab_ == 0 ? (editor_.graph_focus ? "##node_details" : "##details") : "##settings", [&] {
         static constexpr std::array<std::string_view, 2> kTabs = {"Details", "Settings"};
         FilterPills("##tabs", kTabs, &right_tab_);
-        if (right_tab_ != 0) RenderSettingsPanel(editor_, device_);
+        if (right_tab_ != 0) help_.Marks([&] { RenderSettingsPanel(editor_, device_); });
         else if (editor_.graph_focus) RenderNodeDetails(editor_);
         else RenderDetailsPanel(editor_);
     });

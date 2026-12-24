@@ -44,7 +44,6 @@ private:
         RecentProjects = 0,
         StarterTemplates = 1,
         Settings = 2,
-        Docs = 3,
     };
 
     enum class DialogKind : uint8_t {
@@ -75,7 +74,6 @@ private:
     void RenderSidebar(SDL_Window* window);
     void RenderProjectsAndTemplatesMain(SDL_Window* window, std::optional<core::ProjectData>& out_opened);
     void RenderSettingsMain(SDL_Window* window, std::string_view gpu_driver);
-    void RenderDocsMain();
     void RenderNewProjectModal(SDL_Window* window, std::optional<core::ProjectData>& out_opened);
     void RenderRenameModal();
     void RenderBottomStatusBar(std::string_view gpu_driver);

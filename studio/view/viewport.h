@@ -49,6 +49,11 @@ public:
     ModelCache& Models() noexcept { return models_; }
 
     OrbitCamera camera;
+    // Starts from this view instead of framing the robot.
+    void StartAt(const OrbitCamera& view) {
+        camera = view;
+        framed_ = true;
+    }
 
 private:
     void BeginScene(const core::ProjectData& p, uint64_t revision);

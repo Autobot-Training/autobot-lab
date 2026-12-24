@@ -138,6 +138,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * `ui::CardBox(id, uppercase_title, children_fn)` — `#13161B` `.card-box` with `10px` uppercase `.card-title`.
    * `ui::DashedActionCard(id, size, icon, icon_col, title, subtitle)` — `.proj-dashed` dashed border card.
    * `ui::ModalCard(id, title, &open, width, body_fn, footer_fn)` — `.modal-card`.
+   * `ui::FloatingWindow(id, title, &open, pos, size, raise, body_fn)` — `.help-win`: stays open while the user works in the rest of the studio. Dragged by its header, closed with `x` or `Esc`.
    * `ui::DrawBar(height, fill)` — the strip across the top of a panel or window. Returns its area to place the controls in.
    * `ui::AppBrand(bar, version)` — logo and `BORON` at the left end of a top bar, with the version after it if given. The Project Hub shows the version; the editor does not.
    * **Menus:** `ui::MenuBarMenu` (menu bar), `ui::ContextMenu` (right-click on the item before it) and `ui::MenuPopup` (opened by hand), all filled with `ui::MenuItem`.
@@ -151,6 +152,7 @@ All Studio views assemble exclusively from these tested building blocks:
      * When one setting limits another (Brain and Physics Rate, Mini-Batch and Batch Size, Blind Zone and Max Range), pass the other's value as the limit. Never change it silently.
    * `ui::TextField` — text without a label, for names and paths. `ui::SearchInput` is only for searching.
    * `ui::PropertyString`, `ui::PropertyInputText`, `ui::PropertySelect`, `ui::PropertyVec3`, `ui::PropertyToggle`, `ui::PropertyValue` — label with a mono `.input`/`select`/read-only `.row` controls.
+   * `ui::WithRowHelp(help, rows)` — `.help-btn`: a question mark behind the label of every row that has a help text.
    * `ui::ChoiceRow(id, props)` — `.choice-row`: one of several things to choose from, with a radio dot, a second line and a chip. Ones that cannot be chosen are greyed out, with the reason as tooltip.
    * `ui::CodeView(id, text, height)` — text to read and copy, such as code.
 6. **Navigation, Hierarchy, Assets, Blueprint & Scrubber Primitives:**
@@ -176,7 +178,7 @@ All Studio views assemble exclusively from these tested building blocks:
 
 ### A. Screens (product UI)
 1. **App shell:** Native window title (`Boron — <project> [<folder>]`), then one bar with the logo, `File` / `Edit` / `View` / `Simulation` / `Help` menus, centered `EDIT` / `PREVIEW` / `TRAIN` pills and the hardware readout. `View` switches between `3D Viewport` and `NN Blueprint`, toggles the `Content Browser`, and has `Reset Layout`. The status bar shows project, physics, trainer, reward, episode, crashes and success rate.
-2. **Project Hub (`#screen-hub`):** Sidebar (`Recent Projects`, `Starter Templates`, `Settings`, `Docs`; `+ New Project`, `Open Folder...`, `Import .brn Package`), 3-column recent project cards (`All | Local | Imported` filter + search), dashed `+ Create New Project` and `Import .brn Project` tiles, and 3-column `Starter Templates` (`Aerial RC Flight`, `Ground Rover Maze`, `Blank 1-Scene Project`).
+2. **Project Hub (`#screen-hub`):** Sidebar (`Recent Projects`, `Starter Templates`, `Settings`; `+ New Project`, `Open Folder...`, `Import .brn Package`), 3-column recent project cards (`All | Local | Imported` filter + search), dashed `+ Create New Project` and `Import .brn Project` tiles, and 3-column `Starter Templates` (`Aerial RC Flight`, `Ground Rover Maze`, `Blank 1-Scene Project`).
    * **Settings, `Python for Training` card:** every Python on the computer, the best one first and marked `Recommended`. Only ready ones can be chosen; the others say why not. `Test` trains a small network, `Search Again` looks again, and `Add` / `Browse...` take one that was not found, or a virtual environment's folder. `Boron's Own Copy` is greyed out until training arrives.
 3. **Edit Mode (`#screen-edit`):** `Hierarchy` on the left, `Inspector` on the right, and a center column with two tabs, `3D Viewport` and `NN Blueprint`.
    * **3D Viewport:** `.vp-hud` on top and vertical `.float-tools` (`Move`, `Rotate`, `Scale`, `Raise`, `Lower`, `Smooth`, `Place Tree`, `Trigger Volume`).
@@ -201,6 +203,9 @@ All Studio views assemble exclusively from these tested building blocks:
      * Deleting `Robot` deletes everything in it (undo restores it). Training starts the robot at the spawn point, wherever it was built.
    * **Preview, `Score` card:** the points of the current run, one row per reward setting that is not 0, and the time left. When the episode ends, a notice says how (`Chassis hit Tree_3`) and the score stays; the robot can still be driven, and `Reset` starts a new episode.
    * **Settings, `This Computer` card:** processor, free memory and free disk space. `Test Speed` runs the user's own robot for a few seconds and shows the speed at the chosen instances and the best number for this computer; `Use Best` applies it. Below are the notices of the training check, or a green one when nothing speaks against training. The same check is used wherever a training can start.
+   * **Settings Help:** every setting in the `Settings` tab has a question mark. It opens one window with all settings, section by section, scrolled to that one. It shows the value now, the default and what higher and lower do. `Help > Settings Help` opens it at the top.
+     * The texts are in `assets/help/settings.json` and are built into the program. Values and defaults come from the code (`SettingValuesOf`).
+     * A new setting needs a text there with the same title as its label, and a line in `SettingValuesOf`. A test fails without them.
    * **Precision Rigging Extensions** (not drawn in the design files): Triangle surface/edge/vertex snapping, Planar/Radial **Mirror Symmetry** (`Wing_L` $\leftrightarrow$ `Wing_R`), and toggleable CoM / Thrust Line-of-Action / Aero Lift HUD overlays.
    * **Component Focus Mode** (planned for later, not started, not drawn in the design files): open one component in its own viewport, like UE4's separate asset editors, so engines, sensors and other attachments can be placed more reliably.
      * The focused viewport shows only that component and what is attached to it, without the terrain or the rest of the scene.
@@ -222,6 +227,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * Clicking `State & Sensors` lists everything the robot offers in the Inspector, grouped by source, with a checkbox each.
    * Right-drag pans, scroll zooms (50–180%), left-drag on empty space selects several nodes. Dragged nodes snap in 16 px steps; hold Alt to move freely.
    * Text looks slightly soft above 100% until Dear ImGui is updated to 1.92.
+   * **Reopening a project** brings back its camera, selection, collapsed Hierarchy rows and open tabs. They are kept per project on this computer (`recent_projects.json`), not in the project, so they never count as a change. It always opens in Edit Mode.
 5. **Preview Mode (`#screen-preview`):** One copy of the scene runs with MuJoCo in real time, starting at the spawn point. The project is not changed.
    * **Top right:** `Pause` / `Play` (`P`), `Reset`, speed (`0.1x` to `1x`), `Follow` (the view moves with the robot) and `Rays` (sensor rays in the 3D view). A computer that cannot keep up shows slow motion.
    * The Hierarchy only selects. Undo, delete, rename and drag wait until Edit Mode, and the camera returns to where it was there.

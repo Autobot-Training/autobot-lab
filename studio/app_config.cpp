@@ -1,5 +1,6 @@
 #include "studio/app_config.h"
 
+#include <cmath>
 #include <SDL3/SDL.h>
 #include <nlohmann/json.hpp>
 
@@ -43,6 +44,36 @@ std::string RecentProjectEntry::RelativeTimeLabel() const {
     }
     return std::to_string(days) + " days ago";
 }
+
+namespace {
+
+nlohmann::json ViewToJson(const ProjectView& v) {
+    return {{"camera", {v.camera_target[0], v.camera_target[1], v.camera_target[2], v.camera_yaw, v.camera_pitch, v.camera_distance}},
+            {"selected", v.selected}, {"collapsed", v.collapsed}, {"blueprint", v.blueprint}, {"settings", v.settings}};
+}
+
+// Nothing when it is damaged. The project then opens as if for the first time.
+std::optional<ProjectView> ViewFromJson(const nlohmann::json& j) {
+    try {
+        const auto camera = j.at("camera").get<std::array<float, 6>>();
+        for (const float f : camera) if (!std::isfinite(f)) return std::nullopt;
+        if (camera[5] <= 0) return std::nullopt;
+        ProjectView v;
+        std::copy_n(camera.begin(), 3, v.camera_target.begin());
+        v.camera_yaw = camera[3];
+        v.camera_pitch = std::clamp(camera[4], -1.5f, 1.5f);
+        v.camera_distance = std::clamp(camera[5], 0.2f, 800.0f);
+        v.selected = j.at("selected").get<std::string>();
+        v.collapsed = j.at("collapsed").get<std::vector<std::string>>();
+        v.blueprint = j.at("blueprint").get<bool>();
+        v.settings = j.at("settings").get<bool>();
+        return v;
+    } catch (const nlohmann::json::exception&) {
+        return std::nullopt;
+    }
+}
+
+}  // namespace
 
 AppConfigManager::AppConfigManager()
     : config_dir_(ResolveConfigDir()),
@@ -157,6 +188,7 @@ bool AppConfigManager::Load() {
             entry.parallel_forks = item.value("parallel_forks", 8u);
             entry.is_imported = item.value("is_imported", false);
             entry.last_opened_unix = item.value("last_opened_unix", int64_t{0});
+            if (const auto view = item.find("view"); view != item.end()) entry.view = ViewFromJson(*view);
             if (!entry.project_dir.empty()) {
                 recent_projects_.push_back(std::move(entry));
             }
@@ -190,6 +222,7 @@ bool AppConfigManager::Save() const {
             {"is_imported", item.is_imported},
             {"last_opened_unix", item.last_opened_unix},
         });
+        if (item.view) arr.back()["view"] = ViewToJson(*item.view);
     }
     j["recent_projects"] = std::move(arr);
 
@@ -222,6 +255,7 @@ void AppConfigManager::TouchRecentProject(
     const std::string norm_dir = NormalizePathString(std::filesystem::path(project_dir));
 
     bool preserved_imported = is_imported;
+    std::optional<ProjectView> view = ViewOf(project_dir);
     for (const auto& existing : recent_projects_) {
         if (NormalizePathString(std::filesystem::path(existing.project_dir)) == norm_dir) {
             preserved_imported = preserved_imported || existing.is_imported;
@@ -245,6 +279,7 @@ void AppConfigManager::TouchRecentProject(
     entry.rl_algo = rl_algo;
     entry.parallel_forks = std::max(1u, parallel_forks);
     entry.is_imported = preserved_imported;
+    entry.view = std::move(view);
     entry.last_opened_unix = CurrentUnixSeconds();
     entry.exists_on_disk = true;
 
@@ -255,6 +290,23 @@ void AppConfigManager::TouchRecentProject(
 
     RefreshDiskStatus();
     Save();
+}
+
+void AppConfigManager::SetProjectView(const std::string& project_dir, ProjectView view) {
+    const std::string dir = NormalizePathString(project_dir);
+    for (auto& e : recent_projects_) {
+        if (NormalizePathString(e.project_dir) != dir) continue;
+        if (e.view == view) return;
+        e.view = std::move(view);
+        Save();
+        return;
+    }
+}
+
+std::optional<ProjectView> AppConfigManager::ViewOf(const std::string& project_dir) const {
+    const std::string dir = NormalizePathString(project_dir);
+    for (const auto& e : recent_projects_) if (NormalizePathString(e.project_dir) == dir) return e.view;
+    return std::nullopt;
 }
 
 void AppConfigManager::RenameRecentProject(const std::string& project_dir, const std::string& name) {

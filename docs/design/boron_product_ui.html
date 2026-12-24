@@ -612,6 +612,22 @@
   .syn-num { color: var(--code-num); }
   .syn-cmt { color: var(--code-cmt); }
   .banner-err { margin-top: 8px; padding: 7px 10px; background: var(--code-err); border: 1px solid var(--danger); border-radius: 3px; font-family: var(--font-mono); font-size: 11px; color: #FFB6B6; }
+  .help-btn { flex: none; width: 16px; height: 16px; margin-left: 6px; padding: 0; vertical-align: -3px; border: 0; background: none; color: var(--text-disabled); cursor: pointer; }
+  .help-btn svg { width: 16px; height: 16px; display: block; }
+  .help-btn:hover, .help-btn:focus-visible, .help-btn.on { color: var(--accent-hover); }
+  .help-win { position: fixed; top: 96px; right: 356px; width: 460px; height: min(620px, calc(100vh - 140px)); display: none; flex-direction: column; background: var(--bg-panel); border: 1px solid var(--accent); border-radius: 5px; box-shadow: 0 22px 52px rgba(0,0,0,0.65); z-index: 300; overflow: hidden; }
+  .help-win.open { display: flex; }
+  .help-hdr { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 6px 14px; background: var(--bg-void); border-bottom: 1px solid var(--border); font-weight: 600; font-size: 13px; cursor: move; user-select: none; touch-action: none; }
+  .help-find { padding: 8px 14px; border-bottom: 1px solid var(--border); }
+  .help-find .input { width: 100%; box-sizing: border-box; text-align: left; }
+  .help-body { flex: 1; overflow-y: auto; position: relative; font-size: 12px; line-height: 1.5; }
+  .help-sec { position: sticky; top: 0; padding: 6px 14px; background: var(--bg-elevated); border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: var(--text-secondary); }
+  .help-item { padding: 12px 14px 12px 11px; border-left: 3px solid transparent; border-bottom: 1px solid var(--border); }
+  .help-item.on { border-left-color: var(--accent); background: rgba(59,142,234,0.10); }
+  .help-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 3px; }
+  .help-top strong { font-size: 13px; font-weight: 600; }
+  .help-vals { font-family: var(--font-mono); font-size: 11px; white-space: nowrap; }
+  .help-soft { color: var(--text-secondary); }
   .choice-row { display: flex; align-items: center; gap: 14px; padding: 8px 10px; border-radius: 3px; cursor: pointer; font-size: 12px; }
   .choice-row:hover { background: var(--bg-hover); }
   .choice-row.on { background: var(--bg-elevated); }
@@ -627,7 +643,7 @@
   #toast.show { opacity: 1; transform: translateY(0); }
 
   /* Number, text and vector settings */
-  .row > .lbl { min-width: 84px; }
+  .row > .lbl { min-width: 90px; }
   .num { position: relative; flex-shrink: 0; width: 110px; }
   .num.sm { width: 78px; }
   .num .input { width: 100%; }
@@ -747,6 +763,7 @@
     <div class="menu-wrap">
       <button class="menu-trigger" data-menu="help">Help</button>
       <div class="menu-dropdown">
+        <div class="menu-item" onclick="openHelp()"><span>Settings Help</span></div>
         <div class="menu-item" onclick="toast('Right-drag orbit · Middle-drag pan · Scroll zoom · F focus')"><span>Viewport Controls</span></div>
         <div class="menu-item" onclick="toast('W Move · E Rotate · R Scale · F Focus · Esc Close modal')"><span>Keyboard Shortcuts</span></div>
         <div class="menu-sep"></div>
@@ -1034,7 +1051,6 @@
         <div class="hub-nav active" onclick="showHubSettings(false, this)">Recent Projects</div>
         <div class="hub-nav" onclick="showHubSettings(false, this); document.getElementById('tpl-sec').scrollIntoView({behavior:'smooth'})">Starter Templates</div>
         <div class="hub-nav" onclick="showHubSettings(true, this)">Settings</div>
-        <div class="hub-nav" onclick="toast('Docs: ARCHITECTURE.md // libmujoco 4.2')">Docs</div>
         <div class="hub-footer-btns">
           <button class="btn btn-primary" onclick="openProject('New_Project')">+ New Project</button>
           <button class="btn" onclick="openProject('Forest_RC_Plane')">Open Folder...</button>
@@ -1228,6 +1244,12 @@
 </div>
 
 <!-- MODAL: PACKAGE, EXPORT & REUSE -->
+<div class="help-win" id="help-win" role="dialog" aria-label="Settings Help">
+  <div class="help-hdr"><span>Settings Help</span><button class="btn btn-sm" onclick="closeHelp()" aria-label="Close">&times;</button></div>
+  <div class="help-find"><input class="input" placeholder="Search settings..." oninput="filterHelp(this.closest('.help-win'), this.value)"></div>
+  <div class="help-body"></div>
+</div>
+
 <div class="backdrop" id="compile-modal">
   <div class="modal-card" style="width:720px;">
     <div class="modal-hdr"><span>Compile to PyTorch</span><button class="btn btn-sm" onclick="closeModals()">&times;</button></div>
@@ -1424,24 +1446,336 @@ function envCard() {
     numRow('Gusts', 2, { min: 0, max: 60, smin: 0, smax: 15, unit: 'm/s' }) + numRow('Temp', 20, { min: -100, max: 100, smin: -15, smax: 45, unit: 'C' }));
 }
 function computeCard() {
-  return card('Compute', numRow('Instances', 16, { min: 1, max: 256, smin: 1, smax: 40, whole: true }) + chkRow('Keep UI Smooth', true) +
+  return withHelp(card('Compute', numRow('Instances', 16, { min: 1, max: 256, smin: 1, smax: 40, whole: true }) + chkRow('Keep UI Smooth', true) +
     numRow('Physics Rate', 500, { min: 50, max: 10000, unit: 'Hz', whole: true }) + numRow('Brain Rate', 50, { min: 1, max: 500, unit: 'Hz', whole: true }) +
-    valRow('Steps per Action', '10') + numRow('Max Episode', 30, { min: 1, max: 3600, unit: 's' }));
+    valRow('Steps per Action', '10') + numRow('Max Episode', 30, { min: 1, max: 3600, unit: 's' })));
 }
 function deviceCard() {
-  return card('This Computer', valRow('Processor', '12 cores') + valRow('Memory Free', '11 GB of 32 GB') + valRow('Disk Free', '212 GB') + valRow('Physics Speed', '1414x real time') + valRow('Best Instances', '8') +
-    '<div style="display:flex;gap:6px;margin-top:6px;"><button class="btn btn-sm">Test Speed</button><button class="btn btn-sm btn-primary">Use Best</button></div><div class="banner-warn">More than 8 instances add little speed on this computer.</div>');
+  return withHelp(card('This Computer', valRow('Processor', '12 cores') + valRow('Memory Free', '11 GB of 32 GB') + valRow('Disk Free', '212 GB') + valRow('Physics Speed', '1414x real time') + valRow('Best Instances', '8') +
+    '<div style="display:flex;gap:6px;margin-top:6px;"><button class="btn btn-sm">Test Speed</button><button class="btn btn-sm btn-primary">Use Best</button></div><div class="banner-warn">More than 8 instances add little speed on this computer.</div>'));
 }
 function trainerCard() {
-  return card('Trainer', selRow('Algorithm', ['PPO', 'SAC']) + selRow('Optimizer', ['Adam', 'AdamW']) + numRow('Batch Size', 2048, { min: 64, max: 1000000, whole: true }) +
+  return withHelp(card('Trainer', selRow('Algorithm', ['PPO', 'SAC']) + selRow('Optimizer', ['Adam', 'AdamW']) + numRow('Batch Size', 2048, { min: 64, max: 1000000, whole: true }) +
     numRow('Mini-Batch', 64, { min: 16, max: 2048, whole: true }) + numRow('Epochs', 4, { min: 1, max: 100, smin: 1, smax: 10, whole: true }) +
-    numRow('Learn Rate', 0.0003, { min: 1e-7, max: 1 }) + numRow('Gamma', 0.99, { min: 0, max: 0.9999, smin: 0.8, smax: 0.999 }) + numRow('Entropy', 0, { min: 0, max: 1 }));
+    numRow('Learn Rate', 0.0003, { min: 1e-7, max: 1 }) + numRow('Gamma', 0.99, { min: 0, max: 0.9999, smin: 0.8, smax: 0.999 }) + numRow('Entropy', 0, { min: 0, max: 1 })));
 }
 function rewardCard() {
   const r = (label, v, top) => numRow(label, v, { min: 0, max: top * 100, smin: 0, smax: top });
-  return card('Reward Tuner', r('Progress', 1.5, 5) + r('Goal Bonus', 100, 200) + r('Alive', 0, 1) + r('Crash Pen', 35, 100) + r('Clearance', 0.25, 1) + r('Attitude Pen', 0, 1) +
-    r('Effort Pen', 0, 0.2) + r('Smoothness', 0.02, 0.2) + r('Time Pen', 0.01, 0.1) + chkRow('Crash on Terrain', true) + chkRow('Crash on Objects', true));
+  return withHelp(card('Reward Tuner', r('Progress', 1.5, 5) + r('Goal Bonus', 100, 200) + r('Alive', 0, 1) + r('Crash Pen', 35, 100) + r('Clearance', 0.25, 1) + r('Attitude Pen', 0, 1) +
+    r('Effort Pen', 0, 0.2) + r('Smoothness', 0.02, 0.2) + r('Time Pen', 0.01, 0.1) + chkRow('Crash on Terrain', true) + chkRow('Crash on Objects', true)));
 }
+
+// ===================== SETTINGS HELP =====================
+// The app reads the same texts from assets/help/settings.json. Its defaults come from the code.
+const HELP = [
+ {
+  "section": "Compute",
+  "items": [
+   {
+    "id": "sim.instances",
+    "title": "Instances",
+    "text": "How many copies of your robot train at the same time.",
+    "higher": "Experience comes in faster, until the computer is full.",
+    "lower": "Lighter on the computer, but slower training.",
+    "default": "4"
+   },
+   {
+    "id": "sim.keep_ui_smooth",
+    "title": "Keep UI Smooth",
+    "text": "Lets the studio and your other programs go before training.",
+    "default": "On"
+   },
+   {
+    "id": "sim.physics_rate",
+    "title": "Physics Rate",
+    "text": "How often per second the physics is worked out. Never lower than the Brain Rate.",
+    "higher": "More exact and stable, but slower.",
+    "lower": "Faster, but fast or stiff robots can become unstable.",
+    "default": "500 Hz"
+   },
+   {
+    "id": "sim.brain_rate",
+    "title": "Brain Rate",
+    "text": "How often per second the network decides what the engines do. Rewards that count per decision, such as Alive and Time Pen, weigh more at a higher rate.",
+    "higher": "Quicker reactions, but more decisions to learn from.",
+    "lower": "Calmer and easier to learn, but slower to react.",
+    "default": "50 Hz"
+   },
+   {
+    "id": "sim.steps_per_action",
+    "title": "Steps per Action",
+    "text": "How many physics steps pass between two decisions. Worked out from the two rates above."
+   },
+   {
+    "id": "sim.max_episode",
+    "title": "Max Episode",
+    "text": "The time limit of one attempt. After it, the robot starts again.",
+    "higher": "Leaves time for long routes.",
+    "lower": "More fresh starts, but the goal must be reachable in time.",
+    "default": "30 s"
+   }
+  ]
+ },
+ {
+  "section": "This Computer",
+  "items": [
+   {
+    "id": "device.processor",
+    "title": "Processor",
+    "text": "The cores that share the training work. Training keeps two threads free for the studio."
+   },
+   {
+    "id": "device.memory",
+    "title": "Memory Free",
+    "text": "Memory that programs can still use. Every instance needs some of it."
+   },
+   {
+    "id": "device.disk",
+    "title": "Disk Free",
+    "text": "Room for recordings and saved networks."
+   },
+   {
+    "id": "device.speed",
+    "title": "Physics Speed",
+    "text": "How much faster than real time your robot runs with the chosen number of instances. All instances together. Press Test Speed to measure it."
+   },
+   {
+    "id": "device.best",
+    "title": "Best Instances",
+    "text": "From this number on, more instances add little speed on this computer. Use Best applies it."
+   }
+  ]
+ },
+ {
+  "section": "Trainer",
+  "items": [
+   {
+    "id": "trainer.algorithm",
+    "title": "Algorithm",
+    "text": "The learning method. PPO is steady and a good first choice. SAC reuses old experience, so it needs less of it, but does more work per step.",
+    "default": "PPO"
+   },
+   {
+    "id": "trainer.optimizer",
+    "title": "Optimizer",
+    "text": "How the network's weights are changed while learning. AdamW also keeps them small, Adam does not.",
+    "default": "Adam"
+   },
+   {
+    "id": "trainer.batch_size",
+    "title": "Batch Size",
+    "text": "How many decisions are collected from all robots before the network learns from them.",
+    "higher": "Steadier learning, but fewer updates.",
+    "lower": "More updates, but shakier ones.",
+    "default": "2048"
+   },
+   {
+    "id": "trainer.mini_batch",
+    "title": "Mini-Batch",
+    "text": "The batch is learned in pieces of this size. Never larger than the Batch Size.",
+    "higher": "Smoother learning steps.",
+    "lower": "More steps, but noisier ones.",
+    "default": "64"
+   },
+   {
+    "id": "trainer.epochs",
+    "title": "Epochs",
+    "text": "How many times each batch is gone through.",
+    "higher": "Gets more out of each batch, but learning can become unstable.",
+    "lower": "Safer, but needs more experience.",
+    "default": "4"
+   },
+   {
+    "id": "trainer.learn_rate",
+    "title": "Learn Rate",
+    "text": "How big each learning step is. If you change only one thing here, change this one.",
+    "higher": "Faster, but learning can collapse.",
+    "lower": "Safer, but slow.",
+    "default": "0.0003"
+   },
+   {
+    "id": "trainer.gamma",
+    "title": "Gamma",
+    "text": "How much later rewards count. At 0.99 the robot looks about 100 decisions ahead, at 0.9 about 10.",
+    "higher": "Plans further ahead. Good for goals that are far away.",
+    "lower": "Cares mostly about what happens right now.",
+    "default": "0.99"
+   },
+   {
+    "id": "trainer.entropy",
+    "title": "Entropy",
+    "text": "A bonus for trying different things.",
+    "higher": "Explores more. Helps when the robot is stuck in a bad habit.",
+    "lower": "Settles on what already works.",
+    "default": "0"
+   }
+  ]
+ },
+ {
+  "section": "Reward Tuner",
+  "items": [
+   {
+    "id": "reward.progress",
+    "title": "Progress",
+    "text": "Points for every metre closer to the goal. Moving away takes them back.",
+    "higher": "Heads for the goal more directly.",
+    "lower": "Other rewards matter more.",
+    "default": "1.5"
+   },
+   {
+    "id": "reward.goal_bonus",
+    "title": "Goal Bonus",
+    "text": "Points given once, for touching the goal.",
+    "higher": "Finishing matters more.",
+    "lower": "Getting close is nearly as good as arriving.",
+    "default": "100"
+   },
+   {
+    "id": "reward.alive",
+    "title": "Alive",
+    "text": "Points for every decision without a crash. Good for balancing or hovering.",
+    "higher": "Staying safe pays more. Too much, and the robot just waits.",
+    "lower": "No reward for waiting.",
+    "default": "0"
+   },
+   {
+    "id": "reward.crash",
+    "title": "Crash Pen",
+    "text": "Points taken once, for a crash.",
+    "higher": "More careful, but it may not dare to move.",
+    "lower": "Takes more risks.",
+    "default": "35"
+   },
+   {
+    "id": "reward.clearance",
+    "title": "Clearance",
+    "text": "Takes points for being closer to an object than one robot length. Only works while Crash on Objects is on.",
+    "higher": "Keeps more distance.",
+    "lower": "Passes closer.",
+    "default": "0.25"
+   },
+   {
+    "id": "reward.attitude",
+    "title": "Attitude Pen",
+    "text": "Takes points for leaning over and spinning.",
+    "higher": "Stays more upright.",
+    "lower": "Free to lean and turn.",
+    "default": "0"
+   },
+   {
+    "id": "reward.effort",
+    "title": "Effort Pen",
+    "text": "Takes points for the engine power used.",
+    "higher": "Saves energy.",
+    "lower": "Uses full power freely.",
+    "default": "0"
+   },
+   {
+    "id": "reward.smoothness",
+    "title": "Smoothness",
+    "text": "Takes points for sudden changes of engine power.",
+    "higher": "Softer movement, less shaking.",
+    "lower": "Quicker, jerkier movement.",
+    "default": "0.02"
+   },
+   {
+    "id": "reward.time",
+    "title": "Time Pen",
+    "text": "Takes points for every decision, so that the robot does not waste time.",
+    "higher": "Hurries more.",
+    "lower": "Takes its time.",
+    "default": "0.01"
+   },
+   {
+    "id": "reward.crash_terrain",
+    "title": "Crash on Terrain",
+    "text": "The attempt ends when the robot's body touches the ground. Wheels, rolling balls and legs may touch it.",
+    "default": "On"
+   },
+   {
+    "id": "reward.crash_objects",
+    "title": "Crash on Objects",
+    "text": "The attempt ends when the robot touches any object outside itself. Switch it off for robots that push things.",
+    "default": "On"
+   }
+  ]
+ }
+];
+const HELP_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M12 16v.01"/><path d="M12 13a2 2 0 0 0 .914 -3.782a1.98 1.98 0 0 0 -2.414 .483"/></svg>';
+const HELP_ITEMS = HELP.flatMap(s => s.items);
+// Puts a question mark behind the label of every setting that has a help text.
+function withHelp(html) {
+  return html.replace(/<span class="lbl">([^<]+)<\/span>/g, (all, label) => {
+    const h = HELP_ITEMS.find(i => i.title === label);
+    return h ? '<span class="lbl">' + label + '<button type="button" class="help-btn" data-help="' + h.id + '" aria-label="Explain ' + label + '">' + HELP_ICON + '</button></span>' : all;
+  });
+}
+function helpBody() {
+  return HELP.map(s => '<section><div class="help-sec">' + s.section + '</div>' + s.items.map(i =>
+    '<div class="help-item" data-item="' + i.id + '"><div class="help-top"><strong>' + i.title + '</strong><span class="help-vals"><span class="help-soft">now</span> <span class="help-now"></span>' +
+    (i.default ? ' <span class="help-soft">&middot; default ' + i.default + '</span>' : '') + '</span></div><div>' + i.text + '</div>' +
+    (i.higher ? '<div style="margin-top:6px;"><span class="help-soft">Higher:</span> ' + i.higher + '</div>' : '') +
+    (i.lower ? '<div><span class="help-soft">Lower:</span> ' + i.lower + '</div>' : '') + '</div>').join('') + '</section>').join('') +
+    '<div class="help-none help-soft" style="display:none;padding:14px;">Nothing matches.</div><div class="help-end"></div>';
+}
+function filterHelp(win, text) {
+  const q = text.trim().toLowerCase();
+  let any = false;
+  win.querySelectorAll('section').forEach(s => {
+    let hits = 0;
+    s.querySelectorAll('.help-item').forEach(e => { const h = HELP_ITEMS.find(i => i.id === e.dataset.item), hit = (h.title + ' ' + h.text + ' ' + (h.higher || '') + ' ' + (h.lower || '')).toLowerCase().includes(q); e.style.display = hit ? '' : 'none'; hits += hit; });
+    s.style.display = hits ? '' : 'none';
+    any = any || hits > 0;
+  });
+  win.querySelector('.help-none').style.display = any ? 'none' : '';
+  win.querySelector('.help-end').style.height = q ? '0' : win.querySelector('.help-body').clientHeight - 90 + 'px';  // so the last row can also scroll to the top
+}
+function helpValues() {
+  const win = document.getElementById('help-win');
+  if (!win.classList.contains('open')) return;
+  HELP_ITEMS.forEach(i => {
+    const btn = [...document.querySelectorAll('.help-btn[data-help="' + i.id + '"]')].find(b => b.offsetParent), row = btn && btn.closest('.row, .num-row');
+    const vals = win.querySelector('[data-item="' + i.id + '"] .help-vals');
+    vals.style.visibility = row ? '' : 'hidden';
+    if (!row) return;
+    const box = row.querySelector('input[type=checkbox]'), sel = row.querySelector('select'), val = row.querySelector('.val'), p = row.dataset.p ? JSON.parse(row.dataset.p) : {};
+    vals.querySelector('.help-now').textContent = box ? (box.checked ? 'On' : 'Off') : sel ? sel.value : val ? val.textContent : numText(+row.dataset.v) + (p.unit ? ' ' + p.unit : '');
+  });
+}
+function openHelp(id) {
+  closeMenus();
+  const win = document.getElementById('help-win'), body = win.querySelector('.help-body');
+  win.classList.add('open');
+  win.querySelector('input').value = '';
+  filterHelp(win, '');
+  helpValues();
+  document.querySelectorAll('.help-item.on, .help-btn.on').forEach(e => e.classList.remove('on'));
+  if (!id) { body.scrollTop = 0; return; }
+  const item = win.querySelector('[data-item="' + id + '"]');
+  item.classList.add('on');
+  document.querySelectorAll('.help-btn[data-help="' + id + '"]').forEach(b => b.classList.add('on'));
+  body.scrollTop = item.offsetTop - item.parentElement.querySelector('.help-sec').offsetHeight;
+}
+function closeHelp() {
+  document.getElementById('help-win').classList.remove('open');
+  document.querySelectorAll('.help-btn.on').forEach(b => b.classList.remove('on'));
+}
+document.querySelector('#help-win .help-body').innerHTML = helpBody();
+document.addEventListener('click', e => { const b = e.target.closest('.help-btn'); if (b) { e.preventDefault(); openHelp(b.dataset.help); } });
+document.addEventListener('input', () => setTimeout(helpValues));
+document.addEventListener('change', () => setTimeout(helpValues));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeHelp(); });
+document.querySelector('#help-win .help-hdr').addEventListener('pointerdown', e => {
+  if (e.target.closest('button')) return;
+  const win = document.getElementById('help-win'), r = win.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+  const move = m => {
+    win.style.right = 'auto';
+    win.style.left = Math.max(0, Math.min(innerWidth - r.width, m.clientX - dx)) + 'px';
+    win.style.top = Math.max(0, Math.min(innerHeight - 40, m.clientY - dy)) + 'px';
+  };
+  document.addEventListener('pointermove', move);
+  document.addEventListener('pointerup', () => document.removeEventListener('pointermove', move), { once: true });
+});
 
 // ===================== ADD NODE LIST =====================
 const NODE_LIST = [

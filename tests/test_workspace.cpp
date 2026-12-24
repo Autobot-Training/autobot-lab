@@ -880,3 +880,60 @@ TEST_CASE("This Computer: test the speed, then use the best number of instances"
     CHECK(panel.Tester().Result()->scene == core::SceneFingerprint(ed.project));
     std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("A project reopens the way it was left, without counting as changed") {
+    tests::HeadlessUiHarness ui(ImVec2(1440, 880));
+    const auto dir = TempPath();
+    studio::AppConfigManager config;
+    const core::ProjectData p = MakeProject(dir);
+    const std::string part = p.parts.back().id;
+    config.TouchRecentProject(p.name, p.project_dir, "");
+    {
+        studio::StudioWorkspace ws(p, config, core::GetBuildInfo());
+        const auto draw = [&] { ws.Render(nullptr, "headless"); };
+        ui.RunRootFrame(draw);
+        auto& ed = ws.State();
+        ed.Select(part);
+        ui.RunRootFrame(draw);
+        ed.collapsed = {studio::kSelectRobot, "gone"};
+        ed.view = studio::WorkspaceView::Blueprint;
+        ws.ShowSettings();
+        ws.View().camera.yaw = 1.25f;
+        ws.View().camera.distance = 7;
+        // Leaving from Preview keeps the camera of Edit Mode.
+        ed.mode = studio::ui::StudioMode::Preview;
+        for (int i = 0; i < 20; ++i) ui.RunRootFrame(draw);
+        CHECK(ws.View().camera.distance != 7);
+        CHECK(!ed.Dirty());
+        ws.RememberView();
+    }
+    config.TouchRecentProject(p.name, p.project_dir, "");  // as opening it does
+    studio::AppConfigManager later;
+    REQUIRE(later.Load());
+    {
+        studio::StudioWorkspace ws(p, later, core::GetBuildInfo());
+        const auto draw = [&] { ws.Render(nullptr, "headless"); };
+        ui.RunRootFrame(draw);
+        ui.RunRootFrame(draw);
+        const auto& ed = ws.State();
+        CHECK(ed.selected == part);
+        CHECK(ed.collapsed == std::set<std::string>{studio::kSelectRobot});
+        CHECK(ed.view == studio::WorkspaceView::Blueprint);
+        CHECK(ed.mode == studio::ui::StudioMode::Edit);
+        CHECK(ws.View().camera.yaw == 1.25f);
+        CHECK(ws.View().camera.distance == 7);
+        CHECK(!ed.Dirty());
+        // Saving the project remembers the view as well.
+        ws.View().camera.distance = 9;
+        ws.State().Changed();
+        ui.RunRootFrame(draw);
+        REQUIRE(ws.State().Save());
+        ui.RunRootFrame(draw);
+        CHECK(later.ViewOf(p.project_dir)->camera_distance == 9);
+    }
+    core::ProjectData other = p;  // something selected that no longer exists
+    std::erase_if(other.parts, [&](const auto& e) { return e.id == part; });
+    CHECK(studio::StudioWorkspace(other, later, core::GetBuildInfo()).State().selected == studio::kSelectEnvironment);
+    later.RemoveRecentProject(p.project_dir);
+    std::filesystem::remove_all(dir);
+}

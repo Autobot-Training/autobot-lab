@@ -2,12 +2,27 @@
 
 #include "studio/python_setup.h"
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace boron::studio {
+
+// How a project looked when it was last open. Kept on this computer rather than in the project, so that
+// looking around never counts as a change and is not shared in packages.
+struct ProjectView {
+    std::array<float, 3> camera_target = {0, 0, 0};
+    float camera_yaw = 0, camera_pitch = 0, camera_distance = 0;
+    std::string selected;
+    std::vector<std::string> collapsed;  // Hierarchy rows
+    bool blueprint = false;              // the open tab: NN Blueprint or 3D Viewport
+    bool settings = false;               // the Inspector's tab: Settings or Details
+
+    bool operator==(const ProjectView&) const = default;
+};
 
 struct RecentProjectEntry {
     std::string name;
@@ -19,6 +34,7 @@ struct RecentProjectEntry {
     bool is_imported = false;
     int64_t last_opened_unix = 0;
     bool exists_on_disk = true;
+    std::optional<ProjectView> view;
 
     std::string RelativeTimeLabel() const;
 };
@@ -42,6 +58,9 @@ public:
         const std::string& rl_algo = "PPO");
 
     void RenameRecentProject(const std::string& project_dir, const std::string& name);
+    // Only for projects in the recent list.
+    void SetProjectView(const std::string& project_dir, ProjectView view);
+    std::optional<ProjectView> ViewOf(const std::string& project_dir) const;
     void RemoveRecentProject(const std::string& project_dir);
     size_t PruneMissingRecentProjects();
 

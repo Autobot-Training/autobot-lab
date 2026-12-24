@@ -60,24 +60,30 @@ std::vector<core::CheckNote> DevicePanel::Check(const Editor& ed) {
     return core::CheckTraining(plan);
 }
 
+std::vector<std::pair<std::string, std::string>> DevicePanel::Rows(const Editor& ed) {
+    Refresh(ed);
+    const std::string cores = std::to_string(device_.cores), threads = std::to_string(device_.threads);
+    std::vector<std::pair<std::string, std::string>> rows;
+    rows.emplace_back("Processor", device_.cores && cores != threads ? cores + " cores, " + threads + " threads" : threads + " cores");
+    if (device_.memory) rows.emplace_back("Memory Free", core::MemoryText(device_.memory_free) + " of " + core::MemoryText(device_.memory));
+    if (device_.disk_free) rows.emplace_back("Disk Free", core::DiskText(device_.disk_free));
+    if (const auto* speed = tester_.Result(); speed && speed->scene == scene_) {
+        char text[32];
+        std::snprintf(text, sizeof(text), "%.0fx real time", speed->At(ed.project.sim.parallel_instances));
+        rows.emplace_back("Physics Speed", text);
+        rows.emplace_back("Best Instances", std::to_string(speed->BestRobots()));
+    }
+    return rows;
+}
+
 void DevicePanel::Render(Editor& ed) {
     const auto notes = Check(ed);
+    const auto rows = Rows(ed);
     CardBox("##device", "This Computer", [&] {
-        const auto [cores, threads] = std::pair(device_.cores, device_.threads);
-        PropertyValue("Processor", cores && cores != threads ? std::to_string(cores) + " cores, " + std::to_string(threads) + " threads"
-                                                             : std::to_string(threads) + " cores");
-        if (device_.memory) PropertyValue("Memory Free", core::MemoryText(device_.memory_free) + " of " + core::MemoryText(device_.memory));
-        if (device_.disk_free) PropertyValue("Disk Free", core::DiskText(device_.disk_free));
-
+        for (const auto& [label, value] : rows) PropertyValue(label, value);
         auto& robots = ed.project.sim.parallel_instances;
         const auto* speed = tester_.Result();
         const bool current = speed && speed->scene == scene_;
-        if (current) {
-            char text[32];
-            std::snprintf(text, sizeof(text), "%.0fx real time", speed->At(robots));
-            PropertyValue("Physics Speed", text);
-            PropertyValue("Best Instances", std::to_string(speed->BestRobots()));
-        }
         ControlRow("##speed", {
             [&] { if (Button(tester_.Running() ? "Testing..." : "Test Speed", {.size = ButtonSize::Sm, .disabled = tester_.Running()})) tester_.Start(ed.project, robots); },
             [&] {

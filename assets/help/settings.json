@@ -1,0 +1,180 @@
+[
+  {
+    "section": "Compute",
+    "items": [
+      {
+        "title": "Instances",
+        "text": "How many copies of your robot train at the same time.",
+        "higher": "Experience comes in faster, until the computer is full.",
+        "lower": "Lighter on the computer, but slower training."
+      },
+      {
+        "title": "Keep UI Smooth",
+        "text": "Lets the studio and your other programs go before training."
+      },
+      {
+        "title": "Physics Rate",
+        "text": "How often per second the physics is worked out. Never lower than the Brain Rate.",
+        "higher": "More exact and stable, but slower.",
+        "lower": "Faster, but fast or stiff robots can become unstable."
+      },
+      {
+        "title": "Brain Rate",
+        "text": "How often per second the network decides what the engines do. Rewards that count per decision, such as Alive and Time Pen, weigh more at a higher rate.",
+        "higher": "Quicker reactions, but more decisions to learn from.",
+        "lower": "Calmer and easier to learn, but slower to react."
+      },
+      {
+        "title": "Steps per Action",
+        "text": "How many physics steps pass between two decisions. Worked out from the two rates above."
+      },
+      {
+        "title": "Max Episode",
+        "text": "The time limit of one attempt. After it, the robot starts again.",
+        "higher": "Leaves time for long routes.",
+        "lower": "More fresh starts, but the goal must be reachable in time."
+      }
+    ]
+  },
+  {
+    "section": "This Computer",
+    "items": [
+      {
+        "title": "Processor",
+        "text": "The cores that share the training work. Training keeps two threads free for the studio."
+      },
+      {
+        "title": "Memory Free",
+        "text": "Memory that programs can still use. Every instance needs some of it."
+      },
+      {
+        "title": "Disk Free",
+        "text": "Room for recordings and saved networks."
+      },
+      {
+        "title": "Physics Speed",
+        "text": "How much faster than real time your robot runs with the chosen number of instances. All instances together. Press Test Speed to measure it."
+      },
+      {
+        "title": "Best Instances",
+        "text": "From this number on, more instances add little speed on this computer. Use Best applies it."
+      }
+    ]
+  },
+  {
+    "section": "Trainer",
+    "items": [
+      {
+        "title": "Algorithm",
+        "text": "The learning method. PPO is steady and a good first choice. SAC reuses old experience, so it needs less of it, but does more work per step."
+      },
+      {
+        "title": "Optimizer",
+        "text": "How the network's weights are changed while learning. AdamW also keeps them small, Adam does not."
+      },
+      {
+        "title": "Batch Size",
+        "text": "How many decisions are collected from all robots before the network learns from them.",
+        "higher": "Steadier learning, but fewer updates.",
+        "lower": "More updates, but shakier ones."
+      },
+      {
+        "title": "Mini-Batch",
+        "text": "The batch is learned in pieces of this size. Never larger than the Batch Size.",
+        "higher": "Smoother learning steps.",
+        "lower": "More steps, but noisier ones."
+      },
+      {
+        "title": "Epochs",
+        "text": "How many times each batch is gone through.",
+        "higher": "Gets more out of each batch, but learning can become unstable.",
+        "lower": "Safer, but needs more experience."
+      },
+      {
+        "title": "Learn Rate",
+        "text": "How big each learning step is. If you change only one thing here, change this one.",
+        "higher": "Faster, but learning can collapse.",
+        "lower": "Safer, but slow."
+      },
+      {
+        "title": "Gamma",
+        "text": "How much later rewards count. At 0.99 the robot looks about 100 decisions ahead, at 0.9 about 10.",
+        "higher": "Plans further ahead. Good for goals that are far away.",
+        "lower": "Cares mostly about what happens right now."
+      },
+      {
+        "title": "Entropy",
+        "text": "A bonus for trying different things.",
+        "higher": "Explores more. Helps when the robot is stuck in a bad habit.",
+        "lower": "Settles on what already works."
+      }
+    ]
+  },
+  {
+    "section": "Reward Tuner",
+    "items": [
+      {
+        "title": "Progress",
+        "text": "Points for every metre closer to the goal. Moving away takes them back.",
+        "higher": "Heads for the goal more directly.",
+        "lower": "Other rewards matter more."
+      },
+      {
+        "title": "Goal Bonus",
+        "text": "Points given once, for touching the goal.",
+        "higher": "Finishing matters more.",
+        "lower": "Getting close is nearly as good as arriving."
+      },
+      {
+        "title": "Alive",
+        "text": "Points for every decision without a crash. Good for balancing or hovering.",
+        "higher": "Staying safe pays more. Too much, and the robot just waits.",
+        "lower": "No reward for waiting."
+      },
+      {
+        "title": "Crash Pen",
+        "text": "Points taken once, for a crash.",
+        "higher": "More careful, but it may not dare to move.",
+        "lower": "Takes more risks."
+      },
+      {
+        "title": "Clearance",
+        "text": "Takes points for being closer to an object than one robot length. Only works while Crash on Objects is on.",
+        "higher": "Keeps more distance.",
+        "lower": "Passes closer."
+      },
+      {
+        "title": "Attitude Pen",
+        "text": "Takes points for leaning over and spinning.",
+        "higher": "Stays more upright.",
+        "lower": "Free to lean and turn."
+      },
+      {
+        "title": "Effort Pen",
+        "text": "Takes points for the engine power used.",
+        "higher": "Saves energy.",
+        "lower": "Uses full power freely."
+      },
+      {
+        "title": "Smoothness",
+        "text": "Takes points for sudden changes of engine power.",
+        "higher": "Softer movement, less shaking.",
+        "lower": "Quicker, jerkier movement."
+      },
+      {
+        "title": "Time Pen",
+        "text": "Takes points for every decision, so that the robot does not waste time.",
+        "higher": "Hurries more.",
+        "lower": "Takes its time."
+      },
+      {
+        "title": "Crash on Terrain",
+        "text": "The attempt ends when the robot's body touches the ground. Wheels, rolling balls and legs may touch it."
+      },
+      {
+        "title": "Crash on Objects",
+        "text": "The attempt ends when the robot touches any object outside itself. Switch it off for robots that push things."
+      }
+    ]
+  }
+]

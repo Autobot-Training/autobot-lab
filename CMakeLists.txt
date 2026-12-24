@@ -175,6 +175,13 @@ endforeach()
 string(APPEND icon_data "};\n")
 file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/icon_data.h CONTENT "${icon_data}" @ONLY)
 
+# The texts of the Settings Help window, built in the same way.
+set(BORON_HELP ${CMAKE_CURRENT_SOURCE_DIR}/assets/help/settings.json)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${BORON_HELP})
+file(READ ${BORON_HELP} help_json)
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/settings_help_data.h
+    CONTENT "#pragma once\ninline constexpr char kSettingsHelpJson[] = R\"json(${help_json})json\";\n" @ONLY)
+
 # ------------------------------------------------------------------------------
 # Dependency 8: imgui-node-editor (NN Blueprint canvas). 0.10.0 before its release: 0.9.x opens
 # dropdowns in the wrong place and cannot set the zoom.
@@ -343,6 +350,7 @@ add_executable(boron_studio
     studio/panels/blueprint_panel.cpp
     studio/panels/content_browser.cpp
     studio/panels/device_panel.cpp
+    studio/panels/settings_help.cpp
     studio/panels/python_panel.cpp
     studio/panels/compile_panel.cpp
     studio/python_setup.cpp
@@ -362,6 +370,7 @@ add_executable(boron_studio
 
 target_include_directories(boron_studio
     PRIVATE
+        ${CMAKE_CURRENT_BINARY_DIR}/generated
         ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
@@ -423,6 +432,7 @@ if(BUILD_TESTING)
         tests/test_view.cpp
         tests/test_models.cpp
         tests/test_content_browser.cpp
+        tests/test_settings_help.cpp
         studio/app_config.cpp
         studio/serializer.cpp
         studio/package.cpp
@@ -433,6 +443,7 @@ if(BUILD_TESTING)
         studio/panels/blueprint_panel.cpp
         studio/panels/content_browser.cpp
         studio/panels/device_panel.cpp
+        studio/panels/settings_help.cpp
         studio/panels/python_panel.cpp
         studio/panels/compile_panel.cpp
         studio/python_setup.cpp
@@ -452,6 +463,7 @@ if(BUILD_TESTING)
 
     target_include_directories(boron_tests
         PRIVATE
+            ${CMAKE_CURRENT_BINARY_DIR}/generated
             ${CMAKE_CURRENT_SOURCE_DIR}
     )
 

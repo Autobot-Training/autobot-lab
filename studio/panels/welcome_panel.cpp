@@ -335,9 +335,6 @@ std::optional<core::ProjectData> WelcomePanel::Render(
                 case SidebarSection::Settings:
                     RenderSettingsMain(window, gpu_driver);
                     break;
-                case SidebarSection::Docs:
-                    RenderDocsMain();
-                    break;
             }
         }
         ImGui::EndChild();
@@ -394,9 +391,6 @@ void WelcomePanel::RenderSidebar(SDL_Window* window) {
     }
     if (ui::HubNavItem("##nav_settings", "Settings", active_section_ == SidebarSection::Settings)) {
         active_section_ = SidebarSection::Settings;
-    }
-    if (ui::HubNavItem("##nav_docs", "Docs & Tutorials", active_section_ == SidebarSection::Docs)) {
-        active_section_ = SidebarSection::Docs;
     }
     ImGui::PopStyleVar();
 
@@ -695,52 +689,6 @@ void WelcomePanel::RenderSettingsMain(SDL_Window* window, std::string_view gpu_d
             toast_.Show("Removed " + std::to_string(removed) + " missing project entries");
         }
     });
-}
-
-void WelcomePanel::RenderDocsMain() {
-    ui::Text(ui::TextVariant::HeadingLg, "Architecture & Design Specifications");
-    ui::Gap(2.0f);
-    ui::Text(ui::TextVariant::Label, ui::TextTone::Secondary,
-             "Local specification files governing the native C++20 physics core, UI design system, and PyTorch RL trainer.");
-    ui::Gap(14.0f);
-
-    const float avail_w = ImGui::GetContentRegionAvail().x;
-    struct DocItem {
-        const char* id;
-        const char* title;
-        const char* desc;
-        const char* rel_path;
-    };
-    static constexpr std::array<DocItem, 5> kDocs = {{
-        {"doc_arch", "ai/ARCHITECTURE.md",
-         "Master system specification: C++20 libmujoco core, SDL3 Metal/Vulkan RHI, Shared Memory IPC, and milestones.",
-         "ai/ARCHITECTURE.md"},
-        {"doc_ctx", "ai/CONTEXT.md",
-         "Settled architectural decisions, mjsSite off-center wrench math, aerodynamics, and batched PPO loss.",
-         "ai/CONTEXT.md"},
-        {"doc_ui", "ai/UI_UX_SPEC.md",
-         "Authoritative mapping of design tokens, UE4 Slate components, precision rigging, and Blueprint feature pins.",
-         "ai/UI_UX_SPEC.md"},
-        {"doc_product", "docs/design/boron_product_ui.html",
-         "Interactive prototype of the whole product: every screen and mode.",
-         "docs/design/boron_product_ui.html"},
-        {"doc_library", "docs/design/boron_component_library_design_system.html",
-         "Component library: design tokens and every reusable UI element.",
-         "docs/design/boron_component_library_design_system.html"},
-    }};
-
-    for (const auto& d : kDocs) {
-        if (ui::TemplateCard(d.id, d.title, d.desc, avail_w)) {
-            std::error_code ec;
-            const auto abs_path = std::filesystem::weakly_canonical(d.rel_path, ec);
-            if (!ec && std::filesystem::exists(abs_path, ec)) {
-                const std::string url = "file://" + abs_path.string();
-                SDL_OpenURL(url.c_str());
-            }
-            toast_.Show(std::string("Opened ") + d.rel_path);
-        }
-        ui::Gap(10.0f);
-    }
 }
 
 void WelcomePanel::RenderNewProjectModal(

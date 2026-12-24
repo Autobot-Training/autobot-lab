@@ -8,6 +8,7 @@
 #include "studio/panels/content_browser.h"
 #include "studio/panels/device_panel.h"
 #include "studio/panels/model_panel.h"
+#include "studio/panels/settings_help.h"
 #include "studio/preview.h"
 #include "studio/view/viewport.h"
 
@@ -45,13 +46,21 @@ public:
 
     DevicePanel& Device() noexcept { return device_; }
     void ShowSettings() noexcept { right_tab_ = 1; }
+    SettingsHelp& Help() noexcept { return help_; }
 
+    // Keeps the camera, selection, collapsed rows and tabs for the next time this project is opened. Also
+    // happens on every save.
+    void RememberView();
+
+    Viewport& View() noexcept { return viewport_; }
     void OpenExportModal() noexcept { export_open_ = true; }
     bool ExportModalOpen() const noexcept { return export_open_; }
 
     Editor& State() noexcept { return editor_; }
 
 private:
+    void RestoreView();
+
     enum DialogTag : int { kImportModel, kExportBrn, kExportMjz, kImportEnvironment, kImportRobot };
 
     void RenderMenuBar(SDL_Window* window, std::string_view gpu_driver);
@@ -91,9 +100,11 @@ private:
     BlueprintPanel blueprint_;
     CompilePanel compile_;
     DevicePanel device_;
+    SettingsHelp help_;
     bool show_browser_ = true;
     float hud_width_ = 400;
     float browser_height_;
+    bool was_dirty_ = false;
 };
 
 }  // namespace boron::studio

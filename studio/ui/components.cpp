@@ -1176,6 +1176,50 @@ bool DashedActionCard(
     return clicked;
 }
 
+namespace {
+
+// The title bar of a modal or floating window. Returns true when x is clicked, and leaves the cursor below it.
+bool WindowHeader(std::string_view title, float width) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + width, a.y + tokens::ModalHeaderHeight);
+    dl->AddRectFilled(a, b, ToImU32(tokens::BgVoid), tokens::RadiusLg, ImDrawFlags_RoundCornersTop);
+    dl->AddLine(ImVec2(a.x, b.y - 1.0f), ImVec2(b.x, b.y - 1.0f), ToImU32(tokens::Border));
+    const ImVec2 size = MeasureText(TextVariant::HeadingSm, title);
+    DrawTextShadowed(dl, TextVariant::HeadingSm, ImVec2(a.x + 14.0f, std::floor(a.y + (tokens::ModalHeaderHeight - size.y) * 0.5f)),
+                     tokens::TextPrimary, title, false);
+    ImGui::SetCursorScreenPos(ImVec2(b.x - 38.0f, a.y + 6.0f));
+    const bool close = Button("x##modal_close", ButtonProps{.size = ButtonSize::Sm, .width = 24.0f, .height = 22.0f});
+    ImGui::SetCursorScreenPos(ImVec2(a.x, b.y));
+    return close;
+}
+
+}  // namespace
+
+void FloatingWindow(const char* id, std::string_view title, bool* open, ImVec2 pos, ImVec2 size, bool raise, const std::function<void()>& body) {
+    if (!*open) return;
+    ImGui::SetNextWindowPos(pos, ImGuiCond_Appearing);
+    ImGui::SetNextWindowSize(size, ImGuiCond_Always);
+    if (raise) ImGui::SetNextWindowFocus();
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, tokens::RadiusLg);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, tokens::BgPanel);
+    ImGui::PushStyleColor(ImGuiCol_Border, tokens::Accent);
+    ImGui::Begin(id, nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking |
+                                  ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleColor(2);
+    if (WindowHeader(title, size.x) || (ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape, false))) *open = false;
+    // Only the header moves the window.
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+    ImGui::BeginChild("##body", ImVec2(0, 0), ImGuiChildFlags_None, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleColor();
+    body();
+    ImGui::EndChild();
+    ImGui::End();
+    ImGui::PopStyleVar(4);
+}
+
 void ModalCard(
     const char* modal_id,
     std::string_view title,
@@ -1202,28 +1246,10 @@ void ModalCard(
         ImGui::PopStyleColor();
         ImGui::PopStyleVar(2);
 
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        const ImVec2 hdr_min = ImGui::GetCursorScreenPos();
-        const ImVec2 hdr_max(hdr_min.x + width, hdr_min.y + tokens::ModalHeaderHeight);
-        dl->AddRectFilled(hdr_min, hdr_max, ToImU32(tokens::BgVoid), tokens::RadiusLg, ImDrawFlags_RoundCornersTop);
-        dl->AddLine(ImVec2(hdr_min.x, hdr_max.y - 1.0f), ImVec2(hdr_max.x, hdr_max.y - 1.0f), ToImU32(tokens::Border));
-
-        const ImVec2 t_sz = MeasureText(TextVariant::HeadingSm, title);
-        DrawTextShadowed(
-            dl,
-            TextVariant::HeadingSm,
-            ImVec2(hdr_min.x + 14.0f, std::floor(hdr_min.y + (tokens::ModalHeaderHeight - t_sz.y) * 0.5f)),
-            tokens::TextPrimary,
-            title,
-            false);
-
-        ImGui::SetCursorScreenPos(ImVec2(hdr_max.x - 38.0f, hdr_min.y + 6.0f));
-        if (Button("x##modal_close", ButtonProps{.size = ButtonSize::Sm, .width = 24.0f, .height = 22.0f})) {
+        if (WindowHeader(title, width)) {
             if (is_open) *is_open = false;
             ImGui::CloseCurrentPopup();
         }
-
-        ImGui::SetCursorScreenPos(ImVec2(hdr_min.x, hdr_max.y));
 
         // Modal Body (14px padding)
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 14.0f));
@@ -1338,6 +1364,37 @@ int FilterNumberChar(ImGuiInputTextCallbackData* data) {
     return ok ? 0 : 1;
 }
 
+const RowHelp* g_row_help = nullptr;  // set while WithRowHelp draws its rows
+std::string g_row_help_clicked;
+
+// Room for the question mark behind a label, or 0 when the row has none.
+float HelpMarkWidth(std::string_view label) {
+    return g_row_help && g_row_help->has(label) ? 22.0f : 0.0f;
+}
+
+// The question mark behind a label, as tall as the row so that it is easy to hit.
+void HelpMark(std::string_view label, ImVec2 pos, float height) {
+    const float w = HelpMarkWidth(label);
+    if (w == 0) return;
+    ImGui::PushID(label.data(), label.data() + label.size());
+    ImGui::SetCursorScreenPos(pos);
+    if (ImGui::InvisibleButton("##help", ImVec2(w, height))) g_row_help_clicked = label;
+    const bool hovered = ImGui::IsItemHovered();
+    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    DrawIcon(ImGui::GetWindowDrawList(), "help-circle", ImVec2(pos.x + 13, std::floor(pos.y + height * 0.5f)), 15,
+             hovered || g_row_help->lit == label ? tokens::AccentHover : tokens::TextDisabled);
+    ImGui::PopID();
+}
+
+// The label of a row that places its control with SameLine.
+void RowLabel(std::string_view label) {
+    Text(TextVariant::Label, TextTone::Secondary, label);
+    if (HelpMarkWidth(label) == 0) return;
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    ImGui::SameLine(0, 0);
+    HelpMark(label, ImVec2(b.x, a.y + 1), b.y - a.y);
+}
+
 // Dragging gives round numbers: about a thousand steps at most over the whole slider.
 double SliderStep(const NumberProps& props, bool whole) {
     const double step = std::pow(10.0, std::ceil(std::log10((props.slider_max - props.slider_min) / 1000.0) - 1e-9));
@@ -1346,7 +1403,8 @@ double SliderStep(const NumberProps& props, bool whole) {
 
 bool NumberRow(const char* id, std::string_view label, double* value, NumberProps props, bool whole) {
     props.max = std::max(props.min, props.max);  // limits can depend on other values, which a file may have wrong
-    constexpr float kLabelW = 84.0f, kFieldW = 110.0f, kSliderFieldW = 78.0f, kGap = tokens::SpaceMd, kThumb = 11.0f;
+    constexpr float kFieldW = 110.0f, kSliderFieldW = 78.0f, kGap = tokens::SpaceMd, kThumb = 11.0f;
+    const float kLabelW = g_row_help ? 104.0f : 84.0f;  // the same for all rows, so that the sliders line up
     const bool has_slider = props.slider_min < props.slider_max;
     const double before = *value;
     ImGui::PushID(id);
@@ -1360,6 +1418,7 @@ bool NumberRow(const char* id, std::string_view label, double* value, NumberProp
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 label_sz = MeasureText(TextVariant::Label, label);
     DrawTextShadowed(dl, TextVariant::Label, ImVec2(row.x, std::floor(row.y + (h - label_sz.y) * 0.5f)), tokens::TextSecondary, label, false);
+    HelpMark(label, ImVec2(row.x + label_sz.x, row.y), h);
 
     if (has_slider) {
         const float x = row.x + kLabelW + kGap, w = total_w - kLabelW - field_w - kGap * 2;
@@ -1435,6 +1494,14 @@ bool PropertyNumber(const char* id, std::string_view label, float* value, const 
 bool PropertyNumber(const char* id, std::string_view label, int* value, const NumberProps& props) { return NumberRowOf(id, label, value, props); }
 bool PropertyNumber(const char* id, std::string_view label, uint32_t* value, const NumberProps& props) { return NumberRowOf(id, label, value, props); }
 
+std::string WithRowHelp(const RowHelp& help, const std::function<void()>& rows) {
+    g_row_help = &help;
+    g_row_help_clicked.clear();
+    rows();
+    g_row_help = nullptr;
+    return std::exchange(g_row_help_clicked, {});
+}
+
 bool PropertyInputText(
     const char* id,
     std::string_view label,
@@ -1467,7 +1534,7 @@ bool PropertySelect(
     }
     ImGui::PushID(id);
     const float row_x = ImGui::GetCursorPosX(), avail_w = ImGui::GetContentRegionAvail().x;
-    Text(TextVariant::Label, TextTone::Secondary, label);
+    RowLabel(label);
     ImGui::SameLine(row_x + std::max(80.0f, avail_w - select_width));
 
     const int safe_idx = std::clamp(*current_index, 0, static_cast<int>(options.size()) - 1);
@@ -1500,7 +1567,7 @@ void PropertyValue(
     std::string_view mono_value,
     const ImVec4& value_color) {
     const float avail_w = ImGui::GetContentRegionAvail().x;
-    Text(TextVariant::Label, TextTone::Secondary, label);
+    RowLabel(label);
     const ImVec2 val_sz = MeasureText(TextVariant::MonoValue, mono_value);
     ImGui::SameLine(std::max(72.0f, avail_w - val_sz.x));
     TextColored(TextVariant::MonoValue, value_color, mono_value);
@@ -1544,7 +1611,7 @@ bool PropertyString(const char* id, std::string_view label, std::string* value, 
 bool PropertyToggle(const char* id, std::string_view label, bool* value, const char* tooltip) {
     ImGui::PushID(id);
     const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
-    Text(TextVariant::Label, TextTone::Secondary, label);
+    RowLabel(label);
     ImGui::SameLine(std::max(80.0f, right - ImGui::GetFrameHeight()));
     const bool changed = ImGui::Checkbox("##tg", value);
     if (tooltip && ImGui::IsItemHovered()) Tooltip(tooltip);
