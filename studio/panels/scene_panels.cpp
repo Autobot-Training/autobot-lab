@@ -3,6 +3,8 @@
 #include "core/scene_ops.h"
 #include "studio/panels/content_browser.h"
 #include "studio/panels/device_panel.h"
+#include "studio/panels/settings_help.h"
+#include "studio/panels/touch_rules_panel.h"
 
 #include <algorithm>
 #include <array>
@@ -183,6 +185,7 @@ bool PartDetails(const core::ProjectData& p, core::RobotPart& part, std::string*
         c |= ExtentRows(ExtentsLabel(part.transform), part.half_extents);
         c |= PropertyVec3("pc", CenterLabel(part.transform), part.proxy_center.data());
     });
+    c |= TouchRulesCard(p, part);
     CardBox("##aero", "Aero Surface", [&] {
         auto& a = part.aero;
         c |= PropertyToggle("on", "Generates Lift", &a.enabled);
@@ -727,8 +730,9 @@ void RenderSettingsPanel(Editor& ed, DevicePanel& device) {
         c |= PropertyNumber("eff", "Effort Pen", &r.effort_penalty, {.max = 20, .slider_max = 0.2});
         c |= PropertyNumber("smo", "Smoothness", &r.smoothness_penalty, {.max = 20, .slider_max = 0.2});
         c |= PropertyNumber("tim", "Time Pen", &r.time_penalty, {.max = 10, .slider_max = 0.1});
-        c |= PropertyToggle("cot", "Crash on Terrain", &r.crash_on_terrain, "Wheels, rolling balls and legs may touch the ground. The body may not.");
-        c |= PropertyToggle("coo", "Crash on Objects", &r.crash_on_objects, "Touching any object outside the robot ends the episode.");
+        c |= PropertyNumber("tch", "Touch Pen", &r.touch_penalty, {.max = 1000, .slider_max = 20});
+        PropertyValue("Touch Rules", SettingValuesOf(p).at("Touch Rules"));
+        c |= TouchRulesTable(p);
     });
     if (c) ed.Changed();
 }

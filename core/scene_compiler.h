@@ -24,6 +24,9 @@ struct PhysicsProblem {
 // Setups that would not work, or not the way they look. In plain words, for the user.
 std::vector<PhysicsProblem> CheckPhysics(const ProjectData& p);
 
+// For every part, whether it or something that carries it moves against the body of the robot.
+std::vector<bool> MovingParts(const ProjectData& p);
+
 // Who gives the engines their commands. A person drives a hinge or piston with limits by position,
 // which is far easier than by force.
 enum class Driver : uint8_t { Network, Hand };

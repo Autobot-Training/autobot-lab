@@ -4,6 +4,7 @@
 #include "core/scene_json.h"
 #include "core/scene_ops.h"
 #include "core/torch_code.h"
+#include "core/touch_rules.h"
 
 #include <nlohmann/json.hpp>
 
@@ -21,7 +22,8 @@ using nlohmann::json;
 
 // Nothing in here changes how a robot moves or learns.
 const std::set<std::string_view> kUnnoticed = {
-    "id", "name", "order", "symmetry_partner_id", "glb_relpath", "glb_node", "mesh_centered", "ui_friendly_priority", "file"};
+    "id", "name", "order", "symmetry_partner_id", "glb_relpath", "glb_node", "mesh_centered", "ui_friendly_priority", "file",
+    "touch_ground", "touch_objects"};
 
 // As the panels call them. Every other key reads well once its underscores are gone.
 const std::map<std::string_view, const char*> kLabels = {
@@ -33,7 +35,7 @@ const std::map<std::string_view, const char*> kLabels = {
     {"parallel_instances", "Instances"}, {"physics_hz", "Physics Rate"}, {"brain_hz", "Brain Rate"}, {"max_episode_sec", "Max Episode"},
     {"base_wind", "Wind"}, {"wind_gust_amplitude", "Gusts"}, {"ambient_temp_celsius", "Temp"}, {"width", "Terrain Width"},
     {"height", "Terrain Height"}, {"cell_size", "Terrain Cell Size"}, {"crash_penalty", "Crash Pen"}, {"attitude_penalty", "Attitude Pen"},
-    {"effort_penalty", "Effort Pen"}, {"smoothness_penalty", "Smoothness"}, {"time_penalty", "Time Pen"}, {"custom_enabled", "Custom Reward"},
+    {"effort_penalty", "Effort Pen"}, {"smoothness_penalty", "Smoothness"}, {"time_penalty", "Time Pen"}, {"touch_penalty", "Touch Pen"}, {"custom_enabled", "Custom Reward"},
     {"custom_python", "Custom Reward Script"}, {"algo", "Algorithm"}, {"mini_batch", "Mini-Batch"}, {"learning_rate", "Learn Rate"},
     {"entropy_coef", "Entropy"}, {"gae_lambda", "GAE Lambda"}, {"clip_eps", "Clip"}, {"value_coef", "Value Weight"}, {"checkpoint_every", "Checkpoint Every"}};
 
@@ -122,6 +124,22 @@ private:
     json a_, b_;
 };
 
+// By what counts in the end, so Automatic and the same choice by hand are equal.
+void TouchChanges(const ProjectData& a, const ProjectData& b, std::vector<ProjectChange>& out) {
+    const auto before = TouchRulesOf(a), now = TouchRulesOf(b);
+    const auto text = [](TouchRule r) { return r == TouchRule::Allowed ? "Allowed" : r == TouchRule::LosePoints ? "Lose Points" : "Crash"; };
+    for (size_t i = 0; i < b.parts.size(); ++i) {
+        const auto* old = FindPart(a, b.parts[i].id);
+        if (!old) continue;
+        const TouchRules& was = before[static_cast<size_t>(old - a.parts.data())];
+        const auto add = [&](const char* what, TouchRule from, TouchRule to) {
+            if (from != to) out.push_back({ChangeKind::Rewards, b.parts[i].name + ": Touches " + what + " from " + text(from) + " to " + text(to)});
+        };
+        add("Ground", was.ground, now[i].ground);
+        add("Objects", was.objects, now[i].objects);
+    }
+}
+
 // Reading a file repairs and limits values, so both sides have to go through it.
 ProjectData AsRead(const ProjectData& p) {
     ProjectData out;
@@ -170,6 +188,7 @@ std::vector<ProjectChange> ChangesSince(const ProjectData& trained, const Projec
     // Where it stands does not matter, episodes start at the spawn point.
     if (trained.robot_pose.rot_deg != now.robot_pose.rot_deg) d.out.push_back({ChangeKind::Robot, "Rotation of the robot"});
     d.Settings(ChangeKind::Rewards, "rewards");
+    TouchChanges(trained, now, d.out);
     for (const char* list : {"triggers", "obstacles", "containers"}) d.Entities(ChangeKind::Scene, "environment", list);
     if (trained.terrain_width != now.terrain_width || trained.terrain_height != now.terrain_height ||
         trained.terrain_cell_size != now.terrain_cell_size || trained.terrain_heights != now.terrain_heights) d.out.push_back({ChangeKind::Scene, "Terrain"});

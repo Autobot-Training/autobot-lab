@@ -1,4 +1,5 @@
 #include "core/graph.h"
+#include "studio/panels/touch_rules_panel.h"
 #include "studio/panels/device_panel.h"
 #include "studio/serializer.h"
 #include "studio/panels/content_browser.h"
@@ -935,5 +936,45 @@ TEST_CASE("A project reopens the way it was left, without counting as changed") 
     std::erase_if(other.parts, [&](const auto& e) { return e.id == part; });
     CHECK(studio::StudioWorkspace(other, later, core::GetBuildInfo()).State().selected == studio::kSelectEnvironment);
     later.RemoveRecentProject(p.project_dir);
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Touch rules are set in the table and in the details of a part") {
+    core::ProjectData p;
+    std::string err;
+    const auto dir = TempPath();
+    REQUIRE_MESSAGE(studio::CreateNewProjectOnDisk(dir, "Rover", core::ProjectTemplateKind::GroundRoverMaze, 2, p, err), err);
+    tests::HeadlessUiHarness ui(ImVec2(300, 600));
+    bool changed = false;
+    float top = 0, right = 0, step = 0;
+    const auto table = [&] {
+        top = ImGui::GetCursorScreenPos().y;
+        right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+        step = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y;
+        changed |= studio::TouchRulesTable(p);
+    };
+    ui.RunFrame(table);
+    // The right column of the first row, then the last entry of its list.
+    const float head = ImGui::GetTextLineHeightWithSpacing();
+    ui.ClickAt(ImVec2(right - 20, top + head + step * 0.4f), table);
+    ui.RunFrame(table);
+    REQUIRE(ImGui::GetCurrentContext()->OpenPopupStack.Size == 1);
+    const ImGuiWindow* list = ImGui::GetCurrentContext()->OpenPopupStack[0].Window;
+    REQUIRE(list);
+    ui.ClickAt(ImVec2(list->Pos.x + 20, list->Pos.y + list->Size.y - 14), table);
+    CHECK(changed);
+    CHECK(p.parts[0].touch_objects == core::TouchRule::Crash);
+    CHECK(p.parts[0].touch_ground == core::TouchRule::Automatic);
+    CHECK(p.parts[1].touch_objects == core::TouchRule::Automatic);
+
+    // Many parts, none, and the card of one part.
+    while (p.parts.size() < 30) {
+        p.parts.push_back(p.parts[1]);
+        p.parts.back().id += std::to_string(p.parts.size());
+    }
+    ui.RunFrame(table);
+    ui.RunFrame([&] { CHECK_FALSE(studio::TouchRulesCard(p, p.parts[29])); });
+    p.parts.clear();
+    ui.RunFrame(table);
     std::filesystem::remove_all(dir);
 }

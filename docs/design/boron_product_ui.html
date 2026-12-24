@@ -574,6 +574,9 @@
   .hub-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
   .filter-bar { display: inline-flex; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 3px; padding: 2px; gap: 2px; }
   .filter-pill { background: transparent; border: 1px solid transparent; color: var(--text-secondary); padding: 3px 9px; font-size: 11px; }
+  .touch-row { display: grid; grid-template-columns: minmax(0, 1fr) 82px 82px; gap: 6px; align-items: center; margin-bottom: 5px; font-size: 11px; color: var(--text-secondary); }
+  .touch-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .touch-cell { width: 82px; appearance: none; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 3px; padding: 3px 6px; font-size: 11px; }
   .filter-pill.active { background: var(--bg-elevated); border-color: var(--border); color: var(--text-primary); }
   .proj-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
   .proj-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; }
@@ -904,8 +907,8 @@
         <div class="panel-hdr"><span>Inspector</span><span class="sub" id="insp-badge">Doppler_Radar</span></div>
         <div class="panel-body">
           <div class="filter-bar" style="margin-bottom:8px;">
-            <button class="filter-pill active" id="insp-details" onclick="setInspTab('details')">Details</button>
-            <button class="filter-pill" id="insp-settings" onclick="setInspTab('settings')">Settings</button>
+            <button class="filter-pill active" id="insp-details" onclick="setInspTab('details')">Doppler_Radar Details</button>
+            <button class="filter-pill" id="insp-settings" onclick="setInspTab('settings')">Project Settings</button>
           </div>
           <div id="insp-body"></div>
         </div>
@@ -1454,10 +1457,20 @@ function trainerCard() {
     numRow('Mini-Batch', 64, { min: 16, max: 2048, whole: true }) + numRow('Epochs', 4, { min: 1, max: 100, smin: 1, smax: 10, whole: true }) +
     numRow('Learn Rate', 0.0003, { min: 1e-7, max: 1 }) + numRow('Gamma', 0.99, { min: 0, max: 0.9999, smin: 0.8, smax: 0.999 }) + numRow('Entropy', 0, { min: 0, max: 1 })));
 }
+// Faint = our guess, bright = chosen by the user.
+function touchCell(rule, own) {
+  const names = ['Automatic', 'Allowed', 'Lose Points', 'Crash'], color = { 'Allowed': 'var(--success)', 'Lose Points': 'var(--warning)', 'Crash': '#FF9B9B' };
+  return '<select class="touch-cell" style="color:' + color[rule] + ';opacity:' + (own ? 1 : 0.65) + ';" onchange="this.style.opacity=1">' + names.map(n => '<option' + (n === rule ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>';
+}
+function touchTable() {
+  const rows = [['Fuselage', 'Crash', 0], ['Wing_L', 'Crash', 0], ['Aileron_L_Flap', 'Crash', 1], ['Fin', 'Crash', 0]];
+  return '<div class="touch-row"><span>Part</span><span>Ground</span><span>Objects</span></div>' +
+    rows.map(x => '<div class="touch-row"><span title="' + x[0] + '">' + x[0] + '</span>' + touchCell(x[1], x[2]) + touchCell('Crash', 0) + '</div>').join('') + '<button class="btn btn-sm">Reset to Automatic</button>';
+}
 function rewardCard() {
   const r = (label, v, top) => numRow(label, v, { min: 0, max: top * 100, smin: 0, smax: top });
   return withHelp(card('Reward Tuner', r('Progress', 1.5, 5) + r('Goal Bonus', 100, 200) + r('Alive', 0, 1) + r('Crash Pen', 35, 100) + r('Clearance', 0.25, 1) + r('Attitude Pen', 0, 1) +
-    r('Effort Pen', 0, 0.2) + r('Smoothness', 0.02, 0.2) + r('Time Pen', 0.01, 0.1) + chkRow('Crash on Terrain', true) + chkRow('Crash on Objects', true)));
+    r('Effort Pen', 0, 0.2) + r('Smoothness', 0.02, 0.2) + r('Time Pen', 0.01, 0.1) + numRow('Touch Pen', 5, { min: 0, max: 1000, smin: 0, smax: 20 }) + valRow('Touch Rules', '1 changed') + touchTable()));
 }
 
 // ===================== SETTINGS HELP =====================
@@ -1644,7 +1657,7 @@ const HELP = [
    {
     "id": "reward.clearance",
     "title": "Clearance",
-    "text": "Takes points for being closer to an object than one robot length. Only works while Crash on Objects is on.",
+    "text": "Takes points for being closer to an object than one robot length. Only counts for parts that may not touch objects, see Touch Rules.",
     "higher": "Keeps more distance.",
     "lower": "Passes closer.",
     "default": "0.25"
@@ -1682,17 +1695,17 @@ const HELP = [
     "default": "0.01"
    },
    {
-    "id": "reward.crash_terrain",
-    "title": "Crash on Terrain",
-    "text": "The attempt ends when the robot's body touches the ground. Wheels, rolling balls and legs may touch it.",
-    "default": "On"
-   },
+    "id": "touch-pen",
+    "title": "Touch Pen", "default": "5",
+    "text": "Points taken per second, for every part that touches something while its touch rule is Lose Points.",
+    "higher": "Avoids touching more.",
+    "lower": "Minds touching less."
+  },
    {
-    "id": "reward.crash_objects",
-    "title": "Crash on Objects",
-    "text": "The attempt ends when the robot touches any object outside itself. Switch it off for robots that push things.",
-    "default": "On"
-   }
+    "id": "touch-rules",
+    "title": "Touch Rules", "default": "Automatic",
+    "text": "What happens when a part touches the ground, or an object outside the robot. Allowed: nothing. Lose Points: the attempt goes on, but costs the Touch Pen. Crash: the attempt ends and costs the Crash Pen. Boron guesses at first: parts that move against the body, such as wheels and legs, may touch the ground, all others may not. Change what does not fit your robot, such as the landing legs of a drone or the flaps of a plane."
+  }
   ]
  }
 ];
@@ -1993,10 +2006,19 @@ let inspTab = 'details', inspKind = 'sensor', inspKey = 'doppler';
 function setInspTab(tab) { closeMenus(); inspTab = tab; renderInspector(); }
 const DELETE_BTN = '<button class="btn btn-sm btn-danger" onclick="toast(\'Deleted \' + selectedName)">Delete</button>';
 function placeRows(pos, scale) { return vecRow('Position (m)', pos) + vecRow('Rotation (deg)', ['0.0', '0.0', '0.0']) + (scale ? vecRow('Scale', ['1.000', '1.000', '1.000']) : ''); }
+// At most `max` characters, with "..." before an end that must stay.
+function shortLabel(text, max, end) {
+  if (text.length <= max) return text;
+  const keep = end && text.endsWith(end) ? end : '';
+  return text.slice(0, Math.max(1, max - 3 - keep.length)).trimEnd() + '...' + keep;
+}
 function renderInspector() {
   document.getElementById('insp-details').classList.toggle('active', inspTab === 'details');
   document.getElementById('insp-settings').classList.toggle('active', inspTab === 'settings');
-  document.getElementById('insp-badge').textContent = bpSel ? nodeTitle(bpSel) : selectedName;
+  const name = bpSel ? nodeTitle(bpSel) : selectedName, tab = document.getElementById('insp-details');
+  tab.textContent = shortLabel(name + ' Details', 26, ' Details');
+  tab.title = name + ' Details';
+  document.getElementById('insp-badge').textContent = inspTab === 'settings' ? 'Forest_RC_Plane' : '';
   document.getElementById('insp-body').innerHTML = inspTab === 'settings' ? computeCard() + deviceCard() + trainerCard() + rewardCard() : bpSel ? nodeInspector(bpSel) : detailsOf(inspKind, selectedName);
 }
 function detailsOf(kind, name) {

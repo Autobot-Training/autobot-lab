@@ -97,6 +97,20 @@ TEST_CASE("Schema v1 projects migrate; newer or malformed ones are rejected") {
     REQUIRE(core::ProjectFromJson({{"schema_version", 3}}, blank, err));
     CHECK(!blank.has_robot);
 
+    // Before v6 two switches decided about touching for the whole robot.
+    auto v5 = core::ProjectToJson(old);
+    v5["schema_version"] = 5;
+    v5["rewards"]["crash_on_terrain"] = false;
+    v5["rewards"]["crash_on_objects"] = true;
+    core::ProjectData touch;
+    REQUIRE_MESSAGE(core::ProjectFromJson(v5, touch, err), err);
+    CHECK(touch.parts.size() == 2);
+    for (const auto& part : touch.parts) {
+        CHECK(part.touch_ground == core::TouchRule::Allowed);
+        CHECK(part.touch_objects == core::TouchRule::Automatic);
+    }
+    CHECK_FALSE(core::ProjectToJson(touch)["rewards"].contains("crash_on_terrain"));
+
     CHECK(!core::ProjectFromJson({{"schema_version", 99}}, p, err));
     CHECK(!core::ProjectFromJson({{"metadata", {{"name", 5}}}}, p, err));
 }

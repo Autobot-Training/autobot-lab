@@ -422,10 +422,13 @@ void StudioWorkspace::RenderSceneTab(SDL_Window* window) {
 
 void StudioWorkspace::RenderInspector() {
     const auto ref = core::FindEntity(editor_.project, editor_.selected);
-    PanelHeader("Inspector", editor_.graph_focus ? GraphSelectionName(editor_) : ref ? core::EntityName(editor_.project, *ref) : "");
+    // The first tab is about what is selected, the second about the whole project. Their names say so.
+    std::string name = editor_.graph_focus ? GraphSelectionName(editor_) : ref ? core::EntityName(editor_.project, *ref) : "";
+    if (name.empty()) name = editor_.graph_focus ? "Blueprint" : editor_.selected == kSelectTerrain ? "Terrain" : "Environment";
+    PanelHeader("Inspector", right_tab_ == 0 ? "" : editor_.project.name);
     PaddedScroll(right_tab_ == 0 ? (editor_.graph_focus ? "##node_details" : "##details") : "##settings", [&] {
-        static constexpr std::array<std::string_view, 2> kTabs = {"Details", "Settings"};
-        FilterPills("##tabs", kTabs, &right_tab_);
+        const std::string details = name + " Details";
+        FilterPills("##tabs", std::array<std::string_view, 2>{details, "Project Settings"}, &right_tab_, {.max_length = 26, .keep_end = " Details"});
         if (right_tab_ != 0) help_.Marks([&] { RenderSettingsPanel(editor_, device_); });
         else if (editor_.graph_focus) RenderNodeDetails(editor_);
         else RenderDetailsPanel(editor_);

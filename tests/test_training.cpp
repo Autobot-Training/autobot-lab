@@ -413,7 +413,7 @@ ProjectData Puck(const fs::path& dir) {
     p.sim.max_episode_sec = 6;
     p.sim.brain_hz = 20;
     p.sim.parallel_instances = 8;
-    p.rewards.crash_on_terrain = false;
+    for (auto& part : p.parts) part.touch_ground = TouchRule::Allowed;
     AddSignal(p, kRobotId, "goal_dir");
     AddSignal(p, kRobotId, "goal_dist");
     AddSignal(p, body, "velocity");
@@ -483,8 +483,9 @@ TEST_CASE("Changes since a training are found and named") {
     CHECK(texts(p, ChangeKind::Learning) == "Learn Rate from 0.0003 to 0.001");
     CHECK(SameRules(ChangesSince(old, p)));
     p.rewards.crash_penalty = 60;
-    p.rewards.crash_on_objects = false;
-    CHECK(texts(p, ChangeKind::Rewards) == "Crash On Objects from on to off, Crash Pen from 35 to 60");
+    p.parts[0].touch_objects = TouchRule::LosePoints;
+    p.parts[1].touch_objects = TouchRule::Crash;  // as it was, only by hand
+    CHECK(texts(p, ChangeKind::Rewards) == "Crash Pen from 35 to 60, " + p.parts[0].name + ": Touches Objects from Crash to Lose Points");
     CHECK_FALSE(SameRules(ChangesSince(old, p)));
     const std::string gone = p.obstacles.back().name;
     p.obstacles.pop_back();

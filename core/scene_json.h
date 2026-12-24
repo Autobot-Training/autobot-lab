@@ -9,8 +9,8 @@
 namespace boron::core {
 
 // 3: containers and sibling order. 4: the robot is optional and has its own pose.
-// 5: each blueprint input pin names its own source.
-inline constexpr int kProjectSchemaVersion = 5;
+// 5: each blueprint input pin names its own source. 6: every part has its own touch rules.
+inline constexpr int kProjectSchemaVersion = 6;
 
 // `project_dir` and the heightfield samples are not part of the JSON document.
 nlohmann::json ProjectToJson(const ProjectData& project);

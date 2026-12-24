@@ -122,7 +122,7 @@ Matches the `:root` variables of both design files. `BgProto` is only used by th
 All Studio views assemble exclusively from these tested building blocks:
 
 1. **Buttons & Tool Controls:**
-   * `ui::Button(label, ButtonProps)` — Variants: `Secondary` (default dark), `Primary` (blue), `Success` (green), `Warning` (amber), `Danger` (red), `ToggleOn` (translucent accent), `Ghost`; sizes: `Md` (`5px 10px`), `Sm` (`3px 8px`), `FullWidth`; respects `disabled` (`0.45` opacity) and `ue4_bevel`.
+   * `ui::Button(label, ButtonProps)` — Variants: `Secondary` (default dark), `Primary` (blue), `Success` (green), `Warning` (amber), `Danger` (red), `ToggleOn` (translucent accent), `Ghost`; sizes: `Md` (`5px 10px`), `Sm` (`3px 8px`), `FullWidth`; respects `disabled` (`0.45` opacity) and `ue4_bevel`. `limit = {.max_length, .keep_end}` shortens labels with names in them (`DriveWheel_... Details`); the tooltip then has the full text. `FilterPills` takes the same limit.
    * `ui::ToolButton(id, glyph, active, tooltip)` — `28x26` floating viewport tool button.
 2. **Mode Switchers, Filter Bars & Bitmasks:**
    * `ui::ModePills(&active_mode)` — Segmented, centered in the menu bar: `EDIT` / `PREVIEW` / `TRAIN` pill.
@@ -151,6 +151,8 @@ All Studio views assemble exclusively from these tested building blocks:
      * Only numbers can be typed. Pasting replaces the whole number and accepts `0.25`, `0,25`, `3e-4` and `0.25 kg` (the field's own unit); anything that is not clearly one number is ignored. `ui::PropertyVec3` follows the same paste rule.
      * When one setting limits another (Brain and Physics Rate, Mini-Batch and Batch Size, Blind Zone and Max Range), pass the other's value as the limit. Never change it silently.
    * `ui::TextField` — text without a label, for names and paths. `ui::SearchInput` is only for searching.
+   * `ui::ColorSelect(id, &index, options, width)` — a small choice without a label for tables, each option in its own color.
+   * `ui::ShortText(variant, tone, text, max_w)` — one line, shortened to a width, with the full text as tooltip.
    * `ui::PropertyString`, `ui::PropertyInputText`, `ui::PropertySelect`, `ui::PropertyVec3`, `ui::PropertyToggle`, `ui::PropertyValue` — label with a mono `.input`/`select`/read-only `.row` controls.
    * `ui::WithRowHelp(help, rows)` — `.help-btn`: a question mark behind the label of every row that has a help text.
    * `ui::ChoiceRow(id, props)` — `.choice-row`: one of several things to choose from, with a radio dot, a second line and a chip. Ones that cannot be chosen are greyed out, with the reason as tooltip.
@@ -207,7 +209,9 @@ All Studio views assemble exclusively from these tested building blocks:
      * Deleting `Robot` deletes everything in it (undo restores it). Training starts the robot at the spawn point, wherever it was built.
    * **Preview, `Score` card:** the points of the current run, one row per reward setting that is not 0, and the time left. When the episode ends, a notice says how (`Chassis hit Tree_3`) and the score stays; the robot can still be driven, and `Reset` starts a new episode.
    * **Settings, `This Computer` card:** processor, free memory and free disk space. `Test Speed` runs the user's own robot for a few seconds and shows the speed at the chosen instances and the best number for this computer; `Use Best` applies it. Below are the notices of the training check, or a green one when nothing speaks against training. The same check is used wherever a training can start.
-   * **Settings Help:** every setting in the `Settings` tab has a question mark. It opens one window with all settings, section by section, scrolled to that one. It shows the value now, the default and what higher and lower do. `Help > Settings Help` opens it at the top.
+   * **Inspector tabs:** the first is named after the selection (`Chassis Details`, or `Environment Details` when nothing is selected), the second is always `Project Settings`. Long names are shortened to 26 characters, `Details` always stays. The header shows the project's name only on `Project Settings`.
+   * **Touch Rules:** a table in the Reward Tuner with a row for each part and the columns `Ground` and `Objects`, and the same two choices in the details of a part. Our guesses are faint, the user's own choices bright. Each list starts with `Automatic: <guess>`; `Reset to Automatic` clears all. More than 8 parts scroll.
+   * **Settings Help:** every setting in the `Project Settings` tab has a question mark. It opens one window with all settings, section by section, scrolled to that one. It shows the value now, the default and what higher and lower do. `Help > Settings Help` opens it at the top.
      * The texts are in `assets/help/settings.json` and are built into the program. Values and defaults come from the code (`SettingValuesOf`).
      * A new setting needs a text there with the same title as its label, and a line in `SettingValuesOf`. A test fails without them.
    * **Precision Rigging Extensions** (not drawn in the design files): Triangle surface/edge/vertex snapping, Planar/Radial **Mirror Symmetry** (`Wing_L` $\leftrightarrow$ `Wing_R`), and toggleable CoM / Thrust Line-of-Action / Aero Lift HUD overlays.

@@ -46,6 +46,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── scoring.h                 # Judge: when an episode ends (goal, crash, time) and its points from the reward settings
 │   ├── robot_pool.h              # Many robots of one scene at once, with IDs, episodes and recordings (threads: thread_pool.h, format: episode.h)
 │   ├── training.h                # The background training: starting, finding, commanding and watching it, and its main loop
+│   ├── touch_rules.h             # What touching the ground or an object does, for every part
 │   ├── training_changes.h        # What changed since a training started, and whether its brain still fits
 │   ├── progress.h                # Reads progress.csv while it grows, for the curves
 │   ├── learner.h                 # Talks to trainer/learner.py over pipes, message by message
@@ -84,6 +85,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │       ├── blueprint_panel.h     # NN Blueprint center tab (`#view-blueprint` + `#code-modal`): category-colored nodes, group freeze, ImGuiColorTextEdit modal
 │       ├── reward_panel.h        # `#reward-modal`: Tier-2 Custom Python Reward script editor & live term breakdown preview
 │       ├── train_panel.h         # Train Mode, right: checks, start, pause, stop, go on, curves
+│       ├── touch_rules_panel.h   # Touch rules: the table in the Reward Tuner and the card of one part
 │       ├── watch_view.h          # Train Mode, middle: 1 to 8 robots side by side
 │       ├── running_trainings.h   # Project Hub: what trains in the background
 │       └── llm_panel.h           # (Phase 2) BYO-API Frontier LLM Supervisor chat & reward reflection
@@ -138,9 +140,9 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
   * **Aero Surface Tagging:** Any part/wing can toggle an **Aero Surface** modifier (planform area, chord/span directions, lift/drag coefficients) evaluated in `env_fields.h`.
   * **Engineering HUD Overlays:** Live **CoM sphere**, **Aerodynamic Center / Lift vectors**, **Thrust line-of-action rays**, translucent **Sensor FOV cones/rays**, **Collision Proxies**, **Wind Streaks**, and reward-colored **Flight Trails**.
 * **Content Browser (`content_browser.h`):** Folder-based asset panel docked under the 3D view. Built-in engines, sensors, triggers, parts and collision proxies are grouped by folder beside the project's own models and checkpoints. Double-click or drag to add. See `ai/UI_UX_SPEC.md`.
-* **Right-Dock Sibling Tabs (`[ Details ]` & `[ ⚙ Settings ]`):**
-  * `Details` inspects the currently selected entity.
-  * `⚙ Settings` provides direct, zero-popup control over:
+* **Right-Dock Sibling Tabs (`[ <Name> Details ]` & `[ Project Settings ]`):**
+  * `<Name> Details` inspects the currently selected entity and is named after it.
+  * `Project Settings` is the same whatever is selected. It provides direct, zero-popup control over:
     * **Parallel Instances ($N$):** Slider defaulting to `max(1, Logical_CPU_Cores - 2)` + **Worker Thread Priority** (`UI-Friendly Below-Normal` default vs. `Max Throughput`) so foreground 60 FPS UI never stutters on low/mid-end laptops.
     * **Simulation & Brain Timing:** **`Physics Rate (Hz)`** (default `500 Hz`, `dt = 2 ms`) and **`Brain / Control Rate (Hz)`** (default `50 Hz` $\rightarrow$ `10x` physics sub-steps per policy step), plus `Max Episode Duration (sec)`.
     * **World Physics Globals:** Gravity vector/presets, wind + gust turbulence, ambient temperature / air-density gradient.

@@ -125,6 +125,9 @@ struct AeroSurface {
 // its shape like a wheel, or in every direction like a ball caster.
 enum class RollKind : uint8_t { None, X, Y, Z, Free };
 
+// What happens when a part touches something. Lose Points: the touch penalty for as long as it touches.
+enum class TouchRule : uint8_t { Automatic, Allowed, LosePoints, Crash };
+
 struct RobotPart {
     std::string id;
     std::string name;
@@ -139,6 +142,8 @@ struct RobotPart {
     float grip = kRubberGrip;
     RollKind roll = RollKind::None;  // ignored while a hinge turns the part
     float roll_friction = 0.002f;    // N*m, of its bearing
+    TouchRule touch_ground = TouchRule::Automatic;   // see core/touch_rules.h
+    TouchRule touch_objects = TouchRule::Automatic;  // anything outside the robot
     AeroSurface aero;
     std::string symmetry_partner_id;
     int order = 0;
@@ -246,8 +251,7 @@ struct RewardSettings {
     float smoothness_penalty = 0.02f;
     float clearance = 0.25f;
     float crash_penalty = 35.0f;
-    bool crash_on_terrain = true;    // except wheels, balls and legs: whatever moves against the body
-    bool crash_on_objects = true;
+    float touch_penalty = 5.0f;      // per second, for every part that touches what costs it points
     bool custom_enabled = false;
     std::string custom_python;
 };

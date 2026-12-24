@@ -25,6 +25,18 @@ std::string_view VisibleLabelText(const char* label) noexcept {
     return std::string_view(label, static_cast<size_t>(end - label));
 }
 
+std::string FitText(TextVariant variant, std::string_view text, float max_w) {
+    if (MeasureText(variant, text).x <= max_w) return std::string(text);
+    std::string out(text);
+    while (!out.empty()) {
+        // Drop one whole UTF-8 character.
+        while (!out.empty() && (static_cast<unsigned char>(out.back()) & 0xC0) == 0x80) out.pop_back();
+        if (!out.empty()) out.pop_back();
+        if (MeasureText(variant, out + "...").x <= max_w) break;
+    }
+    return out + "...";
+}
+
 struct ResolvedButtonPalette {
     ImVec4 fill_top;
     ImVec4 fill_bottom;
@@ -516,8 +528,21 @@ bool TemplateCard(
 // ============================================================================
 // 1. Buttons & Viewport Tool Buttons
 // ============================================================================
+std::string ShortLabel(std::string_view label, const LabelLimit& limit) {
+    const auto starts = [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; };  // of a UTF-8 character
+    const auto length = [&](std::string_view text) { return static_cast<size_t>(std::count_if(text.begin(), text.end(), starts)); };
+    if (limit.max_length == 0 || length(label) <= limit.max_length) return std::string(label);
+    const std::string_view end = label.ends_with(limit.keep_end) ? limit.keep_end : std::string_view{};
+    const size_t taken = length(end) + 3;
+    size_t left = limit.max_length > taken ? limit.max_length - taken : 1, at = 0;
+    for (; at < label.size() - end.size(); ++at) if (starts(label[at]) && left-- == 0) break;
+    while (at > 0 && label[at - 1] == ' ') --at;
+    return std::string(label.substr(0, at)) + "..." + std::string(end);
+}
+
 bool Button(const char* label, const ButtonProps& props) {
-    const std::string_view visible = VisibleLabelText(label);
+    const std::string_view whole = VisibleLabelText(label);
+    const std::string visible = ShortLabel(whole, props.limit);
     const ImVec2 text_sz = MeasureText(TextVariant::Control, visible);
 
     const ImVec2 pad = (props.size == ButtonSize::Sm) ? ImVec2(8.0f, 3.0f) : ImVec2(10.0f, 5.0f);
@@ -538,6 +563,8 @@ bool Button(const char* label, const ButtonProps& props) {
     }
     if (props.tooltip && props.tooltip[0] != '\0' && hovered) {
         Tooltip(props.tooltip);
+    } else if (hovered && visible.size() != whole.size()) {
+        Tooltip(std::string(whole).c_str());
     }
 
     const bool bevel_on = GetChromeConfig().ue4_bevel_enabled;
@@ -731,10 +758,12 @@ bool ModePills(const char* id, StudioMode* active_mode) {
     return changed;
 }
 
-bool FilterPills(const char* id, std::span<const std::string_view> labels, int* active_index) {
-    if (!active_index || labels.empty()) {
+bool FilterPills(const char* id, std::span<const std::string_view> whole, int* active_index, const LabelLimit& limit) {
+    if (!active_index || whole.empty()) {
         return false;
     }
+    std::vector<std::string> labels;
+    for (const auto& text : whole) labels.push_back(ShortLabel(text, limit));
 
     ImGui::PushID(id);
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -775,6 +804,7 @@ bool FilterPills(const char* id, std::span<const std::string_view> labels, int* 
 
         if (hovered) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            if (labels[i].size() != whole[i].size()) Tooltip(std::string(whole[i]).c_str());
         }
 
         ResolvedButtonPalette pal{};
@@ -1568,6 +1598,37 @@ bool PropertySelect(
     return changed;
 }
 
+bool ColorSelect(const char* id, int* current_index, std::span<const ColorOption> options, float width) {
+    if (!current_index || options.empty()) return false;
+    const ColorOption& now = options[static_cast<size_t>(std::clamp(*current_index, 0, static_cast<int>(options.size()) - 1))];
+    const std::string shown(now.chosen_text.empty() ? now.text : now.chosen_text);
+    ImVec4 color = now.color;
+    if (now.faint) color.w *= 0.6f;
+    bool changed = false;
+    ImFont* font = ResolveFont(TextVariant::Label);
+    if (font) ImGui::PushFont(font);
+    ImGui::SetNextItemWidth(width);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(tokens::SpaceSm, ImGui::GetStyle().FramePadding.y));
+    ImGui::PushStyleColor(ImGuiCol_Text, color);
+    const bool open = ImGui::BeginCombo(id, shown.c_str(), ImGuiComboFlags_NoArrowButton | ImGuiComboFlags_HeightLargest);
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
+    if (open) {
+        for (int i = 0; i < static_cast<int>(options.size()); ++i) {
+            const ColorOption& o = options[static_cast<size_t>(i)];
+            ImGui::PushStyleColor(ImGuiCol_Text, o.color);
+            if (ImGui::Selectable(std::string(o.text).c_str(), i == *current_index) && i != *current_index) {
+                *current_index = i;
+                changed = true;
+            }
+            ImGui::PopStyleColor();
+        }
+        ImGui::EndCombo();
+    }
+    if (font) ImGui::PopFont();
+    return changed;
+}
+
 void PropertyValue(
     std::string_view label,
     std::string_view mono_value,
@@ -1723,6 +1784,12 @@ void Paragraph(TextVariant variant, TextTone tone, std::string_view text) {
     ImGui::PushTextWrapPos(0.0f);
     Text(variant, tone, text);
     ImGui::PopTextWrapPos();
+}
+
+void ShortText(TextVariant variant, TextTone tone, std::string_view text, float max_w) {
+    const std::string shown = FitText(variant, text, max_w);
+    Text(variant, tone, shown);
+    if (shown.size() != text.size() && ImGui::IsItemHovered()) Tooltip(std::string(text).c_str());
 }
 
 void Gap(float height) { ImGui::Dummy(ImVec2(0.0f, height)); }
@@ -2018,22 +2085,6 @@ bool HierarchyTreeRow(
     }
     return clicked;
 }
-
-namespace {
-
-std::string FitText(TextVariant variant, std::string_view text, float max_w) {
-    if (MeasureText(variant, text).x <= max_w) return std::string(text);
-    std::string out(text);
-    while (!out.empty()) {
-        // Drop one whole UTF-8 character.
-        while (!out.empty() && (static_cast<unsigned char>(out.back()) & 0xC0) == 0x80) out.pop_back();
-        if (!out.empty()) out.pop_back();
-        if (MeasureText(variant, out + "...").x <= max_w) break;
-    }
-    return out + "...";
-}
-
-}  // namespace
 
 std::string_view AssetIconName(AssetIcon icon) noexcept {
     switch (icon) {

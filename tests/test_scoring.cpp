@@ -1,6 +1,7 @@
 #include "core/robot_pool.h"
 #include "core/scene_ops.h"
 #include "core/scoring.h"
+#include "core/touch_rules.h"
 #include "studio/serializer.h"
 #include "tests/robot_helpers.h"
 
@@ -72,7 +73,7 @@ TEST_CASE("An episode ends at the goal, in a crash, or when the time is up") {
         return r.judge.Event()->end;
     };
     CHECK(end() == EpisodeEnd::HitGround);
-    p.rewards.crash_on_terrain = false;
+    for (auto& part : p.parts) part.touch_ground = TouchRule::Allowed;
     p.sim.max_episode_sec = 2;
     {
         Run r(p);
@@ -99,7 +100,7 @@ TEST_CASE("An episode ends at the goal, in a crash, or when the time is up") {
     p.obstacles[0].half_extents = {0.3f, 0.3f, 0.5f};
     p.obstacles[0].transform.pos = {0, 0, 0.5f};
     CHECK(end() == EpisodeEnd::HitObject);
-    p.rewards.crash_on_objects = false;
+    for (auto& part : p.parts) part.touch_objects = TouchRule::Allowed;
     CHECK(end() == EpisodeEnd::TimeUp);
     // Off the edge of the terrain.
     p.obstacles.clear();
@@ -110,7 +111,6 @@ TEST_CASE("An episode ends at the goal, in a crash, or when the time is up") {
 
 TEST_CASE("Wheels, balls and legs may touch the ground, the body may not") {
     ProjectData p = Template(ProjectTemplateKind::GroundRoverMaze);
-    REQUIRE(p.rewards.crash_on_terrain);
     p.sim.max_episode_sec = 3;
     CHECK(CrashWithoutDriving(p).empty());
     {
@@ -124,14 +124,68 @@ TEST_CASE("Wheels, balls and legs may touch the ground, the body may not") {
     p.robot_pose.rot_deg = {0, 0, 0};
     p.parts[3].roll = RollKind::None;
     CHECK(CrashWithoutDriving(p).find("Caster touched the ground") == 0);
-    p.rewards.crash_on_terrain = false;
+    for (auto& part : p.parts) part.touch_ground = TouchRule::Allowed;
     CHECK(CrashWithoutDriving(p).empty());
+}
+
+TEST_CASE("The user decides for every part what touching does") {
+    ProjectData p = Template(ProjectTemplateKind::GroundRoverMaze);
+    const auto rules = [&] {
+        std::string out;
+        for (const auto& r : TouchRulesOf(p)) out += r.ground == TouchRule::Allowed ? 'a' : r.ground == TouchRule::LosePoints ? 'l' : 'c';
+        return out;
+    };
+    // Chassis, two wheels on motors and a rolling caster.
+    CHECK(rules() == "caaa");
+    CHECK(ChosenTouchRules(p) == 0);
+    CHECK_FALSE(UsesTouchPenalty(p));
+    p.sim.max_episode_sec = 2;
+
+    // A wheel that may not touch the ground, and a fixed skid that may.
+    p.parts[1].touch_ground = TouchRule::Crash;
+    CHECK(CrashWithoutDriving(p).find(p.parts[1].name + " touched the ground") == 0);
+    p.parts[1].touch_ground = TouchRule::Automatic;
+    p.parts[3].roll = RollKind::None;
+    CHECK(rules() == "caac");
+    p.parts[3].touch_ground = TouchRule::Allowed;
+    CHECK(CrashWithoutDriving(p).empty());
+
+    // It goes on, but costs points for as long as the part touches.
+    p.parts[3].touch_ground = TouchRule::LosePoints;
+    p.rewards.touch_penalty = 10;
+    CHECK(UsesTouchPenalty(p));
+    CHECK(ChosenTouchRules(p) == 1);
+    const auto touched = [&] {
+        Run r(p);
+        r.ToEnd();
+        CHECK(r.judge.Event()->end == EpisodeEnd::TimeUp);
+        return r.judge.Sum().touch;
+    };
+    const float one = touched();
+    CHECK(one < -15);
+    CHECK(one >= -20.01f);
+    p.parts[1].touch_ground = TouchRule::LosePoints;  // a second part counts as well
+    CHECK(touched() < one * 1.7f);
+    p.sim.brain_hz *= 2;  // per second, not per decision
+    CHECK(touched() == doctest::Approx(2 * one).epsilon(0.2));
+
+    // Where touching objects is allowed, coming close is too.
+    ProjectData box = BoxRobot(3);
+    box.sim.gravity = {0, 0, 0};
+    AddObstacle(box, ProxyShape::Box, {0, 0, 0});
+    box.obstacles[0].half_extents = {0.1f, 1, 1};
+    box.obstacles[0].transform.pos = {0.4f, 0, 3};
+    CHECK(Run(box).sim->Crowding() > 0.5f);
+    CHECK(AvoidsObjects(box));
+    box.parts[0].touch_objects = TouchRule::Allowed;
+    CHECK(Run(box).sim->Crowding() == 0);
+    CHECK_FALSE(AvoidsObjects(box));
 }
 
 TEST_CASE("Every reward setting gives what it says") {
     // 1 kg under a thruster that pushes sideways.
     ProjectData base = BoxRobot(3);
-    base.rewards.crash_on_terrain = false;
+    for (auto& part : base.parts) part.touch_ground = TouchRule::Allowed;
     base.sim.max_episode_sec = 1;
     base.sim.gravity = {0, 0, 0};
     AddEngine(base, EngineKind::Thruster, base.parts[0].id);

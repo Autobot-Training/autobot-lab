@@ -337,6 +337,7 @@ add_library(boron_core STATIC
     core/robot_pool.cpp
     core/training.cpp
     core/training_changes.cpp
+    core/touch_rules.cpp
     core/device.cpp
     core/speed_test.cpp
     core/training_check.cpp
@@ -422,6 +423,7 @@ add_executable(boron_studio
     studio/panels/compile_panel.cpp
     studio/panels/train_panel.cpp
     studio/panels/training_look.cpp
+    studio/panels/touch_rules_panel.cpp
     studio/panels/watch_view.cpp
     studio/panels/running_trainings.cpp
     studio/watch.cpp
@@ -527,6 +529,7 @@ if(BUILD_TESTING)
         studio/panels/compile_panel.cpp
         studio/panels/train_panel.cpp
         studio/panels/training_look.cpp
+        studio/panels/touch_rules_panel.cpp
         studio/panels/watch_view.cpp
         studio/panels/running_trainings.cpp
         studio/watch.cpp

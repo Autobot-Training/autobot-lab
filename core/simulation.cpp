@@ -2,6 +2,7 @@
 
 #include "core/graph.h"
 #include "core/scene_ops.h"
+#include "core/touch_rules.h"
 
 #include <mujoco/mujoco.h>
 
@@ -88,12 +89,34 @@ struct Simulation::State {
     std::vector<Mount> mounts;
     std::mt19937 random;
     std::vector<int> robot_geoms, object_geoms, goal_geoms, kill_geoms;
+    std::vector<int> wary_geoms;     // of the robot, that should not touch objects
+    std::vector<TouchRules> touch;   // by part
+    std::vector<int> part_of_body;   // -1 = not one of the robot
+    bool touches_cost = false;
     int terrain_geom = -1;
     Vec3 up = {0, 0, 1};             // the world's up when the robot stands, seen from the robot
     float robot_size = 0, lowest_ground = 0;
     // Reused by every reading.
     std::vector<mjtNum> dirs, distances;
     std::vector<int> geoms;
+    std::vector<char> costly;        // by part
+
+    const TouchRules* RulesOf(int geom) const {
+        const int part = part_of_body[static_cast<size_t>(scene->compiled.model->geom_bodyid[geom])];
+        return part < 0 ? nullptr : &touch[static_cast<size_t>(part)];
+    }
+    // Every contact of the robot with something else: fn(its geom, the other one, the rule for it).
+    void EachTouch(const auto& fn) const {
+        for (int c = 0; c < data->ncon; ++c) {
+            const mjContact& contact = data->contact[c];
+            if (contact.geom[0] < 0 || contact.geom[1] < 0 || contact.dist > 0) continue;
+            int mine = contact.geom[0], other = contact.geom[1];
+            if (!RulesOf(mine)) std::swap(mine, other);
+            const TouchRules* rules = RulesOf(mine);
+            if (!rules || RulesOf(other)) continue;
+            fn(mine, other, other == terrain_geom ? rules->ground : rules->objects);
+        }
+    }
 };
 
 Simulation::Simulation() : s_(std::make_unique<State>()) {}
@@ -149,6 +172,14 @@ std::unique_ptr<Simulation> Simulation::Create(std::shared_ptr<const PreparedSce
         const int g = s.terrain_geom + 1 + static_cast<int>(&t - p.triggers.data());
         if (t.kind == TriggerKind::GoalZone) s.goal_geoms.push_back(g);
         if (t.kind == TriggerKind::KillZone) s.kill_geoms.push_back(g);
+    }
+    s.touch = TouchRulesOf(p);
+    s.touches_cost = UsesTouchPenalty(p);
+    s.part_of_body.assign(static_cast<size_t>(m->nbody), -1);
+    if (robot >= 0) for (size_t i = 0; i < p.parts.size(); ++i) s.part_of_body[static_cast<size_t>(s.scene->compiled.parts[i])] = static_cast<int>(i);
+    for (const int g : s.robot_geoms) {
+        const auto* rules = s.RulesOf(g);
+        if (rules && rules->objects != TouchRule::Allowed) s.wary_geoms.push_back(g);
     }
     if (!p.terrain_heights.empty()) s.lowest_ground = *std::min_element(p.terrain_heights.begin(), p.terrain_heights.end());
     sim->Reset();
@@ -270,7 +301,6 @@ Simulation::Share Simulation::PowerShare(size_t i) const {
 std::optional<RobotEvent> Simulation::Event() const {
     const mjModel* m = s_->scene->compiled.model.get();
     mjData* d = s_->data.get();
-    const RewardSettings& rules = s_->scene->project.rewards;
     const int robot = s_->scene->compiled.robot;
     if (robot < 0) return std::nullopt;
     const auto name = [&](int geom) {
@@ -288,23 +318,25 @@ std::optional<RobotEvent> Simulation::Event() const {
         return std::nullopt;
     };
     if (const auto hit = touched(s_->kill_geoms)) return RobotEvent{EpisodeEnd::KillZone, name(hit->first), name(hit->second)};
-    for (int c = 0; c < d->ncon; ++c) {
-        const mjContact& contact = d->contact[c];
-        if (contact.geom[0] < 0 || contact.geom[1] < 0 || contact.dist > 0) continue;
-        int mine = contact.geom[0], other = contact.geom[1];
-        if (m->body_rootid[m->geom_bodyid[mine]] != robot) std::swap(mine, other);
-        if (m->body_rootid[m->geom_bodyid[mine]] != robot || m->body_rootid[m->geom_bodyid[other]] == robot) continue;
-        if (other != s_->terrain_geom) {
-            if (rules.crash_on_objects) return RobotEvent{EpisodeEnd::HitObject, name(mine), name(other)};
-        } else if (rules.crash_on_terrain) {
-            int body = m->geom_bodyid[mine];
-            while (body != robot && m->body_jntnum[body] == 0) body = m->body_parentid[body];
-            if (body == robot) return RobotEvent{EpisodeEnd::HitGround, name(mine), {}};
-        }
-    }
+    std::optional<RobotEvent> crash;
+    s_->EachTouch([&](int mine, int other, TouchRule rule) {
+        if (crash || rule != TouchRule::Crash) return;
+        const bool ground = other == s_->terrain_geom;
+        crash = RobotEvent{ground ? EpisodeEnd::HitGround : EpisodeEnd::HitObject, name(mine), ground ? "" : name(other)};
+    });
+    if (crash) return crash;
     if (ToVec(d->xpos + 3 * robot)[2] < s_->lowest_ground - 1) return RobotEvent{EpisodeEnd::Fell};
     if (const auto hit = touched(s_->goal_geoms)) return RobotEvent{EpisodeEnd::Goal, name(hit->first), name(hit->second)};
     return std::nullopt;
+}
+
+int Simulation::CostlyTouches() const {
+    if (!s_->touches_cost) return 0;
+    s_->costly.assign(s_->touch.size(), 0);
+    s_->EachTouch([&](int mine, int, TouchRule rule) {
+        if (rule == TouchRule::LosePoints) s_->costly[static_cast<size_t>(s_->part_of_body[static_cast<size_t>(s_->scene->compiled.model->geom_bodyid[mine])])] = 1;
+    });
+    return static_cast<int>(std::count(s_->costly.begin(), s_->costly.end(), 1));
 }
 
 std::optional<float> Simulation::GoalDistance() const {
@@ -330,7 +362,7 @@ float Simulation::Crowding() const {
     mjData* d = s_->data.get();
     double nearest = s_->robot_size;
     if (nearest <= 0) return 0;
-    for (const int g : s_->robot_geoms) {
+    for (const int g : s_->wary_geoms) {
         for (const int o : s_->object_geoms) {
             const float apart = Length(ToVec(d->geom_xpos + 3 * o) - ToVec(d->geom_xpos + 3 * g));
             if (static_cast<double>(apart) > m->geom_rbound[o] + m->geom_rbound[g] + nearest) continue;

@@ -19,6 +19,8 @@ NLOHMANN_JSON_SERIALIZE_ENUM(TriggerKind, {
     {TriggerKind::KillZone, "KillZone"}})
 NLOHMANN_JSON_SERIALIZE_ENUM(RollKind, {
     {RollKind::None, "None"}, {RollKind::X, "X"}, {RollKind::Y, "Y"}, {RollKind::Z, "Z"}, {RollKind::Free, "Free"}})
+NLOHMANN_JSON_SERIALIZE_ENUM(TouchRule, {
+    {TouchRule::Automatic, "Automatic"}, {TouchRule::Allowed, "Allowed"}, {TouchRule::LosePoints, "LosePoints"}, {TouchRule::Crash, "Crash"}})
 NLOHMANN_JSON_SERIALIZE_ENUM(EngineKind, {
     {EngineKind::Thruster, "Thruster"}, {EngineKind::Hinge, "Hinge"}, {EngineKind::Piston, "Piston"}})
 NLOHMANN_JSON_SERIALIZE_ENUM(SensorKind, {
@@ -45,7 +47,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     AeroSurface, enabled, area, center, chord_dir, normal_dir, cl0, cl_alpha, cd0, stall_deg)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     RobotPart, id, name, parent_id, glb_relpath, glb_node, transform, shape, half_extents,
-    proxy_center, mass, grip, roll, roll_friction, aero, symmetry_partner_id, order)
+    proxy_center, mass, grip, roll, roll_friction, touch_ground, touch_objects, aero, symmetry_partner_id, order)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     EngineMount, id, name, kind, part_id, pos, axis, max_force, lag_alpha, range_min, range_max,
     damping, friction, in_network, hold, symmetry_partner_id, order)
@@ -62,7 +64,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(GraphGroup, id, label, bounds, c
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(BlueprintGraph, nodes, pins, links, groups, next_id)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     RewardSettings, progress, goal_bonus, alive, time_penalty, attitude_penalty, effort_penalty,
-    smoothness_penalty, clearance, crash_penalty, crash_on_terrain, crash_on_objects, custom_enabled, custom_python)
+    smoothness_penalty, clearance, crash_penalty, touch_penalty, custom_enabled, custom_python)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     TrainerSettings, algo, optimizer, batch_size, mini_batch, epochs, learning_rate, gamma,
     gae_lambda, clip_eps, value_coef, entropy_coef, checkpoint_every)
@@ -218,6 +220,17 @@ bool ProjectFromJson(const json& doc, ProjectData& out_project, std::string& out
             Read(doc, "trainer", p.trainer);
         } else {
             MigrateV1(doc, p);
+        }
+        if (version < 6) {
+            // One switch for the whole robot used to decide.
+            const json& r = Section(doc, "rewards");
+            bool ground = true, objects = true;
+            Read(r, "crash_on_terrain", ground);
+            Read(r, "crash_on_objects", objects);
+            for (auto& part : p.parts) {
+                if (!ground) part.touch_ground = TouchRule::Allowed;
+                if (!objects) part.touch_objects = TouchRule::Allowed;
+            }
         }
         RepairHierarchy(p);
         if (version < 5) {

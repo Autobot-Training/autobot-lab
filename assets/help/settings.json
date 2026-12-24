@@ -139,7 +139,7 @@
       },
       {
         "title": "Clearance",
-        "text": "Takes points for being closer to an object than one robot length. Only works while Crash on Objects is on.",
+        "text": "Takes points for being closer to an object than one robot length. Only counts for parts that may not touch objects, see Touch Rules.",
         "higher": "Keeps more distance.",
         "lower": "Passes closer."
       },
@@ -168,12 +168,14 @@
         "lower": "Takes its time."
       },
       {
-        "title": "Crash on Terrain",
-        "text": "The attempt ends when the robot's body touches the ground. Wheels, rolling balls and legs may touch it."
+        "title": "Touch Pen",
+        "text": "Points taken per second, for every part that touches something while its touch rule is Lose Points.",
+        "higher": "Avoids touching more.",
+        "lower": "Minds touching less."
       },
       {
-        "title": "Crash on Objects",
-        "text": "The attempt ends when the robot touches any object outside itself. Switch it off for robots that push things."
+        "title": "Touch Rules",
+        "text": "What happens when a part touches the ground, or an object outside the robot. Allowed: nothing. Lose Points: the attempt goes on, but costs the Touch Pen. Crash: the attempt ends and costs the Crash Pen. Boron guesses at first: parts that move against the body, such as wheels and legs, may touch the ground, all others may not. Change what does not fit your robot, such as the landing legs of a drone or the flaps of a plane."
       }
     ]
   }

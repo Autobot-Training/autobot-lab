@@ -105,10 +105,12 @@ public:
     Share PowerShare(size_t engine) const;
 
     // About the whole robot. With several goals, the nearest counts.
-    std::optional<RobotEvent> Event() const;       // a crash or the goal, by the project's reward settings
+    std::optional<RobotEvent> Event() const;       // a crash, by the touch rules of the parts, or the goal
+    // How many parts touch something that costs them points.
+    int CostlyTouches() const;
     std::optional<float> GoalDistance() const;     // from its first part to the goal's middle, m
     RobotMotion Motion() const;
-    // 0 = no object within one robot length, 1 = touching one.
+    // 0 = no object within one robot length, 1 = touching one. Leaves out parts that may touch objects.
     float Crowding() const;
     // Every signal chosen in the blueprint, as the network gets it. Directions and speeds are seen from the part
     // they belong to: x ahead, y left, z up.
