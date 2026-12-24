@@ -86,6 +86,11 @@ struct TriggerVolume {
     int order = 0;
 };
 
+// How well a surface holds another without sliding: the sideways force it can take, as a share of the force
+// pressing them together. On the terrain an object's own grip counts; between two objects, the lower one.
+inline constexpr float kMaxGrip = 3.0f;
+inline constexpr float kRubberGrip = 1.0f, kIceGrip = 0.05f;
+
 // A 3D object outside the robot. Moving it into the robot turns it into a RobotPart and back.
 struct Obstacle {
     std::string id;
@@ -98,6 +103,7 @@ struct Obstacle {
     Vec3 half_extents = {0.4f, 0.4f, 3.0f};  // Sphere: x = radius. Capsule/Cylinder: x = radius, z = half length
     Vec3 proxy_center = {0.0f, 0.0f, 0.0f};
     float mass = 0.0f;             // 0 = static scenery, > 0 = free rigid body
+    float grip = kRubberGrip;
     int geomgroup = kGeomGroupObstacle;
     std::string parent_id;         // a container, another object, or empty
     int order = 0;
@@ -126,6 +132,7 @@ struct RobotPart {
     Vec3 half_extents = {0.25f, 0.25f, 0.25f};
     Vec3 proxy_center = {0.0f, 0.0f, 0.0f};
     float mass = 1.0f;
+    float grip = kRubberGrip;
     AeroSurface aero;
     std::string symmetry_partner_id;
     int order = 0;

@@ -77,6 +77,7 @@ When an engineer attaches a **Thruster** near a wingtip, physics must reflect th
    * Robot parts that overlap at the start never collide with each other; all others do.
    * An object with mass moves freely. One without is fixed to the nearest object with mass above it in the hierarchy, or else to the world.
    * Flat terrain is a box, any other a height field. Triggers are in the model but nothing collides with them.
+   * `grip` of a part or object is its sliding friction. On the terrain the object's own grip counts; between two objects the lower one does. MuJoCo would take the higher one, so the compiler sets contact priorities. A caster that is fixed to the body needs a low grip, or it drags.
    * A hinge or piston also carries a small weight of its own (`max_force / 2000`), so that a strong motor on a tiny flap stays stable.
    * The network commands every engine by force (-100 to 100%). Moved by hand in Preview, hinges and pistons with limits go to a position instead.
 

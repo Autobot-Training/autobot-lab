@@ -221,6 +221,7 @@ RobotPart PartFrom(const Obstacle& o) {
     part.half_extents = o.half_extents;
     part.proxy_center = o.proxy_center;
     part.mass = o.mass;
+    part.grip = o.grip;
     part.order = o.order;
     return part;
 }
@@ -238,6 +239,7 @@ Obstacle ObstacleFrom(const RobotPart& part) {
     o.half_extents = part.half_extents;
     o.proxy_center = part.proxy_center;
     o.order = part.order;
+    o.grip = part.grip;
     return o;
 }
 

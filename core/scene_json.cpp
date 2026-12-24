@@ -38,12 +38,12 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     TriggerVolume, id, name, kind, pos, half_extents, yaw_jitter_deg, initial_speed, parent_id, order)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     Obstacle, id, name, glb_relpath, glb_node, mesh_centered, shape, transform, half_extents, proxy_center,
-    mass, geomgroup, parent_id, order)
+    mass, grip, geomgroup, parent_id, order)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     AeroSurface, enabled, area, center, chord_dir, normal_dir, cl0, cl_alpha, cd0, stall_deg)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     RobotPart, id, name, parent_id, glb_relpath, glb_node, transform, shape, half_extents,
-    proxy_center, mass, aero, symmetry_partner_id, order)
+    proxy_center, mass, grip, aero, symmetry_partner_id, order)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     EngineMount, id, name, kind, part_id, pos, axis, max_force, lag_alpha, range_min, range_max,
     damping, friction, in_network, hold, symmetry_partner_id, order)

@@ -181,7 +181,13 @@ private:
     }
     mjsGeom* AddEntityShape(mjsBody* body, const auto& e, Rigid at, int group) {
         at.pos = at.Apply(Scaled(e.proxy_center, e.transform.scale));
-        return AddShape(body, e.name, e.shape, HalfExtents(e), at, std::max(0.0f, e.mass), group);
+        mjsGeom* g = AddShape(body, e.name, e.shape, HalfExtents(e), at, std::max(0.0f, e.mass), group);
+        // MuJoCo takes the grip of the shape with the higher priority. The terrain has 0, so it never decides;
+        // among the others the most slippery one does.
+        const float grip = std::clamp(e.grip, 0.0f, kMaxGrip);
+        g->friction[0] = grip;
+        g->priority = 1 + static_cast<int>(std::lround((kMaxGrip - grip) * 1000));
+        return g;
     }
     static void Paint(mjsGeom* g, float r, float green, float b, float a = 1) {
         g->rgba[0] = r;

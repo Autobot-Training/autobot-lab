@@ -1,9 +1,11 @@
+#include "core/scene_json.h"
 #include "core/scene_ops.h"
 #include "core/simulation.h"
 #include "studio/serializer.h"
 #include "tests/robot_helpers.h"
 
 #include <doctest/doctest.h>
+#include <nlohmann/json.hpp>
 
 #include <chrono>
 #include <cmath>
@@ -263,6 +265,35 @@ TEST_CASE("Motor friction holds against small forces and stops what turns freely
     CHECK(sim->Engine(0).speed > 90);
 }
 
+TEST_CASE("Grip decides when things slide, on the ground and on each other") {
+    ProjectData p = Arena();
+    p.sim.gravity = {4, 0, -9};  // like a slope that needs a grip of 0.44
+    for (const float grip : {1.0f, 0.3f, 0.05f}) {
+        AddObstacle(p, ProxyShape::Box, {0, 0, 0});
+        auto& o = p.obstacles.back();
+        o.half_extents = {0.5f, 0.5f, 0.1f};
+        o.transform.pos = {0, 3.0f * static_cast<float>(p.obstacles.size()), 0.1f};
+        o.mass = 1;
+        o.grip = grip;
+    }
+    // A rubber box on a fixed sheet of ice.
+    AddObstacle(p, ProxyShape::Box, {0, 0, 0});
+    p.obstacles.back().half_extents = {20, 1, 0.1f};
+    p.obstacles.back().transform.pos = {0, -5, 0.1f};
+    p.obstacles.back().mass = 0;
+    p.obstacles.back().grip = kIceGrip;
+    AddObstacle(p, ProxyShape::Box, {0, 0, 0});
+    p.obstacles.back().half_extents = {0.5f, 0.5f, 0.1f};
+    p.obstacles.back().transform.pos = {0, -5, 0.3f};
+    p.obstacles.back().mass = 1;
+    const auto sim = Run(p);
+    Go(*sim, 2);
+    CHECK(std::abs(sim->ObstaclePose(0).pos[0]) < 0.05f);
+    CHECK(sim->ObstaclePose(1).pos[0] == doctest::Approx(0.5 * (4 - 0.3 * 9) * 4).epsilon(0.05));
+    CHECK(sim->ObstaclePose(2).pos[0] == doctest::Approx(0.5 * (4 - 0.05 * 9) * 4).epsilon(0.05));
+    CHECK(sim->ObstaclePose(4).pos[0] == doctest::Approx(0.5 * (4 - 0.05 * 9) * 4).epsilon(0.05));
+}
+
 TEST_CASE("The starter rover drives, turns and sees the trees") {
     ProjectData p = Template(ProjectTemplateKind::GroundRoverMaze);
     p.triggers[0].pos = {-20, 2, 0.3f};
@@ -285,6 +316,13 @@ TEST_CASE("The starter rover drives, turns and sees the trees") {
 
     sim->Reset();
     CHECK(sim->Engine(0).command == 0);
+    Go(*sim, 1);
+    sim->SetCommand(0, 10);  // a little power is enough, since the caster slides
+    sim->SetCommand(1, 10);
+    Go(*sim, 2);
+    CHECK(sim->Part(0).speed > 1);
+
+    sim->Reset();
     Go(*sim, 1);
     sim->SetCommand(0, -30);
     sim->SetCommand(1, 30);
@@ -366,4 +404,19 @@ TEST_CASE("The .mjz export runs in MuJoCo and keeps an older file when it fails"
     CHECK(!ExportMjz(p, file, err));
     CHECK(std::filesystem::file_size(file) == size);
     std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Grip survives saving and moving into and out of the robot") {
+    ProjectData p = Template(ProjectTemplateKind::GroundRoverMaze);
+    p.obstacles[0].grip = 0.3f;
+    const std::string id = p.obstacles[0].id;
+    ProjectData back;
+    std::string err;
+    REQUIRE_MESSAGE(ProjectFromJson(ProjectToJson(p), back, err), err);
+    CHECK(back.obstacles[0].grip == 0.3f);
+    CHECK(back.parts[3].grip == kIceGrip);
+    REQUIRE(MoveEntity(back, id, back.parts[0].id));
+    CHECK(FindPart(back, id)->grip == 0.3f);
+    REQUIRE(MoveEntity(back, id, ""));
+    CHECK(back.obstacles[Index(back, id)].grip == 0.3f);
 }

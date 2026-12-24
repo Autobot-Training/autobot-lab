@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <span>
 #include <thread>
 
 namespace boron::studio {
@@ -127,6 +128,19 @@ bool TriggerDetails(const core::ProjectData& p, core::TriggerVolume& t) {
     return c;
 }
 
+// A material to start from, and the exact number.
+bool GripRows(float& grip) {
+    static constexpr std::array<const char*, 6> kNames = {"Rubber", "Wood", "Metal", "Plastic", "Ice", "Custom"};
+    static constexpr std::array<float, 5> kGrips = {core::kRubberGrip, 0.5f, 0.4f, 0.3f, core::kIceGrip};
+    const auto at = std::find(kGrips.begin(), kGrips.end(), grip);
+    int surface = static_cast<int>(at - kGrips.begin());
+    // "Custom" is only listed while the number is not one of the materials.
+    bool c = PropertySelect("surf", "Surface", &surface, std::span(kNames).first(at == kGrips.end() ? kNames.size() : kGrips.size()), 130);
+    if (c && surface < static_cast<int>(kGrips.size())) grip = kGrips[static_cast<size_t>(surface)];
+    c |= PropertyNumber("grip", "Grip", &grip, {.max = core::kMaxGrip, .slider_max = 1.5});
+    return c;
+}
+
 bool ObstacleDetails(const core::ProjectData& p, core::Obstacle& o) {
     bool c = false;
     CardBox("##obs", "3D Object", [&] {
@@ -140,6 +154,7 @@ bool ObstacleDetails(const core::ProjectData& p, core::Obstacle& o) {
         c |= ExtentRows(ExtentsLabel(o.transform), o.half_extents);
         c |= PropertyVec3("pc", CenterLabel(o.transform), o.proxy_center.data());
         c |= PropertyNumber("mass", "Mass", &o.mass, {.max = 100000, .unit = "kg"});
+        c |= GripRows(o.grip);
         Text(TextVariant::Label, TextTone::Disabled, o.mass > 0 ? "Moves and falls" : "0 kg = fixed in place");
     });
     return c;
@@ -155,6 +170,7 @@ bool PartDetails(const core::ProjectData& p, core::RobotPart& part, std::string*
     });
     CardBox("##partphys", "Mass & Collision", [&] {
         c |= PropertyNumber("mass", "Mass", &part.mass, {.min = 0.0001, .max = 10000, .unit = "kg"});
+        c |= GripRows(part.grip);
         c |= EnumSelect("shape", "Shape", &part.shape, kShapeNames);
         c |= ExtentRows(ExtentsLabel(part.transform), part.half_extents);
         c |= PropertyVec3("pc", CenterLabel(part.transform), part.proxy_center.data());

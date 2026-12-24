@@ -230,6 +230,7 @@ void ApplyTemplate(core::ProjectTemplateKind kind, core::ProjectData& p) {
             p.parts[i].transform.rot_deg = {90, 0, 0};
         }
         p.parts[3].shape = core::ProxyShape::Sphere;
+        p.parts[3].grip = core::kIceGrip;  // it slides instead of rolling
         p.parts[1].symmetry_partner_id = "part_wheel_r";
         p.parts[2].symmetry_partner_id = "part_wheel_l";
         // Wheels are rolled 90 degrees about X, so local -Z is the chassis +Y axle direction.

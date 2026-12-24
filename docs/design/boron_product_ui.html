@@ -1611,6 +1611,7 @@ function renderInspector() {
 }
 function detailsOf(kind, name) {
   const mass = (v, max, min) => numRow('Mass', v, { min, max, unit: 'kg' }), shapes = ['Box', 'Cylinder', 'Capsule', 'Sphere'];
+  const grip = selRow('Surface', ['Rubber', 'Wood', 'Metal', 'Plastic', 'Ice'], 'Rubber') + numRow('Grip', 1, { min: 0, max: 3, smin: 0, smax: 1.5 });
   switch (kind) {
     case 'env': return envCard();
     case 'sensor': return sensorCard(name) + DELETE_BTN;
@@ -1626,11 +1627,11 @@ function detailsOf(kind, name) {
         ? numRow('Yaw Jitter', 15, { min: 0, max: 180, smin: 0, smax: 180, unit: 'deg' }) + numRow('Start Speed', 12, { min: 0, max: 500, unit: 'm/s' }) : '')) + DELETE_BTN;
     case 'container': return card('Container', textRow('Name', name) + placeRows(['0.000', '0.000', '0.000'], true) + valRow('Items', '3') + '<div class="hint">Everything inside moves with it</div>') + DELETE_BTN;
     case 'object': return card('3D Object', textRow('Name', name) + placeRows(['12.000', '4.000', '0.000'], true)) +
-      card('Collision Proxy', selRow('Shape', shapes, 'Cylinder') + vecRow('Half Extents (m)', ['0.300', '0.300', '4.000']) + vecRow('Shape Center (m)', ['0.000', '0.000', '4.000']) + mass(0, 100000, 0) + '<div class="hint">0 kg = fixed in place</div>') + DELETE_BTN;
+      card('Collision Proxy', selRow('Shape', shapes, 'Cylinder') + vecRow('Half Extents (m)', ['0.300', '0.300', '4.000']) + vecRow('Shape Center (m)', ['0.000', '0.000', '4.000']) + mass(0, 100000, 0) + grip + '<div class="hint">0 kg = fixed in place</div>') + DELETE_BTN;
     case 'robot': return card('Robot', textRow('Name', name.replace('Robot ', '')) + placeRows(['-40.000', '0.000', '12.000']) + valRow('Total Mass', '1.320 kg') + valRow('Parts', '7') + valRow('Engines', '4') + valRow('Sensors', '3') +
       '<div class="hint">Training starts at the spawn point</div>') + DELETE_BTN;
     default: return card('Part', textRow('Name', name) + selRow('Parent', name === 'Fuselage' ? ['RC_Plane_v1'] : ['Fuselage', 'RC_Plane_v1']) + placeRows(['0.000', '0.000', '0.000'], true)) +
-      card('Mass &amp; Collision', mass(0.18, 10000, 0.0001) + selRow('Shape', shapes) + vecRow('Half Extents (m)', ['0.110', '0.450', '0.010']) + vecRow('Shape Center (m)', ['0.000', '0.000', '0.000'])) +
+      card('Mass &amp; Collision', mass(0.18, 10000, 0.0001) + grip + selRow('Shape', shapes) + vecRow('Half Extents (m)', ['0.110', '0.450', '0.010']) + vecRow('Shape Center (m)', ['0.000', '0.000', '0.000'])) +
       card('Aero Surface', chkRow('Generates Lift', true) + numRow('Area', 0.198, { min: 0.0001, max: 1000, unit: 'm2' }) + numRow('CL at 0 deg', 0.2, { min: -3, max: 3, smin: -1, smax: 1 }) +
         numRow('CL Slope', 5, { min: 0, max: 20, smin: 0, smax: 7, unit: '/rad' }) + numRow('CD Base', 0.02, { min: 0, max: 3, smin: 0, smax: 0.3 }) + numRow('Stall Angle', 15, { min: 1, max: 90, smin: 5, smax: 30, unit: 'deg' }) +
         vecRow('Aero Center (m)', ['0.000', '0.000', '0.000']) + vecRow('Chord Direction', ['1.000', '0.000', '0.000']) + vecRow('Lift Direction', ['0.000', '0.000', '1.000'])) + DELETE_BTN;
