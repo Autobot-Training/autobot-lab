@@ -13,6 +13,7 @@
 #include "studio/editor.h"
 #include "studio/panels/train_panel.h"
 #include "tests/robot_helpers.h"
+#include "tests/training_helpers.h"
 #include "tests/ui_test_harness.h"
 
 #include <doctest/doctest.h>
@@ -30,43 +31,12 @@
 
 using namespace boron;
 using namespace boron::core;
+using tests::Rover;
+using tests::TempFolder;
+using tests::WaitFor;
 namespace fs = std::filesystem;
 
 namespace {
-
-// Removes itself, and stops whatever still trains in it.
-struct TempFolder {
-    fs::path path = fs::temp_directory_path() / ("boron_train_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-    TempFolder() { fs::create_directories(path); }
-    ~TempFolder() {
-        std::string err;
-        for (const auto& t : FindTrainings(Trainings())) SendCommand(t.folder, TrainingCommand::Stop, err);
-        for (int i = 0; i < 500; ++i) {
-            const auto all = FindTrainings(Trainings());
-            if (std::none_of(all.begin(), all.end(), [](const Training& t) { return IsLocked(t.folder / "lock"); })) break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        }
-        std::error_code ec;
-        fs::remove_all(path, ec);
-    }
-    fs::path Trainings() const { return path / u8"trainings \u00e4"; }  // as awkward as a user's folder can be
-};
-
-ProjectData Rover(const fs::path& dir, float episode_seconds) {
-    ProjectData p;
-    std::string err;
-    REQUIRE_MESSAGE(studio::CreateNewProjectOnDisk(dir, "Rover", ProjectTemplateKind::GroundRoverMaze, 2, p, err), err);
-    p.sim.max_episode_sec = episode_seconds;
-    return p;
-}
-
-bool WaitFor(const std::function<bool()>& what, int seconds = 15) {
-    for (const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(seconds); std::chrono::steady_clock::now() < end;) {
-        if (what()) return true;
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    }
-    return what();
-}
 
 TrainingState State(const fs::path& folder) {
     const auto t = ReadTraining(folder);
@@ -275,6 +245,24 @@ TEST_CASE("Several projects train at once, and one that crashes leaves the other
     CHECK(WaitFor([&] { return State(folders[2]) == TrainingState::TimeUp; }));
     CHECK(State(folders[1]) == TrainingState::Running);
 }
+
+#if !defined(_WIN32)  // which does not delete the folder of a running program
+TEST_CASE("A training whose folder is deleted ends") {
+    const TempFolder dir;
+    const ProjectData p = Rover(dir.path / "p", 1.0f);
+    const TrainingOptions options{.project_name = "p", .project_dir = p.project_dir, .robots = 1, .threads = 1};
+    std::string err;
+    REQUIRE_MESSAGE(StartTraining(dir.Trainings(), BORON_TRAINER, p, options, err), err);
+    const fs::path folder = TrainingFolder(dir.Trainings(), p.project_dir);
+    REQUIRE(WaitFor([&] { return State(folder) == TrainingState::Running; }));
+    const auto process = static_cast<pid_t>(ReadTraining(folder)->status.process);
+    REQUIRE(process > 1);
+    std::error_code ec;
+    // A report may be written in between, so once may not be enough.
+    REQUIRE(WaitFor([&] { fs::remove_all(folder, ec); return !fs::exists(folder); }));
+    CHECK(WaitFor([&] { return kill(process, 0) != 0; }));
+}
+#endif
 
 TEST_CASE("A training that cannot run says why") {
     const TempFolder dir;

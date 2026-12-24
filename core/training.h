@@ -15,7 +15,7 @@
 //   options.json, status.json   how it runs, and how far it is
 //   command.json, watch.json    what the studio wants: pause, stop, record these robots
 //   policy.py, learner.*        the network, and the Python program that teaches it, see core/learner.h
-//   robot_<id>.episode          the latest recording of a watched robot
+//   robot_<id>.episode          the latest recording of a watched robot; also robot_best and robot_worst
 //   lock                        held while the program is alive
 // Checkpoints go into the project itself: checkpoints/<date and time>/ with the newest ones, best.pt and
 // progress.csv. Every training that starts from nothing gets a new folder, so it never replaces an older brain.
@@ -86,10 +86,13 @@ std::optional<Training> ReadTraining(const std::filesystem::path& folder);
 
 bool SendCommand(const std::filesystem::path& folder, TrainingCommand command, std::string& out_error);
 
-// Asks for recordings of these robots. Repeat it every few seconds while someone watches: the training
+// Asks for recordings of these robots, or of kBestEpisode and kWorstEpisode. Repeat it every few seconds while someone watches: the training
 // stops recording when it has not heard anything for kWatchSeconds, so a crashed studio costs it nothing.
 inline constexpr int kWatchSeconds = 10;
+// How fast recordings may be played. New ones are not saved more often than they can be watched like this.
+inline constexpr float kMaxWatchSpeed = 4;
 bool WatchRobots(const std::filesystem::path& folder, std::span<const uint32_t> ids, std::string& out_error);
+bool HasRecordings(const std::filesystem::path& folder);
 std::filesystem::path RecordingFile(const std::filesystem::path& folder, uint32_t robot);
 
 // The whole life of a training, inside its own program. Returns the program's exit code.

@@ -1680,6 +1680,51 @@ bool ChoiceRow(const char* id, const ChoiceRowProps& props) {
     return clicked;
 }
 
+void ActionRow(const char* id, const ActionRowProps& props, const std::function<void()>& actions) {
+    ImGui::PushID(id);
+    const float line = MeasureText(TextVariant::Body, "Ag").y, small = MeasureText(TextVariant::Label, "Ag").y;
+    const ImVec2 a = ImGui::GetCursorScreenPos();
+    const float w = std::max(120.0f, ImGui::GetContentRegionAvail().x), h = line + small + 14;
+    // The size of the buttons is only known once drawn, so each frame uses that of the last one.
+    ImGuiStorage* storage = ImGui::GetStateStorage();
+    const ImGuiID width_id = ImGui::GetID("##width"), height_id = ImGui::GetID("##height");
+    const float actions_w = storage->GetFloat(width_id), actions_h = storage->GetFloat(height_id);
+    const float right = a.x + w - actions_w;
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->PushClipRect(a, ImVec2(right - tokens::SpaceMd, a.y + h), true);
+    const float y = std::floor(a.y + 6);
+    DrawTextShadowed(dl, TextVariant::Body, ImVec2(a.x, y), tokens::TextPrimary, props.title, false);
+    if (!props.chip.empty()) {
+        const ImVec2 size = MeasureText(TextVariant::MonoChip, props.chip);
+        const ImVec2 min(std::floor(a.x + MeasureText(TextVariant::Body, props.title).x + tokens::SpaceMd), std::floor(y + (line - size.y) * 0.5f) - 2);
+        const ImVec2 max(min.x + size.x + 12, min.y + size.y + 4);
+        const ChipColors colors = GetChipColors(props.tone);
+        dl->AddRectFilled(min, max, ToImU32(colors.background), tokens::RadiusSm);
+        dl->AddRect(min, max, ToImU32(colors.border), tokens::RadiusSm);
+        DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(min.x + 6, min.y + 2), colors.text, props.chip, false);
+    }
+    DrawTextShadowed(dl, TextVariant::Label, ImVec2(a.x, y + line + 2), tokens::TextSecondary, props.detail, false);
+    dl->PopClipRect();
+
+    ImGui::SetCursorScreenPos(ImVec2(right, std::floor(a.y + (h - actions_h) * 0.5f)));
+    ImGui::BeginGroup();
+    if (actions) actions();
+    ImGui::EndGroup();
+    const ImVec2 size = ImGui::GetItemRectSize();
+    storage->SetFloat(width_id, size.x);
+    storage->SetFloat(height_id, size.y);
+    ImGui::SetCursorScreenPos(a);
+    ImGui::Dummy(ImVec2(w, h));
+    ImGui::PopID();
+}
+
+void Paragraph(TextVariant variant, TextTone tone, std::string_view text) {
+    ImGui::PushTextWrapPos(0.0f);
+    Text(variant, tone, text);
+    ImGui::PopTextWrapPos();
+}
+
 void Gap(float height) { ImGui::Dummy(ImVec2(0.0f, height)); }
 
 float BarArea::CenterY(float item_height) const noexcept { return std::floor(min.y + (height - item_height) * 0.5f); }
@@ -2342,6 +2387,38 @@ void TrainLockBanner(std::string_view message, const std::function<void()>& righ
 
     ImGui::SetCursorScreenPos(p_min);
     ImGui::Dummy(ImVec2(w, tokens::TrainBannerHeight));
+}
+
+bool PlaybackBar(const char* id, double* seconds, double total) {
+    const float w = std::max(20.0f, ImGui::GetContentRegionAvail().x);
+    ImGui::InvisibleButton(id, ImVec2(w, tokens::PlaybackBarHeight));
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    const bool held = ImGui::IsItemActive(), hovered = ImGui::IsItemHovered();
+    if (hovered || held) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    if (held) *seconds = total * static_cast<double>(std::clamp((ImGui::GetIO().MousePos.x - a.x) / w, 0.0f, 1.0f));
+    const float top = b.y - (hovered || held ? 6.0f : 3.0f);
+    const float x = a.x + w * (total > 0 ? static_cast<float>(std::clamp(*seconds / total, 0.0, 1.0)) : 1.0f);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(ImVec2(a.x, top), b, ToImU32(tokens::BgHover));
+    dl->AddRectFilled(ImVec2(a.x, top), ImVec2(x, b.y), ToImU32(tokens::Accent));
+    return held;
+}
+
+std::pair<size_t, size_t> GridFor(size_t count, ImVec2 area) {
+    count = std::max<size_t>(count, 1);
+    constexpr float kWide = 1.4f;  // the shape a view of a scene likes best
+    std::pair<size_t, size_t> best{count, 1};
+    float largest = -1;
+    for (size_t columns = 1; columns <= count; ++columns) {
+        if (count % columns != 0) continue;
+        const size_t rows = count / columns;
+        const float size = std::min(area.x / static_cast<float>(columns) / kWide, area.y / static_cast<float>(rows));
+        if (size > largest) {
+            largest = size;
+            best = {columns, rows};
+        }
+    }
+    return best;
 }
 
 bool ScrubberTrack(

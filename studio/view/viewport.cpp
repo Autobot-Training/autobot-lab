@@ -60,19 +60,21 @@ Viewport::Viewport(SDL_GPUDevice* device) : renderer_(device) {
     cone_ = renderer_.Upload(MakeCone());
 }
 
-void Viewport::BeginScene(const core::ProjectData& p, uint64_t revision) {
+void Viewport::BeginScene(const core::ProjectData& p, uint64_t revision, int view) {
     origin_ = ImGui::GetWindowPos();
     size_ = ImGui::GetWindowSize();
     if (terrain_ == 0 || (revision != terrain_revision_ && terrain_cache_ != p.terrain_heights)) {
         renderer_.Release(terrain_);
+        renderer_.Release(grid_);
         terrain_ = renderer_.Upload(MakeTerrain(p));
+        grid_ = renderer_.UploadLines(MakeTerrainGrid(p));
         terrain_cache_ = p.terrain_heights;
     }
     terrain_revision_ = revision;
     const float aspect = size_.x / std::max(1.0f, size_.y);
     const ImVec2 px = ImGui::GetIO().DisplayFramebufferScale;
     renderer_.Begin(static_cast<int>(size_.x * std::max(1.0f, px.x)), static_cast<int>(size_.y * std::max(1.0f, px.y)),
-                    camera.Projection(aspect) * camera.View(), camera.Eye());
+                    camera.Projection(aspect) * camera.View(), camera.Eye(), view);
 }
 
 void Viewport::DrawShape(core::ProxyShape shape, const core::Vec3& half, const glm::mat4& model, const glm::vec4& color, bool translucent) {
@@ -137,22 +139,7 @@ void Viewport::WireBox(const glm::mat4& model, const core::Vec3& half, const glm
 
 void Viewport::DrawScene(const core::ProjectData& p, const ScenePoses& poses, const std::string& selected) {
     renderer_.Mesh(terrain_, glm::mat4(1.0f), glm::vec4(1.0f));
-
-    // Grid draped over the terrain: every 8 cells, brighter every 32.
-    const int w = static_cast<int>(p.terrain_width), h = static_cast<int>(p.terrain_height);
-    if (p.terrain_heights.size() == static_cast<size_t>(w) * static_cast<size_t>(h)) {
-        const auto point = [&](int x, int y) {
-            return glm::vec3((static_cast<float>(x) - 0.5f * static_cast<float>(w - 1)) * p.terrain_cell_size,
-                             (static_cast<float>(y) - 0.5f * static_cast<float>(h - 1)) * p.terrain_cell_size,
-                             p.terrain_heights[static_cast<size_t>(y * w + x)] + 0.02f);
-        };
-        const int step = std::max(8, std::max(w, h) / 32);
-        const auto shade = [&](int i) { return glm::vec4(0.62f, 0.70f, 0.82f, i % (step * 4) == 0 ? 0.45f : 0.16f); };
-        for (int y = 0; y < h; y += step)
-            for (int x = 0; x + 1 < w; ++x) renderer_.Line(point(x, y), point(x + 1, y), shade(y));
-        for (int x = 0; x < w; x += step)
-            for (int y = 0; y + 1 < h; ++y) renderer_.Line(point(x, y), point(x, y + 1), shade(x));
-    }
+    renderer_.Lines(grid_);
 
     const glm::vec4 highlight = Rgba(tk::AccentHover);
     for (size_t i = 0; i < p.obstacles.size() && i < poses.obstacles.size(); ++i) {
@@ -160,7 +147,9 @@ void Viewport::DrawScene(const core::ProjectData& p, const ScenePoses& poses, co
         const core::Vec3 half = ScaledExtents(o.half_extents, o.transform.scale);
         const glm::mat4 m = ShapeModel(o, poses.obstacles[i]);
         const glm::vec4 color = o.mass > 0 ? Rgba(tk::NodeActPin) * glm::vec4(0.8f, 0.8f, 0.8f, 1) : Rgba(tk::BorderHover);
-        if (o.glb_relpath.empty()) {
+        if (keep_visible_ && Hides(o, poses.obstacles[i], *keep_visible_, camera.Eye())) {
+            DrawShape(o.shape, half, m, glm::vec4(glm::vec3(color), 0.25f), true);
+        } else if (o.glb_relpath.empty()) {
             DrawShape(o.shape, half, m, color);
         } else if (!DrawModel(p, o.glb_relpath, o.glb_node, MeshModel(o, poses.obstacles[i]))) {
             DrawShape(o.shape, half, m, kMissingModel);
@@ -244,6 +233,18 @@ void Viewport::DrawScene(const core::ProjectData& p, const ScenePoses& poses, co
         const glm::vec3 d = ToGlm(f->rot * (core::MatFromEulerDeg(s.rot_deg) * core::Vec3{1, 0, 0}));
         renderer_.Line(a, a + d * 0.3f, s.id == selected ? highlight : Rgba(tk::NodeInputsPin), true);
     }
+}
+
+bool Viewport::Hides(const core::Obstacle& o, const core::Rigid& pose, const glm::vec3& robot, const glm::vec3& eye) {
+    // An imported model may be a whole building, whose box says little about its walls.
+    if (!o.glb_relpath.empty()) return false;
+    const glm::vec3 to_eye = eye - robot;
+    const float distance = glm::length(to_eye);
+    if (distance < 1e-3f) return false;
+    // From the robot, which is never inside of it, unlike the camera.
+    const Ray ray{robot, to_eye / distance};
+    const float hit = RaycastShape(o.shape, ScaledExtents(o.half_extents, o.transform.scale), glm::inverse(ShapeModel(o, pose)), ray);
+    return hit > 0 && hit < distance;
 }
 
 void Viewport::DrawRays(const core::SensorReading& reading, float strength) {
@@ -465,6 +466,46 @@ void Viewport::PreviewFrame(Editor& ed, const ScenePoses& poses) {
         glide_.Start(camera, FocusOn(p, poses, ed.selected));
     }
     DrawScene(p, poses, ed.selected);
+}
+
+OrbitCamera Viewport::WatchCamera(const core::ProjectData& p, const ScenePoses& start) const {
+    OrbitCamera to = start.parts.empty() ? OrbitCamera{} : FocusOn(p, start, kSelectRobot);
+    to.distance *= 2.5f;  // what is around the robot matters as much
+    to.yaw = camera.yaw;
+    to.pitch = std::max(camera.pitch, 0.8f);  // rather from above, where less is in the way
+    return to;
+}
+
+void Viewport::StartWatching(const core::ProjectData& p, const ScenePoses& start) {
+    framed_ = true;
+    followed_.reset();
+    drag_view_ = drag_button_ = -1;
+    watch_start_ = start.parts.empty() ? glm::vec3(0) : ToGlm(start.parts.front().pos);
+    glide_.Start(camera, WatchCamera(p, start));
+}
+
+bool Viewport::WatchFrame(const core::ProjectData& p, uint64_t revision, const ScenePoses& poses, int view) {
+    if (view == 0) glide_.Step(camera, std::min(ImGui::GetIO().DeltaTime, 0.05f));
+    const OrbitCamera shared = camera;
+    if (!poses.parts.empty()) {
+        keep_visible_ = ToGlm(poses.parts.front().pos);
+        if (follow) camera.target += *keep_visible_ - watch_start_;
+    }
+    BeginScene(p, revision, view);
+    ShowImage();
+    DrawScene(p, poses, {});
+    camera = shared;
+    keep_visible_.reset();
+
+    bool clicked = false;
+    const bool hovered = MouseRay(&clicked).has_value();
+    // The view where a drag began keeps it, also when the mouse moves over another one.
+    if (drag_view_ < 0 ? hovered : drag_view_ == view) {
+        HandleCamera(hovered);
+        drag_view_ = drag_button_ >= 0 ? view : -1;
+        if (drag_button_ >= 0 || ImGui::GetIO().MouseWheel != 0) glide_.Stop();
+    }
+    return hovered && !ImGui::GetIO().KeyAlt && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
 }
 
 void Viewport::EditFrame(Editor& ed) {

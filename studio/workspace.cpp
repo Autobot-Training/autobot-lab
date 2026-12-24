@@ -39,7 +39,7 @@ StudioWorkspace::StudioWorkspace(
 
 void StudioWorkspace::RememberView() {
     const auto& p = editor_.project;
-    const OrbitCamera& cam = preview_.Started() ? edit_camera_ : viewport_.camera;
+    const OrbitCamera& cam = preview_.Started() || watching_ ? edit_camera_ : viewport_.camera;
     config_.SetProjectView(p.project_dir, {
         .camera_target = {cam.target.x, cam.target.y, cam.target.z},
         .camera_yaw = cam.yaw, .camera_pitch = cam.pitch, .camera_distance = cam.distance,
@@ -283,6 +283,10 @@ void StudioWorkspace::RenderEditMode(SDL_Window* window) {
 }
 
 void StudioWorkspace::UpdatePreview() {
+    if (watching_ && editor_.mode != StudioMode::Train) {
+        watching_ = false;
+        viewport_.camera = edit_camera_;
+    }
     if (editor_.mode != StudioMode::Preview) {
         if (preview_.Started()) {
             preview_.Stop();
@@ -330,6 +334,23 @@ void StudioWorkspace::RenderPreviewMode() {
 }
 
 void StudioWorkspace::RenderTrainMode() {
+    editor_.graph_focus = false;
+    train_.Update(editor_);
+    if (train_.CanWatch()) {
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(1, 1));
+        const ImVec2 area = ImGui::GetContentRegionAvail();
+        if (!watching_) edit_camera_ = viewport_.camera;
+        Dock("##robots", ImVec2(std::max(160.0f, area.x - tokens::TrainRightWidth - 1), area.y),
+             [&] { watch_.Render(*train_.Current(), viewport_, config_, !watching_); });
+        watching_ = true;
+        ImGui::SameLine();
+        Dock("##right", ImVec2(tokens::TrainRightWidth, area.y), [&] {
+            PanelHeader("Training", editor_.project.name);
+            PaddedScroll("##train", [&] { train_.Render(editor_, config_, device_); });
+        });
+        ImGui::PopStyleVar();
+        return;
+    }
     PaddedScroll("##train", [&] {
         // A column in the middle, as wide as text reads well.
         const float room = ImGui::GetContentRegionAvail().x, width = std::min(room, tokens::ReadingWidth);

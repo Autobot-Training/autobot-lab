@@ -101,19 +101,34 @@ private:
 class Recorder {
 public:
     explicit Recorder(fs::path folder) : folder_(std::move(folder)) {}
-    void Take(std::vector<Episode> episodes) {
-        for (auto& e : episodes) {
-            auto& next = next_save_[e.robot];
-            if (Clock::now() < next) continue;
+    void Take(RobotPool& pool) {
+        for (auto& e : pool.TakeRecordings()) {
+            const uint32_t id = e.robot;
+            views_[id].waiting = std::move(e);
+        }
+        auto [best, worst] = pool.TakeExtremes();
+        if (best) views_[kBestEpisode].waiting = std::move(best);
+        if (worst) views_[kWorstEpisode].waiting = std::move(worst);
+        Save(false);
+    }
+    void Save(bool at_once) {
+        for (auto& [id, view] : views_) {
+            if (!view.waiting || (!at_once && Clock::now() < view.next)) continue;
             std::string error;
-            SaveEpisode(e, RecordingFile(folder_, e.robot), error);  // a full disk must not end the training
-            next = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(std::max(1.0, e.Seconds())));
+            SaveEpisode(*view.waiting, RecordingFile(folder_, id), error);  // a full disk must not end the training
+            const double seconds = std::max(1.0, view.waiting->Seconds() / static_cast<double>(kMaxWatchSpeed));
+            view.next = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(seconds));
+            view.waiting.reset();
         }
     }
 
 private:
+    struct View {
+        std::optional<Episode> waiting;
+        Clock::time_point next{};
+    };
     fs::path folder_;
-    std::map<uint32_t, Clock::time_point> next_save_;
+    std::map<uint32_t, View> views_;
 };
 
 // The first line names the project, which may change.
@@ -146,7 +161,16 @@ fs::path TrainingFolder(const fs::path& root, const fs::path& project_dir) {
     return root / name;
 }
 
-fs::path RecordingFile(const fs::path& folder, uint32_t robot) { return folder / ("robot_" + std::to_string(robot) + ".episode"); }
+fs::path RecordingFile(const fs::path& folder, uint32_t robot) {
+    const std::string name = robot == kBestEpisode ? "best" : robot == kWorstEpisode ? "worst" : std::to_string(robot);
+    return folder / ("robot_" + name + ".episode");
+}
+
+bool HasRecordings(const fs::path& folder) {
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(folder, ec)) if (entry.path().extension() == ".episode") return true;
+    return false;
+}
 
 bool StartTraining(const fs::path& root, const fs::path& program, const ProjectData& p, const TrainingOptions& options, std::string& out_error) {
     TrainingPlan plan;
@@ -372,6 +396,9 @@ int RunTraining(const fs::path& folder) {
             if (now >= next_look) {
                 next_look = now + std::chrono::milliseconds(100);
                 SaysCommand(folder, command);
+                std::error_code ec;
+                // Without its folder nobody could see or stop it any more.
+                if (!fs::exists(folder / "options.json", ec) && !ec) command = TrainingCommand::Stop;
                 pool->Watch(Watched(folder));
             }
             const bool paused = command == TrainingCommand::Pause;
@@ -384,6 +411,7 @@ int RunTraining(const fs::path& folder) {
             const bool over = state > TrainingState::Paused;
             // The system does not wait long for a program that it wants to end.
             if (over) {
+                recorder.Save(true);
                 finish(g_interrupted ? 4 : 60);
                 learner.reset();
             }
@@ -417,13 +445,14 @@ int RunTraining(const fs::path& folder) {
                     learned(info);
                 }
             } else if (paused) {
+                recorder.Save(true);
                 if (learner && !saved) saved = waiting = learner->Send(Learner::Command::Save, *pool);
                 else std::this_thread::sleep_for(std::chrono::milliseconds(50));
             } else {
                 saved = false;
                 pool->Step(learner ? actions : wander.Next());
                 status.decisions += pool->Robots();
-                recorder.Take(pool->TakeRecordings());
+                recorder.Take(*pool);
                 if (learner && !learner->Send(Learner::Command::Moved, *pool)) return fail(learner->Error());
                 waiting = learner != nullptr;
             }

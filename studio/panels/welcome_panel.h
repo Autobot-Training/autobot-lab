@@ -3,6 +3,7 @@
 #include "core/scene_data.h"
 #include "studio/app_config.h"
 #include "studio/panels/python_panel.h"
+#include "studio/panels/running_trainings.h"
 #include "studio/ui/components.h"
 
 #include <SDL3/SDL.h>
@@ -12,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace boron::studio {
@@ -27,6 +29,10 @@ public:
     std::optional<core::ProjectData> Render(
         SDL_Window* window = nullptr,
         std::string_view gpu_driver = "headless");
+
+    // Whether the project that was just opened should show its training. Once.
+    bool TakeWatchRequest() { return std::exchange(watch_, false); }
+    RunningTrainings& Trainings() noexcept { return trainings_; }
 
     void ClearBannerMessage() { banner_error_.clear(); }
     int ActiveFilterIndex() const noexcept { return hub_filter_idx_; }
@@ -90,6 +96,8 @@ private:
 
     SidebarSection active_section_ = SidebarSection::RecentProjects;
     bool scroll_to_templates_ = false;
+    RunningTrainings trainings_;
+    bool watch_ = false;
     int hub_filter_idx_ = 0;  // 0 = All, 1 = Local, 2 = Imported
 
     std::array<char, 128> search_buf_{};

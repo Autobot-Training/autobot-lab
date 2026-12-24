@@ -562,6 +562,9 @@
   .help-top strong { font-size: 13px; font-weight: 600; }
   .help-vals { font-family: var(--font-mono); font-size: 11px; white-space: nowrap; }
   .help-soft { color: var(--text-secondary); }
+  .action-row { display: flex; align-items: center; gap: 6px; padding: 6px 0; }
+  .playback { height: 3px; background: var(--bg-hover); }
+  .playback div { height: 100%; background: var(--accent); }
   .choice-row { display: flex; align-items: center; gap: 14px; padding: 8px 10px; border-radius: 3px; cursor: pointer; font-size: 12px; }
   .choice-row:hover { background: var(--bg-hover); }
   .choice-row.on { background: var(--bg-elevated); }
@@ -1019,6 +1022,20 @@
           <div class="choice-row"><span class="choice-dot"></span><div style="flex:1;"><div><span class="choice-title">Python 3.12.8</span><span class="choice-soft">PyTorch 2.9.1</span></div><div class="choice-soft">~/miniconda3/envs/robots/bin/python3.12</div></div><span class="chip chip-amber">Not Tested</span></div>
           <div class="choice-row off"><span class="choice-dot"></span><div style="flex:1;"><div><span class="choice-title">Python 3.14.3</span><span class="choice-soft">No PyTorch</span></div><div class="choice-soft">/opt/homebrew/opt/python@3.14/bin/python3.14</div></div><span class="chip">PyTorch Missing</span></div>
           <div class="choice-row"><span class="choice-dot"></span><div style="flex:1;"><div><span class="choice-title">Boron&#39;s Own Copy</span><span class="choice-soft">PyTorch included</span></div><div class="choice-soft">Kept apart from every other Python on this computer</div></div><span class="chip">Not Set Up</span></div>
+          </div>
+        </article>
+
+        <article class="story-card" id="st-action-row" data-keywords="action row training buttons list">
+          <div class="story-hdr"><span class="story-title">Action Row</span><span class="story-spec">.action-row</span></div>
+          <div class="story-stage" style="display:block;">
+          <div class="action-row"><div style="flex:1;"><div><span class="choice-title">Forest_RC_Plane</span> <span class="chip chip-green">Training</span></div><div class="choice-soft">Score +26.1, reached the goal 40 %, 12 min 5 s</div></div><button class="btn btn-sm btn-primary">Watch</button><button class="btn btn-sm">Pause</button><button class="btn btn-sm btn-danger">Stop</button></div>
+          </div>
+        </article>
+
+        <article class="story-card" id="st-playback" data-keywords="playback bar recording time seek">
+          <div class="story-hdr"><span class="story-title">Playback Bar</span><span class="story-spec">.playback</span></div>
+          <div class="story-stage" style="display:block;">
+          <div class="playback"><div style="width:36%;"></div></div>
           </div>
         </article>
 

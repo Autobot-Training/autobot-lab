@@ -123,9 +123,12 @@ Real flight/robot controllers run inner physics continuously while neural polici
 ### Background training (`core/training.h`)
 * `boron_trainer <folder>` runs one training. The studio starts it with `StartTraining()`, detached, and finds all trainings again with `FindTrainings()`.
 * One folder per project, named after a hash of the project's path, so a project trains only once at a time. It holds a copy of the project, so later edits do not reach the training.
-* **Files:** `options.json` and `status.json` (written every second), `command.json` (run, pause, stop), `watch.json` (IDs to record), `robot_<id>.episode` (latest recording). Every file is replaced in one go, so nobody reads half of it.
+* **Files:** `options.json` and `status.json` (written every second), `command.json` (run, pause, stop), `watch.json` (IDs to record), `robot_<id>.episode` (latest recording; also `robot_best` and `robot_worst`). Every file is replaced in one go, so nobody reads half of it.
 * **Alive or not:** the program holds `lock` through the operating system, which lets go however the program ends. An unfinished training without its lock was interrupted.
-* **Watching** has to be repeated within 10 seconds, so a crashed studio does not leave recordings running. A recording is replaced only after it could be watched to its end.
+* **Watching** has to be repeated within 10 seconds, so a crashed studio does not leave recordings running. A recording is replaced only after it could be watched to its end at 4x.
+* **A deleted folder** ends its training, because nobody could see or stop it any more.
+* **Best and worst** are found per 100 episodes of all robots together. Every robot is recorded only while someone watches them. With many robots or parts a recording has fewer pictures per second, so all together stay around 512 MB.
+* **The studio** shows the scene from the training's folder, not the open project, which may have changed. One `SceneRenderer` draws all views, so meshes are on the graphics card once.
 * `RobotPool` runs the robots: one shared scene, one `Simulation` each, IDs from 1. Results are the same on any number of threads.
 * Engines wander at random until the network drives them.
 * What differs between the systems is only in `core/process.cpp` and `core/device.cpp`. The Windows and Linux parts have not been built or run yet.

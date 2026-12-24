@@ -345,11 +345,21 @@ int main(int argc, char* argv[]) {
         if (!workspace) {
             if (auto chosen = welcome_panel.Render(window, gpu_driver)) {
                 open_workspace(std::move(*chosen));
+                if (welcome_panel.TakeWatchRequest()) workspace->State().mode = boron::studio::ui::StudioMode::Train;
             }
         } else {
             workspace->Render(window, gpu_driver);
             while (capture_view == "compile" && rendered_frames > 0 && !workspace->Compile().Result()) SDL_Delay(20);
             while (capture_view == "settings" && workspace->Device().Tester().Running()) SDL_Delay(20);
+            if (capture_view == "train" && rendered_frames == 0) {  // wait for recordings, then show a moment of them
+                auto& watch = workspace->Watch().Session();
+                const auto ready = [&] {
+                    for (size_t i = 0; i < watch.Views(); ++i) if (!watch.At(i).episode) return false;
+                    return true;
+                };
+                for (int i = 0; i < 100 && workspace->Train().CanWatch() && !ready(); ++i, SDL_Delay(50)) watch.Advance(0);
+                for (int i = 0; i < 30; ++i) watch.Advance(0.1);
+            }
             if (capture_view == "preview" && rendered_frames == 0) {  // show it a moment after the start
                 auto& preview = workspace->Preview();
                 for (size_t i = 0; preview.Sim() && i < workspace->State().project.engines.size(); ++i) preview.Sim()->SetCommand(i, 20);

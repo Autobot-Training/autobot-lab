@@ -148,6 +148,9 @@ void ModalCard(
 // `raise` brings it to the front.
 void FloatingWindow(const char* id, std::string_view title, bool* open, ImVec2 pos, ImVec2 size, bool raise, const std::function<void()>& body);
 
+// Text that goes on in the next line where the panel ends.
+void Paragraph(TextVariant variant, TextTone tone, std::string_view text);
+
 // Vertical space between two items. Pass a tokens::Space value.
 void Gap(float height);
 
@@ -267,6 +270,13 @@ struct ChoiceRowProps {
     const char* tooltip = nullptr;
 };
 bool ChoiceRow(const char* id, const ChoiceRowProps& props);
+
+// Something with buttons: title and chip on the first line, `detail` below, `actions` on the right.
+struct ActionRowProps {
+    std::string_view title, detail, chip;
+    ChipTone tone = ChipTone::Neutral;
+};
+void ActionRow(const char* id, const ActionRowProps& props, const std::function<void()>& actions);
 
 bool SearchInput(
     const char* id,
@@ -389,6 +399,12 @@ bool ScrubberTrack(
     int* current_step,
     int max_steps,
     bool crash_mode = false);
+
+// How far a recording has played, as a thin line over the full width. Click or drag it to go elsewhere.
+bool PlaybackBar(const char* id, double* seconds, double total);
+
+// Columns and rows for `count` equal views in `area`, so that each is as large as possible and none is left empty.
+std::pair<size_t, size_t> GridFor(size_t count, ImVec2 area);
 
 struct StatusBarRightItem {
     std::string_view key;
