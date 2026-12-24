@@ -1,5 +1,6 @@
 #include "studio/panels/scene_panels.h"
 
+#include "core/air.h"
 #include "core/scene_ops.h"
 #include "studio/panels/content_browser.h"
 #include "studio/panels/device_panel.h"
@@ -188,8 +189,19 @@ bool PartDetails(const core::ProjectData& p, core::RobotPart& part, std::string*
     c |= TouchRulesCard(p, part);
     CardBox("##aero", "Aero Surface", [&] {
         auto& a = part.aero;
-        c |= PropertyToggle("on", "Generates Lift", &a.enabled);
-        if (!a.enabled) return;
+        if (PropertyToggle("on", "Generates Lift", &a.enabled)) {
+            c = true;
+            // Turned on for the first time: the size and directions of its shape are a good start.
+            if (a.enabled && a == core::AeroSurface{.enabled = true}) {
+                a = core::WingOfShape(part);
+                a.enabled = true;
+            }
+        }
+        if (!a.enabled) {
+            c |= PropertyNumber("adrag", "Air Drag", &part.air_drag, {.max = 3});
+            Text(TextVariant::Label, TextTone::Disabled, "1 = as its shape, less = streamlined");
+            return;
+        }
         c |= PropertyNumber("area", "Area", &a.area, {.min = 0.0001, .max = 1000, .unit = "m2"});
         c |= PropertyNumber("cl0", "CL at 0 deg", &a.cl0, {.min = -3, .max = 3, .slider_min = -1, .slider_max = 1});
         c |= PropertyNumber("cla", "CL Slope", &a.cl_alpha, {.max = 20, .slider_max = 7, .unit = "/rad"});
@@ -198,6 +210,7 @@ bool PartDetails(const core::ProjectData& p, core::RobotPart& part, std::string*
         c |= PropertyVec3("ctr", "Aero Center (m)", a.center.data());
         c |= PropertyVec3("chd", "Chord Direction", a.chord_dir.data());
         c |= PropertyVec3("nrm", "Lift Direction", a.normal_dir.data());
+        if (!core::HasWingDirections(a)) Text(TextVariant::Label, TextTone::Warning, "The two directions must differ");
     });
     return c;
 }

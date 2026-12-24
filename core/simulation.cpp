@@ -96,6 +96,46 @@ struct Simulation::State {
     int terrain_geom = -1;
     Vec3 up = {0, 0, 1};             // the world's up when the robot stands, seen from the robot
     float robot_size = 0, lowest_ground = 0;
+    // Things the air pushes: the parts of the robot in their order, then the objects that can move.
+    struct InAir {
+        int body = 0;
+        Rigid local;                 // of the part or object, in that body
+        Vec3 center;                 // of its shape, in the part
+        ProxyShape shape = ProxyShape::Box;
+        Vec3 half;
+        float drag = 1;
+        const AeroSurface* wing = nullptr;
+    };
+    std::vector<InAir> in_air;
+    Gusts gusts;
+
+    Vec3 Wind() const {
+        const auto& steady = scene->project.sim.base_wind;
+        return Vec3{steady[0], steady[1], steady[2]} + gusts.At(data->time);
+    }
+    // In world directions.
+    AirForce Air(const InAir& a, const Vec3& wind) const {
+        const mjModel* m = scene->compiled.model.get();
+        const Rigid pose = BodyPose(data.get(), a.body) * a.local;
+        const Vec3 at = pose.Apply(a.wing ? a.wing->center : a.center);
+        const float density = AirDensity(scene->project.sim.ambient_temp_celsius, at[2]);
+        const Mat3 in = Transposed(pose.rot);
+        const Vec3 flow = in * (wind - PointVelocity(m, data.get(), a.body, at));
+        AirForce out;
+        if (a.wing) {
+            out = WingForce(*a.wing, flow, density);
+        } else {
+            out.flow = flow;
+            out.pressure = 0.5f * density * Dot(flow, flow);
+            out.drag = ShapeDrag(a.shape, a.half, flow, density) * a.drag;
+        }
+        out.at = at;
+        out.lift = pose.rot * out.lift;
+        out.drag = pose.rot * out.drag;
+        out.flow = pose.rot * out.flow;
+        return out;
+    }
+
     // Reused by every reading.
     std::vector<mjtNum> dirs, distances;
     std::vector<int> geoms;
@@ -173,6 +213,26 @@ std::unique_ptr<Simulation> Simulation::Create(std::shared_ptr<const PreparedSce
         if (t.kind == TriggerKind::GoalZone) s.goal_geoms.push_back(g);
         if (t.kind == TriggerKind::KillZone) s.kill_geoms.push_back(g);
     }
+    const auto shaped = [](const auto& e, int body, const Rigid& local) {
+        State::InAir a{.body = body, .local = local, .shape = e.shape};
+        const Vec3& scale = e.transform.scale;
+        for (size_t i = 0; i < 3; ++i) {
+            a.half[i] = std::abs(e.half_extents[i] * scale[i]);
+            a.center[i] = e.proxy_center[i] * scale[i];
+        }
+        return a;
+    };
+    if (robot >= 0) {
+        for (size_t i = 0; i < p.parts.size(); ++i) {
+            auto& a = s.in_air.emplace_back(shaped(p.parts[i], s.scene->compiled.parts[i], {}));
+            a.drag = std::max(0.0f, p.parts[i].air_drag);
+            if (p.parts[i].aero.enabled) a.wing = &p.parts[i].aero;
+        }
+    }
+    for (size_t i = 0; i < p.obstacles.size(); ++i) {
+        const auto& at = s.scene->compiled.obstacles[i];
+        if (at.body != 0) s.in_air.push_back(shaped(p.obstacles[i], at.body, at.local));
+    }
     s.touch = TouchRulesOf(p);
     s.touches_cost = UsesTouchPenalty(p);
     s.part_of_body.assign(static_cast<size_t>(m->nbody), -1);
@@ -195,6 +255,7 @@ void Simulation::Reset(uint32_t seed) {
     const mjModel* m = s_->scene->compiled.model.get();
     mjData* d = s_->data.get();
     s_->random.seed(seed);
+    s_->gusts = Gusts(seed, s_->scene->project.sim.wind_gust_amplitude);
     // A start inside an object would end the episode at once.
     for (int attempt = 0; attempt < 20; ++attempt) {
         mj_resetDataKeyframe(m, d, 0);
@@ -203,6 +264,8 @@ void Simulation::Reset(uint32_t seed) {
         const auto event = seed != 0 ? Event() : std::nullopt;
         if (!event || event->end != EpisodeEnd::HitObject) break;
     }
+    ApplyAir();
+    mj_forward(m, d);  // so that the first reading of an accelerometer has it too
     UpdateSensors(true);
 }
 
@@ -229,6 +292,9 @@ void Simulation::ContinueFrom(const Simulation& other) {
         d->ctrl[engine.actuator] = std::clamp(value, range[0], range[1]);
         if (const int act = m->actuator_actadr[engine.actuator]; act >= 0) d->act[act] = d->ctrl[engine.actuator];
     }
+    s_->gusts = other.s_->gusts;
+    mj_forward(m, d);
+    ApplyAir();
     mj_forward(m, d);
     s_->random = other.s_->random;
     for (size_t i = 0; i < s_->mounts.size(); ++i) s_->mounts[i].next_update = other.s_->mounts[i].next_update;
@@ -259,9 +325,49 @@ void Simulation::ScatterStart() {
     std::copy(speed.begin(), speed.end(), v);
 }
 
-bool Simulation::Step() {
+void Simulation::ApplyAir() {
+    const mjModel* m = s_->scene->compiled.model.get();
     mjData* d = s_->data.get();
-    mj_step(s_->scene->compiled.model.get(), d);
+    mju_zero(d->xfrc_applied, 6 * m->nbody);
+    const Vec3 wind = s_->Wind();
+    const float step = static_cast<float>(m->opt.timestep);
+    for (const auto& a : s_->in_air) {
+        const AirForce air = s_->Air(a, wind);
+        const float speed = Length(air.flow);
+        // The air on something light and large can stop it within one step, and more would throw it back, faster
+        // each time. The force is cut before that; at speeds a robot reaches this changes nothing.
+        const auto calm = [&](float force_per_speed, mjtNum lightness) { return std::min(1.0f, 0.5f / std::max(1e-9f, step * force_per_speed * static_cast<float>(lightness))); };
+        const float per_speed = speed < 1e-4f ? 0.0f : a.wing ? air.pressure / speed * a.wing->area * std::max(4.0f, a.wing->cl_alpha) * 2 : 2 * Length(air.drag) / speed;
+        const Vec3 force = (air.lift + air.drag) * calm(per_speed, m->body_invweight0[2 * a.body]);
+        mjtNum v[6];
+        mj_objectVelocity(m, d, mjOBJ_XBODY, a.body, v, 0);
+        Vec3 torque = Cross(air.at - ToVec(d->xipos + 3 * a.body), force);
+        if (!a.wing) {
+            const Mat3 rot = BodyPose(d, a.body).rot * a.local.rot;
+            const Vec3 spin = Transposed(rot) * ToVec(v);
+            const Vec3 slow = ShapeTurnDrag(a.shape, a.half, spin, AirDensity(s_->scene->project.sim.ambient_temp_celsius, air.at[2])) * a.drag;
+            const float turning = Length(spin);
+            torque = torque + rot * (slow * (turning < 1e-4f ? 0.0f : calm(2 * Length(slow) / turning, m->body_invweight0[2 * a.body + 1])));
+        }
+        mjtNum* out = d->xfrc_applied + 6 * a.body;
+        for (size_t k = 0; k < 3; ++k) {
+            if (std::isfinite(force[k])) out[k] += force[k];
+            if (std::isfinite(torque[k])) out[3 + k] += torque[k];
+        }
+    }
+}
+
+Vec3 Simulation::Wind() const { return s_->Wind(); }
+
+AirForce Simulation::Air(size_t part) const { return part < s_->scene->project.parts.size() && s_->scene->compiled.robot >= 0 ? s_->Air(s_->in_air[part], s_->Wind()) : AirForce{}; }
+
+bool Simulation::Step() {
+    const mjModel* m = s_->scene->compiled.model.get();
+    mjData* d = s_->data.get();
+    // The two halves of mj_step(): where everything is now decides what the air does.
+    mj_step1(m, d);
+    ApplyAir();
+    mj_step2(m, d);
     // MuJoCo starts over by itself after an impossible number, and counts it here.
     for (const int w : {mjWARN_BADQPOS, mjWARN_BADQVEL, mjWARN_BADQACC, mjWARN_BADCTRL}) {
         if (d->warning[w].number > 0) {
@@ -469,18 +575,10 @@ void Simulation::Observe(std::span<float> out) const {
                 write({weight > 0 ? Part(i).contact_force / weight : 0.0f});
                 break;
             }
-            case Input::Kind::Airflow: write_vec(velocity() * -1.0f); break;
-            case Input::Kind::AttackAngle:
-            case Input::Kind::Sideslip:
-            case Input::Kind::Pressure: {
-                const Vec3 v = velocity();
-                const float speed = Length(v);
-                const bool flies = speed > 0.1f;  // slower, the angles only jitter
-                if (input.kind == Input::Kind::Pressure) write({0.5f * 1.225f * speed * speed / 1000});
-                else if (input.kind == Input::Kind::AttackAngle) write({flies ? std::atan2(-v[2], v[0]) : 0.0f});
-                else write({flies ? std::asin(std::clamp(v[1] / speed, -1.0f, 1.0f)) : 0.0f});
-                break;
-            }
+            case Input::Kind::Airflow: write_vec(inward(Air(i).flow)); break;
+            case Input::Kind::AttackAngle: write({Air(i).attack}); break;
+            case Input::Kind::Sideslip: write({Air(i).sideslip}); break;
+            case Input::Kind::Pressure: write({Air(i).pressure / 1000}); break;
             case Input::Kind::EngineForce: write({PowerShare(i).force}); break;
             case Input::Kind::EnginePosition:
             case Input::Kind::EngineSpeed: {

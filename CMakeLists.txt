@@ -337,6 +337,7 @@ add_library(boron_core STATIC
     core/graph.cpp
     core/scene_compiler.cpp
     core/simulation.cpp
+    core/air.cpp
     core/file_io.cpp
     core/project_files.cpp
     core/process.cpp
@@ -556,6 +557,7 @@ if(BUILD_TESTING)
         tests/test_training.cpp
         tests/test_watching.cpp
         tests/test_brain.cpp
+        tests/test_air.cpp
         tests/test_scoring.cpp
         tests/test_python.cpp
         tests/test_observation.cpp

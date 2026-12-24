@@ -244,7 +244,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * Text looks slightly soft above 100% until Dear ImGui is updated to 1.92.
    * **Reopening a project** brings back its camera, selection, collapsed Hierarchy rows and open tabs. They are kept per project on this computer (`recent_projects.json`), not in the project, so they never count as a change. It always opens in Edit Mode.
 5. **Preview Mode (`#screen-preview`):** One copy of the scene runs with MuJoCo in real time, starting at the spawn point. The project is not changed.
-   * **Top right:** `Pause` / `Play` (`P`), `Reset`, speed (`0.1x` to `1x`), `Follow` (the view moves with the robot) and `Rays` (sensor rays in the 3D view). A computer that cannot keep up shows slow motion.
+   * **Top right:** `Pause` / `Play` (`P`), `Reset`, speed (`0.1x` to `1x`), `Follow` (the view moves with the robot), `Rays` (sensor rays in the 3D view) and `Forces` (lift, drag and wind). A computer that cannot keep up shows slow motion.
    * The Hierarchy only selects. Undo, delete, rename and drag wait until Edit Mode, and the camera returns to where it was there.
    * **`Who Drives`:** `Me` or `Brain`. With `Brain`, a list offers every saved brain of the project with its score, `Best` first. The driver can change at any moment; the robot goes on from where it is.
      * The brain only does what it learned, without the random tries of training. The motor sliders then show what it does and cannot be dragged.
@@ -254,7 +254,9 @@ All Studio views assemble exclusively from these tested building blocks:
    * **Live panel:** `Motors` has one slider per engine. Hinges and pistons with limits go to a position; wheels and thrusters get a share of their force; `Release All` sets them back. `Sensors` lists the nearest distance of each sensor. Below is the selected engine, sensor or part (otherwise the whole robot) with a plot of the last 5 s, and a polar scope for `RayFan` and `DopplerRadar`.
    * A thruster shows an arrow, 1 m long at full power. A yellow cross marks where a ray hit.
    * **Problems:** a part without weight stops the preview and says so, with `Show in Edit Mode`. An engine with nothing to move and extreme weight differences are only warnings. When the physics becomes unstable, it pauses at the start and says why.
-   * Wind and lift are not simulated yet.
+   * **Wind and lift:** `Forces` shows them as arrows on every part: amber for lift, red while the wing stalls, teal for drag. 1 m is the weight of the whole robot. A pale blue arrow above the robot shows the wind, 1 m at 5 m/s.
+     * The `Air` card below the body lists wind, lift and drag, for a single wing also its airspeed and angle of attack, and names the wings that stall.
+     * `Generates Lift` starts with the area and directions of the part's shape. A part that is no wing has `Air Drag` instead (1 = as its shape, less = streamlined).
 6. **Train Mode (`#screen-train`):**
    * **Before the first training:** one column with `Start Training`: the instances, the Python and every warning or error, and the Python list when none is ready.
    * **Middle, once it trains:** 1, 2, 4 or 8 robots side by side (`Robots on Screen`), in even rows that fill the space. The number is remembered. Each view shows:

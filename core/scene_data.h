@@ -33,7 +33,7 @@ struct SimulationSettings {
     float max_episode_sec = 30.0f;
     std::array<float, 3> gravity = {0.0f, 0.0f, -9.81f};
     std::array<float, 3> base_wind = {0.0f, 0.0f, 0.0f};
-    float wind_gust_amplitude = 0.0f;
+    float wind_gust_amplitude = 0.0f;      // m/s; the wind never changes by more
     float ambient_temp_celsius = 20.0f;
 };
 
@@ -119,6 +119,8 @@ struct AeroSurface {
     float cl_alpha = 5.0f;                     // per radian
     float cd0 = 0.02f;
     float stall_deg = 15.0f;
+
+    bool operator==(const AeroSurface&) const = default;
 };
 
 // How a part turns freely, without an engine: not at all, around one of its own axes through the middle of
@@ -144,6 +146,8 @@ struct RobotPart {
     float roll_friction = 0.002f;    // N*m, of its bearing
     TouchRule touch_ground = TouchRule::Automatic;   // see core/touch_rules.h
     TouchRule touch_objects = TouchRule::Automatic;  // anything outside the robot
+    float air_drag = 1.0f;           // how much the air slows its shape: 1 = as it is, less = streamlined.
+                                     // Unused by a wing, which has its own drag
     AeroSurface aero;
     std::string symmetry_partner_id;
     int order = 0;

@@ -41,7 +41,7 @@ enum class EngineControl : uint8_t { Power, Position };
 //   - An object with mass moves freely. One without is fixed to the nearest object above it in the
 //     hierarchy that has mass, or else to the world.
 //   - Triggers are shapes nothing collides with, in their own geom group.
-// Wind and lift are not in it yet.
+// Wind, lift and drag are not in it: they change all the time, so Simulation adds them (core/air.h).
 struct CompiledScene {
     struct Deleter {
         void operator()(mjModel_* m) const;

@@ -14,6 +14,7 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlgpu3.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -255,6 +256,12 @@ int main(int argc, char* argv[]) {
             state.mode = StudioMode::Preview;
             if (!state.project.sensors.empty()) state.selected = state.project.sensors.front().id;
         }
+        if (capture_view == "air") {  // a wing with its forces
+            state.mode = StudioMode::Preview;
+            const auto& parts = state.project.parts;
+            const auto wing = std::find_if(parts.begin(), parts.end(), [](const auto& part) { return part.aero.enabled; });
+            if (wing != parts.end()) state.selected = wing->id;
+        }
         if (capture_view == "train") state.mode = StudioMode::Train;
         if (capture_view == "brain") {
             state.mode = StudioMode::Preview;
@@ -389,6 +396,13 @@ int main(int argc, char* argv[]) {
                 auto& preview = workspace->Preview();
                 for (int i = 0; i < 200 && preview.BrainDrives() && !preview.BrainReady(); ++i, SDL_Delay(50)) preview.Advance(0);
                 for (int i = 0; i < 15; ++i) preview.Advance(0.1);
+            }
+            if (capture_view == "air" && rendered_frames == 0) {
+                auto& preview = workspace->Preview();
+                for (size_t i = 0; preview.Sim() && i < workspace->State().project.engines.size(); ++i) {
+                    preview.Sim()->SetCommand(i, workspace->State().project.engines[i].kind == boron::core::EngineKind::Thruster ? 40.0f : 0.0f);
+                }
+                for (int i = 0; i < 6; ++i) preview.Advance(0.1);
             }
             if (capture_view == "preview" && rendered_frames == 0) {  // show it a moment after the start
                 auto& preview = workspace->Preview();

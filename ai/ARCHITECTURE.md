@@ -41,7 +41,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 ├── core/                         # Pure C++20 + libmujoco (ZERO graphics/UI dependencies)
 │   ├── scene_data.h              # Authoritative 1-scene structs (terrain, props, triggers, parts, aero, engines, sensors, blueprint, sim/train settings)
 │   ├── scene_compiler.h          # Studio Scene -> MuJoCo mjSpec -> mjModel (mjsSite mounts, part CoM/inertia, geomgroup masks)
-│   ├── env_fields.h              # (planned) Native C++ mjcb_passive / mjcb_control callbacks (wind, temp, per-surface aero lift/drag, lag)
+│   ├── air.h                     # Air density, gusts, lift and drag of wings, drag of everything else that moves
 │   ├── simulation.h              # One running copy of a scene: stepping, engine commands (saturation & lag), sensor readings via mj_multiRay
 │   ├── scoring.h                 # Judge: when an episode ends (goal, crash, time) and its points from the reward settings
 │   ├── robot_pool.h              # Many robots of one scene at once, with IDs, episodes and recordings (threads: thread_pool.h, format: episode.h)
@@ -147,7 +147,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
   * **Exact Point-of-Application Physics:** Fixed components (**Thrusters**, **Sensors**, **Aero Surfaces**) attach to any point on single-mesh or multi-node `.glb` models via MuJoCo **`mjsSite`** mounts, so off-center wingtip thrusters naturally generate exact moment-arm torques $\boldsymbol{\tau} = (\mathbf{r}_{\text{site}} - \mathbf{r}_{\text{CoM}}) \times \mathbf{F}$ around the computed multi-part Center of Mass. Articulated **Hinge** and **Piston** engines bind to child `.glb` sub-meshes with visual axis and deflection-limit gizmos.
   * **Surface, Edge & Vertex Snapping:** Mouse picking raycasts against model triangles to snap attachments to surface normals, vertices, edge midpoints (e.g., wing-aileron hinge seams), or bounding-box centers, paired with `0.001 m` / `0.1°` numeric Inspector fields and grid/angle snapping (`5° / 15° / 45° / 90°`).
   * **Planar & Radial Symmetry Mode:** Toggleable **`Mirror X / Y / Z`** or **`Radial-N`** placement automatically creates and updates mirrored counterparts (e.g., `WingThruster_L` $\leftrightarrow$ `WingThruster_R`) with mirrored position/orientation and synced hardware specs (`F_max`, `alpha`), while exposing independent control pins to the Blueprint.
-  * **Aero Surface Tagging:** Any part/wing can toggle an **Aero Surface** modifier (planform area, chord/span directions, lift/drag coefficients) evaluated in `env_fields.h`.
+  * **Aero Surface Tagging:** Any part/wing can toggle an **Aero Surface** modifier (planform area, chord/span directions, lift/drag coefficients) evaluated in `air.h`.
   * **Engineering HUD Overlays:** Live **CoM sphere**, **Aerodynamic Center / Lift vectors**, **Thrust line-of-action rays**, translucent **Sensor FOV cones/rays**, **Collision Proxies**, **Wind Streaks**, and reward-colored **Flight Trails**.
 * **Content Browser (`content_browser.h`):** Folder-based asset panel docked under the 3D view. Built-in engines, sensors, triggers, parts and collision proxies are grouped by folder beside the project's own models and checkpoints. Double-click or drag to add. See `ai/UI_UX_SPEC.md`.
 * **Right-Dock Sibling Tabs (`[ <Name> Details ]` & `[ Project Settings ]`):**

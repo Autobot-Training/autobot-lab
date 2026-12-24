@@ -402,6 +402,7 @@ void StudioWorkspace::RenderPreviewHud(ImVec2 origin, float width) {
                 },
                 [&] { ToggleButton("Follow", &viewport_.follow, ButtonSize::Sm); },
                 [&] { ToggleButton("Rays", &viewport_.show_rays, ButtonSize::Sm); },
+                [&] { ToggleButton("Forces", &viewport_.show_forces, ButtonSize::Sm); },
             });
         });
         hud_width_ = ImGui::GetItemRectSize().x;

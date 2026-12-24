@@ -76,6 +76,30 @@ void ScoreCard(const core::ProjectData& p, const core::Judge& judge, bool goes_o
 }
 
 // One part, or the whole robot when `part` is empty. Its speed and height are then those of its first part.
+// The colors are those of the arrows in the 3D view.
+void AirCard(const core::ProjectData& p, const core::Simulation& sim, std::optional<size_t> part) {
+    CardBox("##air", "Air", [&] {
+        core::Vec3 lift = {0, 0, 0}, drag = {0, 0, 0};
+        std::string stalled;
+        for (size_t i = part.value_or(0); i < (part ? *part + 1 : p.parts.size()); ++i) {
+            const core::AirForce air = sim.Air(i);
+            lift = core::operator+(lift, air.lift);
+            drag = core::operator+(drag, air.drag);
+            if (air.stalled) stalled += (stalled.empty() ? "" : ", ") + p.parts[i].name;
+        }
+        PropertyValue("Wind", Amount(core::Length(sim.Wind()), "m/s", 1));
+        const bool wings = part ? p.parts[*part].aero.enabled : std::any_of(p.parts.begin(), p.parts.end(), [](const auto& e) { return e.aero.enabled; });
+        if (part) {
+            const core::AirForce air = sim.Air(*part);
+            PropertyValue("Airspeed", Amount(core::Length(air.flow), "m/s", 1));
+            if (wings) PropertyValue("Angle of Attack", Amount(air.attack * 57.29578f, "deg", 1));
+        }
+        if (wings) PropertyValue("Lift", Amount(core::Length(lift), "N"), tokens::ForceVectors);
+        PropertyValue("Drag", Amount(core::Length(drag), "N"), tokens::NodeInputsPin);
+        if (!stalled.empty()) Paragraph(TextVariant::Label, TextTone::Warning, "Stalled, too steep against the air: " + stalled);
+    });
+}
+
 void BodyCard(const core::ProjectData& p, const core::Simulation& sim, std::optional<size_t> part, std::string_view title) {
     CardBox("##body", title, [&] {
         core::PartState now = sim.Part(part.value_or(0));
@@ -93,6 +117,7 @@ void BodyCard(const core::ProjectData& p, const core::Simulation& sim, std::opti
         PropertyValue("Contact Force", Amount(now.contact_force, "N", 1));
         PropertyValue("Mass", Amount(mass, "kg", 3));
     });
+    AirCard(p, sim, part);
 }
 
 const char* MotionUnit(const core::EngineMount& e) { return e.kind == core::EngineKind::Hinge ? "deg" : "m"; }

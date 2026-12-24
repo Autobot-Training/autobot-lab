@@ -1,5 +1,6 @@
 #include "core/scene_compiler.h"
 
+#include "core/air.h"
 #include "core/graph.h"
 #include "core/scene_ops.h"
 
@@ -500,6 +501,9 @@ std::vector<PhysicsProblem> CheckPhysics(const ProjectData& p) {
     }
     if (light && heavy->mass > 10000 * light->mass) {
         out.push_back({false, light->id, light->name + " is over 10,000 times lighter than " + heavy->name + ". The movement may be unstable."});
+    }
+    for (const auto& part : p.parts) {
+        if (part.aero.enabled && !HasWingDirections(part.aero)) out.push_back({false, part.id, part.name + " makes no lift. Its Chord and Lift Direction must point different ways."});
     }
     const Joints joints = FindJoints(p);
     if (joints.stuck) out.push_back({false, joints.stuck->id, joints.stuck->name + " cannot roll. It needs a second object in the robot to roll against."});

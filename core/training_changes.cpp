@@ -29,7 +29,7 @@ const std::set<std::string_view> kUnnoticed = {
 const std::map<std::string_view, const char*> kLabels = {
     {"pos", "Position"}, {"rot_deg", "Rotation"}, {"parent_id", "Place in the Hierarchy"}, {"part_id", "Place in the Hierarchy"},
     {"proxy_center", "Shape Center"}, {"roll", "Rolls"}, {"roll_friction", "Bearing Friction"}, {"aero", "Aero Surface"},
-    {"yaw_jitter_deg", "Yaw Jitter"}, {"initial_speed", "Start Speed"}, {"lag_alpha", "Response Lag"}, {"range_min", "Min"},
+    {"air_drag", "Air Drag"}, {"yaw_jitter_deg", "Yaw Jitter"}, {"initial_speed", "Start Speed"}, {"lag_alpha", "Response Lag"}, {"range_min", "Min"},
     {"range_max", "Max"}, {"in_network", "Controlled by the Network"}, {"num_rays", "Rays"}, {"fov_deg", "Field of View"},
     {"min_range", "Blind Zone"}, {"noise_std", "Noise Std"}, {"update_hz", "Update Rate"}, {"geomgroup", "Group"}, {"geomgroup_mask", "Sees"},
     {"parallel_instances", "Instances"}, {"physics_hz", "Physics Rate"}, {"brain_hz", "Brain Rate"}, {"max_episode_sec", "Max Episode"},

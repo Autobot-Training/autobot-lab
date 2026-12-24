@@ -185,7 +185,10 @@ TEST_CASE("The user decides for every part what touching does") {
 TEST_CASE("Every reward setting gives what it says") {
     // 1 kg under a thruster that pushes sideways.
     ProjectData base = BoxRobot(3);
-    for (auto& part : base.parts) part.touch_ground = TouchRule::Allowed;
+    for (auto& part : base.parts) {
+        part.touch_ground = TouchRule::Allowed;
+        part.air_drag = 0;
+    }
     base.sim.max_episode_sec = 1;
     base.sim.gravity = {0, 0, 0};
     AddEngine(base, EngineKind::Thruster, base.parts[0].id);

@@ -46,10 +46,10 @@ const std::map<std::string, Meaning, std::less<>> kMeanings = {
     {"altitude", {"m", "Height above the ground, then height above zero"}},
     {"contact", {"0 or 1", "1 while the part touches something"}},
     {"contact_force", {"weight", "Force of all contacts. 1 = the robot's weight on Earth"}},
-    {"airflow", {"m/s", "Air against the part, seen from the part. x ahead, y left, z up"}},
-    {"attack_angle", {"rad", "Angle of the air against the wing. 0 below 0.1 m/s"}},
+    {"airflow", {"m/s", "Air against the wing, wind included, seen from the part. x ahead, y left, z up"}},
+    {"attack_angle", {"rad", "Angle of the air against the wing, up is positive. 0 below 0.1 m/s"}},
     {"sideslip", {"rad", "Angle of the air from the side. 0 below 0.1 m/s"}},
-    {"dynamic_pressure", {"kPa", "Half the air density (1.225 kg/m^3) times the speed squared"}},
+    {"dynamic_pressure", {"kPa", "Half the air density times the square of the airflow's speed"}},
     {"force", {"share", "Force the engine gives now. -1 to 1 is its whole range"}}};
 
 ordered_json InputOf(const ProjectData& p, const Signal& s) {

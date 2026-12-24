@@ -21,6 +21,8 @@ struct ScenePoses {
     std::vector<core::Vec3> triggers;
     std::vector<float> engine_power;  // -1 to 1 of the max force, only in a simulation
     std::span<const core::SensorReading> readings;  // likewise
+    std::vector<core::AirForce> air;  // on each part, likewise
+    core::Vec3 wind = {0, 0, 0};      // m/s
 };
 ScenePoses EditPoses(const core::ProjectData& p);
 
@@ -45,6 +47,8 @@ public:
     bool follow = true;
     // Whether the sensors' rays are drawn in Preview.
     bool show_rays = true;
+    // Whether lift, drag and wind are drawn in Preview.
+    bool show_forces = true;
     // Glides to the robot, or stays when there is none.
     void ShowRobot(const core::ProjectData& p, const ScenePoses& poses);
 
@@ -70,6 +74,8 @@ private:
     OrbitCamera WatchCamera(const core::ProjectData& p, const ScenePoses& start) const;
     void DrawScene(const core::ProjectData& p, const ScenePoses& poses, const std::string& selected);
     void DrawShape(core::ProxyShape shape, const core::Vec3& half, const glm::mat4& model, const glm::vec4& color, bool translucent = false);
+    void Arrow(const glm::vec3& from, const glm::vec3& to, const glm::vec4& color);
+    void DrawAir(const core::ProjectData& p, const ScenePoses& poses);
     void DrawRays(const core::SensorReading& reading, float strength);
     void WireBox(const glm::mat4& model, const core::Vec3& half, const glm::vec4& color, bool on_top);
     // Draws model `node` (-1 = all). False when the file could not be loaded.

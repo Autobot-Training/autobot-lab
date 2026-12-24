@@ -60,7 +60,7 @@ TEST_CASE("Objects with mass fall, land and stay; objects without stay where the
     auto& o = p.obstacles[Index(p, box)];
     o.half_extents = {0.5f, 0.5f, 0.5f};
     o.transform.pos = {0, 0, 10};
-    o.mass = 2;
+    o.mass = 2000;  // so heavy that the air does not matter
     const auto sim = Run(p);
     const Rigid tree_at = sim->ObstaclePose(1);
     Go(*sim, 1);
@@ -77,7 +77,7 @@ TEST_CASE("Something without mass moves with the object it is attached to") {
     ProjectData p = Arena();
     const std::string box = AddObstacle(p, ProxyShape::Box, {0, 0, 0}), hat = AddObstacle(p, ProxyShape::Box, {0, 0, 0});
     p.obstacles[0].transform.pos = {0, 0, 10};
-    p.obstacles[0].mass = 1;
+    p.obstacles[0].mass = 1000;
     REQUIRE(MoveEntity(p, hat, box));
     SetEntityFrame(p, hat, {{}, {0, 0, 12}});
     p.obstacles[1].mass = 0;
@@ -155,6 +155,7 @@ TEST_CASE("A thruster pushes where it sits, with its share of the force and its 
     p.sim.gravity = {0, 0, 0};
     const std::string part = tests::AddPart(p);
     p.parts[0].mass = 2;
+    p.parts[0].air_drag = 0;
     AddEngine(p, EngineKind::Thruster, part);
     auto& e = p.engines[0];
     e.pos = {0, 0, 0};
@@ -236,6 +237,7 @@ TEST_CASE("Motor friction holds against small forces and stops what turns freely
     p.sim.gravity = {0, 0, 0};
     const std::string base = tests::AddPart(p), wheel = tests::AddPart(p, base);
     p.parts[0].mass = 100;
+    p.parts[0].air_drag = p.parts[1].air_drag = 0;
     p.parts[1].transform.pos = {0.6f, 0, 0};
     AddEngine(p, EngineKind::Hinge, wheel);
     auto& e = p.engines[0];
@@ -273,7 +275,7 @@ TEST_CASE("Grip decides when things slide, on the ground and on each other") {
         auto& o = p.obstacles.back();
         o.half_extents = {0.5f, 0.5f, 0.1f};
         o.transform.pos = {0, 3.0f * static_cast<float>(p.obstacles.size()), 0.1f};
-        o.mass = 1;
+        o.mass = 100;
         o.grip = grip;
     }
     // A rubber box on a fixed sheet of ice.
@@ -285,7 +287,7 @@ TEST_CASE("Grip decides when things slide, on the ground and on each other") {
     AddObstacle(p, ProxyShape::Box, {0, 0, 0});
     p.obstacles.back().half_extents = {0.5f, 0.5f, 0.1f};
     p.obstacles.back().transform.pos = {0, -5, 0.3f};
-    p.obstacles.back().mass = 1;
+    p.obstacles.back().mass = 100;
     const auto sim = Run(p);
     Go(*sim, 2);
     CHECK(std::abs(sim->ObstaclePose(0).pos[0]) < 0.05f);
@@ -348,6 +350,7 @@ TEST_CASE("Sensors: range, blind zone, groups, rate, noise and closing speed") {
     p.triggers[0].pos = {0, 0, 5};
     p.triggers[0].initial_speed = 3;
     const std::string part = tests::AddPart(p);
+    p.parts[0].air_drag = 0;
     const std::string wall = AddObstacle(p, ProxyShape::Box, {0, 0, 0});
     p.obstacles[0].half_extents = {0.5f, 20, 20};
     p.obstacles[0].transform.pos = {10.5f, 0, 5};

@@ -47,7 +47,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     AeroSurface, enabled, area, center, chord_dir, normal_dir, cl0, cl_alpha, cd0, stall_deg)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     RobotPart, id, name, parent_id, glb_relpath, glb_node, transform, shape, half_extents,
-    proxy_center, mass, grip, roll, roll_friction, touch_ground, touch_objects, aero, symmetry_partner_id, order)
+    proxy_center, mass, grip, roll, roll_friction, touch_ground, touch_objects, air_drag, aero, symmetry_partner_id, order)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     EngineMount, id, name, kind, part_id, pos, axis, max_force, lag_alpha, range_min, range_max,
     damping, friction, in_network, hold, safe_power, symmetry_partner_id, order)

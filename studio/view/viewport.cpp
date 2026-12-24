@@ -213,14 +213,9 @@ void Viewport::DrawScene(const core::ProjectData& p, const ScenePoses& poses, co
         renderer_.Line(a - d * 0.12f, a + d * 0.25f, e.id == selected ? highlight : Rgba(tk::NodeEnginePin), true);
         // An arrow for the push of a thruster, 1 m long at full power.
         if (e.kind != core::EngineKind::Thruster || i >= poses.engine_power.size() || std::abs(poses.engine_power[i]) < 0.01f) continue;
-        const glm::vec3 tip = a + d * poses.engine_power[i];
-        const glm::vec3 back = (a - tip) * 0.2f;
-        const glm::vec3 side = glm::normalize(glm::cross(d, camera.Eye() - a)) * glm::length(back) * 0.5f;
-        const glm::vec4 color = Rgba(tk::Warning);
-        renderer_.Line(a, tip, color, true);
-        renderer_.Line(tip, tip + back + side, color, true);
-        renderer_.Line(tip, tip + back - side, color, true);
+        Arrow(a, a + d * poses.engine_power[i], Rgba(tk::Warning));
     }
+    if (show_forces) DrawAir(p, poses);
     if (show_rays) {
         const auto ref = core::FindEntity(p, selected);
         const bool one = ref && ref->kind == core::EntityKind::Sensor;  // it stands out from the others
@@ -245,6 +240,40 @@ bool Viewport::Hides(const core::Obstacle& o, const core::Rigid& pose, const glm
     const Ray ray{robot, to_eye / distance};
     const float hit = RaycastShape(o.shape, ScaledExtents(o.half_extents, o.transform.scale), glm::inverse(ShapeModel(o, pose)), ray);
     return hit > 0 && hit < distance;
+}
+
+void Viewport::Arrow(const glm::vec3& from, const glm::vec3& to, const glm::vec4& color) {
+    const glm::vec3 back = (from - to) * 0.2f, across = glm::cross(to - from, camera.Eye() - from);
+    if (glm::length(back) < 1e-5f) return;
+    renderer_.Line(from, to, color, true);
+    if (glm::length(across) < 1e-9f) return;  // it points at the camera
+    const glm::vec3 side = glm::normalize(across) * glm::length(back) * 0.5f;
+    renderer_.Line(to, to + back + side, color, true);
+    renderer_.Line(to, to + back - side, color, true);
+}
+
+void Viewport::DrawAir(const core::ProjectData& p, const ScenePoses& poses) {
+    // 1 m long when it carries the whole robot, so arrows of all robots are easy to compare with their weight.
+    float weight = 0;
+    for (const auto& part : p.parts) weight += part.mass * 9.81f;
+    if (!(weight > 0)) return;
+    constexpr float kLongest = 3, kShortest = 0.02f;
+    const auto draw = [&](const core::Vec3& at, const core::Vec3& force, const ImVec4& color) {
+        const float length = core::Length(force) / weight;
+        if (!(length > kShortest)) return;
+        const glm::vec3 from = ToGlm(at);
+        Arrow(from, from + ToGlm(core::Normalized(force)) * std::min(length, kLongest), Rgba(color));
+    };
+    for (const auto& air : poses.air) {
+        draw(air.at, air.lift, air.stalled ? tk::Danger : tk::ForceVectors);
+        draw(air.at, air.drag, tk::NodeInputsPin);
+    }
+    // The wind blows past above the robot, 1 m long at 5 m/s.
+    if (const auto box = core::BoundsOf(p, core::kRobotId, poses.parts, poses.obstacles); box && core::Length(poses.wind) > 0.1f) {
+        const glm::vec3 lo = ToGlm(box->lo), hi = ToGlm(box->hi);
+        const glm::vec3 above((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, hi.z + 0.3f), half = ToGlm(poses.wind) * 0.1f;
+        Arrow(above - half, above + half, Rgba(tk::WindStreak));
+    }
 }
 
 void Viewport::DrawRays(const core::SensorReading& reading, float strength) {

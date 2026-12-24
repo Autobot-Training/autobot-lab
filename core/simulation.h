@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/air.h"
 #include "core/episode.h"
 #include "core/scene_compiler.h"
 
@@ -107,6 +108,11 @@ public:
     struct Share { float command = 0, force = 0; };
     Share PowerShare(size_t engine) const;
 
+    // The wind right now, with its gust, and what the air does to a part, in world directions. A part that is no
+    // wing only has drag.
+    Vec3 Wind() const;
+    AirForce Air(size_t part) const;
+
     // About the whole robot. With several goals, the nearest counts.
     std::optional<RobotEvent> Event() const;       // a crash, by the touch rules of the parts, or the goal
     // How many parts touch something that costs them points.
@@ -125,7 +131,7 @@ public:
     //   Current Force          share of the engine's force, -1 to 1
     //   Position, Speed        rad or m; a wheel without limits starts over after half a turn, at -pi
     //   Goal                   direction, then metres, from the robot's first part
-    //   Airflow                m/s of the air against the part, without wind so far; angles in rad, pressure in kPa
+    //   Airflow                m/s of the air against the wing, wind included; angles in rad, pressure in kPa
     size_t ObservationSize() const;
     void Observe(std::span<float> out) const;
     // As of its last update, which follows the sensor's own rate.
@@ -136,6 +142,7 @@ private:
     struct State;
     Simulation();
     void ScatterStart();
+    void ApplyAir();
     void UpdateSensors(bool all);
     void Read(size_t sensor);
 

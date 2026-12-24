@@ -946,6 +946,9 @@
             <div class="hud-pill">
               <button class="btn btn-sm btn-success" id="btn-prev-play" onclick="togglePrevPlay()">Pause</button>
               <button class="btn btn-sm" onclick="simTime=0">Reset</button>
+              <button class="btn btn-sm btn-toggle-on" onclick="this.classList.toggle('btn-toggle-on')">Follow</button>
+              <button class="btn btn-sm btn-toggle-on" onclick="showRays=!showRays; this.classList.toggle('btn-toggle-on')">Rays</button>
+              <button class="btn btn-sm btn-toggle-on" onclick="showForces=!showForces; this.classList.toggle('btn-toggle-on')">Forces</button>
             </div>
           </div>
         </div>
@@ -975,6 +978,14 @@
         <div class="panel-body">
           <div class="card-box" id="driver-card"></div>
           <div class="card-box" id="success-card"></div>
+          <div class="card-box">
+            <div class="card-title"><span>Air</span></div>
+            <div class="row"><span class="lbl">Wind</span><span class="val" style="margin-left:auto;">2.5 m/s</span></div>
+            <div class="row"><span class="lbl">Airspeed</span><span class="val" style="margin-left:auto;">16.2 m/s</span></div>
+            <div class="row"><span class="lbl">Angle of Attack</span><span class="val" style="margin-left:auto;">4.1 deg</span></div>
+            <div class="row"><span class="lbl">Lift</span><span class="val" style="margin-left:auto;color:var(--force-vectors, #F5B942);">12.95 N</span></div>
+            <div class="row"><span class="lbl">Drag</span><span class="val" style="margin-left:auto;color:#38B6CC;">0.91 N</span></div>
+          </div>
           <div class="card-box">
             <div class="row"><span class="lbl">Max Thrust</span><input type="range" min="10" max="100" value="45" oninput="this.nextElementSibling.textContent=this.value+' N'"><span class="val">45 N</span></div>
             <div class="row"><span class="lbl">Response Lag</span><input type="range" min="0.01" max="0.2" step="0.01" value="0.05" oninput="this.nextElementSibling.textContent=this.value+' s'"><span class="val">0.05 s</span></div>
@@ -2475,7 +2486,7 @@ function drawFlight(canvasId, t) {
   ctx.stroke();
   ctx.strokeStyle = 'rgba(138,200,255,0.40)'; ctx.lineWidth = 1.2;
   for (let i = 0; i < 4; i++) { const wx = ((t * 52 + i * 165) % (w + 80)) - 40, wy = h * (0.28 + i * 0.14); ctx.beginPath(); ctx.moveTo(wx, wy); ctx.lineTo(wx + 52, wy - 7); ctx.stroke(); }
-  for (let r = -5; r <= 5; r++) {
+  if (canvasId !== 'canvas-preview' || showRays) for (let r = -5; r <= 5; r++) {
     const ra = ang + r * 0.13; let len = 95, hit = false, hx = px + Math.cos(ra) * len, hy = py + Math.sin(ra) * len;
     trees.forEach(([tx, ty]) => { const d = Math.hypot(tx - px, (ty - 14) - py); if (d < len && Math.abs(Math.atan2((ty - 14) - py, tx - px) - ra) < 0.14) { len = d; hx = tx; hy = ty - 14; hit = true; } });
     ctx.strokeStyle = 'rgba(56,182,204,0.35)'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(hx, hy); ctx.stroke();
@@ -2483,7 +2494,19 @@ function drawFlight(canvasId, t) {
   }
   ctx.strokeStyle = '#F5B942'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - Math.cos(ang) * 34, py - Math.sin(ang) * 34); ctx.stroke();
   drawPlane(ctx, px, py, ang);
+  if (canvasId === 'canvas-preview' && showForces) {
+    drawArrow(ctx, px, py, px + Math.sin(ang) * 48, py - Math.cos(ang) * 48, '#F5B942');   // lift
+    drawArrow(ctx, px, py, px - Math.cos(ang) * 22, py - Math.sin(ang) * 22, '#38B6CC');   // drag
+    drawArrow(ctx, px + 26, py - 70, px - 26, py - 66, 'rgba(138,200,255,0.8)');           // wind
+  }
   ctx.restore();
+}
+let showRays = true, showForces = true;
+function drawArrow(ctx, x0, y0, x1, y1, color) {
+  const a = Math.atan2(y1 - y0, x1 - x0);
+  ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+  for (const side of [2.7, -2.7]) { ctx.moveTo(x1, y1); ctx.lineTo(x1 + Math.cos(a + side) * 8, y1 + Math.sin(a + side) * 8); }
+  ctx.stroke();
 }
 function drawRadar(id, t) {
   const c = document.getElementById(id); if (!c) return;
