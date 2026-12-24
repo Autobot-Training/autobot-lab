@@ -990,6 +990,36 @@ void HwReadoutPill(std::string_view readout_text) {
         false);
 }
 
+void ControlRow(const char* id, std::initializer_list<std::function<void()>> controls, float gap) {
+    ImGui::PushID(id);
+    // Heights are only known once drawn, so each frame uses those of the last one.
+    ImGuiStorage* heights = ImGui::GetStateStorage();
+    const ImGuiID row_id = ImGui::GetID("##row");
+    const float row_h = heights->GetFloat(row_id);
+    const ImVec2 start = ImGui::GetCursorScreenPos();
+    float x = start.x, tallest = 0;
+    int index = 0;
+    for (const auto& control : controls) {
+        ImGui::PushID(index);
+        const ImGuiID own_id = ImGui::GetID("##height");
+        const float own_h = heights->GetFloat(own_id, row_h);
+        ImGui::SetCursorScreenPos(ImVec2(x, start.y + std::floor(std::max(0.0f, row_h - own_h) * 0.5f)));
+        ImGui::BeginGroup();
+        control();
+        ImGui::EndGroup();
+        const ImVec2 size = ImGui::GetItemRectSize();
+        heights->SetFloat(own_id, size.y);
+        tallest = std::max(tallest, size.y);
+        x += size.x + gap;
+        ImGui::PopID();
+        ++index;
+    }
+    heights->SetFloat(row_id, tallest);
+    ImGui::SetCursorScreenPos(start);
+    ImGui::Dummy(ImVec2(std::max(0.0f, x - gap - start.x), tallest));
+    ImGui::PopID();
+}
+
 void HudPill(const char* id, const std::function<void()>& content) {
     ImGui::PushStyleColor(ImGuiCol_ChildBg, tokens::HudPillBg);
     ImGui::PushStyleColor(ImGuiCol_Border, tokens::Border);

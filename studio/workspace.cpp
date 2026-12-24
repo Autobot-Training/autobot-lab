@@ -314,18 +314,20 @@ void StudioWorkspace::RenderPreviewHud(ImVec2 origin, float width) {
         // Right-aligned with the width it had last frame.
         ImGui::SetCursorScreenPos(ImVec2(origin.x + width - 8 - hud_width_, origin.y + 8));
         HudPill("##hud_play", [&] {
-            if (Button(preview_.playing ? "Pause" : "Play", {.variant = ButtonVariant::Success, .size = ButtonSize::Sm, .tooltip = "P"})) {
-                preview_.playing = !preview_.playing;
-            }
-            ImGui::SameLine();
-            if (Button("Reset", {.size = ButtonSize::Sm, .tooltip = "Back to the start"})) preview_.Reset();
-            ImGui::SameLine();
-            int speed = static_cast<int>(std::find(kFactors.begin(), kFactors.end(), preview_.speed) - kFactors.begin());
-            if (FilterPills("##speed", kSpeeds, &speed)) preview_.speed = kFactors[static_cast<size_t>(speed)];
-            ImGui::SameLine();
-            ToggleButton("Follow", &viewport_.follow, ButtonSize::Sm);
-            ImGui::SameLine();
-            ToggleButton("Rays", &viewport_.show_rays, ButtonSize::Sm);
+            ControlRow("##controls", {
+                [&] {
+                    if (Button(preview_.playing ? "Pause" : "Play", {.variant = ButtonVariant::Success, .size = ButtonSize::Sm, .tooltip = "P"})) {
+                        preview_.playing = !preview_.playing;
+                    }
+                },
+                [&] { if (Button("Reset", {.size = ButtonSize::Sm, .tooltip = "Back to the start"})) preview_.Reset(); },
+                [&] {
+                    int speed = static_cast<int>(std::find(kFactors.begin(), kFactors.end(), preview_.speed) - kFactors.begin());
+                    if (FilterPills("##speed", kSpeeds, &speed)) preview_.speed = kFactors[static_cast<size_t>(speed)];
+                },
+                [&] { ToggleButton("Follow", &viewport_.follow, ButtonSize::Sm); },
+                [&] { ToggleButton("Rays", &viewport_.show_rays, ButtonSize::Sm); },
+            });
         });
         hud_width_ = ImGui::GetItemRectSize().x;
     }

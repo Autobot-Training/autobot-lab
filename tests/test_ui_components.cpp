@@ -717,3 +717,21 @@ TEST_CASE("The polar scope fills the width and keeps its height") {
         CHECK(ImGui::GetItemRectSize().y == tokens::ScopeSize);
     });
 }
+
+TEST_CASE("A control row centers controls of different heights") {
+    HeadlessUiHarness ui(ImVec2(400, 200));
+    ImVec2 small_min, small_max, tall_min, tall_max;
+    const auto keep = [](ImVec2& a, ImVec2& b) { a = ImGui::GetItemRectMin(); b = ImGui::GetItemRectMax(); };
+    const auto render = [&] {
+        ControlRow("##r", {
+            [&] { ImGui::Dummy(ImVec2(30, 20)); keep(small_min, small_max); },
+            [&] { ImGui::Dummy(ImVec2(50, 30)); keep(tall_min, tall_max); },
+        }, 6);
+        CHECK(ImGui::GetItemRectSize().x == 86);
+        CHECK(ImGui::GetItemRectSize().y == 30);
+    };
+    ui.RunFrame(render);
+    ui.RunFrame(render);
+    CHECK(small_min.y + small_max.y == tall_min.y + tall_max.y);
+    CHECK(tall_min.x - small_max.x == 6);
+}

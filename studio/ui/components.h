@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <initializer_list>
 #include <optional>
 #include <span>
 #include <string>
@@ -107,6 +108,10 @@ bool GeomGroupMaskRow(const char* id, uint32_t* mask_bits, int bit_count = 5, fl
 bool Chip(std::string_view label, ChipTone tone = ChipTone::Neutral, bool clickable = false);
 void HwReadoutPill(std::string_view readout_text);
 void HudPill(const char* id, const std::function<void()>& content);
+
+// Controls side by side, each centered on the tallest one. Use it whenever a row mixes heights, such as
+// buttons next to FilterPills.
+void ControlRow(const char* id, std::initializer_list<std::function<void()>> controls, float gap = tokens::SpaceSm);
 
 // ============================================================================
 // 4. Panels, Card Boxes, Dashed Action Cards & Modals (lines 340-380, 507-519, 799-829)

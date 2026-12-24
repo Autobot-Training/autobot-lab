@@ -132,6 +132,7 @@ All Studio views assemble exclusively from these tested building blocks:
 3. **Chips & Readout Pills:**
    * `ui::Chip(text, ChipTone)` — `Neutral`, `Blue`, `Teal`, `Green`, `Amber`, `Red`, `Purple`, `Orange`.
    * `ui::HwReadoutPill(text)` & `ui::HudPill(id, children_fn)` — Top-right `#hw-readout` and floating viewport `.hud-pill`.
+   * `ui::ControlRow(id, {controls...}, gap)` — controls side by side, each centered on the tallest one. Use it for rows that mix heights.
 4. **Panels, Cards, Dashed Action Tiles & Modals:**
    * `ui::PanelHeader(title, right_subtitle, right_chip)` — `27px` `.panel-hdr`.
    * `ui::CardBox(id, uppercase_title, children_fn)` — `#13161B` `.card-box` with `10px` uppercase `.card-title`.
