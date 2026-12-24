@@ -727,7 +727,8 @@ void RenderSettingsPanel(Editor& ed, DevicePanel& device) {
         c |= PropertyNumber("eff", "Effort Pen", &r.effort_penalty, {.max = 20, .slider_max = 0.2});
         c |= PropertyNumber("smo", "Smoothness", &r.smoothness_penalty, {.max = 20, .slider_max = 0.2});
         c |= PropertyNumber("tim", "Time Pen", &r.time_penalty, {.max = 10, .slider_max = 0.1});
-        c |= PropertyToggle("cot", "Crash on Terrain", &r.crash_on_terrain);
+        c |= PropertyToggle("cot", "Crash on Terrain", &r.crash_on_terrain, "Wheels, rolling balls and legs may touch the ground. The body may not.");
+        c |= PropertyToggle("coo", "Crash on Objects", &r.crash_on_objects, "Touching any object outside the robot ends the episode.");
     });
     if (c) ed.Changed();
 }

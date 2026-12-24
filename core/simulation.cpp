@@ -72,6 +72,10 @@ struct Simulation::State {
     std::unique_ptr<mjData, FreeData> data;
     std::vector<Mount> mounts;
     std::mt19937 random;
+    std::vector<int> robot_geoms, object_geoms, goal_geoms, kill_geoms;
+    int terrain_geom = -1;
+    Vec3 up = {0, 0, 1};             // the world's up when the robot stands, seen from the robot
+    float robot_size = 0, lowest_ground = 0;
     // Reused by every reading.
     std::vector<mjtNum> dirs, distances;
     std::vector<int> geoms;
@@ -112,16 +116,66 @@ std::unique_ptr<Simulation> Simulation::Create(std::shared_ptr<const PreparedSce
         }
         sim->readings_.emplace_back();
     }
+    const mjModel* m = s.scene->compiled.model.get();
+    const int robot = s.scene->compiled.robot;
+    s.terrain_geom = mj_name2id(m, mjOBJ_GEOM, "Terrain");
+    for (int g = 0; g < m->ngeom; ++g) {
+        if (robot >= 0 && m->body_rootid[m->geom_bodyid[g]] == robot) s.robot_geoms.push_back(g);
+        else if (g != s.terrain_geom && (m->geom_contype[g] || m->geom_conaffinity[g])) s.object_geoms.push_back(g);
+    }
+    for (const auto& t : p.triggers) {
+        // Triggers come right after the terrain, in the project's order.
+        const int g = s.terrain_geom + 1 + static_cast<int>(&t - p.triggers.data());
+        if (t.kind == TriggerKind::GoalZone) s.goal_geoms.push_back(g);
+        if (t.kind == TriggerKind::KillZone) s.kill_geoms.push_back(g);
+    }
+    if (!p.terrain_heights.empty()) s.lowest_ground = *std::min_element(p.terrain_heights.begin(), p.terrain_heights.end());
     sim->Reset();
+    if (robot >= 0) {
+        s.up = Transposed(BodyPose(s.data.get(), robot).rot) * Vec3{0, 0, 1};
+        const Vec3 at = ToVec(s.data->xpos + 3 * robot);
+        for (const int g : s.robot_geoms) s.robot_size = std::max(s.robot_size, 2 * (Length(ToVec(s.data->geom_xpos + 3 * g) - at) + static_cast<float>(m->geom_rbound[g])));
+    }
     return sim;
 }
 
 void Simulation::Reset(uint32_t seed) {
     const mjModel* m = s_->scene->compiled.model.get();
-    mj_resetDataKeyframe(m, s_->data.get(), 0);
-    mj_forward(m, s_->data.get());
+    mjData* d = s_->data.get();
     s_->random.seed(seed);
+    // A start inside an object would end the episode at once.
+    for (int attempt = 0; attempt < 20; ++attempt) {
+        mj_resetDataKeyframe(m, d, 0);
+        if (seed != 0) ScatterStart();
+        mj_forward(m, d);
+        const auto event = seed != 0 ? Event() : std::nullopt;
+        if (!event || event->end != EpisodeEnd::HitObject) break;
+    }
     UpdateSensors(true);
+}
+
+void Simulation::ScatterStart() {
+    const ProjectData& p = s_->scene->project;
+    const mjModel* m = s_->scene->compiled.model.get();
+    mjData* d = s_->data.get();
+    const int robot = s_->scene->compiled.robot;
+    const auto spawn = std::find_if(p.triggers.begin(), p.triggers.end(), [](const auto& t) { return t.kind == TriggerKind::SpawnPoint; });
+    if (robot < 0 || spawn == p.triggers.end()) return;
+    // Not std::uniform_real_distribution, which differs between systems.
+    const auto spread = [&](float most) { return most * (static_cast<float>(s_->random()) / 2147483647.5f - 1.0f); };
+    Rigid start = SpawnPose(p);
+    for (size_t i = 0; i < 3; ++i) start.pos[i] += spread(std::abs(spawn->half_extents[i]));
+    const Mat3 turn = MatFromEulerDeg({0, 0, spread(spawn->yaw_jitter_deg)});
+    start.rot = turn * start.rot;
+    start = ClearOfGround(p, start);
+    const int joint = m->body_jntadr[robot];
+    mjtNum* q = d->qpos + m->jnt_qposadr[joint];
+    const auto quat = QuatFromMat(start.rot);
+    std::copy(start.pos.begin(), start.pos.end(), q);
+    std::copy(quat.begin(), quat.end(), q + 3);
+    mjtNum* v = d->qvel + m->jnt_dofadr[joint];
+    const Vec3 speed = turn * ToVec(v);
+    std::copy(speed.begin(), speed.end(), v);
 }
 
 bool Simulation::Step() {
@@ -183,6 +237,86 @@ EngineState Simulation::Engine(size_t i) const {
         out.speed = static_cast<float>(d->qvel[m->jnt_dofadr[engine.joint]] * turn);
     }
     return out;
+}
+
+Simulation::Share Simulation::PowerShare(size_t i) const {
+    const EngineState now = Engine(i);
+    if (!now.works) return {};
+    const float most = s_->scene->project.engines[i].max_force, half = 0.5f * (now.highest - now.lowest);
+    return {half > 0 ? (now.command - now.lowest) / half - 1 : 0.0f, most > 0 ? now.force / most : 0.0f};
+}
+
+std::optional<RobotEvent> Simulation::Event() const {
+    const mjModel* m = s_->scene->compiled.model.get();
+    mjData* d = s_->data.get();
+    const RewardSettings& rules = s_->scene->project.rewards;
+    const int robot = s_->scene->compiled.robot;
+    if (robot < 0) return std::nullopt;
+    const auto name = [&](int geom) {
+        const char* text = mj_id2name(m, mjOBJ_GEOM, geom);
+        return std::string(text ? text : "");
+    };
+    const auto touched = [&](const std::vector<int>& zones) -> std::optional<std::pair<int, int>> {
+        for (const int zone : zones) {
+            for (const int g : s_->robot_geoms) {
+                const float apart = Length(ToVec(d->geom_xpos + 3 * zone) - ToVec(d->geom_xpos + 3 * g));
+                if (static_cast<double>(apart) > m->geom_rbound[zone] + m->geom_rbound[g]) continue;
+                if (mj_geomDistance(m, d, g, zone, 0.001, nullptr) <= 0) return std::pair(g, zone);
+            }
+        }
+        return std::nullopt;
+    };
+    if (const auto hit = touched(s_->kill_geoms)) return RobotEvent{EpisodeEnd::KillZone, name(hit->first), name(hit->second)};
+    for (int c = 0; c < d->ncon; ++c) {
+        const mjContact& contact = d->contact[c];
+        if (contact.geom[0] < 0 || contact.geom[1] < 0 || contact.dist > 0) continue;
+        int mine = contact.geom[0], other = contact.geom[1];
+        if (m->body_rootid[m->geom_bodyid[mine]] != robot) std::swap(mine, other);
+        if (m->body_rootid[m->geom_bodyid[mine]] != robot || m->body_rootid[m->geom_bodyid[other]] == robot) continue;
+        if (other != s_->terrain_geom) {
+            if (rules.crash_on_objects) return RobotEvent{EpisodeEnd::HitObject, name(mine), name(other)};
+        } else if (rules.crash_on_terrain) {
+            int body = m->geom_bodyid[mine];
+            while (body != robot && m->body_jntnum[body] == 0) body = m->body_parentid[body];
+            if (body == robot) return RobotEvent{EpisodeEnd::HitGround, name(mine), {}};
+        }
+    }
+    if (ToVec(d->xpos + 3 * robot)[2] < s_->lowest_ground - 1) return RobotEvent{EpisodeEnd::Fell};
+    if (const auto hit = touched(s_->goal_geoms)) return RobotEvent{EpisodeEnd::Goal, name(hit->first), name(hit->second)};
+    return std::nullopt;
+}
+
+std::optional<float> Simulation::GoalDistance() const {
+    const auto& scene = s_->scene->compiled;
+    if (scene.robot < 0 || s_->goal_geoms.empty()) return std::nullopt;
+    const Vec3 at = ToVec(s_->data->xpos + 3 * scene.parts[0]);
+    float nearest = INFINITY;
+    for (const int g : s_->goal_geoms) nearest = std::min(nearest, Length(ToVec(s_->data->geom_xpos + 3 * g) - at));
+    return nearest;
+}
+
+RobotMotion Simulation::Motion() const {
+    const int robot = s_->scene->compiled.robot;
+    if (robot < 0) return {};
+    mjtNum v[6];
+    mj_objectVelocity(s_->scene->compiled.model.get(), s_->data.get(), mjOBJ_XBODY, robot, v, 0);
+    const Vec3 up = BodyPose(s_->data.get(), robot).rot * s_->up;
+    return {std::clamp(0.5f * (1 - up[2]), 0.0f, 1.0f), Length(ToVec(v))};
+}
+
+float Simulation::Crowding() const {
+    const mjModel* m = s_->scene->compiled.model.get();
+    mjData* d = s_->data.get();
+    double nearest = s_->robot_size;
+    if (nearest <= 0) return 0;
+    for (const int g : s_->robot_geoms) {
+        for (const int o : s_->object_geoms) {
+            const float apart = Length(ToVec(d->geom_xpos + 3 * o) - ToVec(d->geom_xpos + 3 * g));
+            if (static_cast<double>(apart) > m->geom_rbound[o] + m->geom_rbound[g] + nearest) continue;
+            nearest = std::min(nearest, std::max(0.0, mj_geomDistance(m, d, g, o, nearest, nullptr)));
+        }
+    }
+    return 1 - static_cast<float>(nearest) / s_->robot_size;
 }
 
 PartState Simulation::Part(size_t i) const {

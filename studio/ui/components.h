@@ -235,7 +235,7 @@ bool PropertyVec3(const char* id, std::string_view label, float* xyz, float spee
 
 bool PropertyString(const char* id, std::string_view label, std::string* value, float input_width = 150.0f);
 
-bool PropertyToggle(const char* id, std::string_view label, bool* value);
+bool PropertyToggle(const char* id, std::string_view label, bool* value, const char* tooltip = nullptr);
 
 // Text field without a label, for names and paths. A negative width leaves that much room on the right.
 bool TextField(const char* id, const char* placeholder, char* buffer, size_t buffer_size, float width);

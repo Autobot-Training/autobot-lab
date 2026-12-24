@@ -111,22 +111,6 @@ const Obstacle* Mover(const ProjectData& p, const Obstacle& o) {
     return nullptr;
 }
 
-Rigid RobotStart(const ProjectData& p) {
-    Rigid start = SpawnPose(p);
-    float lift = 0;
-    for (const auto& part : p.parts) {
-        Rigid at = start * PartInRoot(p, part);
-        at.pos = at.Apply(Scaled(part.proxy_center, part.transform.scale));
-        const Vec3 half = HalfBox(part);
-        for (int i = 0; i < 8; ++i) {
-            const Vec3 corner = at.Apply({i & 1 ? half[0] : -half[0], i & 2 ? half[1] : -half[1], i & 4 ? half[2] : -half[2]});
-            lift = std::max(lift, TerrainHeightAt(p, corner[0], corner[1]) - corner[2] + 0.005f);
-        }
-    }
-    if (lift > 0.005f) start.pos[2] += lift;
-    return start;
-}
-
 // Builds the spec. The passes that need a compiled model come after it.
 class Builder {
 public:
@@ -320,7 +304,7 @@ private:
         if (!p_.has_robot || p_.parts.empty()) return;
         robot_ = mjs_addBody(world_, nullptr);
         Name(robot_->element, mjOBJ_BODY, p_.robot_name);
-        start_ = RobotStart(p_);
+        start_ = ClearOfGround(p_, SpawnPose(p_));
         SetPose(robot_->pos, robot_->quat, start_);
         robot_joint_ = mjs_addFreeJoint(robot_);
         robot_joint_->align = mjALIGNFREE_FALSE;
@@ -380,6 +364,7 @@ private:
             return false;
         }
         for (size_t i = 0; i < obstacle_bodies_.size(); ++i) out_.obstacles[i].body = mjs_getId(obstacle_bodies_[i]->element);
+        out_.robot = robot_ ? mjs_getId(robot_->element) : -1;
         out_.parts.clear();
         out_.rollers.clear();
         for (const auto& part : p_.parts) {
@@ -474,6 +459,21 @@ private:
 }  // namespace
 
 std::string_view PhysicsVersion() noexcept { return mj_versionString(); }
+
+Rigid ClearOfGround(const ProjectData& p, Rigid start) {
+    float lift = 0;
+    for (const auto& part : p.parts) {
+        Rigid at = start * PartInRoot(p, part);
+        at.pos = at.Apply(Scaled(part.proxy_center, part.transform.scale));
+        const Vec3 half = HalfBox(part);
+        for (int i = 0; i < 8; ++i) {
+            const Vec3 corner = at.Apply({i & 1 ? half[0] : -half[0], i & 2 ? half[1] : -half[1], i & 4 ? half[2] : -half[2]});
+            lift = std::max(lift, TerrainHeightAt(p, corner[0], corner[1]) - corner[2] + 0.005f);
+        }
+    }
+    if (lift > 0.005f) start.pos[2] += lift;
+    return start;
+}
 
 void CompiledScene::Deleter::operator()(mjModel_* m) const { mj_deleteModel(m); }
 void CompiledScene::Deleter::operator()(mjSpec_* s) const { mj_deleteSpec(s); }

@@ -1392,7 +1392,7 @@ function trainerCard() {
 function rewardCard() {
   const r = (label, v, top) => numRow(label, v, { min: 0, max: top * 100, smin: 0, smax: top });
   return card('Reward Tuner', r('Progress', 1.5, 5) + r('Goal Bonus', 100, 200) + r('Alive', 0, 1) + r('Crash Pen', 35, 100) + r('Clearance', 0.25, 1) + r('Attitude Pen', 0, 1) +
-    r('Effort Pen', 0, 0.2) + r('Smoothness', 0.02, 0.2) + r('Time Pen', 0.01, 0.1) + chkRow('Crash on Terrain', true));
+    r('Effort Pen', 0, 0.2) + r('Smoothness', 0.02, 0.2) + r('Time Pen', 0.01, 0.1) + chkRow('Crash on Terrain', true) + chkRow('Crash on Objects', true));
 }
 
 // ===================== ADD NODE LIST =====================

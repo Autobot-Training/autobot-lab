@@ -1,10 +1,12 @@
 #include "studio/panels/device_panel.h"
 
 #include "core/graph.h"
+#include "core/scoring.h"
 #include "core/training.h"
 #include "studio/editor.h"
 #include "studio/ui/components.h"
 
+#include <algorithm>
 #include <cstdio>
 
 namespace boron::studio {
@@ -22,6 +24,10 @@ void DevicePanel::Refresh(const Editor& ed) {
     if (Clock::now() >= next_refresh_) {
         next_refresh_ = Clock::now() + std::chrono::seconds(3);
         device_ = core::ReadDevice(trainings_);
+        if (crash_revision_ != ed.Revision()) {
+            crash_revision_ = ed.Revision();
+            early_crash_ = core::CrashWithoutDriving(ed.project);
+        }
         already_training_ = false;
         other_trainings_ = 0;
         const auto own = core::TrainingFolder(trainings_, ed.project.project_dir);
@@ -42,6 +48,8 @@ std::vector<core::CheckNote> DevicePanel::Check(const Editor& ed) {
     core::TrainingPlan plan;
     plan.robots = ed.project.sim.parallel_instances;
     plan.has_engines = !core::NetworkEngines(ed.project).empty();
+    plan.has_goal = ed.project.rewards.alive > 0 || std::any_of(ed.project.triggers.begin(), ed.project.triggers.end(), [](const auto& t) { return t.kind == core::TriggerKind::GoalZone; });
+    plan.early_crash = early_crash_;
     plan.already_training = already_training_;
     plan.other_trainings = other_trainings_;
     plan.device = device_;

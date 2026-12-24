@@ -43,7 +43,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── scene_compiler.h          # Studio Scene -> MuJoCo mjSpec -> mjModel (mjsSite mounts, part CoM/inertia, geomgroup masks)
 │   ├── env_fields.h              # (planned) Native C++ mjcb_passive / mjcb_control callbacks (wind, temp, per-surface aero lift/drag, lag)
 │   ├── simulation.h              # One running copy of a scene: stepping, engine commands (saturation & lag), sensor readings via mj_multiRay
-│   ├── reward_terms.h            # (planned) Tier-1 C++ modular reward stack + sub-step crash/goal event latching
+│   ├── scoring.h                 # Judge: when an episode ends (goal, crash, time) and its points from the reward settings
 │   ├── robot_pool.h              # Many robots of one scene at once, with IDs, episodes and recordings (threads: thread_pool.h, format: episode.h)
 │   ├── training.h                # The background training: starting, finding, commanding and watching it, and its main loop
 │   ├── training_check.h          # What speaks against a training on this computer: a list of small rules
@@ -161,7 +161,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
   * Tensor shapes propagate left-to-right instantly (mismatches turn red). During Preview and Live Watch, wires pulse gently to indicate signal flow and saturation.
   * Double-clicking any node opens `ImGuiColorTextEdit` with a read-only PyTorch preview and an irreversible **`Unlock / Convert to Custom`** override; clicking **Apply** validates shapes via `shape_validator.py` in the background worker and highlights exact error lines.
 
-### E. Two-Tier Reward System, RL Loop & Telemetry (`reward_terms.h`, `reward_panel.h`, `reward_runner.py`, `rl_loop.py`, `training_panel.h`)
+### E. Two-Tier Reward System, RL Loop & Telemetry (`scoring.h`, `reward_panel.h`, `reward_runner.py`, `rl_loop.py`, `training_panel.h`)
 * **Tier 1 — Native C++ Modular Reward Stack:** Zero-code toggleable terms in `⚙ Settings` running at native C++ speed: **Goal Progress Shaping** ($\Delta d$) + **Goal Reached Bonus**, **Alive / Pace Term**, **Attitude / Spin Stability Penalty**, **Actuator Effort & Action-Smoothness Penalty** ($\|a_t\|^2$, $\|a_t - a_{t-1}\|^2$), and **Crash / Kill-Zone Penalty**.
 * **Tier 2 — Vectorized Custom Python Reward Hook:** Optional `ImGuiColorTextEdit` script defining `custom_reward(state: dict[str, Tensor], actions: Tensor, base_reward: Tensor) -> Tensor`, evaluated once per `Brain Hz` step across `[N, ...]` tensors, validated on Apply, and serving as the exact hook Phase 2's LLM Supervisor writes into.
 * **Telemetry & Visual Debugging:** 60 FPS `ImPlot` reward/survival/loss curves + action saturation histograms, floating **2D Polar Radar Scope**, **watching** any robot by ID as a replay of its latest episode, and Best/Worst **Trajectory Scrubber**.

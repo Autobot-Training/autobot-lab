@@ -1541,12 +1541,13 @@ bool PropertyString(const char* id, std::string_view label, std::string* value, 
     return true;
 }
 
-bool PropertyToggle(const char* id, std::string_view label, bool* value) {
+bool PropertyToggle(const char* id, std::string_view label, bool* value, const char* tooltip) {
     ImGui::PushID(id);
     const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
     Text(TextVariant::Label, TextTone::Secondary, label);
     ImGui::SameLine(std::max(80.0f, right - ImGui::GetFrameHeight()));
     const bool changed = ImGui::Checkbox("##tg", value);
+    if (tooltip && ImGui::IsItemHovered()) Tooltip(tooltip);
     ImGui::PopID();
     return changed;
 }

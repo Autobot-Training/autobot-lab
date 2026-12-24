@@ -34,6 +34,8 @@ private:
     bool already_training_ = false;
     uint32_t other_trainings_ = 0;
     Clock::time_point next_refresh_;
+    std::string early_crash_;
+    uint64_t crash_revision_ = 0;  // the edit it belongs to
     uint64_t scene_ = 0, scene_revision_ = 0;  // fingerprint of the project, and the edit it belongs to
 };
 

@@ -39,6 +39,40 @@ void ProblemsCard(Editor& ed, const PreviewSession& session) {
     });
 }
 
+// The points so far, by reward setting. Settings at 0 are left out.
+void ScoreCard(const core::ProjectData& p, const core::Judge& judge) {
+    if (p.parts.empty()) return;
+    const auto points = [](float v, int decimals) {
+        std::string text = Amount(v, "", decimals);
+        text.pop_back();
+        return v > 0 && text.find_first_of("123456789") != std::string::npos ? "+" + text : text;
+    };
+    CardBox("##score", "Score", [&] {
+        const core::Points& sum = judge.Sum();
+        const core::RewardSettings& r = p.rewards;
+        const float total = sum.Total();
+        PropertyValue("Total", points(total, 1), total > 0 ? tokens::Success : total < 0 ? tokens::Danger : tokens::TextPrimary);
+        const auto row = [&](const char* label, float weight, float value) { if (weight > 0) PropertyValue(label, points(value, 2)); };
+        row("Progress", r.progress, sum.progress);
+        row("Goal Bonus", r.goal_bonus, sum.goal);
+        row("Alive", r.alive, sum.alive);
+        row("Crash Pen", r.crash_penalty, sum.crash);
+        row("Clearance", r.crash_on_objects ? r.clearance : 0, sum.clearance);
+        row("Attitude Pen", r.attitude_penalty, sum.attitude);
+        row("Effort Pen", r.effort_penalty, sum.effort);
+        row("Smoothness", r.smoothness_penalty, sum.smoothness);
+        row("Time Pen", r.time_penalty, sum.time);
+        if (!judge.Over()) {
+            const float left = p.sim.max_episode_sec - static_cast<float>(judge.Decisions()) / static_cast<float>(std::max(1u, p.sim.brain_hz));
+            PropertyValue("Time Left", Amount(std::max(0.0f, left), "s", 1));
+            return;
+        }
+        const core::EpisodeEnd end = judge.Event()->end;
+        Notice(end == core::EpisodeEnd::Goal ? NoticeTone::Ok : core::IsCrash(end) ? NoticeTone::Error : NoticeTone::Warning,
+               core::EventText(*judge.Event()) + ". The episode is over; Reset starts a new one.");
+    });
+}
+
 // One part, or the whole robot when `part` is empty. Its speed and height are then those of its first part.
 void BodyCard(const core::ProjectData& p, const core::Simulation& sim, std::optional<size_t> part, std::string_view title) {
     CardBox("##body", title, [&] {
@@ -147,6 +181,7 @@ void RenderPreviewPanel(Editor& ed, PreviewSession& session) {
     if (!sim) return;
     const auto& p = ed.project;
     const auto ref = core::FindEntity(p, ed.selected);
+    ScoreCard(p, session.Score());
     MotorsCard(p, *sim);
     SensorsCard(p.sensors, *sim);
     if (ref && ref->kind == EntityKind::Engine) {

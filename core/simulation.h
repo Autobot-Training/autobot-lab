@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/episode.h"
 #include "core/scene_compiler.h"
 
 #include <cstdint>
@@ -27,6 +28,17 @@ struct PartState {
     bool touching = false;    // anything but the robot itself
     float contact_force = 0;  // N
     std::optional<float> spin;  // degrees per second against what holds it, of a part that rolls freely
+};
+
+struct RobotMotion {
+    float lean = 0;           // away from how it was built: 0 = upright, 1 = upside down
+    float spin = 0;           // rad/s
+};
+
+// Something that ends an episode.
+struct RobotEvent {
+    EpisodeEnd end = EpisodeEnd::TimeUp;
+    std::string part = {}, other = {};  // names: what of the robot, and what it touched
 };
 
 struct SensorReading {
@@ -61,7 +73,8 @@ public:
     Simulation(const Simulation&) = delete;
     Simulation& operator=(const Simulation&) = delete;
 
-    // Back to the start, commands included. The same `seed` gives the same sensor noise.
+    // Back to the start, commands included. 0 starts exactly at the middle of the spawn point. Any other seed
+    // picks a place inside it, turned by up to its yaw jitter, and always the same one with the same noise.
     void Reset(uint32_t seed = 0);
     const PreparedScene& Scene() const;
     // One physics step. False when the physics broke down; it is then back at the start.
@@ -78,6 +91,16 @@ public:
     void ReleaseEngines();                        // every command back to where it started
     EngineState Engine(size_t i) const;
     PartState Part(size_t i) const;
+    // How much of its power an engine is told to use and does use, -1 to 1. 0 when it has nothing to move.
+    struct Share { float command = 0, force = 0; };
+    Share PowerShare(size_t engine) const;
+
+    // About the whole robot. With several goals, the nearest counts.
+    std::optional<RobotEvent> Event() const;       // a crash or the goal, by the project's reward settings
+    std::optional<float> GoalDistance() const;     // from its first part to the goal's middle, m
+    RobotMotion Motion() const;
+    // 0 = no object within one robot length, 1 = touching one.
+    float Crowding() const;
     // As of its last update, which follows the sensor's own rate.
     const SensorReading& Sensor(size_t i) const { return readings_[i]; }
     std::span<const SensorReading> Sensors() const { return readings_; }
@@ -85,6 +108,7 @@ public:
 private:
     struct State;
     Simulation();
+    void ScatterStart();
     void UpdateSensors(bool all);
     void Read(size_t sensor);
 

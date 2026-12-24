@@ -30,7 +30,11 @@ void PreviewSession::Stop() {
 }
 
 void PreviewSession::Reset() {
-    if (sim_) sim_->Reset();
+    if (sim_) {
+        sim_->Reset();
+        judge_.Start(*sim_);
+    }
+    steps_ = 0;
     due_ = 0;
     history_.clear();
     next_sample_ = 0;
@@ -70,6 +74,13 @@ void PreviewSession::Advance(double real_seconds) {
             broke_down_ = true;
             Reset();
             return;
+        }
+        if (!judge_.Over()) {
+            judge_.Look(*sim_);
+            if (++steps_ >= core::StepsPerDecision(sim_->Scene().project.sim) || judge_.Event()) {
+                judge_.Decide(*sim_);
+                steps_ = 0;
+            }
         }
         Sample();
         if (std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() > kBudgetSeconds) {

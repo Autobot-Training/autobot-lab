@@ -32,6 +32,16 @@ Note NeedsEngine(const TrainingPlan& p) {
     return Error("The robot needs at least one engine that the network controls.");
 }
 
+Note NeedsGoal(const TrainingPlan& p) {
+    if (p.has_goal) return {};
+    return Warning("Nothing gives points yet. Add a Goal Zone, or set Alive above 0 in the Reward Tuner.");
+}
+
+Note EarlyCrash(const TrainingPlan& p) {
+    if (p.early_crash.empty()) return {};
+    return Warning("Without driving, the robot crashes: " + p.early_crash + ". Most episodes may end there.");
+}
+
 Note OnceAtATime(const TrainingPlan& p) {
     if (!p.already_training) return {};
     return Error("This project is already training.");
@@ -77,7 +87,7 @@ Note Battery(const TrainingPlan& p) {
 }
 
 constexpr Note (*kRules[])(const TrainingPlan&) = {
-    InstanceLimit, NeedsEngine, OnceAtATime, Memory, Disk, MoreThanUseful, OtherTrainings, Battery};
+    InstanceLimit, NeedsEngine, OnceAtATime, NeedsGoal, EarlyCrash, Memory, Disk, MoreThanUseful, OtherTrainings, Battery};
 
 }  // namespace
 

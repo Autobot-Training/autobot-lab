@@ -31,7 +31,7 @@ NLOHMANN_JSON_SERIALIZE_ENUM(TrainingCommand, {
     {TrainingCommand::Run, "Run"}, {TrainingCommand::Pause, "Pause"}, {TrainingCommand::Stop, "Stop"}})
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TrainingOptions, project_name, project_dir, robots, threads, max_hours, low_priority)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TrainingStatus, state, error, process, threads, started, updated, active_seconds,
-                                                decisions, episodes, breakdowns, times_real_time)
+                                                decisions, episodes, goals, crashes, breakdowns, recent_score, recent_goals, times_real_time)
 
 namespace fs = std::filesystem;
 using nlohmann::json;
@@ -263,8 +263,13 @@ int RunTraining(const fs::path& folder) {
                                       : paused ? TrainingState::Paused : TrainingState::Running;
             if (state != status.state || now >= next_report) {
                 next_report = now + std::chrono::seconds(1);
-                status.episodes = pool->Episodes();
-                status.breakdowns = pool->Breakdowns();
+                const auto sum = pool->Sum();
+                status.episodes = sum.episodes;
+                status.goals = sum.goals;
+                status.crashes = sum.crashes;
+                status.breakdowns = sum.breakdowns;
+                status.recent_score = sum.recent_score;
+                status.recent_goals = sum.recent_goals;
                 if (const double seconds = status.active_seconds - active_reported; seconds > 0.05) {
                     status.times_real_time = static_cast<double>(status.decisions - decisions_reported) * decision_seconds / seconds;
                     active_reported = status.active_seconds;

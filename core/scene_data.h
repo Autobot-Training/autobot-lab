@@ -246,7 +246,8 @@ struct RewardSettings {
     float smoothness_penalty = 0.02f;
     float clearance = 0.25f;
     float crash_penalty = 35.0f;
-    bool crash_on_terrain = true;
+    bool crash_on_terrain = true;    // except wheels, balls and legs: whatever moves against the body
+    bool crash_on_objects = true;
     bool custom_enabled = false;
     std::string custom_python;
 };

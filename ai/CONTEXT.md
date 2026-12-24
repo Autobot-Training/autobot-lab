@@ -160,12 +160,18 @@ Independent of `imgui-node-editor` headers. The rules live in `core/graph.h` and
 ## 6. Two-Tier Reward & Batched RL Mechanics (`rl_loop.py`, `reward_runner.py`)
 
 ### Tier-1 C++ Stack + Tier-2 Vectorized Python Hook
-1. **Tier 1 (`core/reward_terms.h`):** Computes base scalar reward per fork across the `action_repeat` sub-steps:
-   $$r_{\text{base}} = w_{\text{prog}}(d_{t-1} - d_t) + w_{\text{goal}}\mathbb{I}_{\text{goal}} + w_{\text{alive}} - w_{\text{att}}\,\phi_{\text{tilt/spin}} - w_{\text{eff}}\|a_t\|^2 - w_{\text{smooth}}\|a_t - a_{t-1}\|^2 - w_{\text{crash}}\mathbb{I}_{\text{crash}}$$
+1. **Tier 1 (`core/scoring.h`, done):** `Judge` follows one episode and gives points per decision of the brain, from the numbers in the Reward Tuner:
+   * **Progress** per metre closer to the middle of the nearest goal, taken back when it moves away. **Goal Bonus** and **Crash Pen** once.
+   * Per decision: **Alive**, **Time Pen**, **Clearance** (rises to its full value as an object comes nearer than one robot length), **Attitude Pen** (leaning, 1 = upside down, plus spinning, 1 = 10 rad/s), **Effort Pen** (sum of squared power shares) and **Smoothness** (sum of squared changes of the commanded share).
+   * Because they count per decision, a higher Brain Rate makes the per-decision ones weigh more.
+   * Preview and training use the same `Judge`, so the score in Preview is the one training sees.
 2. **Tier 2 (`trainer/reward_runner.py`):** If enabled, passes batched `[N, ...]` PyTorch views of the post-step state dictionary, `actions`, and `base_reward` into the user's `custom_reward(state, actions, base_reward)` function once per `Brain Hz` tick. Validated on **Apply** with dummy `[2, ...]` tensors so shape or key typos are caught immediately in the editor.
 
 ### Termination vs. Time-Limit Truncation
-* `parallel_runner` emits **two separate boolean masks**: `terminated` (true physical failure/Kill Zone or one-shot Goal completion) and `truncated` (`episode_time >= max_episode_sec`).
+* **What ends an episode** (`EpisodeEnd`): touching the goal, a crash, or `Max Episode`. Crashes are: touching a kill zone, touching any object (`Crash on Objects`), touching the ground (`Crash on Terrain`), falling off the terrain, unstable physics. They are looked for after every physics step.
+* **Who may touch the ground:** whatever moves against the body, so wheels, rolling balls and legs, and everything attached to them. The body and what is fixed to it may not.
+* **Starts** are spread over the spawn point's box and turned by up to its `Yaw Jitter`, never inside an object. The seed is made from robot and episode, so every run is the same. Preview always starts in the middle.
+* `RobotPool::Results()` says for each robot whether its episode ended and how. `TimeUp` is a truncation, everything else a real end.
 * In GAE / SAC targets, `truncated` steps bootstrap $V(s_{\text{terminal\_obs}})$ before auto-resetting the fork, preventing artificial value boundary bias on survival tasks.
 
 ### Actor-Critic PPO Core Loss

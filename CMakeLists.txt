@@ -265,6 +265,7 @@ add_library(boron_core STATIC
     core/process.cpp
     core/thread_pool.cpp
     core/episode.cpp
+    core/scoring.cpp
     core/robot_pool.cpp
     core/training.cpp
     core/device.cpp
@@ -412,6 +413,7 @@ if(BUILD_TESTING)
         tests/test_graph.cpp
         tests/test_physics.cpp
         tests/test_training.cpp
+        tests/test_scoring.cpp
         tests/test_view.cpp
         tests/test_models.cpp
         tests/test_content_browser.cpp

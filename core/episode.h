@@ -9,13 +9,15 @@
 
 namespace boron::core {
 
-enum class EpisodeEnd : uint8_t { TimeUp, Unstable };
+enum class EpisodeEnd : uint8_t { TimeUp, Unstable, Goal, HitObject, HitGround, KillZone, Fell };
+inline bool IsCrash(EpisodeEnd e) { return e != EpisodeEnd::TimeUp && e != EpisodeEnd::Goal; }
 
 // The movements of one robot from start to end, to watch later at any speed.
 struct Episode {
     uint32_t robot = 0;                 // its ID, from 1
     uint64_t number = 0;                // of this robot, from 1
     EpisodeEnd end = EpisodeEnd::TimeUp;
+    float score = 0;
     float frame_seconds = 0;            // simulated time between two frames
     uint32_t parts = 0;                 // poses per frame: first every part of the robot ...
     std::vector<uint32_t> objects;      // ... then these obstacles, the ones that can move

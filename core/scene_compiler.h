@@ -57,12 +57,16 @@ struct CompiledScene {
     std::unique_ptr<mjSpec_, Deleter> spec;
     std::unique_ptr<mjModel_, Deleter> model;  // keyframe 0 is the start of an episode
     // In the order of the project's lists.
+    int robot = -1;            // the body that carries all parts, -1 = no robot
     std::vector<int> parts;
     std::vector<int> rollers;  // the joint each part rolls on, -1 = none
     std::vector<Placement> obstacles;
     std::vector<Engine> engines;
 };
 bool CompileScene(const ProjectData& p, Driver driver, CompiledScene& out, std::string& out_error);
+
+// The robot raised just enough that no part starts in the ground.
+Rigid ClearOfGround(const ProjectData& p, Rigid start);
 
 // Writes the scene for other MuJoCo programs. Imported meshes are not in it, only their collision shapes.
 bool ExportMjz(const ProjectData& p, const std::filesystem::path& file, std::string& out_error);

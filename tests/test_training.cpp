@@ -102,6 +102,7 @@ TEST_CASE("Many robots move exactly like one, on any number of threads") {
     REQUIRE(one->Actions() == 2);
     CHECK(one->PhysicsSteps() == p.sim.physics_hz / p.sim.brain_hz);
     const auto single = Simulation::Create(p, Driver::Network, err);
+    single->Reset(RobotPool::Seed(3, 1));
     // Robot 3 drives, the others stand.
     std::vector<float> actions(12, 0.0f);
     actions[4] = actions[5] = 0.3f;
@@ -114,10 +115,10 @@ TEST_CASE("Many robots move exactly like one, on any number of threads") {
     for (uint32_t id = 1; id <= 6; ++id) CHECK(one->Robot(id).PartPose(0).pos == many->Robot(id).PartPose(0).pos);
     CHECK(one->Robot(3).PartPose(0).pos == single->PartPose(0).pos);
     CHECK(Length(one->Robot(3).PartPose(0).pos - one->Robot(1).PartPose(0).pos) > 0.3f);
-    CHECK(one->Episodes() == 0);
+    CHECK(one->Sum().episodes == 0);
     for (int i = 0; i < 10; ++i) one->Step(actions);  // one second is over
-    CHECK(one->Episodes() == 6);
-    CHECK(one->Breakdowns() == 0);
+    CHECK(one->Sum().episodes == 6);
+    CHECK(one->Sum().breakdowns == 0);
     CHECK(one->Robot(3).Time() == 0);
 }
 
@@ -320,6 +321,8 @@ TEST_CASE("The training check warns, and refuses only what cannot work") {
     const auto with = [&](auto change) { TrainingPlan p = good; change(p); return p; };
     only(with([](auto& p) { p.robots = 0; }), CheckLevel::Error, "between 1 and 256");
     only(with([](auto& p) { p.has_engines = false; }), CheckLevel::Error, "engine");
+    only(with([](auto& p) { p.has_goal = false; }), CheckLevel::Warning, "Goal Zone");
+    only(with([](auto& p) { p.early_crash = "Caster touched the ground after 0.2 s"; }), CheckLevel::Warning, "crashes: Caster");
     only(with([](auto& p) { p.already_training = true; }), CheckLevel::Error, "already");
     only(with([](auto& p) { p.memory_per_robot = 1ull << 30; }), CheckLevel::Warning, "4.2 GB");
     only(with([](auto& p) { p.memory_per_robot = 3ull << 30; }), CheckLevel::Error, "This computer has 8.0 GB");

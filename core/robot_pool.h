@@ -1,9 +1,11 @@
 #pragma once
 
 #include "core/episode.h"
+#include "core/scoring.h"
 #include "core/simulation.h"
 #include "core/thread_pool.h"
 
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <span>
@@ -28,8 +30,26 @@ public:
     // robot 1, then for robot 2 and so on.
     void Step(std::span<const float> actions);
 
-    uint64_t Episodes() const;    // finished by all robots together
-    uint64_t Breakdowns() const;  // of them, ended by unstable physics
+    // What the last Step() brought each robot. One that ended has started over since.
+    struct Result {
+        float reward = 0;
+        bool ended = false;
+        EpisodeEnd end = EpisodeEnd::TimeUp;
+    };
+    std::span<const Result> Results() const noexcept { return results_; }
+
+    // Finished episodes of all robots together.
+    struct Totals {
+        uint64_t episodes = 0, goals = 0, crashes = 0;
+        uint64_t breakdowns = 0;      // of the crashes, by unstable physics
+        double recent_score = 0;      // average of the last kRecent episodes
+        double recent_goals = 0;      // share of them that reached the goal
+    };
+    static constexpr size_t kRecent = 100;
+    Totals Sum() const;
+
+    // What Reset() gets for an episode of a robot, both counted from 1.
+    static uint32_t Seed(uint32_t robot, uint64_t episode) { return robot * 7919u + static_cast<uint32_t>(episode) * 104729u; }
 
     // Records these robots, by ID, from their next episode on. Unknown IDs are ignored.
     void Watch(std::span<const uint32_t> ids);
@@ -41,8 +61,8 @@ public:
 private:
     struct Slot {
         std::unique_ptr<Simulation> sim;
-        uint64_t episodes = 0, breakdowns = 0;
-        uint32_t step = 0;            // in this episode
+        Judge judge;
+        uint64_t episodes = 0;
         bool watched = false, recording = false;
         Episode episode;
     };
@@ -54,10 +74,13 @@ private:
     std::vector<Slot> robots_;
     std::vector<size_t> engines_;     // project indices of the network's engines
     std::vector<uint32_t> movable_;   // obstacles that can move
-    uint32_t physics_steps_ = 1, episode_steps_ = 1;
+    uint32_t physics_steps_ = 1;
     uint32_t steps_per_frame_ = 1;    // more in very long episodes, so a recording stays small
-    std::mutex mutex_;
-    std::vector<Episode> finished_;   // guarded by mutex_
+    std::vector<Result> results_;
+    mutable std::mutex mutex_;        // guards what follows
+    std::vector<Episode> finished_;
+    Totals totals_;
+    std::deque<std::pair<float, bool>> recent_;  // score, and whether it reached the goal
     ThreadPool pool_;                 // last, so its threads end first
 };
 

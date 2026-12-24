@@ -43,7 +43,8 @@ struct TrainingStatus {
     int64_t started = 0, updated = 0;   // seconds since 1970
     double active_seconds = 0;          // without pauses
     uint64_t decisions = 0;             // of all robots together
-    uint64_t episodes = 0, breakdowns = 0;
+    uint64_t episodes = 0, goals = 0, crashes = 0, breakdowns = 0;
+    double recent_score = 0, recent_goals = 0;  // of the last episodes, see RobotPool::Totals
     double times_real_time = 0;         // simulated seconds per second lately, all robots together
 };
 

@@ -22,6 +22,8 @@ struct CheckNote {
 struct TrainingPlan {
     uint32_t robots = 1;
     bool has_engines = true;     // that the network controls
+    bool has_goal = true;        // a Goal Zone, or points for staying alive
+    std::string early_crash = {};  // CrashWithoutDriving()
     bool already_training = false;
     uint32_t other_trainings = 0;
     uint64_t memory_per_robot = 0;           // 0 = not known yet

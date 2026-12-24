@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/scene_ops.h"
+#include "core/scoring.h"
 #include "core/simulation.h"
 #include "studio/view/viewport.h"
 
@@ -31,6 +32,8 @@ public:
 
     core::Simulation* Sim() const noexcept { return sim_.get(); }
     const std::vector<core::PhysicsProblem>& Problems() const noexcept { return problems_; }
+    // The score of this run. It stays as it was when the episode ended, while the robot can still be driven.
+    const core::Judge& Score() const noexcept { return judge_; }
     ScenePoses Poses(const core::ProjectData& p) const;
 
     // Records one value of an entity over time: a part's speed, an engine's force or a sensor's nearest
@@ -48,6 +51,8 @@ private:
 
     std::unique_ptr<core::Simulation> sim_;
     std::vector<core::PhysicsProblem> problems_;
+    core::Judge judge_;
+    uint32_t steps_ = 0;  // since the last decision
     uint64_t revision_ = 0;
     std::string watched_;
     std::optional<core::EntityRef> watched_ref_;
