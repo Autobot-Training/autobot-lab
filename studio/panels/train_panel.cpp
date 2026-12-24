@@ -87,7 +87,7 @@ bool TrainPanel::Start(const Editor& ed, AppConfigManager& config, TrainStart ho
     const core::TrainingOptions options{.project_name = ed.project.name, .project_dir = ed.project.project_dir, .python = python->path.string(),
                                         .robots = how == TrainStart::AsBefore ? training_->options.robots : ed.project.sim.parallel_instances,
                                         .low_priority = ed.project.sim.ui_friendly_priority, .go_on = how != TrainStart::Scratch};
-    const bool started = core::StartTraining(trainings_, ProgramFile("boron_trainer"), how == TrainStart::AsBefore ? *trained_ : ed.project, options, error_);
+    const bool started = core::StartTraining(trainings_, trainer_.empty() ? ProgramFile("boron_trainer") : trainer_, how == TrainStart::AsBefore ? *trained_ : ed.project, options, error_);
     Refresh(ed);
     return started;
 }

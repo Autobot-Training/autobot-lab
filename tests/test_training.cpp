@@ -675,7 +675,7 @@ TEST_CASE("The Train screen starts, pauses, stops and goes on") {
         studio::AppConfigManager config;
         studio::Editor ed(Puck(dir.path / "puck"));
         studio::DevicePanel device(dir.Trainings());
-        studio::TrainPanel panel(dir.Trainings());
+        studio::TrainPanel panel(dir.Trainings(), BORON_TRAINER);
         tests::HeadlessUiHarness ui;
         const auto frame = [&] { panel.Render(ed, config, device); };
         const auto show = [&] { panel.Refresh(ed); ui.RunFrame(frame); };

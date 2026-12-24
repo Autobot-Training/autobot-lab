@@ -27,7 +27,8 @@ enum class TrainStart : uint8_t {
 // a program of its own (core/training.h), so this only shows what its folder says.
 class TrainPanel {
 public:
-    explicit TrainPanel(std::filesystem::path trainings) : trainings_(std::move(trainings)) {}
+    // `trainer` is the program that trains. Empty = the one beside the studio.
+    explicit TrainPanel(std::filesystem::path trainings, std::filesystem::path trainer = {}) : trainings_(std::move(trainings)), trainer_(std::move(trainer)) {}
 
     // Reads the training's folder, twice a second. Call it every frame, before the rest.
     void Update(const Editor& ed);
@@ -54,7 +55,7 @@ private:
     void Numbers();
     void Curves();
 
-    std::filesystem::path trainings_;
+    std::filesystem::path trainings_, trainer_;
     std::optional<core::Training> training_;
     std::optional<core::ProjectData> trained_;  // of the last training, read once
     core::GoOnCheck go_on_;
