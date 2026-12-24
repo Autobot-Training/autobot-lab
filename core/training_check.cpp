@@ -32,6 +32,21 @@ Note NeedsEngine(const TrainingPlan& p) {
     return Error("The robot needs at least one engine that the network controls.");
 }
 
+Note NeedsNetwork(const TrainingPlan& p) {
+    if (p.network_problem.empty() || !p.has_engines) return {};
+    return Error("The blueprint is not finished. " + p.network_problem + ".");
+}
+
+Note KnownAlgorithm(const TrainingPlan& p) {
+    if (p.algorithm == "PPO") return {};
+    return Error(p.algorithm + " does not work yet. Choose PPO under Trainer.");
+}
+
+Note Dropout(const TrainingPlan& p) {
+    if (!p.has_dropout) return {};
+    return Warning("Dropout keeps PPO from learning, so it is switched off while training. You can remove it from the blueprint.");
+}
+
 Note NeedsGoal(const TrainingPlan& p) {
     if (p.has_goal) return {};
     return Warning("Nothing gives points yet. Add a Goal Zone, or set Alive above 0 in the Reward Tuner.");
@@ -87,7 +102,7 @@ Note Battery(const TrainingPlan& p) {
 }
 
 constexpr Note (*kRules[])(const TrainingPlan&) = {
-    InstanceLimit, NeedsEngine, OnceAtATime, NeedsGoal, EarlyCrash, Memory, Disk, MoreThanUseful, OtherTrainings, Battery};
+    InstanceLimit, NeedsEngine, NeedsNetwork, KnownAlgorithm, OnceAtATime, Dropout, NeedsGoal, EarlyCrash, Memory, Disk, MoreThanUseful, OtherTrainings, Battery};
 
 }  // namespace
 

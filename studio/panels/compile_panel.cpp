@@ -11,17 +11,6 @@ namespace boron::studio {
 
 using namespace ui;
 
-namespace {
-
-// 5314 -> "5,314"
-std::string Grouped(int64_t n) {
-    std::string text = std::to_string(n);
-    for (int at = static_cast<int>(text.size()) - 3; at > 0; at -= 3) text.insert(static_cast<size_t>(at), ",");
-    return text;
-}
-
-}  // namespace
-
 CompilePanel::Job::~Job() {
     cancel = true;
     if (thread.joinable()) thread.join();
@@ -83,9 +72,9 @@ void CompilePanel::Render(AppConfigManager& config) {
             Notice(NoticeTone::Error, "The network does not run: " + result->error);
         }
         Gap(tokens::SpaceSm);
-        PropertyValue("Inputs", Grouped(net_->inputs));
-        PropertyValue("Outputs", Grouped(net_->outputs));
-        PropertyValue("Weights", Grouped(net_->weights));
+        PropertyValue("Inputs", GroupedNumber(net_->inputs));
+        PropertyValue("Outputs", GroupedNumber(net_->outputs));
+        PropertyValue("Weights", GroupedNumber(net_->weights));
         if (result && result->error.empty()) {
             char ms[32];
             std::snprintf(ms, sizeof(ms), "%.*f ms", result->decision_ms < 1 ? 3 : 1, result->decision_ms);

@@ -1316,6 +1316,12 @@ std::optional<double> ParseNumber(std::string_view text, std::string_view unit) 
     return value;
 }
 
+std::string GroupedNumber(int64_t n) {
+    std::string text = std::to_string(n);
+    for (int at = static_cast<int>(text.size()) - 3; at > 0; at -= 3) text.insert(static_cast<size_t>(at), ",");
+    return text;
+}
+
 std::string FormatNumber(double value) {
     if (value == 0 || !std::isfinite(value)) return "0";
     // Six digits that matter, which is what a float can hold.

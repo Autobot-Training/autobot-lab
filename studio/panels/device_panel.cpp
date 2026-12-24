@@ -2,6 +2,7 @@
 
 #include "core/graph.h"
 #include "core/scoring.h"
+#include "core/torch_code.h"
 #include "core/training.h"
 #include "studio/editor.h"
 #include "studio/ui/components.h"
@@ -27,6 +28,9 @@ void DevicePanel::Refresh(const Editor& ed) {
         if (crash_revision_ != ed.Revision()) {
             crash_revision_ = ed.Revision();
             early_crash_ = core::CrashWithoutDriving(ed.project);
+            network_problem_.clear();
+            const auto net = core::WriteTorchCode(ed.project, network_problem_);
+            has_dropout_ = net && net->code.find("nn.Dropout(") != std::string::npos;
         }
         already_training_ = false;
         other_trainings_ = 0;
@@ -50,6 +54,9 @@ std::vector<core::CheckNote> DevicePanel::Check(const Editor& ed) {
     plan.has_engines = !core::NetworkEngines(ed.project).empty();
     plan.has_goal = ed.project.rewards.alive > 0 || std::any_of(ed.project.triggers.begin(), ed.project.triggers.end(), [](const auto& t) { return t.kind == core::TriggerKind::GoalZone; });
     plan.early_crash = early_crash_;
+    plan.network_problem = network_problem_;
+    plan.has_dropout = has_dropout_;
+    plan.algorithm = ed.project.trainer.algo;
     plan.already_training = already_training_;
     plan.other_trainings = other_trainings_;
     plan.device = device_;

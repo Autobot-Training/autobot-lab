@@ -200,6 +200,9 @@ function(boron_embed header name file)
     file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/${header} CONTENT "${out};\n" @ONLY)
 endfunction()
 
+# What learns during a training. Runs in the user's Python (core/learner.h).
+boron_embed(learner_data.h kLearnerCode ${CMAKE_CURRENT_SOURCE_DIR}/trainer/learner.py)
+
 # ------------------------------------------------------------------------------
 # uv sets up Boron's own Python (core/own_python.h). It is copied next to the programs. The list of packages
 # belongs to the system: made with
@@ -339,6 +342,7 @@ add_library(boron_core STATIC
     core/python_env.cpp
     core/torch_code.cpp
     core/own_python.cpp
+    core/learner.cpp
 )
 
 target_include_directories(boron_core
@@ -414,6 +418,7 @@ add_executable(boron_studio
     studio/panels/settings_help.cpp
     studio/panels/python_panel.cpp
     studio/panels/compile_panel.cpp
+    studio/panels/train_panel.cpp
     studio/python_setup.cpp
     studio/file_dialogs.cpp
     studio/editor.cpp
@@ -513,6 +518,7 @@ if(BUILD_TESTING)
         studio/panels/settings_help.cpp
         studio/panels/python_panel.cpp
         studio/panels/compile_panel.cpp
+        studio/panels/train_panel.cpp
         studio/python_setup.cpp
         studio/file_dialogs.cpp
         studio/editor.cpp

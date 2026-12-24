@@ -130,6 +130,17 @@ Real flight/robot controllers run inner physics continuously while neural polici
 * Engines wander at random until the network drives them.
 * What differs between the systems is only in `core/process.cpp` and `core/device.cpp`. The Windows and Linux parts have not been built or run yet.
 
+### Learning (`trainer/learner.py`, `core/learner.h`)
+* PPO with the blueprint as the policy. A second, fixed network (the critic) guesses the points still to come; it is only needed while learning and is not part of the brain.
+* What the network perceives comes from `Simulation::Observe()`, in the order of the blueprint's pins. Units are listed there.
+* A time limit is not an end: the critic's guess stands in for the points that would have followed. A crash or a goal is one.
+* `RunningNorm` changes only after an update, so decisions can be repeated while learning from them. A new network first looks around for one batch without learning.
+* Networks with `GRU` or `LSTM` learn from 16 decisions in a row, all others from single ones.
+* `Dropout` stays off while PPO learns. Tried with it on, robots explored more and more and got worse.
+* The worker times one thread against several at the start and takes the faster. Small networks are often faster on one.
+* Checkpoints go into the project, `checkpoints/<date and time>/`: the newest 10, `best.pt` and `progress.csv`. A training that starts from nothing gets a new folder. Going on needs the same blueprint.
+* SAC is in the settings but not built; `CheckTraining()` refuses it.
+
 ### Device check (`core/training_check.h`)
 * `ReadDevice()` reads cores, memory, disk and battery. `SpeedTester` measures the user's own scene with 1 to 128 robots, physics only.
 * **Best number of robots:** the point from which four times as many add less than 40 % speed. Never a fixed number, and never taken from our computers.

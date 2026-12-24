@@ -215,6 +215,8 @@ bool PropertyNumber(const char* id, std::string_view label, uint32_t* value, con
 std::optional<double> ParseNumber(std::string_view text, std::string_view unit = {});
 // As short as possible, without an exponent: 0.0003, 20, 1.5.
 std::string FormatNumber(double value);
+// 5314 -> "5,314"
+std::string GroupedNumber(int64_t n);
 
 bool PropertyInputText(
     const char* id,

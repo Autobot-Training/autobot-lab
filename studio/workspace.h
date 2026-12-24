@@ -5,6 +5,7 @@
 #include "studio/file_dialogs.h"
 #include "studio/panels/blueprint_panel.h"
 #include "studio/panels/compile_panel.h"
+#include "studio/panels/train_panel.h"
 #include "studio/panels/content_browser.h"
 #include "studio/panels/device_panel.h"
 #include "studio/panels/model_panel.h"
@@ -44,6 +45,7 @@ public:
     BlueprintPanel& Blueprint() noexcept { return blueprint_; }
     CompilePanel& Compile() noexcept { return compile_; }
 
+    TrainPanel& Train() noexcept { return train_; }
     DevicePanel& Device() noexcept { return device_; }
     void ShowSettings() noexcept { right_tab_ = 1; }
     SettingsHelp& Help() noexcept { return help_; }
@@ -69,6 +71,7 @@ private:
     // Starts, runs or ends the preview to match the mode.
     void UpdatePreview();
     void RenderPreviewMode();
+    void RenderTrainMode();
     void RenderPreviewHud(ImVec2 origin, float width);
     void RenderSceneTab(SDL_Window* window);
     void RenderInspector();
@@ -99,6 +102,7 @@ private:
     ContentBrowser browser_;
     BlueprintPanel blueprint_;
     CompilePanel compile_;
+    TrainPanel train_;
     DevicePanel device_;
     SettingsHelp help_;
     bool show_browser_ = true;

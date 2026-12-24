@@ -24,21 +24,12 @@ namespace {
 
 constexpr float kMinViewportHeight = 160.0f;
 
-void NotBuiltYet(std::string_view title, std::string_view text) {
-    const ImVec2 area = ImGui::GetWindowSize();
-    const ImVec2 a = MeasureText(TextVariant::HeadingLg, title), b = MeasureText(TextVariant::Body, text);
-    ImGui::SetCursorPos(ImVec2((area.x - a.x) * 0.5f, area.y * 0.5f - a.y));
-    Text(TextVariant::HeadingLg, title);
-    ImGui::SetCursorPos(ImVec2((area.x - b.x) * 0.5f, area.y * 0.5f + 8));
-    Text(TextVariant::Body, TextTone::Secondary, text);
-}
-
 }  // namespace
 
 StudioWorkspace::StudioWorkspace(
     core::ProjectData project, AppConfigManager& config, const core::BuildInfo& info, SDL_GPUDevice* device)
     : editor_(std::move(project)), config_(config), info_(info), viewport_(device),
-      device_(config.TrainingsDir()), browser_height_(config.ContentBrowserHeight()) {
+      train_(config.TrainingsDir()), device_(config.TrainingsDir()), browser_height_(config.ContentBrowserHeight()) {
     browser_.Refresh(editor_.project);
     RestoreView();
     if (const auto missing = MissingModels(editor_.project); !missing.empty()) {
@@ -126,7 +117,7 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
     if (editor_.mode == StudioMode::Preview) {
         RenderPreviewMode();
     } else if (editor_.mode == StudioMode::Train) {
-        NotBuiltYet("Train Mode", "Training arrives in Step 18.");
+        RenderTrainMode();
     } else {
         RenderEditMode(window);
     }
@@ -336,6 +327,17 @@ void StudioWorkspace::RenderPreviewMode() {
         PaddedScroll("##live", [&] { RenderPreviewPanel(editor_, preview_); });
     });
     ImGui::PopStyleVar();
+}
+
+void StudioWorkspace::RenderTrainMode() {
+    PaddedScroll("##train", [&] {
+        // A column in the middle, as wide as text reads well.
+        const float room = ImGui::GetContentRegionAvail().x, width = std::min(room, tokens::ReadingWidth);
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (room - width) * 0.5f);
+        ImGui::BeginChild("##train_column", ImVec2(width, 0), ImGuiChildFlags_AutoResizeY);
+        train_.Render(editor_, config_, device_);
+        ImGui::EndChild();
+    });
 }
 
 void StudioWorkspace::RenderPreviewHud(ImVec2 origin, float width) {

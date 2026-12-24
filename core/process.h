@@ -22,6 +22,28 @@ struct RunResult {
 // time is up or `cancel` becomes true.
 RunResult Run(const std::filesystem::path& program, const std::vector<std::filesystem::path>& args, double seconds,
               const std::atomic<bool>* cancel = nullptr);
+// A program that works for this one and ends with it, however this one ends. They talk over its input and output.
+class Worker {
+public:
+    // What it prints as errors goes into `log`.
+    static std::unique_ptr<Worker> Start(const std::filesystem::path& program, const std::vector<std::filesystem::path>& args,
+                                         const std::filesystem::path& log, std::string& out_error);
+    ~Worker();  // stops it, with everything it started
+    Worker(const Worker&) = delete;
+    Worker& operator=(const Worker&) = delete;
+
+    bool Write(const void* bytes, size_t n);  // false when it no longer listens
+    enum class Got { All, NotYet, Ended };
+    // Waits up to `seconds` for all `n` bytes. What has arrived by then is kept for the next call.
+    Got Read(void* bytes, size_t n, double seconds);
+
+private:
+    struct Handles;
+    explicit Worker(std::unique_ptr<Handles> handles);
+    std::unique_ptr<Handles> handles_;
+    std::string arrived_;
+};
+
 // Our Python scripts print their result on a line that starts with "BORON:". Without that word, or empty.
 std::string AnswerOf(const RunResult& run);
 // The last line with something on it: what went wrong, for a Python error.
