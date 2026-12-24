@@ -16,7 +16,9 @@ void PreviewSession::Start(const core::ProjectData& p, uint64_t revision) {
     const bool explained = std::any_of(problems_.begin(), problems_.end(), [](const auto& problem) { return problem.blocks; });
     if (!sim_ && !explained) problems_.push_back({true, "", "The physics could not start: " + err});
     revision_ = revision;
-    due_ = 0;
+    watched_.clear();
+    watched_ref_.reset();
+    Reset();
     started_ = playing = true;
     broke_down_ = false;
 }
@@ -30,6 +32,31 @@ void PreviewSession::Stop() {
 void PreviewSession::Reset() {
     if (sim_) sim_->Reset();
     due_ = 0;
+    history_.clear();
+    next_sample_ = 0;
+}
+
+void PreviewSession::Watch(const core::ProjectData& p, const std::string& id) {
+    if (id == watched_) return;
+    watched_ = id;
+    watched_ref_ = core::FindEntity(p, id);
+    history_.clear();
+    next_sample_ = 0;
+}
+
+void PreviewSession::Sample() {
+    if (!watched_ref_ || sim_->Time() < next_sample_) return;
+    next_sample_ = sim_->Time() + kSampleEvery;
+    const size_t i = watched_ref_->index;
+    float value = 0;
+    switch (watched_ref_->kind) {
+        case core::EntityKind::Part: value = sim_->Part(i).speed; break;
+        case core::EntityKind::Engine: value = sim_->Engine(i).force; break;
+        case core::EntityKind::Sensor: value = sim_->Sensor(i).nearest; break;
+        default: return;
+    }
+    if (history_.size() == kHistory) history_.erase(history_.begin());
+    history_.push_back(value);
 }
 
 void PreviewSession::Advance(double real_seconds) {
@@ -41,9 +68,10 @@ void PreviewSession::Advance(double real_seconds) {
         if (!sim_->Step()) {
             playing = false;
             broke_down_ = true;
-            due_ = 0;
+            Reset();
             return;
         }
+        Sample();
         if (std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() > kBudgetSeconds) {
             due_ = 0;
             return;
@@ -56,6 +84,7 @@ ScenePoses PreviewSession::Poses(const core::ProjectData& p) const {
     if (!sim_) return out;
     for (size_t i = 0; i < out.parts.size(); ++i) out.parts[i] = sim_->PartPose(i);
     for (size_t i = 0; i < out.obstacles.size(); ++i) out.obstacles[i] = sim_->ObstaclePose(i);
+    for (size_t i = 0; i < p.engines.size(); ++i) out.engine_power.push_back(sim_->Engine(i).force / std::max(p.engines[i].max_force, 1e-6f));
     return out;
 }
 

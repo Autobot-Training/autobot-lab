@@ -61,6 +61,7 @@ public:
     Rigid ObstaclePose(size_t i) const;
 
     void SetCommand(size_t engine, float value);  // clamped to its limits
+    void ReleaseEngines();                        // every command back to where it started
     EngineState Engine(size_t i) const;
     PartState Part(size_t i) const;
     // As of its last update, which follows the sensor's own rate.

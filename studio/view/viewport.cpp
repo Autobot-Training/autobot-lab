@@ -202,12 +202,22 @@ void Viewport::DrawScene(const core::ProjectData& p, const ScenePoses& poses, co
             WireBox(ToGlm(*core::EntityFrame(p, selected)), {0.15f, 0.15f, 0.15f}, highlight, true);
         }
     }
-    for (const auto& e : p.engines) {
+    for (size_t i = 0; i < p.engines.size(); ++i) {
+        const auto& e = p.engines[i];
         const auto f = frame_of(e.part_id);
         if (!f) continue;
         const glm::vec3 a = ToGlm(f->Apply(e.pos));
         const glm::vec3 d = ToGlm(core::Normalized(f->rot * e.axis));
         renderer_.Line(a - d * 0.12f, a + d * 0.25f, e.id == selected ? highlight : Rgba(tk::NodeEnginePin), true);
+        // An arrow for the push of a thruster, 1 m long at full power.
+        if (e.kind != core::EngineKind::Thruster || i >= poses.engine_power.size() || std::abs(poses.engine_power[i]) < 0.01f) continue;
+        const glm::vec3 tip = a + d * poses.engine_power[i];
+        const glm::vec3 back = (a - tip) * 0.2f;
+        const glm::vec3 side = glm::normalize(glm::cross(d, camera.Eye() - a)) * glm::length(back) * 0.5f;
+        const glm::vec4 color = Rgba(tk::Warning);
+        renderer_.Line(a, tip, color, true);
+        renderer_.Line(tip, tip + back + side, color, true);
+        renderer_.Line(tip, tip + back - side, color, true);
     }
     for (const auto& s : p.sensors) {
         const auto f = frame_of(s.part_id);

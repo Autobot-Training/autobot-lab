@@ -17,6 +17,7 @@ struct ScenePoses {
     std::vector<core::Rigid> parts;
     std::vector<core::Rigid> obstacles;
     std::vector<core::Vec3> triggers;
+    std::vector<float> engine_power;  // -1 to 1 of the max force, only in a simulation
 };
 ScenePoses EditPoses(const core::ProjectData& p);
 

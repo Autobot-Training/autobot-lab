@@ -2021,6 +2021,45 @@ SplitterEvent HorizontalSplitter(const char* id, float width, float* height, flo
     return ImGui::IsItemDeactivated() ? SplitterEvent::Done : SplitterEvent::None;
 }
 
+void LinePlot(const char* id, std::span<const float> values, const LinePlotProps& props) {
+    const ImVec2 a = ImGui::GetCursorScreenPos();
+    const ImVec2 b(a.x + std::max(40.0f, ImGui::GetContentRegionAvail().x), a.y + props.height);
+    ImGui::PushID(id);
+    ImGui::Dummy(ImVec2(b.x - a.x, b.y - a.y));
+    ImGui::PopID();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(a, b, ToImU32(tokens::BgInset), tokens::RadiusSm);
+    dl->AddRect(a, b, ToImU32(tokens::Border), tokens::RadiusSm);
+
+    float lo = props.lowest, hi = props.highest;
+    for (const float v : values) {
+        lo = std::min(lo, v);
+        hi = std::max(hi, v);
+    }
+    if (hi - lo < 1e-6f) hi = lo + 1;
+    const float text_h = MeasureText(TextVariant::MonoValue, "0").y;
+    const float top = a.y + 5, bottom = b.y - 5;
+    const auto y_of = [&](float v) { return bottom - (v - lo) / (hi - lo) * (bottom - top); };
+    if (lo < 0 && hi > 0) dl->AddLine(ImVec2(a.x + 1, y_of(0)), ImVec2(b.x - 1, y_of(0)), ToImU32(tokens::GridMajor));
+
+    const size_t n = std::min(values.size(), props.capacity);
+    const float step = (b.x - a.x - 2) / static_cast<float>(std::max<size_t>(props.capacity, 2) - 1);
+    std::vector<ImVec2> line;
+    line.reserve(n);
+    for (size_t i = 0; i < n; ++i) {
+        line.emplace_back(b.x - 1 - step * static_cast<float>(n - 1 - i), y_of(values[values.size() - n + i]));
+    }
+    if (n > 1) dl->AddPolyline(line.data(), static_cast<int>(n), ToImU32(props.color), 0, 1.5f);
+
+    const auto label = [&](float value, float y) {
+        char text[48];
+        std::snprintf(text, sizeof(text), "%.3g %.*s", static_cast<double>(value), static_cast<int>(props.unit.size()), props.unit.data());
+        DrawTextShadowed(dl, TextVariant::MonoValue, ImVec2(a.x + 6, y), tokens::TextSecondary, text, true);
+    };
+    label(hi, a.y + 4);
+    label(lo, b.y - 4 - text_h);
+}
+
 void BlueprintPinDot(const ImVec4& pin_color, bool is_error) {
     const ImVec2 p_min = ImGui::GetCursorScreenPos();
     const float d = tokens::PinDotDiameter;

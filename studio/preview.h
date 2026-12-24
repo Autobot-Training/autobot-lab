@@ -1,10 +1,13 @@
 #pragma once
 
+#include "core/scene_ops.h"
 #include "core/simulation.h"
 #include "studio/view/viewport.h"
 
 #include <memory>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace boron::studio {
@@ -30,13 +33,26 @@ public:
     const std::vector<core::PhysicsProblem>& Problems() const noexcept { return problems_; }
     ScenePoses Poses(const core::ProjectData& p) const;
 
+    // Records one value of an entity over time: a part's speed, an engine's force or a sensor's nearest
+    // reading. Watching something else starts a new recording.
+    void Watch(const core::ProjectData& p, const std::string& id);
+    static constexpr size_t kHistory = 250;       // samples kept
+    static constexpr double kSampleEvery = 0.02;  // simulated seconds
+    const std::vector<float>& History() const noexcept { return history_; }  // oldest first
+
     bool playing = true;
     float speed = 1;  // 1 = real time
 
 private:
+    void Sample();
+
     std::unique_ptr<core::Simulation> sim_;
     std::vector<core::PhysicsProblem> problems_;
     uint64_t revision_ = 0;
+    std::string watched_;
+    std::optional<core::EntityRef> watched_ref_;
+    std::vector<float> history_;
+    double next_sample_ = 0;
     double due_ = 0;  // simulated seconds not stepped yet
     bool started_ = false, broke_down_ = false;
 };

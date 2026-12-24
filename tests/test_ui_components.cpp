@@ -692,3 +692,17 @@ TEST_CASE("Number settings filter typing and paste, and keep slider and typing l
     CHECK(mass > 0);
     CHECK(std::abs(mass * 10 - std::round(mass * 10)) < 1e-3f);
 }
+
+TEST_CASE("Line plots draw any number of values without leaving their frame") {
+    HeadlessUiHarness ui(ImVec2(300, 300));
+    std::vector<float> values;
+    for (const size_t n : {size_t{0}, size_t{1}, size_t{2}, size_t{500}}) {
+        values.assign(n, 3.0f);
+        ui.RunFrame([&] {
+            const float room = ImGui::GetContentRegionAvail().x;
+            LinePlot("##p", values, {.capacity = 100, .unit = "N"});
+            CHECK(ImGui::GetItemRectSize().x == doctest::Approx(room));
+            CHECK(ImGui::GetItemRectSize().y == tokens::PlotHeight);
+        });
+    }
+}

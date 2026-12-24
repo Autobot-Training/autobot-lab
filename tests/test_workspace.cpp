@@ -816,6 +816,14 @@ TEST_CASE("Preview runs a copy of the scene and leaves the project alone") {
     const double slow = preview.Sim()->Time();
     for (int i = 0; i < 30; ++i) ui.RunRootFrame(draw);
     CHECK(preview.Sim()->Time() - slow == doctest::Approx(0.05).epsilon(0.1));
+    CHECK(!preview.History().empty());
+    ed.selected = ed.project.engines[0].id;  // watching something else starts over
+    ui.RunRootFrame(draw);
+    CHECK(preview.History().size() <= 1);
+    preview.Sim()->SetCommand(0, 10);
+    CHECK(preview.Sim()->Engine(0).command == doctest::Approx(10));
+    preview.Sim()->ReleaseEngines();
+    CHECK(preview.Sim()->Engine(0).command == 0);
     preview.Reset();
     CHECK(preview.Sim()->Time() == 0);
 

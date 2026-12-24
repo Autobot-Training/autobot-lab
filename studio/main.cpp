@@ -239,7 +239,10 @@ int main(int argc, char* argv[]) {
         using boron::studio::WorkspaceView;
         using boron::studio::ui::StudioMode;
         auto& state = workspace->State();
-        if (capture_view == "preview") state.mode = StudioMode::Preview;
+        if (capture_view == "preview") {
+            state.mode = StudioMode::Preview;
+            if (!state.project.engines.empty()) state.selected = state.project.engines.back().id;
+        }
         if (capture_view == "train") state.mode = StudioMode::Train;
         if (capture_view == "blueprint") {
             state.view = WorkspaceView::Blueprint;
@@ -335,7 +338,9 @@ int main(int argc, char* argv[]) {
         } else {
             workspace->Render(window, gpu_driver);
             if (capture_view == "preview" && rendered_frames == 0) {  // show it a moment after the start
-                for (int i = 0; i < 20; ++i) workspace->Preview().Advance(0.1);
+                auto& preview = workspace->Preview();
+                for (size_t i = 0; preview.Sim() && i < workspace->State().project.engines.size(); ++i) preview.Sim()->SetCommand(i, 20);
+                for (int i = 0; i < 20; ++i) preview.Advance(0.1);
             }
         }
 

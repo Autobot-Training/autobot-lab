@@ -146,6 +146,11 @@ void Simulation::SetCommand(size_t i, float value) {
     s_->data->ctrl[engine.actuator] = std::clamp(static_cast<double>(value) / unit, range[0], range[1]);
 }
 
+void Simulation::ReleaseEngines() {
+    const mjModel* m = s_->scene.model.get();
+    std::copy_n(m->key_ctrl, m->nu, s_->data->ctrl);
+}
+
 EngineState Simulation::Engine(size_t i) const {
     const mjModel* m = s_->scene.model.get();
     const mjData* d = s_->data.get();

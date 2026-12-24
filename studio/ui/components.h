@@ -303,6 +303,17 @@ int Breadcrumbs(const char* id, std::span<const std::string> parts, float height
 enum class SplitterEvent : uint8_t { None, Dragging, Done };
 SplitterEvent HorizontalSplitter(const char* id, float width, float* height, float min_height, float max_height, float default_height);
 
+// A line of values over time, newest on the right, over the full width. The scale grows to fit and always
+// includes `lowest` and `highest`. `capacity` is how many values fill the width.
+struct LinePlotProps {
+    float lowest = 0, highest = 1;
+    size_t capacity = 250;
+    std::string_view unit = {};
+    ImVec4 color = tokens::Success;
+    float height = tokens::PlotHeight;
+};
+void LinePlot(const char* id, std::span<const float> values, const LinePlotProps& props);
+
 void BlueprintPinDot(const ImVec4& pin_color, bool is_error = false);
 
 // A network node: coloured header with a title and size, and one row per pin or line of text.
