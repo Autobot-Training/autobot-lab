@@ -398,12 +398,12 @@ TEST_CASE("DrawBar, TextField and BlueprintNode") {
         });
     }
 
-    SUBCASE("The brand sits at the left of the bar and grows by its version") {
+    SUBCASE("The brand sits at the left of the bar and grows by the version") {
         ui.RunFrame([&] {
             const BarArea bar = DrawBar(tokens::MenuBarHeight);
-            const float name_end = AppBrand(bar);
-            CHECK(name_end > bar.min.x + tokens::SpaceLg);
-            CHECK(AppBrand(bar, "0.1.0") == name_end + tokens::SpaceMd + MeasureText(TextVariant::MonoValue, "v0.1.0").x);
+            const float logo_end = AppBrand(bar);
+            CHECK(logo_end == bar.min.x + tokens::SpaceLg + 24);
+            CHECK(AppBrand(bar, "0.1.0") == logo_end + tokens::SpaceMd + MeasureText(TextVariant::MonoValue, "v0.1.0").x);
         });
     }
 
@@ -763,4 +763,15 @@ TEST_CASE("Long button labels are shortened, and keep the end that matters") {
     CHECK(cut < whole);
     ui.ClickAt(ImVec2(at.x + 5, at.y + 5), draw);
     CHECK(clicked);
+}
+
+TEST_CASE("The app icon is a dark rounded square with a white logo") {
+    const auto px = boron::studio::ui::AppIconPixels(128);
+    REQUIRE(px.size() == 128 * 128 * 4);
+    const auto at = [&](int x, int y) { const auto* p = &px[static_cast<size_t>((y * 128 + x) * 4)]; return std::array<int, 4>{p[0], p[1], p[2], p[3]}; };
+    CHECK(at(0, 0)[3] == 0);                                      // the round corner
+    CHECK(at(64, 6) == std::array<int, 4>{0x0D, 0x10, 0x14, 255});  // the square
+    CHECK(at(23, 23) == std::array<int, 4>{255, 255, 255, 255});  // a bracket of the logo
+    CHECK(at(50, 70) == std::array<int, 4>{255, 255, 255, 255});  // the B
+    CHECK(at(62, 58)[0] < 40);                                    // the hole in it
 }

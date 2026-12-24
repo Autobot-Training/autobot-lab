@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="../../assets/brand/app/boron.svg">
 <title>Boron — Forest_RC_Plane</title>
 <style>
   :root {
@@ -132,13 +133,6 @@
     gap: 8px;
     margin-right: 4px;
     flex-shrink: 0;
-  }
-  .app-brand-name {
-    font-size: 12.5px;
-    font-weight: 500;
-    letter-spacing: 0.04em;
-    color: var(--text-primary);
-    white-space: nowrap;
   }
 
   .menu-bar {
@@ -581,8 +575,7 @@
   .proj-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
   .proj-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; }
   .proj-card:hover { border-color: var(--accent); }
-  .proj-thumb { height: 116px; background: var(--bg-viewport); border-bottom: 1px solid var(--border); }
-  .proj-thumb svg { width: 100%; height: 100%; display: block; }
+  .proj-thumb { height: 116px; display: flex; align-items: center; justify-content: center; background: var(--bg-viewport); border-bottom: 1px solid var(--border); }
   .proj-info { padding: 9px 11px; }
   .proj-name { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: 600; margin-bottom: 4px; }
   .proj-desc { font-size: 11px; color: var(--text-secondary); margin-bottom: 6px; }
@@ -688,6 +681,8 @@
 </style>
 </head>
 <body>
+<!-- The logo, from assets/brand. Color it with "color". -->
+<svg width="0" height="0" style="position:absolute;" aria-hidden="true"><symbol id="boron-logo" viewBox="20 20 88 88"><path fill="currentColor" d="M 20 20 L 43 20 L 43 26.5 L 26.5 26.5 L 26.5 43 L 20 43 Z M 85 20 L 108 20 L 108 43 L 101.5 43 L 101.5 26.5 L 85 26.5 Z M 101.5 85 L 108 85 L 108 108 L 85 108 L 85 101.5 L 101.5 101.5 Z M 20 85 L 26.5 85 L 26.5 101.5 L 43 101.5 L 43 108 L 20 108 Z"/><path fill="currentColor" transform="translate(29.5, 29) scale(0.5)" d="M 3.5 1 H 21.5 V 5.8 H 8.2 L 7.4 12.6 C 9.2 11.3 11.4 10.7 13.9 10.7 C 19.7 10.7 23.3 14.5 23.3 20.6 C 23.3 27.1 18.8 31.3 12.2 31.3 C 6.3 31.3 2.3 27.8 1.7 22.7 H 6.9 C 7.4 25.3 9.4 26.7 12.2 26.7 C 15.8 26.7 18.2 24.3 18.2 20.6 C 18.2 16.9 15.8 14.8 12.3 14.8 C 9.8 14.8 8.0 15.7 6.9 17.2 L 2.4 16.4 Z"/><path fill="currentColor" fill-rule="evenodd" transform="matrix(0.94 0 0 0.94 7.4 6.02)" d="M 40 36 H 69 C 81 36 87.5 42 87.5 51 C 87.5 57.5 83.5 62.5 77 65 C 85 67.5 90 73.5 90 82 C 90 92 82.5 98 69.5 98 H 40 Z M 51.8 46.2 V 60.4 H 67.4 C 72.9 60.4 76.1 57.4 76.1 53.2 C 76.1 48.9 72.9 46.2 67.4 46.2 Z M 51.8 70.6 V 87.8 H 68.5 C 74.9 87.8 78.4 84.6 78.4 79.2 C 78.4 73.7 74.9 70.6 68.5 70.6 Z"/></symbol></svg>
 
 <!-- ROW 1: NATIVE macOS WINDOW TITLE BAR -->
 <div id="mac-titlebar">
@@ -702,12 +697,7 @@
 <!-- ROW 2: DARK APP MENU & MODE HEADER -->
 <div id="app-header">
   <div class="app-brand">
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-      <rect x="1" y="1" width="18" height="18" rx="4" fill="#1A212C" stroke="#3B8EEA" stroke-width="1.3"/>
-      <path d="M10 4.2L15.1 14.2H4.9L10 4.2Z" stroke="#38B6CC" stroke-width="1.4" fill="rgba(56,182,204,0.16)"/>
-      <circle cx="10" cy="11.2" r="1.5" fill="#F0A830"/>
-    </svg>
-    <span class="app-brand-name">BORON</span>
+    <svg width="24" height="24" style="color:#fff;" role="img" aria-label="Boron"><use href="#boron-logo"/></svg>
   </div>
 
   <div class="menu-bar" id="menu-bar">
@@ -773,7 +763,7 @@
         <div class="menu-item" onclick="toast('Right-drag orbit · Middle-drag pan · Scroll zoom · F focus')"><span>Viewport Controls</span></div>
         <div class="menu-item" onclick="toast('W Move · E Rotate · R Scale · F Focus · Esc Close modal')"><span>Keyboard Shortcuts</span></div>
         <div class="menu-sep"></div>
-        <div class="menu-item" onclick="toast('Boron v1.0 — C++20 / libmujoco 4.2 / PyTorch CPU')"><span>About Boron</span></div>
+        <div class="menu-item" onclick="openAbout()"><span>About Boron</span></div>
       </div>
     </div>
   </div>
@@ -1089,7 +1079,7 @@
         </div>
         <div class="proj-grid" id="hub-grid">
           <div class="proj-card" data-kind="local" data-name="forest_rc_plane" onclick="openProject('Forest_RC_Plane')">
-            <div class="proj-thumb"><svg viewBox="0 0 280 116"><rect width="280" height="116" fill="#202630"/><path d="M0 82 L55 56 L112 70 L176 46 L242 66 L280 54 L280 116 L0 116Z" fill="#262C36" stroke="#384150"/><rect x="24" y="74" width="20" height="18" fill="rgba(56,182,204,0.18)" stroke="#38B6CC"/><rect x="230" y="40" width="20" height="18" fill="rgba(46,196,134,0.18)" stroke="#2EC486"/><path d="M36 82 C95 80, 130 50, 238 50" stroke="#2EC486" stroke-width="2" fill="none" stroke-dasharray="4 2"/><polygon points="122,56 138,52 128,62" fill="#E6EAF0"/></svg></div>
+            <div class="proj-thumb"><svg width="64" height="64" style="color:var(--text-secondary);" role="img" aria-label="Boron"><use href="#boron-logo"/></svg></div>
             <div class="proj-info">
               <div class="proj-name"><span>Forest_RC_Plane</span><span class="chip chip-green">+742.5</span></div>
               <div class="proj-desc">1 Thruster, 3 Hinges &middot; RayFan[16], Doppler[8,2]</div>
@@ -1097,7 +1087,7 @@
             </div>
           </div>
           <div class="proj-card" data-kind="local" data-name="quadruped_hills" onclick="openProject('Quadruped_Hills')">
-            <div class="proj-thumb"><svg viewBox="0 0 280 116"><rect width="280" height="116" fill="#202630"/><path d="M0 90 Q78 50 146 74 T280 54 L280 116 L0 116Z" fill="#262C36" stroke="#384150"/><rect x="112" y="54" width="38" height="12" rx="2" fill="#E6EAF0"/><line x1="116" y1="66" x2="110" y2="82" stroke="#EB824B" stroke-width="2.4"/><line x1="142" y1="66" x2="148" y2="82" stroke="#EB824B" stroke-width="2.4"/></svg></div>
+            <div class="proj-thumb"><svg width="64" height="64" style="color:var(--text-secondary);" role="img" aria-label="Boron"><use href="#boron-logo"/></svg></div>
             <div class="proj-info">
               <div class="proj-name"><span>Quadruped_Hills</span><span class="chip chip-teal">Radar [16,2]</span></div>
               <div class="proj-desc">8 Hinge Engines &middot; Sonar_Cone, Altimeter</div>
@@ -1105,7 +1095,7 @@
             </div>
           </div>
           <div class="proj-card" data-kind="imported" data-name="windy_canyon_drone" onclick="openProject('Windy_Canyon_Drone')">
-            <div class="proj-thumb"><svg viewBox="0 0 280 116"><rect width="280" height="116" fill="#202630"/><polygon points="0,26 68,106 0,116" fill="#262C36" stroke="#384150"/><polygon points="280,20 204,106 280,116" fill="#262C36" stroke="#384150"/><path d="M40 42 Q112 34 184 48" stroke="rgba(138,200,255,0.45)" stroke-width="1.5" fill="none"/><rect x="122" y="46" width="32" height="8" rx="2" fill="#E6EAF0"/></svg></div>
+            <div class="proj-thumb"><svg width="64" height="64" style="color:var(--text-secondary);" role="img" aria-label="Boron"><use href="#boron-logo"/></svg></div>
             <div class="proj-info">
               <div class="proj-name"><span>Windy_Canyon_Drone</span><span class="chip chip-amber">Wind 12m/s</span></div>
               <div class="proj-desc">4 Thrusters &middot; Imported .brn archive</div>
@@ -1113,7 +1103,7 @@
             </div>
           </div>
           <div class="proj-card" data-kind="local" data-name="empty_terrain_sandbox" onclick="openProject('Empty_Terrain_Sandbox')">
-            <div class="proj-thumb"><svg viewBox="0 0 280 116"><rect width="280" height="116" fill="#202630"/><line x1="0" y1="62" x2="280" y2="62" stroke="#384150"/><circle cx="140" cy="76" r="10" fill="none" stroke="#3B8EEA" stroke-width="1.5" stroke-dasharray="3 2"/></svg></div>
+            <div class="proj-thumb"><svg width="64" height="64" style="color:var(--text-secondary);" role="img" aria-label="Boron"><use href="#boron-logo"/></svg></div>
             <div class="proj-info">
               <div class="proj-name"><span>Empty_Terrain_Sandbox</span><span class="chip">DRAFT</span></div>
               <div class="proj-desc">Flat 256&times;256 heightfield &middot; Clean slate</div>
@@ -1188,6 +1178,21 @@
         <button class="btn" onclick="closeModals()">Close</button>
         <button class="btn btn-primary" onclick="applyCode()">Apply &amp; Validate</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: ABOUT -->
+<div class="backdrop" id="about-modal">
+  <div class="modal-card" style="width:380px;">
+    <div class="modal-hdr"><span>About Boron</span><button class="btn btn-sm" onclick="closeModals()">&times;</button></div>
+    <div class="modal-body">
+      <div style="text-align:center;margin:6px 0 10px;"><svg width="72" height="72" style="color:#fff;" role="img" aria-label="Boron"><use href="#boron-logo"/></svg><div style="margin-top:10px;font-weight:600;">Boron v0.1.0</div></div>
+      <div style="color:var(--text-secondary);margin-bottom:10px;">Copyright (C) 2026 Ozan Honamlioglu. Free software under the GNU General Public License, version 3 or later. It comes without any warranty.</div>
+      <div class="row"><span class="lbl">System</span><span class="val">macOS</span></div>
+      <div class="row"><span class="lbl">Physics</span><span class="val">MuJoCo 4.2.0</span></div>
+      <div class="row"><span class="lbl">Learning</span><span class="val">PyTorch</span></div>
+      <div class="row"><span class="lbl">Interface</span><span class="val">SDL, Dear ImGui, Tabler Icons</span></div>
     </div>
   </div>
 </div>
@@ -1965,6 +1970,7 @@ function showHubSettings(on, nav) {
   document.getElementById('hub-projects').style.display = on ? 'none' : '';
 }
 function openCompileModal() { closeMenus(); document.getElementById('compile-modal').classList.add('open'); }
+function openAbout() { closeMenus(); document.getElementById('about-modal').classList.add('open'); }
 function openExportModal() { closeMenus(); document.getElementById('export-modal').classList.add('open'); }
 function importModel() {
   closeMenus();

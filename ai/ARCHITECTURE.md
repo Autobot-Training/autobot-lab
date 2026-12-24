@@ -85,6 +85,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │       ├── blueprint_panel.h     # NN Blueprint center tab (`#view-blueprint` + `#code-modal`): category-colored nodes, group freeze, ImGuiColorTextEdit modal
 │       ├── reward_panel.h        # `#reward-modal`: Tier-2 Custom Python Reward script editor & live term breakdown preview
 │       ├── train_panel.h         # Train Mode, right: checks, start, pause, stop, go on, curves
+│       ├── about_panel.h         # Help > About Boron
 │       ├── touch_rules_panel.h   # Touch rules: the table in the Reward Tuner and the card of one part
 │       ├── watch_view.h          # Train Mode, middle: 1 to 8 robots side by side
 │       ├── running_trainings.h   # Project Hub: what trains in the background
@@ -99,6 +100,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── reward_runner.py          # Evaluates vectorized Tier-2 custom Python reward hook on batched state tensors
 │   └── brain_exporter.py         # Exports standalone deployment bundle (policy.py, weights.pt, policy.onnx, io_manifest.json)
 └── assets/                       # Built-in starter RC plane (.glb) and procedural obstacle templates
+    ├── brand/                    # The logo pack, and the app icons made from it (`tools/make_app_icons.py`)
     └── icons/                    # Tabler Icons in use (.svg) and their MIT licence
 ```
 
@@ -154,6 +156,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 * **Engine Actuators:** **Hinge** (rotational torque), **Piston** (linear force), and **Thruster** (`mjsSite` directional force wrench), each with `[-F_max, F_max]` saturation and lag time constant $\alpha$.
 * **Sensor Raycast Suite (`mj_multiRay` / `mj_ray`):** **Ray Fan / Ring** (`[nray]`), **Cone / Echo Sonar** (`[1]` min cluster echo), **Doppler Radar** (`[nray, 2]` range + radial closing velocity $\dot{r}$ with optional surface-normal grazing filter), and **Point Distance / Altimeter** (`[1]`), all supporting `min_range` blind zone, `max_range` cutoff, Gaussian noise, dropout probability, `geomgroup` filtering, and `update_hz` decimation.
 * **Background Training Program:**
+  * On macOS the build makes `build/Boron.app` with the studio, the trainer and `uv` in it; `build/boron_studio` is a script that starts it. The app still needs the build folder, because MuJoCo is not in it yet (a task for the installer).
   * `studio` starts `boron_trainer`, which keeps running without it. `boron_trainer` starts the Python worker, and the two take turns: the worker decides for all robots, then the physics moves them.
   * Python ends with `boron_trainer`: its input closes, however that program ends.
   * The studio and the training share a folder: status and recordings one way, commands and the watched robot IDs the other way (`core/training.h`).

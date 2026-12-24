@@ -22,7 +22,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-fs::path Trainer() { return studio::ProgramFile("boron_trainer"); }
+fs::path Trainer() { return BORON_TRAINER; }
 
 // Nobody learns: the engines wander about, so no Python is needed.
 fs::path StartWandering(const TempFolder& dir, const ProjectData& p, uint32_t robots) {

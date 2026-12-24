@@ -2,6 +2,7 @@
 #include "studio/app_config.h"
 #include "studio/panels/welcome_panel.h"
 #include "studio/serializer.h"
+#include "studio/ui/icons.h"
 #include "studio/ui/theme.h"
 #include "studio/ui/tokens.h"
 #include "studio/ui/typography.h"
@@ -129,6 +130,7 @@ int main(int argc, char* argv[]) {
 
     const auto info = boron::core::GetBuildInfo();
 
+    SDL_SetAppMetadata("Boron", std::string(info.version).c_str(), "boron");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
         std::cerr << "SDL_Init failed: " << SDL_GetError() << "\n";
         return 1;
@@ -146,6 +148,12 @@ int main(int argc, char* argv[]) {
         SDL_Quit();
         return 1;
     }
+#if defined(BORON_PLATFORM_LINUX)
+    if (auto pixels = boron::studio::ui::AppIconPixels(256); SDL_Surface* icon = SDL_CreateSurfaceFrom(256, 256, SDL_PIXELFORMAT_RGBA32, pixels.data(), 256 * 4)) {
+        SDL_SetWindowIcon(window, icon);
+        SDL_DestroySurface(icon);
+    }
+#endif
     SDL_SetWindowMinimumSize(
         window,
         boron::studio::ui::tokens::MinLauncherWindowWidth,
@@ -268,6 +276,7 @@ int main(int argc, char* argv[]) {
         if (capture_view == "list") workspace->Browser().list_view = true;
         if (capture_view.starts_with("Content")) workspace->Browser().Open(capture_view);
         if (capture_view == "export") workspace->OpenExportModal();
+        if (capture_view == "about") workspace->OpenAbout();
     }
 
     // Automated smoke-test hook exercising Welcome Hub -> Create Project -> Studio -> Close Project -> Welcome Hub

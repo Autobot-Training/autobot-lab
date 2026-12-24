@@ -140,8 +140,9 @@ All Studio views assemble exclusively from these tested building blocks:
    * `ui::ModalCard(id, title, &open, width, body_fn, footer_fn)` — `.modal-card`.
    * `ui::FloatingWindow(id, title, &open, pos, size, raise, body_fn)` — `.help-win`: stays open while the user works in the rest of the studio. Dragged by its header, closed with `x` or `Esc`.
    * `ui::DrawBar(height, fill)` — the strip across the top of a panel or window. Returns its area to place the controls in.
-   * `ui::AppBrand(bar, version)` — logo and `BORON` at the left end of a top bar, with the version after it if given. The Project Hub shows the version; the editor does not.
+   * `ui::AppBrand(bar, version)` — the logo at the left end of a top bar, with the version after it if given. The Project Hub shows the version; the editor does not.
    * **Menus:** `ui::MenuBarMenu` (menu bar), `ui::ContextMenu` (right-click on the item before it) and `ui::MenuPopup` (opened by hand), all filled with `ui::MenuItem`.
+   * **Logo:** `ui::AppLogo(size)` or `ui::DrawLogo(dl, center, size, color)`, always the transparent mark from `assets/brand`. Shown at 24 px in the top bar, 64 px and dimmed on project cards, 72 px in `Help > About Boron`. Never redraw it, and keep it out of the 3D view, panels and other cards. App icons are white on dark; those up to 32 px leave out the small "5".
    * `ui::SearchMenu(placeholder, items, &state)` — searchable list with groups and descriptions, used inside `ui::MenuPopup`. `ui::Tooltip(text)` shows text next to the mouse.
 5. **Inspector Property Rows & Inputs:**
    * `ui::PropertyNumber(id, label, &value, NumberProps)` — every single number setting. It has two forms:

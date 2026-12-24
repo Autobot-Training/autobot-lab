@@ -58,6 +58,7 @@ public:
 
     Viewport& View() noexcept { return viewport_; }
     void OpenExportModal() noexcept { export_open_ = true; }
+    void OpenAbout() noexcept { about_open_ = true; }
     bool ExportModalOpen() const noexcept { return export_open_; }
 
     Editor& State() noexcept { return editor_; }
@@ -101,6 +102,7 @@ private:
     Exit pending_exit_ = Exit::None;
     bool confirm_open_ = false;
     bool export_open_ = false;
+    bool about_open_ = false;
     int right_tab_ = 0;  // 0 = Details, 1 = Settings
     ContentBrowser browser_;
     BlueprintPanel blueprint_;

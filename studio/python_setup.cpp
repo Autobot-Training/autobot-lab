@@ -58,11 +58,15 @@ bool PythonSetup::IsOwn(const core::PythonInfo& info) const {
 }
 
 std::filesystem::path ProgramFile(const char* name) {
-    const char* folder = SDL_GetBasePath();
+    const char* base = SDL_GetBasePath();
+    const std::filesystem::path folder(reinterpret_cast<const char8_t*>(base ? base : ""));
 #if defined(_WIN32)
-    return std::filesystem::path(reinterpret_cast<const char8_t*>(folder ? folder : "")) / (std::string(name) + ".exe");
+    return folder / (std::string(name) + ".exe");
 #else
-    return std::filesystem::path(folder ? folder : "") / name;
+    // In a macOS app, SDL gives the folder for resources. The programs are in the one beside it.
+    std::error_code ec;
+    if (const auto in_app = folder / ".." / "MacOS" / name; std::filesystem::exists(in_app, ec)) return in_app.lexically_normal();
+    return folder / name;
 #endif
 }
 

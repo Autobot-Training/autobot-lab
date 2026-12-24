@@ -4,6 +4,7 @@
 #include "studio/package.h"
 #include "core/scene_compiler.h"
 #include "core/scene_ops.h"
+#include "studio/panels/about_panel.h"
 #include "studio/panels/export_panel.h"
 #include "studio/panels/preview_panel.h"
 #include "studio/panels/scene_panels.h"
@@ -128,6 +129,7 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
     // The unsaved-changes prompt takes over from the export window rather than stacking on it.
     if (confirm_open_) {
         export_open_ = false;
+        about_open_ = false;
         model_dialog_.Close();
         editor_.pending_move.reset();
     }
@@ -140,6 +142,7 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
     compile_.Render(config_);
     RenderExportModal(editor_, &export_open_,
                       {[&] { ExportBrn(window); }, [&] { BrowseForMjz(window); }, browse(kImportEnvironment), browse(kImportRobot)});
+    RenderAbout(&about_open_, info_);
     model_dialog_.Render(editor_);
     RenderMovePrompt(editor_);
     RenderConfirmExit();
@@ -215,9 +218,8 @@ void StudioWorkspace::RenderMenus(SDL_Window* window) {
         if (MenuItem("Train Mode")) editor_.mode = StudioMode::Train;
     });
     menu("Help", [&] {
-        ImGui::TextDisabled("Boron v%.*s", static_cast<int>(info_.version.size()), info_.version.data());
-        ImGui::Separator();
         if (MenuItem("Settings Help")) help_.Open();
+        if (MenuItem("About Boron")) about_open_ = true;
     });
     ImGui::Dummy(ImVec2(1, 1));
 }

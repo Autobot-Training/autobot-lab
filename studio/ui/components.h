@@ -23,14 +23,7 @@ namespace boron::studio::ui {
 // ============================================================================
 // 0. Brand Icon & Project Hub Cards (studio-ui-project.html lines 484-531, 1042-1047, 1102-1196)
 // ============================================================================
-void AppLogoIcon(float size = 16.0f);
-
-enum class ProjectThumbKind : uint8_t {
-    AerialFlight = 0,  // Terrain ridge, trees, Spawn A, Goal B, green dashed flight path & plane
-    GroundRobot  = 1,  // Rolling hills, chassis + orange hinge legs/wheels, Goal B
-    WindyCanyon  = 2,  // Canyon walls, translucent wind streaks, drone frame
-    EmptySandbox = 3,  // Horizon perspective grid & dashed blue spawn circle
-};
+void AppLogo(float size);
 
 struct ProjectCardChip {
     std::string label;
@@ -42,7 +35,6 @@ struct ProjectCardProps {
     std::string_view description;
     std::string_view status_chip_text;
     ChipTone status_chip_tone = ChipTone::Neutral;
-    ProjectThumbKind thumb_kind = ProjectThumbKind::EmptySandbox;
     std::span<const ProjectCardChip> meta_chips{};
     float width = 0.0f;  // 0 = fill available column width
 };
@@ -176,7 +168,7 @@ struct BarArea {
 };
 BarArea DrawBar(float height, const ImVec4& fill = tokens::BgPanel);
 
-// The logo and the product name at the left end of a top bar, with "v<version>" after them if one is given.
+// The logo at the left end of a top bar, with "v<version>" after it if one is given.
 // Returns where it ends (x), so the caller can place the next control.
 float AppBrand(const BarArea& bar, std::string_view version = {});
 

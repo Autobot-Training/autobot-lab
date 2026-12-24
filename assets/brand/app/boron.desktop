@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Boron
+Comment=Build and train robots
+Exec=boron_studio %f
+Icon=boron
+Terminal=false
+Categories=Development;Science;Robotics;
+StartupWMClass=boron

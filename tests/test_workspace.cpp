@@ -978,3 +978,23 @@ TEST_CASE("Touch rules are set in the table and in the details of a part") {
     ui.RunFrame(table);
     std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("About Boron opens and closes with Esc") {
+    tests::HeadlessUiHarness ui(ImVec2(1440, 880));
+    const auto dir = TempPath();
+    studio::AppConfigManager config;
+    studio::StudioWorkspace ws(MakeProject(dir), config, core::GetBuildInfo());
+    const auto draw = [&] { ws.Render(nullptr, "headless"); };
+    const auto popups = [] { return ImGui::GetCurrentContext()->OpenPopupStack.Size; };
+    ui.RunRootFrame(draw);
+    CHECK(popups() == 0);
+    ws.OpenAbout();
+    for (int i = 0; i < 3; ++i) ui.RunRootFrame(draw);
+    CHECK(popups() == 1);
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
+    ui.RunRootFrame(draw);
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false);
+    for (int i = 0; i < 3; ++i) ui.RunRootFrame(draw);
+    CHECK(popups() == 0);
+    std::filesystem::remove_all(dir);
+}

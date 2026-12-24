@@ -26,7 +26,7 @@ void SetEnvPortable(const char* name, const std::string& val) {
 
 }  // namespace
 
-TEST_CASE("ProjectCard, TemplateCard, and AppLogoIcon render and respond to clicks") {
+TEST_CASE("ProjectCard, TemplateCard, and AppLogo render and respond to clicks") {
     using namespace boron::studio::ui;
     boron::tests::HeadlessUiHarness ui;
 
@@ -42,27 +42,25 @@ TEST_CASE("ProjectCard, TemplateCard, and AppLogoIcon render and respond to clic
     };
 
     auto render = [&] {
-        AppLogoIcon(16.0f);
+        AppLogo(24.0f);
 
         int card_idx = 0;
-        for (auto kind : {ProjectThumbKind::AerialFlight, ProjectThumbKind::GroundRobot,
-                          ProjectThumbKind::WindyCanyon, ProjectThumbKind::EmptySandbox}) {
+        for (; card_idx < 2;) {
             if (card_idx > 0) {
                 ImGui::SameLine(0.0f, 8.0f);
             }
-            const std::string cid = "card_" + std::to_string(static_cast<int>(kind));
+            const std::string cid = "card_" + std::to_string(card_idx);
             if (ProjectCard(cid.c_str(), ProjectCardProps{
                     .title = "RC Plane Forest A-to-B",
                     .description = "1 Thruster, 3 Hinges • RayFan[16]",
                     .status_chip_text = "+742.5",
                     .status_chip_tone = ChipTone::Green,
-                    .thumb_kind = kind,
                     .meta_chips = chips,
                     .width = 240.0f,
                 })) {
                 ++project_clicks;
             }
-            if (kind == ProjectThumbKind::AerialFlight) {
+            if (card_idx == 0) {
                 proj_center = ImVec2(
                     (ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f,
                     (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f);

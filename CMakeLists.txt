@@ -203,6 +203,10 @@ endfunction()
 # What learns during a training. Runs in the user's Python (core/learner.h).
 boron_embed(learner_data.h kLearnerCode ${CMAKE_CURRENT_SOURCE_DIR}/trainer/learner.py)
 
+# The logo in the app, and the icon of its window on Linux.
+boron_embed(logo_data.h kLogoSvg ${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/boron-logo-pack/svg/boron-mark-white-transparent.svg)
+boron_embed(app_icon_data.h kAppIconSvg ${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/app/boron.svg)
+
 # ------------------------------------------------------------------------------
 # uv sets up Boron's own Python (core/own_python.h). It is copied next to the programs. The list of packages
 # belongs to the system: made with
@@ -419,6 +423,7 @@ add_executable(boron_studio
     studio/panels/content_browser.cpp
     studio/panels/device_panel.cpp
     studio/panels/settings_help.cpp
+    studio/panels/about_panel.cpp
     studio/panels/python_panel.cpp
     studio/panels/compile_panel.cpp
     studio/panels/train_panel.cpp
@@ -477,6 +482,39 @@ else()
     target_compile_options(boron_trainer PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 add_dependencies(boron_studio boron_trainer)
+
+# The app icon (assets/brand/app).
+if(APPLE)
+    # Boron.app, with the trainer beside the studio in it.
+    set(app_icon ${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/app/boron.icns)
+    target_sources(boron_studio PRIVATE ${app_icon})
+    set_source_files_properties(${app_icon} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set_target_properties(boron_studio PROPERTIES
+        MACOSX_BUNDLE TRUE
+        OUTPUT_NAME Boron
+        MACOSX_BUNDLE_BUNDLE_NAME Boron
+        MACOSX_BUNDLE_GUI_IDENTIFIER io.github.boron-robotics.boron
+        MACOSX_BUNDLE_ICON_FILE boron.icns
+        MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+        MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
+        MACOSX_BUNDLE_COPYRIGHT "Copyright (C) 2026 Ozan Honamlioglu. GPL-3.0-or-later.")
+    set_target_properties(boron_trainer PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/Boron.app/Contents/MacOS)
+    # So that ./boron_studio works in a terminal, as on the other systems. Not a link: started through one, the
+    # app would not find its own folder.
+    set(starter ${CMAKE_CURRENT_BINARY_DIR}/generated/boron_studio)
+    file(WRITE ${starter} "#!/bin/sh\nexec \"$(dirname \"$0\")/Boron.app/Contents/MacOS/Boron\" \"$@\"\n")
+    file(CHMOD ${starter} PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+    add_custom_command(TARGET boron_studio POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E rename ${CMAKE_CURRENT_BINARY_DIR}/generated/boron_studio.new ${CMAKE_CURRENT_BINARY_DIR}/boron_studio)
+    add_custom_command(TARGET boron_studio PRE_LINK
+        COMMAND ${CMAKE_COMMAND} -E copy ${starter} ${CMAKE_CURRENT_BINARY_DIR}/generated/boron_studio.new)
+elseif(WIN32)
+    set(app_icon ${CMAKE_CURRENT_SOURCE_DIR}/assets/brand/app/boron.ico)
+    file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/boron.rc CONTENT "1 ICON \"@app_icon@\"\n" @ONLY)
+    set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/generated/boron.rc PROPERTIES OBJECT_DEPENDS ${app_icon})
+    enable_language(RC)
+    target_sources(boron_studio PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated/boron.rc)
+endif()
 if(own_python)
     add_custom_command(TARGET boron_studio POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${uv_SOURCE_DIR}/uv${CMAKE_EXECUTABLE_SUFFIX}
@@ -525,6 +563,7 @@ if(BUILD_TESTING)
         studio/panels/content_browser.cpp
         studio/panels/device_panel.cpp
         studio/panels/settings_help.cpp
+        studio/panels/about_panel.cpp
         studio/panels/python_panel.cpp
         studio/panels/compile_panel.cpp
         studio/panels/train_panel.cpp

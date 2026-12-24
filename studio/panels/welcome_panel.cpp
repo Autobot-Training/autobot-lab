@@ -40,19 +40,6 @@ void CopyStringToBuffer(const std::string& src, std::array<char, N>& dst) {
     std::snprintf(dst.data(), dst.size(), "%s", src.c_str());
 }
 
-ui::ProjectThumbKind ResolveThumbKind(const RecentProjectEntry& entry) noexcept {
-    if (entry.is_imported) {
-        return ui::ProjectThumbKind::WindyCanyon;
-    }
-    if (entry.template_id == "starter_rc_plane" || entry.template_id == "aerial_rc_flight") {
-        return ui::ProjectThumbKind::AerialFlight;
-    }
-    if (entry.template_id == "ground_rover_maze") {
-        return ui::ProjectThumbKind::GroundRobot;
-    }
-    return ui::ProjectThumbKind::EmptySandbox;
-}
-
 core::ProjectTemplateKind TemplateKindFromIndex(int idx) noexcept {
     switch (idx) {
         case 0: return core::ProjectTemplateKind::StarterRcPlane;
@@ -522,7 +509,6 @@ void WelcomePanel::RenderProjectsAndTemplatesMain(
             .description = entry.bot_summary,
             .status_chip_text = status_txt,
             .status_chip_tone = status_tone,
-            .thumb_kind = ResolveThumbKind(entry),
             .meta_chips = chips,
             .width = card_w,
         });

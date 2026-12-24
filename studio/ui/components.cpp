@@ -250,149 +250,11 @@ void DrawDashedRect(
 // ============================================================================
 // 0. Brand Icon & Project Hub Cards
 // ============================================================================
-void AppLogoIcon(float size) {
-    const float s = std::max(12.0f, size);
-    const ImVec2 p_min = ImGui::GetCursorScreenPos();
-    const ImVec2 p_max(p_min.x + s, p_min.y + s);
-    ImGui::Dummy(ImVec2(s, s));
-
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float scale = s / 16.0f;
-    const auto pt = [&](float x, float y) -> ImVec2 {
-        return ImVec2(p_min.x + x * scale, p_min.y + y * scale);
-    };
-
-    // Matches #menu-bar SVG (lines 1042-1046)
-    dl->AddRectFilled(pt(1.0f, 1.0f), pt(15.0f, 15.0f), ToImU32(tokens::BgElevated), 2.5f * scale);
-    dl->AddRect(pt(1.0f, 1.0f), pt(15.0f, 15.0f), ToImU32(tokens::Accent), 2.5f * scale, 0, 1.2f * scale);
-
-    const ImVec2 tri_a = pt(8.0f, 3.2f);
-    const ImVec2 tri_b = pt(12.2f, 11.8f);
-    const ImVec2 tri_c = pt(3.8f, 11.8f);
-    dl->AddTriangleFilled(tri_a, tri_b, tri_c, ToImU32(ColorFromRGBA(56, 182, 204, 0.22f)));
-    dl->AddTriangle(tri_a, tri_b, tri_c, ToImU32(tokens::NodeInputsPin), 1.2f * scale);
-    dl->AddCircleFilled(pt(8.0f, 9.2f), 1.3f * scale, ToImU32(tokens::Warning), 12);
+void AppLogo(float size) {
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(size, size));
+    DrawLogo(ImGui::GetWindowDrawList(), ImVec2(at.x + size * 0.5f, at.y + size * 0.5f), size, tokens::TextOnColor);
 }
-
-namespace {
-
-void DrawProjectThumbnailVectorArt(
-    ImDrawList* dl,
-    ImVec2 p_min,
-    ImVec2 p_max,
-    ProjectThumbKind kind) {
-    const float w = p_max.x - p_min.x;
-    const float h = p_max.y - p_min.y;
-    if (w <= 8.0f || h <= 8.0f) {
-        return;
-    }
-
-    const auto map_pt = [&](float svg_x, float svg_y) -> ImVec2 {
-        return ImVec2(p_min.x + (svg_x / 280.0f) * w, p_min.y + (svg_y / 118.0f) * h);
-    };
-
-    dl->PushClipRect(p_min, p_max, true);
-    dl->AddRectFilled(p_min, p_max, ToImU32(tokens::BgViewport));
-
-    switch (kind) {
-        case ProjectThumbKind::AerialFlight: {
-            // Ridge silhouette (lines 1107-1114)
-            const ImVec2 terrain_top[] = {
-                map_pt(0, 84), map_pt(55, 58), map_pt(112, 72),
-                map_pt(176, 48), map_pt(242, 68), map_pt(280, 56),
-            };
-            for (int i = 0; i < 5; ++i) {
-                const ImVec2 quad[4] = {
-                    terrain_top[i],
-                    terrain_top[i + 1],
-                    ImVec2(terrain_top[i + 1].x, p_max.y),
-                    ImVec2(terrain_top[i].x, p_max.y),
-                };
-                dl->AddConvexPolyFilled(quad, 4, ToImU32(tokens::GridMinor));
-            }
-            dl->AddPolyline(terrain_top, 6, ToImU32(tokens::GridMajor), ImDrawFlags_None, 1.2f);
-
-            // Tree proxies
-            dl->AddRectFilled(map_pt(44, 54), map_pt(52, 78), ToImU32(tokens::BgPanel));
-            dl->AddRect(map_pt(44, 54), map_pt(52, 78), ToImU32(tokens::GridMajor));
-            dl->AddRectFilled(map_pt(150, 42), map_pt(159, 74), ToImU32(tokens::BgPanel));
-            dl->AddRect(map_pt(150, 42), map_pt(159, 74), ToImU32(tokens::GridMajor));
-
-            // Spawn A (cyan) & Goal B (green)
-            dl->AddRectFilled(map_pt(24, 76), map_pt(44, 94), ToImU32(ColorFromRGBA(56, 182, 204, 0.18f)));
-            dl->AddRect(map_pt(24, 76), map_pt(44, 94), ToImU32(tokens::NodeInputsPin));
-            dl->AddRectFilled(map_pt(230, 42), map_pt(250, 60), ToImU32(ColorFromRGBA(46, 196, 134, 0.18f)));
-            dl->AddRect(map_pt(230, 42), map_pt(250, 60), ToImU32(tokens::Success));
-
-            // Flight trajectory bezier & aircraft delta
-            dl->AddBezierCubic(
-                map_pt(36, 84), map_pt(95, 82), map_pt(130, 52), map_pt(238, 52),
-                ToImU32(tokens::Success), 1.8f, 24);
-            dl->AddTriangleFilled(
-                map_pt(122, 58), map_pt(138, 54), map_pt(128, 64),
-                ToImU32(tokens::TextPrimary));
-            break;
-        }
-
-        case ProjectThumbKind::GroundRobot: {
-            // Smooth hills + quadruped/rover chassis + orange actuators (lines 1126-1132)
-            const ImVec2 hill_pts[] = {
-                map_pt(0, 92), map_pt(56, 66), map_pt(112, 68),
-                map_pt(164, 78), map_pt(224, 66), map_pt(280, 56),
-            };
-            for (int i = 0; i < 5; ++i) {
-                const ImVec2 quad[4] = {
-                    hill_pts[i],
-                    hill_pts[i + 1],
-                    ImVec2(hill_pts[i + 1].x, p_max.y),
-                    ImVec2(hill_pts[i].x, p_max.y),
-                };
-                dl->AddConvexPolyFilled(quad, 4, ToImU32(tokens::GridMinor));
-            }
-            dl->AddPolyline(hill_pts, 6, ToImU32(tokens::GridMajor), ImDrawFlags_None, 1.2f);
-
-            dl->AddRectFilled(map_pt(112, 56), map_pt(150, 68), ToImU32(tokens::TextPrimary), 2.0f);
-            dl->AddLine(map_pt(116, 68), map_pt(110, 84), ToImU32(tokens::NodeEnginePin), 2.4f);
-            dl->AddLine(map_pt(142, 68), map_pt(148, 84), ToImU32(tokens::NodeEnginePin), 2.4f);
-
-            dl->AddRectFilled(map_pt(226, 42), map_pt(244, 60), ToImU32(ColorFromRGBA(46, 196, 134, 0.18f)));
-            dl->AddRect(map_pt(226, 42), map_pt(244, 60), ToImU32(tokens::Success));
-            break;
-        }
-
-        case ProjectThumbKind::WindyCanyon: {
-            // Canyon walls + wind streaks + drone body (lines 1144-1150)
-            const ImVec2 left_wall[3]  = {map_pt(0, 28), map_pt(68, 118), map_pt(0, 118)};
-            const ImVec2 right_wall[3] = {map_pt(280, 22), map_pt(204, 118), map_pt(280, 118)};
-            dl->AddTriangleFilled(left_wall[0], left_wall[1], left_wall[2], ToImU32(tokens::GridMinor));
-            dl->AddTriangle(left_wall[0], left_wall[1], left_wall[2], ToImU32(tokens::GridMajor));
-            dl->AddTriangleFilled(right_wall[0], right_wall[1], right_wall[2], ToImU32(tokens::GridMinor));
-            dl->AddTriangle(right_wall[0], right_wall[1], right_wall[2], ToImU32(tokens::GridMajor));
-
-            dl->AddBezierQuadratic(map_pt(40, 44), map_pt(112, 36), map_pt(184, 50), ToImU32(tokens::WindStreak), 1.5f, 16);
-            dl->AddBezierQuadratic(map_pt(62, 66), map_pt(130, 58), map_pt(212, 72), ToImU32(tokens::WindStreak), 1.5f, 16);
-            dl->AddRectFilled(map_pt(122, 48), map_pt(154, 56), ToImU32(tokens::TextPrimary), 2.0f);
-            break;
-        }
-
-        case ProjectThumbKind::EmptySandbox:
-        default: {
-            // Perspective grid + accent spawn circle (lines 1162-1169)
-            dl->AddLine(map_pt(0, 64), map_pt(280, 64), ToImU32(tokens::GridMajor), 1.0f);
-            dl->AddLine(map_pt(40, 64), map_pt(10, 118), ToImU32(tokens::GridMinor), 1.0f);
-            dl->AddLine(map_pt(110, 64), map_pt(96, 118), ToImU32(tokens::GridMinor), 1.0f);
-            dl->AddLine(map_pt(170, 64), map_pt(184, 118), ToImU32(tokens::GridMinor), 1.0f);
-            dl->AddLine(map_pt(240, 64), map_pt(270, 118), ToImU32(tokens::GridMinor), 1.0f);
-            dl->AddCircle(map_pt(140, 78), 10.0f * (h / 118.0f), ToImU32(tokens::Accent), 20, 1.5f);
-            break;
-        }
-    }
-
-    dl->AddLine(ImVec2(p_min.x, p_max.y - 1.0f), ImVec2(p_max.x, p_max.y - 1.0f), ToImU32(tokens::Border), 1.0f);
-    dl->PopClipRect();
-}
-
-}  // namespace
 
 bool ProjectCard(const char* id, const ProjectCardProps& props) {
     const float w = (props.width > 0.0f) ? props.width : std::max(160.0f, ImGui::GetContentRegionAvail().x);
@@ -413,9 +275,11 @@ bool ProjectCard(const char* id, const ProjectCardProps& props) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(p_min, p_max, ToImU32(tokens::BgPanel), tokens::RadiusMd);
 
-    // 1. Top 118px Thumbnail
-    DrawProjectThumbnailVectorArt(dl, ImVec2(p_min.x + 1.0f, p_min.y + 1.0f),
-                                  ImVec2(p_max.x - 1.0f, p_min.y + kThumbH), props.thumb_kind);
+    // 1. The logo, dimmed, until projects have pictures of their own
+    const float thumb_y = p_min.y + kThumbH;
+    dl->AddRectFilled(ImVec2(p_min.x + 1, p_min.y + 1), ImVec2(p_max.x - 1, thumb_y), ToImU32(tokens::BgViewport), tokens::RadiusMd, ImDrawFlags_RoundCornersTop);
+    dl->AddLine(ImVec2(p_min.x + 1, thumb_y - 1), ImVec2(p_max.x - 1, thumb_y - 1), ToImU32(tokens::Border));
+    DrawLogo(dl, ImVec2(std::floor((p_min.x + p_max.x) * 0.5f), p_min.y + std::floor(kThumbH * 0.5f)), 64.0f, tokens::TextSecondary);
 
     // 2. Bottom .proj-info (padding: 9px 11px)
     const float info_x = p_min.x + 11.0f;
@@ -1806,17 +1670,11 @@ BarArea DrawBar(float height, const ImVec4& fill) {
 }
 
 float AppBrand(const BarArea& bar, std::string_view version) {
-    constexpr float kLogo = 18.0f;
-    constexpr std::string_view kName = "BORON";
+    constexpr float kLogo = 24.0f;
     float x = bar.min.x + tokens::SpaceLg;
     ImGui::SetCursorScreenPos(ImVec2(x, bar.CenterY(kLogo)));
-    AppLogoIcon(kLogo);
-    x += kLogo + tokens::SpaceMd;
-
-    const ImVec2 name = MeasureText(TextVariant::HeadingSm, kName);
-    ImGui::SetCursorScreenPos(ImVec2(x, bar.CenterY(name.y)));
-    Text(TextVariant::HeadingSm, kName);
-    x += name.x;
+    AppLogo(kLogo);
+    x += kLogo;
 
     if (!version.empty()) {
         const std::string label = "v" + std::string(version);
