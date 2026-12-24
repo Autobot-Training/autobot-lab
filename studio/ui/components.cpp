@@ -1561,6 +1561,52 @@ bool TextField(const char* id, const char* placeholder, char* buffer, size_t buf
     return changed;
 }
 
+void CodeView(const char* id, const std::string& text, float height) {
+    ImFont* mono = ResolveFont(TextVariant::MonoValue);
+    if (mono) ImGui::PushFont(mono);
+    // Read-only, so the text is never written to.
+    ImGui::InputTextMultiline(id, const_cast<char*>(text.c_str()), text.size() + 1, ImVec2(-FLT_MIN, height), ImGuiInputTextFlags_ReadOnly);
+    if (mono) ImGui::PopFont();
+}
+
+bool ChoiceRow(const char* id, const ChoiceRowProps& props) {
+    constexpr float kPad = 10, kDot = 6, kGap = 14;
+    const float line = MeasureText(TextVariant::Body, "Ag").y, small = MeasureText(TextVariant::Label, "Ag").y;
+    const float w = std::max(120.0f, ImGui::GetContentRegionAvail().x), h = line + small + 16;
+    const bool clicked = ImGui::InvisibleButton(id, ImVec2(w, h)) && !props.disabled;
+    const bool hovered = ImGui::IsItemHovered();
+    if (hovered && !props.disabled) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    if (hovered && props.tooltip) Tooltip(props.tooltip);
+
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (props.selected || (hovered && !props.disabled)) {
+        dl->AddRectFilled(a, b, ToImU32(props.selected ? tokens::BgElevated : tokens::BgHover), tokens::RadiusSm);
+    }
+    const ImVec2 dot(std::floor(a.x + kPad + kDot), std::floor((a.y + b.y) * 0.5f));
+    dl->AddCircle(dot, kDot, ToImU32(props.selected ? tokens::Accent : props.disabled ? tokens::Border : tokens::TextSecondary), 0, 1.5f);
+    if (props.selected) dl->AddCircleFilled(dot, kDot - 3, ToImU32(tokens::Accent));
+
+    const ImVec4 strong = props.disabled ? tokens::TextDisabled : tokens::TextPrimary, soft = props.disabled ? tokens::TextDisabled : tokens::TextSecondary;
+    float right = b.x - kPad;
+    if (!props.chip.empty()) {
+        const ImVec2 size = MeasureText(TextVariant::MonoChip, props.chip);
+        const ImVec2 min(std::floor(right - size.x - 12), std::floor((a.y + b.y - size.y) * 0.5f) - 2), max(min.x + size.x + 12, min.y + size.y + 4);
+        const ChipColors colors = GetChipColors(props.tone);
+        dl->AddRectFilled(min, max, ToImU32(colors.background), tokens::RadiusSm);
+        dl->AddRect(min, max, ToImU32(colors.border), tokens::RadiusSm);
+        DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(min.x + 6, min.y + 2), colors.text, props.chip, false);
+        right = min.x - kPad;
+    }
+    const float x = dot.x + kDot + kGap, y = std::floor(a.y + 7);
+    dl->PushClipRect(a, ImVec2(right, b.y), true);
+    DrawTextShadowed(dl, TextVariant::Body, ImVec2(x, y), strong, props.title, false);
+    DrawTextShadowed(dl, TextVariant::Body, ImVec2(x + std::max(130.0f, MeasureText(TextVariant::Body, props.title).x + kGap), y), soft, props.value, false);
+    DrawTextShadowed(dl, TextVariant::Label, ImVec2(x, y + line + 2), soft, props.detail, false);
+    dl->PopClipRect();
+    return clicked;
+}
+
 void Gap(float height) { ImGui::Dummy(ImVec2(0.0f, height)); }
 
 float BarArea::CenterY(float item_height) const noexcept { return std::floor(min.y + (height - item_height) * 0.5f); }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -11,6 +12,20 @@ namespace boron::core {
 // Starts a program that lives on by itself: closing or crashing the caller does not touch it. It has no
 // window and no input or output.
 bool StartDetached(const std::filesystem::path& program, const std::vector<std::filesystem::path>& args, std::string& out_error);
+
+struct RunResult {
+    int exit_code = -1;        // -1 = it did not end by itself
+    bool timed_out = false, cancelled = false;
+    std::string output;        // what it printed, errors too; the last megabyte
+};
+// Runs a program without a window or input and waits for it. It ends with everything it started when the
+// time is up or `cancel` becomes true.
+RunResult Run(const std::filesystem::path& program, const std::vector<std::filesystem::path>& args, double seconds,
+              const std::atomic<bool>* cancel = nullptr);
+// Our Python scripts print their result on a line that starts with "BORON:". Without that word, or empty.
+std::string AnswerOf(const RunResult& run);
+// The last line with something on it: what went wrong, for a Python error.
+std::string LastLine(const std::string& output);
 
 // Holds a file for as long as it exists. The system lets go of it when the program ends, however it ends,
 // so a held lock proves that its owner is alive.

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "studio/python_setup.h"
+
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -21,18 +23,6 @@ struct RecentProjectEntry {
     std::string RelativeTimeLabel() const;
 };
 
-struct PythonEnvStatus {
-    bool probed = false;
-    bool python_found = false;
-    bool torch_found = false;
-    bool numpy_found = false;
-    bool onnx_found = false;
-    std::string executable_path;
-    std::string version_string;
-
-    std::string SummaryLabel() const;
-};
-
 class AppConfigManager {
 public:
     AppConfigManager();
@@ -41,7 +31,6 @@ public:
     bool Save() const;
 
     void RefreshDiskStatus();
-    void ProbePythonEnvironment();
 
     void TouchRecentProject(
         const std::string& name,
@@ -61,14 +50,15 @@ public:
     const std::string& DefaultProjectsDir() const noexcept { return default_projects_dir_; }
     void SetDefaultProjectsDir(std::string dir);
 
-    const std::string& CustomPythonPath() const noexcept { return custom_python_path_; }
-    void SetCustomPythonPath(std::string python_path);
+    PythonSetup& Python() noexcept { return python_; }
+    void ChoosePython(const std::string& path);
+    // Remembers a place the search does not know, and uses it when asked to.
+    void AddPython(const std::string& path, bool choose);
 
     float ContentBrowserHeight() const noexcept { return content_browser_height_; }
     void SetContentBrowserHeight(float height);
 
     const std::vector<RecentProjectEntry>& RecentProjects() const noexcept { return recent_projects_; }
-    const PythonEnvStatus& PythonStatus() const noexcept { return python_status_; }
 
 private:
     static std::filesystem::path ResolveConfigDir();
@@ -78,10 +68,9 @@ private:
     std::filesystem::path config_dir_;
     std::filesystem::path config_file_path_;
     std::string default_projects_dir_;
-    std::string custom_python_path_;
     float content_browser_height_ = 220.0f;
     std::vector<RecentProjectEntry> recent_projects_;
-    PythonEnvStatus python_status_;
+    PythonSetup python_;
 };
 
 }  // namespace boron::studio

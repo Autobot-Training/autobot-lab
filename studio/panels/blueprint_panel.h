@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <set>
+#include <utility>
 
 namespace ax::NodeEditor {
 struct EditorContext;
@@ -22,6 +23,9 @@ public:
 
     // Fills the current content region.
     void Render(Editor& ed);
+
+    // Whether "Compile to PyTorch" was pressed since the last call.
+    bool TakeCompileRequest() noexcept { return std::exchange(compile_, false); }
 
     static constexpr float kMinZoom = 0.5f, kMaxZoom = 1.8f;
     float Zoom() const noexcept { return zoom_; }
@@ -52,6 +56,7 @@ private:
     float zoom_ = 1.0f;
     float wanted_zoom_ = 0;   // set by the buttons, 0 = none
     std::map<int, ImVec2> pin_at_;  // in canvas coordinates
+    bool compile_ = false;
     int select_ = 0;          // node to select once the canvas knows it, 0 = none
 
     // The "+ Add Node" menu: where it opens, where the node goes, and the pin a wire was dragged from.

@@ -193,7 +193,10 @@ void BlueprintPanel::Toolbar(Editor& ed, const core::GraphReport& report) {
     ImGui::SameLine(0, tokens::SpaceSm);
     if (Button("Validate Graph", {.size = ButtonSize::Sm, .disabled = empty, .tooltip = "Go to the first problem"})) Validate(ed, report);
     ImGui::SameLine(0, tokens::SpaceSm);
-    Button("Compile to PyTorch", {.size = ButtonSize::Sm, .disabled = true, .tooltip = "Arrives with training"});
+    if (Button("Compile to PyTorch", {.variant = ButtonVariant::Primary, .size = ButtonSize::Sm, .disabled = empty, .tooltip = "Build the network and try it"})) {
+        if (report.issues.empty()) compile_ = true;
+        else Validate(ed, report);
+    }
     if (!report.issues.empty()) {
         ImGui::SameLine(0, tokens::SpaceLg);
         const std::string count = std::to_string(report.issues.size()) + (report.issues.size() == 1 ? " Problem" : " Problems");

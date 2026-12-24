@@ -19,71 +19,6 @@ int64_t CurrentUnixSeconds() {
     return duration_cast<seconds>(system_clock::now().time_since_epoch()).count();
 }
 
-#if defined(BORON_PLATFORM_WINDOWS)
-FILE* OpenPipeRead(const std::string& cmd) { return _popen(cmd.c_str(), "r"); }
-int ClosePipe(FILE* pipe) { return _pclose(pipe); }
-#else
-FILE* OpenPipeRead(const std::string& cmd) { return popen(cmd.c_str(), "r"); }
-int ClosePipe(FILE* pipe) { return pclose(pipe); }
-#endif
-
-bool ProbeSinglePythonExecutable(const std::string& candidate, PythonEnvStatus& out_status) {
-    if (candidate.empty()) {
-        return false;
-    }
-
-    // Fast metadata-only spec check (<25ms; avoids heavy torch C++ shared-lib import during UI startup)
-    const std::string py_code =
-        "import sys, importlib.util; "
-        "t = int(importlib.util.find_spec('torch') is not None); "
-        "n = int(importlib.util.find_spec('numpy') is not None); "
-        "o = int(importlib.util.find_spec('onnx') is not None); "
-        "print(f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}|{t}|{n}|{o}|' + sys.executable)";
-
-#if defined(BORON_PLATFORM_WINDOWS)
-    const std::string full_cmd = "\"" + candidate + "\" -c \"" + py_code + "\" 2>NUL";
-#else
-    const std::string full_cmd = "\"" + candidate + "\" -c \"" + py_code + "\" 2>/dev/null";
-#endif
-
-    FILE* pipe = OpenPipeRead(full_cmd);
-    if (!pipe) {
-        return false;
-    }
-
-    std::array<char, 512> buf{};
-    std::string output;
-    while (std::fgets(buf.data(), static_cast<int>(buf.size()), pipe) != nullptr) {
-        output += buf.data();
-    }
-    const int exit_code = ClosePipe(pipe);
-    if (exit_code != 0 || output.empty()) {
-        return false;
-    }
-
-    while (!output.empty() && (output.back() == '\n' || output.back() == '\r')) {
-        output.pop_back();
-    }
-
-    const size_t p1 = output.find('|');
-    const size_t p2 = (p1 == std::string::npos) ? std::string::npos : output.find('|', p1 + 1);
-    const size_t p3 = (p2 == std::string::npos) ? std::string::npos : output.find('|', p2 + 1);
-    const size_t p4 = (p3 == std::string::npos) ? std::string::npos : output.find('|', p3 + 1);
-    if (p1 == std::string::npos || p2 == std::string::npos ||
-        p3 == std::string::npos || p4 == std::string::npos) {
-        return false;
-    }
-
-    out_status.probed = true;
-    out_status.python_found = true;
-    out_status.version_string = output.substr(0, p1);
-    out_status.torch_found = (output.substr(p1 + 1, p2 - p1 - 1) == "1");
-    out_status.numpy_found = (output.substr(p2 + 1, p3 - p2 - 1) == "1");
-    out_status.onnx_found = (output.substr(p3 + 1, p4 - p3 - 1) == "1");
-    out_status.executable_path = output.substr(p4 + 1);
-    return true;
-}
-
 }  // namespace
 
 std::string RecentProjectEntry::RelativeTimeLabel() const {
@@ -109,29 +44,11 @@ std::string RecentProjectEntry::RelativeTimeLabel() const {
     return std::to_string(days) + " days ago";
 }
 
-std::string PythonEnvStatus::SummaryLabel() const {
-    if (!probed) {
-        return "Python Env: Not checked";
-    }
-    if (!python_found) {
-        return "Python 3 not found (configure interpreter in Python & Env)";
-    }
-    std::string label = "Python " + version_string;
-    if (torch_found) {
-        label += " + PyTorch Ready";
-    } else {
-        label += " (PyTorch missing — pip install torch)";
-    }
-    if (onnx_found) {
-        label += " + ONNX";
-    }
-    return label;
-}
-
 AppConfigManager::AppConfigManager()
     : config_dir_(ResolveConfigDir()),
       config_file_path_(config_dir_ / "recent_projects.json"),
-      default_projects_dir_(ResolveDefaultProjectsDir().string()) {}
+      default_projects_dir_(ResolveDefaultProjectsDir().string()),
+      python_(config_dir_ / "python") {}
 
 std::filesystem::path AppConfigManager::ResolveConfigDir() {
     if (const char* override_dir = std::getenv("BORON_CONFIG_DIR");
@@ -214,7 +131,11 @@ bool AppConfigManager::Load() {
     }
 
     if (j.contains("custom_python_path") && j["custom_python_path"].is_string()) {
-        custom_python_path_ = j["custom_python_path"].get<std::string>();
+        python_.chosen = j["custom_python_path"].get<std::string>();
+    }
+    python_.added.clear();
+    if (const auto it = j.find("python_paths"); it != j.end() && it->is_array()) {
+        for (const auto& path : *it) if (path.is_string()) python_.added.push_back(path.get<std::string>());
     }
 
     if (j.contains("content_browser_height") && j["content_browser_height"].is_number()) {
@@ -253,7 +174,8 @@ bool AppConfigManager::Save() const {
     nlohmann::json j;
     j["version"] = 1;
     j["default_projects_dir"] = default_projects_dir_;
-    j["custom_python_path"] = custom_python_path_;
+    j["custom_python_path"] = python_.chosen;
+    j["python_paths"] = python_.added;
     j["content_browser_height"] = content_browser_height_;
 
     nlohmann::json arr = nlohmann::json::array();
@@ -286,73 +208,6 @@ void AppConfigManager::RefreshDiskStatus() {
         entry.exists_on_disk =
             std::filesystem::is_directory(dir, ec) && !ec &&
             std::filesystem::exists(dir / "project.json", ec) && !ec;
-    }
-}
-
-void AppConfigManager::ProbePythonEnvironment() {
-    python_status_ = PythonEnvStatus{};
-    python_status_.probed = true;
-
-    std::vector<std::string> candidates;
-    if (!custom_python_path_.empty()) {
-        candidates.push_back(custom_python_path_);
-    }
-
-    std::error_code ec;
-#if defined(BORON_PLATFORM_WINDOWS)
-    const auto local_venv = std::filesystem::current_path(ec) / ".venv" / "Scripts" / "python.exe";
-#else
-    const auto local_venv = std::filesystem::current_path(ec) / ".venv" / "bin" / "python3";
-#endif
-    if (!ec && std::filesystem::exists(local_venv, ec)) {
-        candidates.push_back(local_venv.string());
-    }
-
-    if (const char* venv = std::getenv("VIRTUAL_ENV"); venv && venv[0] != '\0') {
-#if defined(BORON_PLATFORM_WINDOWS)
-        candidates.push_back((std::filesystem::path(venv) / "Scripts" / "python.exe").string());
-#else
-        candidates.push_back((std::filesystem::path(venv) / "bin" / "python3").string());
-#endif
-    }
-
-    if (const char* conda = std::getenv("CONDA_PREFIX"); conda && conda[0] != '\0') {
-#if defined(BORON_PLATFORM_WINDOWS)
-        candidates.push_back((std::filesystem::path(conda) / "python.exe").string());
-#else
-        candidates.push_back((std::filesystem::path(conda) / "bin" / "python3").string());
-#endif
-    }
-
-#if defined(BORON_PLATFORM_MACOS)
-    candidates.emplace_back("/opt/homebrew/bin/python3");
-    candidates.emplace_back("/usr/local/bin/python3");
-    candidates.emplace_back("python3");
-#elif defined(BORON_PLATFORM_WINDOWS)
-    candidates.emplace_back("python");
-    candidates.emplace_back("python3");
-#else
-    candidates.emplace_back("/usr/bin/python3");
-    candidates.emplace_back("python3");
-#endif
-
-    // Prefer an interpreter that already has PyTorch installed; otherwise keep first working Python 3
-    PythonEnvStatus first_valid_python{};
-    for (const auto& candidate : candidates) {
-        PythonEnvStatus probe{};
-        if (ProbeSinglePythonExecutable(candidate, probe)) {
-            if (probe.torch_found) {
-                python_status_ = std::move(probe);
-                return;
-            }
-            if (!first_valid_python.python_found) {
-                first_valid_python = std::move(probe);
-            }
-        }
-    }
-
-    if (first_valid_python.python_found) {
-        python_status_ = std::move(first_valid_python);
     }
 }
 
@@ -451,10 +306,17 @@ void AppConfigManager::SetContentBrowserHeight(float height) {
     Save();
 }
 
-void AppConfigManager::SetCustomPythonPath(std::string python_path) {
-    custom_python_path_ = std::move(python_path);
-    ProbePythonEnvironment();
+void AppConfigManager::ChoosePython(const std::string& path) {
+    python_.chosen = path;
     Save();
+}
+
+void AppConfigManager::AddPython(const std::string& path, bool choose) {
+    auto& added = python_.added;
+    if (std::find(added.begin(), added.end(), path) == added.end()) added.push_back(path);
+    if (choose) python_.chosen = path;
+    Save();
+    python_.Find();
 }
 
 }  // namespace boron::studio

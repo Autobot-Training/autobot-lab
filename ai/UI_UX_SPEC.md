@@ -151,6 +151,8 @@ All Studio views assemble exclusively from these tested building blocks:
      * When one setting limits another (Brain and Physics Rate, Mini-Batch and Batch Size, Blind Zone and Max Range), pass the other's value as the limit. Never change it silently.
    * `ui::TextField` — text without a label, for names and paths. `ui::SearchInput` is only for searching.
    * `ui::PropertyString`, `ui::PropertyInputText`, `ui::PropertySelect`, `ui::PropertyVec3`, `ui::PropertyToggle`, `ui::PropertyValue` — label with a mono `.input`/`select`/read-only `.row` controls.
+   * `ui::ChoiceRow(id, props)` — `.choice-row`: one of several things to choose from, with a radio dot, a second line and a chip. Ones that cannot be chosen are greyed out, with the reason as tooltip.
+   * `ui::CodeView(id, text, height)` — text to read and copy, such as code.
 6. **Navigation, Hierarchy, Assets, Blueprint & Scrubber Primitives:**
    * `ui::HubNavItem(label, active)` — `.hub-nav` with `3px` left accent bar.
    * `ui::HierarchyTreeRow(id, label, indent_level, dot_color, selected, arrow)` — `.tree-row` with `8x8` colored `.t-dot` and `2px` active left bar.
@@ -175,6 +177,7 @@ All Studio views assemble exclusively from these tested building blocks:
 ### A. Screens (product UI)
 1. **App shell:** Native window title (`Boron — <project> [<folder>]`), then one bar with the logo, `File` / `Edit` / `View` / `Simulation` / `Help` menus, centered `EDIT` / `PREVIEW` / `TRAIN` pills and the hardware readout. `View` switches between `3D Viewport` and `NN Blueprint`, toggles the `Content Browser`, and has `Reset Layout`. The status bar shows project, physics, trainer, reward, episode, crashes and success rate.
 2. **Project Hub (`#screen-hub`):** Sidebar (`Recent Projects`, `Starter Templates`, `Settings`, `Docs`; `+ New Project`, `Open Folder...`, `Import .brn Package`), 3-column recent project cards (`All | Local | Imported` filter + search), dashed `+ Create New Project` and `Import .brn Project` tiles, and 3-column `Starter Templates` (`Aerial RC Flight`, `Ground Rover Maze`, `Blank 1-Scene Project`).
+   * **Settings, `Python for Training` card:** every Python on the computer, the best one first and marked `Recommended`. Only ready ones can be chosen; the others say why not. `Test` trains a small network, `Search Again` looks again, and `Add` / `Browse...` take one that was not found, or a virtual environment's folder. `Boron's Own Copy` is greyed out until training arrives.
 3. **Edit Mode (`#screen-edit`):** `Hierarchy` on the left, `Inspector` on the right, and a center column with two tabs, `3D Viewport` and `NN Blueprint`.
    * **3D Viewport:** `.vp-hud` on top and vertical `.float-tools` (`Move`, `Rotate`, `Scale`, `Raise`, `Lower`, `Smooth`, `Place Tree`, `Trigger Volume`).
    * **Content Browser**, docked under the 3D Viewport:
@@ -204,7 +207,8 @@ All Studio views assemble exclusively from these tested building blocks:
      * Edits apply to the same component in the scene; it is not a copy.
      * To decide: how it opens and closes (double-click, right-click `Focus`, or a tab beside `3D Viewport`), whether it covers every component or only robot parts, and whether child parts are shown. The rule that engines and sensors go only on objects inside the robot still applies. `F` already means "move the camera to the selection", so this needs another shortcut or name.
 4. **NN Blueprint tab (`#view-blueprint`) & Node Code Editor (`#code-modal`):** `+ Add Node`, `Auto-Layout`, `Validate Graph`, `Compile to PyTorch`, a shape-error chip, zoom controls (`- / 100% / + / Fit`), `24px`/`120px` dual grid, trainable/frozen Group Boxes (`Navigation Core [TRAINABLE]`, `Wing Stabilizer [FROZEN]`), category-colored nodes, red shape-mismatch wires, and a one-way Python editor with inline error-line highlighting.
-   * **Built so far:** everything except group boxes, custom code nodes and `Compile to PyTorch` (greyed out).
+   * **Built so far:** everything except group boxes and custom code nodes.
+   * **`Compile to PyTorch`** writes the network's code and tries it in the chosen Python: it decides, learns, is saved and loaded. The window shows the result, inputs, outputs, weights, time per decision and the code, with `Copy Code`. With problems in the graph it goes to the first one instead. Without a ready Python it shows the list to choose from.
    * **Adding nodes:** `+ Add Node` or a right-click on the canvas opens a searchable list. Enter adds the highlighted node, and the new node is selected.
    * **Wires** are dragged from pin to pin, in either direction. A wire that is not allowed turns red and a tooltip says why. Dropping a wire on empty space opens the list and connects the picked node.
    * **Everything at once:** the dot at the right end of the `State & Sensors` header is one output with every chosen signal. Signals chosen later join its wires by themselves. Connecting it replaces single signal wires into the same input.
@@ -232,7 +236,7 @@ All Studio views assemble exclusively from these tested building blocks:
 ### Known differences between the design files and the rest of the plan
 These are not decided. Keep the plan as written until they are.
 * **Preview Mode:** the app has no `Blueprint Preview` strip yet, because no network drives the robot. It adds speed pills, `Follow`, `Rays`, motor sliders and a list of sensor values, which the design does not show.
-* **Ahead of the app:** the design also shows Train Mode, terrain sculpting, group boxes, custom code nodes and `Compile to PyTorch`, which are planned.
+* **Ahead of the app:** the design also shows Train Mode, terrain sculpting, group boxes and custom code nodes, which are planned.
 * **Settings:** Train Mode repeats the trainer and reward cards from `Details | Settings`. Whether both stay is open.
 * **Model files:** the app imports `.glb`, `.gltf`, `.obj` and `.stl`. The viewport shows the base colors and textures a model comes with; there are no controls to edit them. A missing texture or `.mtl` file is a warning in the dialog, not an error. `.stl` files store no units, so the dialog starts at millimetres and asks the user to check the size. They come in without colors, with +Z up; each solid of a text `.stl` is a separate piece, and a binary `.stl` is always one piece.
 * **Terrain size:** the design shows a `256×256` heightfield; new projects use `128×128`.

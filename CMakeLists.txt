@@ -271,6 +271,8 @@ add_library(boron_core STATIC
     core/device.cpp
     core/speed_test.cpp
     core/training_check.cpp
+    core/python_env.cpp
+    core/torch_code.cpp
 )
 
 target_include_directories(boron_core
@@ -341,6 +343,9 @@ add_executable(boron_studio
     studio/panels/blueprint_panel.cpp
     studio/panels/content_browser.cpp
     studio/panels/device_panel.cpp
+    studio/panels/python_panel.cpp
+    studio/panels/compile_panel.cpp
+    studio/python_setup.cpp
     studio/file_dialogs.cpp
     studio/editor.cpp
     studio/preview.cpp
@@ -414,6 +419,7 @@ if(BUILD_TESTING)
         tests/test_physics.cpp
         tests/test_training.cpp
         tests/test_scoring.cpp
+        tests/test_python.cpp
         tests/test_view.cpp
         tests/test_models.cpp
         tests/test_content_browser.cpp
@@ -427,6 +433,9 @@ if(BUILD_TESTING)
         studio/panels/blueprint_panel.cpp
         studio/panels/content_browser.cpp
         studio/panels/device_panel.cpp
+        studio/panels/python_panel.cpp
+        studio/panels/compile_panel.cpp
+        studio/python_setup.cpp
         studio/file_dialogs.cpp
         studio/editor.cpp
         studio/preview.cpp

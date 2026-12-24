@@ -48,14 +48,17 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── training.h                # The background training: starting, finding, commanding and watching it, and its main loop
 │   ├── training_check.h          # What speaks against a training on this computer: a list of small rules
 │   ├── speed_test.h              # How fast this computer runs the user's scene, for several numbers of robots
-│   ├── process.h, device.h       # The only per-system code: detached programs, file locks, priority; cores, memory, disk, battery
+│   ├── torch_code.h              # The blueprint as PyTorch code, and trying it in the user's Python
+│   ├── python_env.h              # Finds the Pythons on the computer and says which can train
+│   ├── process.h, device.h       # The only per-system code: running and detaching programs, file locks, priority; cores, memory, disk, battery
 │   ├── project_files.h           # project.json + terrain.bin on disk (file_io.h: safe replacing)
 │   └── py_bridge.cpp             # (planned) pybind11 module exposing zero-copy batched step(actions_batch) + state dict to Python
 ├── trainer/main.cpp              # `boron_trainer`: the background training program
 ├── studio/                       # Native C++ Editor (SDL3 + SDL_GPU [Metal / Vulkan] + Dear ImGui)
 │   ├── main.cpp                  # App shell (#menu-bar, mode pills, #workspace frames, #status-bar)
 │   ├── preview.h                 # Preview Mode's running copy: real-time clock, pause, slow motion, recorded values
-│   ├── app_config.h              # Per-user persistent state (recent_projects.json, default projects dir, Python venv path)
+│   ├── app_config.h              # Per-user persistent state (recent_projects.json, default projects dir, chosen Python)
+│   ├── python_setup.h            # The Pythons found, the chosen one and its test; belongs to the computer, not a project
 │   ├── ui/                       # Web-style Design System & Reusable Component Library (built BEFORE panel screens)
 │   │   ├── tokens.h              # Exact #HEX color, spacing, radius, bevel & syntax tokens from docs/design/
 │   │   ├── typography.h/.cpp     # Sans & Mono font scale, weights (400/500/600/700), shadowed text & key-value text helpers
@@ -84,8 +87,6 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   └── test_core_serializer.cpp  # Tests BuildInfo, slug sanitization, and project save/load round-trips
 ├── trainer/                      # Crash-Isolated Python / PyTorch RL Worker
 │   ├── worker_daemon.py          # Persistent/training subprocess entrypoint communicating with `studio` over pipe + SHM
-│   ├── graph_codegen.py          # Compiles Blueprint JSON (part inputs, RunningNorm, HistoryStack, standard + custom nodes) -> nn.Module
-│   ├── shape_validator.py        # Dummy-tensor forward pass catching syntax/shape errors on Apply (returns exact line numbers)
 │   ├── reward_runner.py          # Evaluates vectorized Tier-2 custom Python reward hook on batched state tensors
 │   ├── rl_loop.py                # CPU-first batched PPO / SAC loop driving py_bridge.ParallelRunner
 │   └── brain_exporter.py         # Exports standalone deployment bundle (policy.py, weights.pt, policy.onnx, io_manifest.json)
@@ -149,7 +150,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
   * The studio and the training share a folder: status and recordings one way, commands and the watched robot IDs the other way (`core/training.h`).
   * If user-written custom Python inside a Blueprint node or custom reward throws an exception, hangs, or segfaults, **the Studio UI stays 100% alive** and displays the traceback cleanly.
 
-### D. UE4-Style Visual NN Blueprint & One-Way Code Override (`blueprint_panel.h`, `graph_codegen.py`, `shape_validator.py`)
+### D. UE4-Style Visual NN Blueprint & One-Way Code Override (`blueprint_panel.h`, `torch_code.h`)
 * **Drag-from-Outliner Part Nodes & Pin Splitting:**
   * Dragging any part, sensor or engine of the robot from the Scene Outliner onto the Blueprint canvas creates a clean component node. Objects outside the robot have no nodes; the goal appears as a direction and distance measured from the robot.
   * Users choose which features feed the network; nothing is required.
@@ -159,7 +160,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
   * **`RunningNorm`** (online Welford mean/variance observation normalizer frozen on export) and **`HistoryStack(k)`** (concatenates last $k$ frames for lightweight CPU temporal memory) alongside `Linear`, `LayerNorm`, `Dropout`, `GRU/LSTM`, activations (`ReLU`, `Tanh`, `SiLU`, `GELU`, `Sigmoid`, `Clamp`), tensor ops (`Concat`, `Split`, `Add`, `Multiply`), and **Group Boxes** with per-group **`Freeze Weights`**.
 * **Auto-Shape Inference, Live Wire Pulsing & One-Way Custom Python:**
   * Tensor shapes propagate left-to-right instantly (mismatches turn red). During Preview and Live Watch, wires pulse gently to indicate signal flow and saturation.
-  * Double-clicking any node opens `ImGuiColorTextEdit` with a read-only PyTorch preview and an irreversible **`Unlock / Convert to Custom`** override; clicking **Apply** validates shapes via `shape_validator.py` in the background worker and highlights exact error lines.
+  * Double-clicking any node opens `ImGuiColorTextEdit` with a read-only PyTorch preview and an irreversible **`Unlock / Convert to Custom`** override; clicking **Apply** validates shapes in the chosen Python, outside the studio's process and highlights exact error lines.
 
 ### E. Two-Tier Reward System, RL Loop & Telemetry (`scoring.h`, `reward_panel.h`, `reward_runner.py`, `rl_loop.py`, `training_panel.h`)
 * **Tier 1 — Native C++ Modular Reward Stack:** Zero-code toggleable terms in `⚙ Settings` running at native C++ speed: **Goal Progress Shaping** ($\Delta d$) + **Goal Reached Bonus**, **Alive / Pace Term**, **Attitude / Spin Stability Penalty**, **Actuator Effort & Action-Smoothness Penalty** ($\|a_t\|^2$, $\|a_t - a_{t-1}\|^2$), and **Crash / Kill-Zone Penalty**.

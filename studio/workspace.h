@@ -4,6 +4,7 @@
 #include "studio/editor.h"
 #include "studio/file_dialogs.h"
 #include "studio/panels/blueprint_panel.h"
+#include "studio/panels/compile_panel.h"
 #include "studio/panels/content_browser.h"
 #include "studio/panels/device_panel.h"
 #include "studio/panels/model_panel.h"
@@ -40,6 +41,7 @@ public:
     ContentBrowser& Browser() noexcept { return browser_; }
     PreviewSession& Preview() noexcept { return preview_; }
     BlueprintPanel& Blueprint() noexcept { return blueprint_; }
+    CompilePanel& Compile() noexcept { return compile_; }
 
     DevicePanel& Device() noexcept { return device_; }
     void ShowSettings() noexcept { right_tab_ = 1; }
@@ -87,6 +89,7 @@ private:
     int right_tab_ = 0;  // 0 = Details, 1 = Settings
     ContentBrowser browser_;
     BlueprintPanel blueprint_;
+    CompilePanel compile_;
     DevicePanel device_;
     bool show_browser_ = true;
     float hud_width_ = 400;

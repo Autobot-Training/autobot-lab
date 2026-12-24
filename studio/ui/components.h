@@ -240,6 +240,19 @@ bool PropertyToggle(const char* id, std::string_view label, bool* value, const c
 // Text field without a label, for names and paths. A negative width leaves that much room on the right.
 bool TextField(const char* id, const char* placeholder, char* buffer, size_t buffer_size, float width);
 
+// Text to read and copy, such as code. Scrolls in both directions.
+void CodeView(const char* id, const std::string& text, float height);
+
+// One of several things to choose from, with a radio dot: title and value on the first line, `detail` below,
+// a chip on the right. Returns true when it is clicked.
+struct ChoiceRowProps {
+    std::string_view title, value, detail, chip;
+    ChipTone tone = ChipTone::Neutral;
+    bool selected = false, disabled = false;
+    const char* tooltip = nullptr;
+};
+bool ChoiceRow(const char* id, const ChoiceRowProps& props);
+
 bool SearchInput(
     const char* id,
     const char* placeholder,

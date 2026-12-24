@@ -113,6 +113,7 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
             if (window) dialogs_.OpenFolder(window, tag, start);
         };
     };
+    compile_.Render(config_);
     RenderExportModal(editor_, &export_open_,
                       {[&] { ExportBrn(window); }, [&] { BrowseForMjz(window); }, browse(kImportEnvironment), browse(kImportRobot)});
     model_dialog_.Render(editor_);
@@ -232,7 +233,10 @@ void StudioWorkspace::RenderEditMode(SDL_Window* window) {
     if (DockTabs("##views", kViews, &tab)) editor_.view = static_cast<WorkspaceView>(tab);
     const bool blueprint = editor_.view == WorkspaceView::Blueprint;
     if (!blueprint) editor_.graph_focus = false;  // never delete a node that cannot be seen
-    if (blueprint) blueprint_.Render(editor_);
+    if (blueprint) {
+        blueprint_.Render(editor_);
+        if (blueprint_.TakeCompileRequest()) compile_.Open(editor_.project);
+    }
     else RenderSceneTab(window);
     ImGui::EndChild();
     ImGui::PopStyleVar();
@@ -412,8 +416,7 @@ void StudioWorkspace::RenderViewport() {
 }
 
 void StudioWorkspace::RenderStatusBar() {
-    const auto& py = config_.PythonStatus();
-    const std::string trainer = py.torch_found ? "PyTorch CPU" : (py.python_found ? "Python (no torch)" : "No Python");
+    const std::string trainer = config_.Python().Summary();
     const std::array<std::pair<std::string_view, std::string_view>, 3> left = {{
         {"Project", editor_.project.name}, {"Physics", "C++ libmujoco"}, {"Trainer", trainer}}};
     const std::string rates = std::to_string(editor_.project.sim.physics_hz) + "/" +

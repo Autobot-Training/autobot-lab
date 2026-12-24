@@ -157,6 +157,21 @@ Independent of `imgui-node-editor` headers. The rules live in `core/graph.h` and
 
 ---
 
+### Blueprint to PyTorch (`core/torch_code.h`)
+* The studio itself writes the code, in C++, so it can be read and copied without any Python. It needs nothing but PyTorch: one class `Policy` with `start(robots)` and `forward(obs, memory) -> (actions, memory)`, one row per robot.
+* `obs` holds every signal chosen on `State & Sensors`, in pin order, whether it is connected or not. `actions` has one value per engine of the network; -1 to 1 is the whole range of an engine, and the simulation cuts off the rest.
+* `HistoryStack`, `GRU` and `LSTM` keep nothing themselves. What they remember goes in and out as `memory`, so a robot that starts over only needs its rows set to 0.
+* `RunningNorm` changes only in `update()`, from what passed through while `watching`. Between a decision and learning from it the scales stay the same.
+* Layers are named after their node (`linear_12`), so weights still fit after other nodes were added.
+* Names of the user or of an imported project go into the code only as escaped strings.
+
+### Python and PyTorch (`core/python_env.h`)
+* One Python per computer, chosen in the Project Hub's Settings. The best one is used until the user chooses. It is never saved in a project.
+* Boron **only reads** the user's Pythons and never installs anything into them. A private copy of Boron's own comes with training.
+* Python 3.10 or newer with PyTorch 2. Tested so far: PyTorch **2.13**. Other 2.x versions work but are marked `Not Tested`; add a version to `kTestedTorch` only after the tests ran with it.
+* A chosen Python that disappears is reported, never replaced silently.
+* Python runs with a time limit, without a window, and never loads modules from the folder the studio was started in.
+
 ## 6. Two-Tier Reward & Batched RL Mechanics (`rl_loop.py`, `reward_runner.py`)
 
 ### Tier-1 C++ Stack + Tier-2 Vectorized Python Hook

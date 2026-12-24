@@ -2,6 +2,7 @@
 
 #include "core/scene_data.h"
 #include "studio/app_config.h"
+#include "studio/panels/python_panel.h"
 #include "studio/ui/components.h"
 
 #include <SDL3/SDL.h>
@@ -33,6 +34,8 @@ public:
     void OpenRenameModal(const RecentProjectEntry& entry);
     bool IsRenameModalOpen() const noexcept { return rename_open_; }
     bool IsNewProjectModalOpen() const noexcept { return new_modal_open_; }
+
+    void ShowSettings() noexcept { active_section_ = SidebarSection::Settings; }
 
     bool ImportPackage(const std::string& archive_path, std::optional<core::ProjectData>& out_opened);
 
@@ -110,7 +113,7 @@ private:
     std::string rename_error_;
 
     // Hub Settings view state (packages, software & workspace paths)
-    std::array<char, 512> custom_python_buf_{};
+    PythonPanel python_;
     std::array<char, 512> default_projects_buf_{};
 
     std::mutex dialog_mutex_;
