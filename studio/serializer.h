@@ -5,7 +5,7 @@
 #include <filesystem>
 #include <string>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 std::string SanitizeProjectFolderSlug(std::string_view raw_name);
 
@@ -32,4 +32,4 @@ bool RenameProjectOnDisk(
     std::string_view new_name,
     std::string& out_error);
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

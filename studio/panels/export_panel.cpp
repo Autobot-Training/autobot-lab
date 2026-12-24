@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <filesystem>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 using namespace ui;
 namespace fs = std::filesystem;
@@ -158,4 +158,4 @@ void RenderExportModal(Editor& ed, bool* open, const ExportActions& actions) {
         });
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

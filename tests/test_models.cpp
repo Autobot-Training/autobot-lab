@@ -21,8 +21,8 @@
 #include <fstream>
 #include <limits>
 
-using namespace autobot;
-using namespace autobot::studio;
+using namespace boron;
+using namespace boron::studio;
 namespace fs = std::filesystem;
 using nlohmann::json;
 using core::operator*;
@@ -31,7 +31,7 @@ namespace {
 
 struct TempDir {
     fs::path path = fs::temp_directory_path() /
-        ("autobot_glb_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        ("boron_glb_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     TempDir() { fs::create_directories(path); }
     ~TempDir() { fs::remove_all(path); }
 };

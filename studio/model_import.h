@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 // Checks that a .glb, .gltf, .obj or .stl is usable and copies it into <project>/assets/. A .gltf or .obj
 // becomes one .glb there, with its textures inside. `out_relpath` is relative to
@@ -31,4 +31,4 @@ std::string AddModel(core::ProjectData& p, const GlbModel& model, const std::str
 // origin instead, without a visible change. Objects whose file cannot be read are left for later.
 void UncenterMeshes(core::ProjectData& p);
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

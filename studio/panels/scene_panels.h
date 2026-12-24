@@ -2,7 +2,7 @@
 
 #include "studio/editor.h"
 
-namespace autobot::studio {
+namespace boron::studio {
 
 // Frame 2 panels. Each fills the current content region.
 void RenderHierarchyPanel(Editor& ed);
@@ -18,4 +18,4 @@ void DeleteSelected(Editor& ed);
 void RequestMove(Editor& ed, const PendingMove& move);
 void RenderMovePrompt(Editor& ed);
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

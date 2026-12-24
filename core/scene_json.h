@@ -6,7 +6,7 @@
 
 #include <string>
 
-namespace autobot::core {
+namespace boron::core {
 
 // 3: containers and sibling order. 4: the robot is optional and has its own pose.
 // 5: each blueprint input pin names its own source.
@@ -18,4 +18,4 @@ nlohmann::json ProjectToJson(const ProjectData& project);
 // Accepts older schemas. Missing keys keep their defaults; wrong types and newer schemas are errors.
 bool ProjectFromJson(const nlohmann::json& doc, ProjectData& out_project, std::string& out_error);
 
-}  // namespace autobot::core
+}  // namespace boron::core

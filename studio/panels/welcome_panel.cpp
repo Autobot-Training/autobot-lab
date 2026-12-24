@@ -17,7 +17,7 @@
 #include <cstring>
 #include <filesystem>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 namespace {
 
@@ -133,7 +133,7 @@ void WelcomePanel::TriggerNativeFileDialog(
         return;
     }
     static constexpr SDL_DialogFileFilter kAlabFilters[] = {
-        {"Autobot Lab Package (.alab)", "alab;zip"},
+        {"Boron Package (.alab)", "alab;zip"},
         {"All Files", "*"},
     };
     auto& ctx = dialog_contexts_[static_cast<size_t>(kind)];
@@ -280,7 +280,7 @@ std::optional<core::ProjectData> WelcomePanel::Render(
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::tokens::BgVoid);
 
-    if (ImGui::Begin("##AutobotProjectHubShell", nullptr, kShellFlags)) {
+    if (ImGui::Begin("##BoronProjectHubShell", nullptr, kShellFlags)) {
         ImGui::PopStyleColor();
         ImGui::PopStyleVar(4);
 
@@ -368,7 +368,7 @@ void WelcomePanel::RenderTopBar(std::string_view gpu_driver) {
 
     // Brand icon + title + // version (vertically centered inside MenuBarHeight)
     const float logo_sz = 18.0f;
-    const float title_h = ui::MeasureText(ui::TextVariant::HeadingSm, "AUTOBOT LAB").y;
+    const float title_h = ui::MeasureText(ui::TextVariant::HeadingSm, "BORON").y;
     const float ver_h   = ui::MeasureText(ui::TextVariant::MonoValue, "//").y;
 
     ImGui::SetCursorScreenPos(ImVec2(bar.min.x + ui::tokens::SpaceLg, bar.CenterY(logo_sz)));
@@ -376,7 +376,7 @@ void WelcomePanel::RenderTopBar(std::string_view gpu_driver) {
 
     ImGui::SetCursorScreenPos(ImVec2(bar.min.x + ui::tokens::SpaceLg + logo_sz + 8.0f,
                                      bar.CenterY(title_h)));
-    ui::Text(ui::TextVariant::HeadingSm, "AUTOBOT LAB");
+    ui::Text(ui::TextVariant::HeadingSm, "BORON");
 
     ImGui::SameLine(0.0f, ui::tokens::SpaceMd);
     ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x,
@@ -742,7 +742,7 @@ void WelcomePanel::RenderSettingsMain(SDL_Window* window, std::string_view gpu_d
     ui::CardBox("hub_workspace_card", "Workspace & Storage Paths", [&] {
         ui::Text(ui::TextVariant::Label, "Default Projects Directory");
         ui::Gap(ui::tokens::SpaceXs);
-        ui::TextField("##default_proj_dir", "~/AutobotLabProjects", default_projects_buf_.data(), default_projects_buf_.size(), 360.0f);
+        ui::TextField("##default_proj_dir", "~/BoronProjects", default_projects_buf_.data(), default_projects_buf_.size(), 360.0f);
         ImGui::SameLine(0.0f, ui::tokens::SpaceSm);
         if (ui::Button("Browse...##projdir", {.size = ui::ButtonSize::Sm})) {
             TriggerNativeFolderDialog(window, DialogKind::ChooseDefaultProjectsDir, default_projects_buf_.data());
@@ -832,7 +832,7 @@ void WelcomePanel::RenderNewProjectModal(
             ui::Gap(ui::tokens::SpaceMd);
             ui::Text(ui::TextVariant::Label, "Parent Directory");
             ui::Gap(3.0f);
-            ui::TextField("##new_proj_parent", "~/AutobotLabProjects", new_project_parent_.data(), new_project_parent_.size(), 412.0f);
+            ui::TextField("##new_proj_parent", "~/BoronProjects", new_project_parent_.data(), new_project_parent_.size(), 412.0f);
             ImGui::SameLine(0.0f, ui::tokens::SpaceSm);
             if (ui::Button("Browse...##modal_dir", {.size = ui::ButtonSize::Sm, .width = 88.0f})) {
                 TriggerNativeFolderDialog(window, DialogKind::ChooseNewProjectParentDir, new_project_parent_.data());
@@ -980,4 +980,4 @@ void WelcomePanel::RenderBottomStatusBar(std::string_view gpu_driver) {
     ui::StatusBar(left_items, right_items);
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

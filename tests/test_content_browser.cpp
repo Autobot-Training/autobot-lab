@@ -11,14 +11,14 @@
 #include <filesystem>
 #include <fstream>
 
-using namespace autobot;
+using namespace boron;
 using studio::ContentBrowser;
 
 namespace {
 
 struct TempProject {
     std::filesystem::path dir = std::filesystem::temp_directory_path() /
-        ("autobot_cb_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        ("boron_cb_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     core::ProjectData data;
 
     TempProject() {
@@ -170,9 +170,9 @@ TEST_CASE("The Content Browser is resized by its top edge and the height is reme
     TempProject t;
     const std::string config_dir = (t.dir / "config").string();  // never the user's own settings
 #if defined(_WIN32)
-    _putenv_s("AUTOBOT_CONFIG_DIR", config_dir.c_str());
+    _putenv_s("BORON_CONFIG_DIR", config_dir.c_str());
 #else
-    setenv("AUTOBOT_CONFIG_DIR", config_dir.c_str(), 1);
+    setenv("BORON_CONFIG_DIR", config_dir.c_str(), 1);
 #endif
     using namespace studio::ui;
     tests::HeadlessUiHarness ui(ImVec2(1440, 880));
@@ -215,8 +215,8 @@ TEST_CASE("The Content Browser is resized by its top edge and the height is reme
     ui.ClickAtRoot(edge(tokens::ContentBrowserMinHeight), draw);
     CHECK(config.ContentBrowserHeight() == doctest::Approx(tokens::ContentBrowserHeight));
 #if defined(_WIN32)
-    _putenv_s("AUTOBOT_CONFIG_DIR", "");
+    _putenv_s("BORON_CONFIG_DIR", "");
 #else
-    unsetenv("AUTOBOT_CONFIG_DIR");
+    unsetenv("BORON_CONFIG_DIR");
 #endif
 }

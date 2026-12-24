@@ -4,7 +4,7 @@
 #include <cmath>
 #include <utility>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 namespace {
 
@@ -232,4 +232,4 @@ float RaycastShape(core::ProxyShape shape, const core::Vec3& half, const glm::ma
     return t;
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

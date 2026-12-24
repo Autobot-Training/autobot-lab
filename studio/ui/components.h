@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-namespace autobot::studio::ui {
+namespace boron::studio::ui {
 
 // ============================================================================
 // 0. Brand Icon & Project Hub Cards (studio-ui-project.html lines 484-531, 1042-1047, 1102-1196)
@@ -354,4 +354,4 @@ private:
     float remaining_sec_ = 0.0f;
 };
 
-}  // namespace autobot::studio::ui
+}  // namespace boron::studio::ui

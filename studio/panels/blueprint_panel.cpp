@@ -10,7 +10,7 @@
 #include <cmath>
 #include <vector>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 namespace ed_ = ax::NodeEditor;
 using namespace ui;
@@ -654,4 +654,4 @@ void DeleteGraphSelection(Editor& ed) {
     }
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

@@ -9,7 +9,7 @@
 #include <chrono>
 #include <fstream>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 namespace fs = std::filesystem;
 
@@ -43,7 +43,7 @@ bool ImportModelFile(const fs::path& source, const std::string& project_dir, std
         std::string bytes;
         if (!(ext == ".obj" ? ConvertObj : ConvertGltf)(source, bytes, out_error)) return false;
         std::error_code ec;
-        const fs::path dir = fs::temp_directory_path(ec) / ("autobot_import_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        const fs::path dir = fs::temp_directory_path(ec) / ("boron_import_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         fs::create_directories(dir, ec);
         const fs::path glb = dir / (source.stem().string() + ".glb");
         std::ofstream file(glb, std::ios::binary);
@@ -149,4 +149,4 @@ void UncenterMeshes(core::ProjectData& p) {
     }
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 // Z-up orbit camera.
 struct OrbitCamera {
@@ -81,4 +81,4 @@ private:
     float time_ = kSeconds;
 };
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

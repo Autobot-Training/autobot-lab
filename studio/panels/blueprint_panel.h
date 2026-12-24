@@ -11,7 +11,7 @@ namespace ax::NodeEditor {
 struct EditorContext;
 }
 
-namespace autobot::studio {
+namespace boron::studio {
 
 // The NN Blueprint tab: toolbar and node canvas. The project holds the graph and where its nodes are;
 // the canvas library only keeps the view and what is being dragged.
@@ -71,4 +71,4 @@ std::string GraphSelectionName(const Editor& ed);
 // Deletes the selected nodes and wires. The robot's own nodes stay.
 void DeleteGraphSelection(Editor& ed);
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

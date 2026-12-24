@@ -14,7 +14,7 @@
 #include <span>
 #include <utility>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 namespace fs = std::filesystem;
 using namespace ui;
@@ -650,4 +650,4 @@ void ContentBrowser::Render(Editor& ed, const std::function<void()>& on_import) 
     if (!open_next_.empty()) Open(std::exchange(open_next_, {}));
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

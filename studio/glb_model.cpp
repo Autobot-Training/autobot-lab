@@ -18,7 +18,7 @@
 #include <fstream>
 #include <limits>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 namespace {
 
@@ -518,4 +518,4 @@ std::shared_ptr<const GlbModel> ModelCache::Get(const std::string& project_dir, 
     return models_[relpath] = ok ? std::shared_ptr<const GlbModel>(std::move(model)) : nullptr;
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

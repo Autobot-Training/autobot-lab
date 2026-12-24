@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 namespace fs = std::filesystem;
 
@@ -328,4 +328,4 @@ bool ImportRobotRigFrom(const fs::path& source_dir, core::ProjectData& project, 
     return true;
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

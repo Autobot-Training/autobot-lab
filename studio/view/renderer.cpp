@@ -9,7 +9,7 @@
 #include <bit>
 #include <cstring>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 namespace {
 
@@ -372,4 +372,4 @@ void SceneRenderer::Render(SDL_GPUCommandBuffer* cmd) {
     if (line_buf) SDL_ReleaseGPUBuffer(device_, line_buf);
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

@@ -7,7 +7,7 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
-namespace autobot::tests {
+namespace boron::tests {
 
 // Deterministic CPU-only Dear ImGui test harness (requires zero GPU, window server, or OS fonts).
 // Automatically asserts zero style-color, style-var, font, or ID stack leaks after every frame.
@@ -169,4 +169,4 @@ private:
     ImGuiContext* prev_ctx_ = nullptr;
 };
 
-}  // namespace autobot::tests
+}  // namespace boron::tests

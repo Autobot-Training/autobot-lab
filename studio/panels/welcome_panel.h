@@ -13,7 +13,7 @@
 #include <string_view>
 #include <vector>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 // Frame 1: Project Hub (`#frame-hub` in docs/design/studio-ui-project.html, lines 445-531, 1073-1198)
 // Built 100% from `studio/ui/` design-system tokens, typography, and reusable components.
@@ -118,4 +118,4 @@ private:
     std::array<DialogCallbackContext, 5> dialog_contexts_{};
 };
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

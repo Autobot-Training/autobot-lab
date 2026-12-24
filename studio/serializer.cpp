@@ -12,7 +12,7 @@
 #include <cmath>
 #include <fstream>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 namespace {
 
@@ -475,4 +475,4 @@ bool RenameProjectOnDisk(
     return SaveProjectToDisk(project, out_error);
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(autobot_lab
+project(boron
     VERSION 0.1.0
     DESCRIPTION "Motor-Agnostic Robotics & Neural Network Training Studio"
     LANGUAGES C CXX
@@ -17,19 +17,19 @@ include(CTest)
 # Platform detection
 if(APPLE)
     enable_language(OBJC OBJCXX)
-    set(AUTOBOT_PLATFORM_NAME "macOS")
-    add_compile_definitions(AUTOBOT_PLATFORM_MACOS=1)
+    set(BORON_PLATFORM_NAME "macOS")
+    add_compile_definitions(BORON_PLATFORM_MACOS=1)
 elseif(WIN32)
-    set(AUTOBOT_PLATFORM_NAME "Windows")
-    add_compile_definitions(AUTOBOT_PLATFORM_WINDOWS=1 NOMINMAX WIN32_LEAN_AND_MEAN)
+    set(BORON_PLATFORM_NAME "Windows")
+    add_compile_definitions(BORON_PLATFORM_WINDOWS=1 NOMINMAX WIN32_LEAN_AND_MEAN)
 elseif(UNIX)
-    set(AUTOBOT_PLATFORM_NAME "Linux")
-    add_compile_definitions(AUTOBOT_PLATFORM_LINUX=1)
+    set(BORON_PLATFORM_NAME "Linux")
+    add_compile_definitions(BORON_PLATFORM_LINUX=1)
 else()
-    set(AUTOBOT_PLATFORM_NAME "Unknown")
+    set(BORON_PLATFORM_NAME "Unknown")
 endif()
 
-message(STATUS "Autobot Lab v${PROJECT_VERSION} configuring for ${AUTOBOT_PLATFORM_NAME} (${CMAKE_SYSTEM_PROCESSOR})")
+message(STATUS "Boron v${PROJECT_VERSION} configuring for ${BORON_PLATFORM_NAME} (${CMAKE_SYSTEM_PROCESSOR})")
 
 # ------------------------------------------------------------------------------
 # Dependency 1: nlohmann/json (Header-only JSON for core & studio serialization)
@@ -164,10 +164,10 @@ add_library(nanosvg_lib STATIC ${CMAKE_CURRENT_BINARY_DIR}/nanosvg_impl.c)
 target_include_directories(nanosvg_lib SYSTEM PUBLIC ${nanosvg_SOURCE_DIR}/src)
 
 # The icons are built into the program, so there are no files to ship or find at run time.
-file(GLOB AUTOBOT_ICONS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/*.svg)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${AUTOBOT_ICONS})
+file(GLOB BORON_ICONS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/*.svg)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${BORON_ICONS})
 set(icon_data "#pragma once\n#include <string_view>\nstruct IconFile { std::string_view name, svg; };\ninline constexpr IconFile kIconFiles[] = {\n")
-foreach(icon ${AUTOBOT_ICONS})
+foreach(icon ${BORON_ICONS})
     get_filename_component(icon_name ${icon} NAME_WE)
     file(READ ${icon} icon_svg)
     string(APPEND icon_data "{\"${icon_name}\", R\"svg(${icon_svg})svg\"},\n")
@@ -196,29 +196,29 @@ target_include_directories(node_editor_lib SYSTEM PUBLIC ${imgui_node_editor_SOU
 target_link_libraries(node_editor_lib PUBLIC imgui_core)
 
 # ------------------------------------------------------------------------------
-# Target 1: autobot_core (Pure C++20 — ZERO SDL3, Metal, Vulkan, or ImGui deps)
+# Target 1: boron_core (Pure C++20 — ZERO SDL3, Metal, Vulkan, or ImGui deps)
 # ------------------------------------------------------------------------------
-add_library(autobot_core STATIC
+add_library(boron_core STATIC
     core/core_version.cpp
     core/scene_json.cpp
     core/scene_ops.cpp
     core/graph.cpp
 )
 
-target_include_directories(autobot_core
+target_include_directories(boron_core
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
-target_link_libraries(autobot_core
+target_link_libraries(boron_core
     PUBLIC
         nlohmann_json::nlohmann_json
 )
 
 if(MSVC)
-    target_compile_options(autobot_core PRIVATE /W4)
+    target_compile_options(boron_core PRIVATE /W4)
 else()
-    target_compile_options(autobot_core PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(boron_core PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 # ------------------------------------------------------------------------------
@@ -253,9 +253,9 @@ else()
 endif()
 
 # ------------------------------------------------------------------------------
-# Target 3: autobot_studio (Native Desktop Studio Executable)
+# Target 3: boron_studio (Native Desktop Studio Executable)
 # ------------------------------------------------------------------------------
-add_executable(autobot_studio
+add_executable(boron_studio
     studio/main.cpp
     studio/app_config.cpp
     studio/serializer.cpp
@@ -278,14 +278,14 @@ add_executable(autobot_studio
     studio/view/viewport.cpp
 )
 
-target_include_directories(autobot_studio
+target_include_directories(boron_studio
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
-target_link_libraries(autobot_studio
+target_link_libraries(boron_studio
     PRIVATE
-        autobot_core
+        boron_core
         studio_ui
         miniz_lib
         glm::glm
@@ -296,13 +296,13 @@ target_link_libraries(autobot_studio
 )
 
 if(MSVC)
-    target_compile_options(autobot_studio PRIVATE /W4)
+    target_compile_options(boron_studio PRIVATE /W4)
 else()
-    target_compile_options(autobot_studio PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(boron_studio PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 # ------------------------------------------------------------------------------
-# Target 4: autobot_tests (C++20 doctest Unit + Headless UI Component Suite)
+# Target 4: boron_tests (C++20 doctest Unit + Headless UI Component Suite)
 # ------------------------------------------------------------------------------
 if(BUILD_TESTING)
     FetchContent_Declare(
@@ -312,7 +312,7 @@ if(BUILD_TESTING)
     )
     FetchContent_MakeAvailable(doctest)
 
-    add_executable(autobot_tests
+    add_executable(boron_tests
         tests/test_main.cpp
         tests/test_tokens.cpp
         tests/test_ui_components.cpp
@@ -346,14 +346,14 @@ if(BUILD_TESTING)
         studio/view/viewport.cpp
     )
 
-    target_include_directories(autobot_tests
+    target_include_directories(boron_tests
         PRIVATE
             ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    target_link_libraries(autobot_tests
+    target_link_libraries(boron_tests
         PRIVATE
-            autobot_core
+            boron_core
             studio_ui
             miniz_lib
             glm::glm
@@ -365,10 +365,10 @@ if(BUILD_TESTING)
     )
 
     if(MSVC)
-        target_compile_options(autobot_tests PRIVATE /W4)
+        target_compile_options(boron_tests PRIVATE /W4)
     else()
-        target_compile_options(autobot_tests PRIVATE -Wall -Wextra -Wpedantic)
+        target_compile_options(boron_tests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
 
-    add_test(NAME autobot_unit_and_ui_tests COMMAND autobot_tests)
+    add_test(NAME boron_unit_and_ui_tests COMMAND boron_tests)
 endif()

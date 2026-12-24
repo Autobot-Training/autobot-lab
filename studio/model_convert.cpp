@@ -22,7 +22,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 namespace fs = std::filesystem;
 using nlohmann::json;
@@ -457,7 +457,7 @@ bool ConvertObj(const fs::path& file, std::string& out_glb, std::string& out_err
         return false;
     }
 
-    json doc = {{"asset", {{"version", "2.0"}, {"generator", "Autobot Lab"}}}, {"scene", 0}, {"bufferViews", json::array()},
+    json doc = {{"asset", {{"version", "2.0"}, {"generator", "Boron"}}}, {"scene", 0}, {"bufferViews", json::array()},
                 {"accessors", json::array()}, {"meshes", json::array()}, {"nodes", json::array()}};
     std::string bin;
     std::map<std::string, int> images, materials;
@@ -547,4 +547,4 @@ bool ConvertObj(const fs::path& file, std::string& out_glb, std::string& out_err
     return WriteGlb(doc, bin, out_glb, out_error);
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

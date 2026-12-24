@@ -6,7 +6,7 @@
 #include <set>
 #include <utility>
 
-namespace autobot::core {
+namespace boron::core {
 
 namespace {
 
@@ -754,4 +754,4 @@ void SyncPartner(ProjectData& p, std::string_view id, int axis) {
     if (ref->kind == EntityKind::Sensor) SyncIn(p, p.sensors, ref->index, axis);
 }
 
-}  // namespace autobot::core
+}  // namespace boron::core

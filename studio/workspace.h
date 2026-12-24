@@ -10,7 +10,7 @@
 
 #include <string_view>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 // The open-project screen: menu bar, mode pills, the active view and the status bar.
 class StudioWorkspace {
@@ -78,4 +78,4 @@ private:
     float browser_height_;
 };
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

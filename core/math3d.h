@@ -6,7 +6,7 @@
 #include <cmath>
 
 // Small rigid-transform helpers so core/ needs no graphics math library.
-namespace autobot::core {
+namespace boron::core {
 
 inline constexpr float kDegToRad = 0.017453292519943295f;
 
@@ -88,4 +88,4 @@ struct Rigid {
 
 inline Rigid RigidFrom(const Transform& t) { return {MatFromEulerDeg(t.rot_deg), t.pos}; }
 
-}  // namespace autobot::core
+}  // namespace boron::core

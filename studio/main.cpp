@@ -34,7 +34,7 @@ SDL_GPUDevice* CreatePreferredGPUDevice() {
         SDL_GPU_SHADERFORMAT_SPIRV |
         SDL_GPU_SHADERFORMAT_DXIL;
 
-#if defined(AUTOBOT_PLATFORM_MACOS)
+#if defined(BORON_PLATFORM_MACOS)
     if (SDL_GPUDevice* dev = SDL_CreateGPUDevice(kFormats, false, "metal")) {
         return dev;
     }
@@ -46,13 +46,13 @@ SDL_GPUDevice* CreatePreferredGPUDevice() {
     return SDL_CreateGPUDevice(kFormats, false, nullptr);
 }
 
-void TransitionToStudioWindow(SDL_Window* window, const autobot::core::ProjectData& proj, bool hidden) {
-    const std::string title = "Autobot Lab — " + proj.name + " [" + proj.project_dir + "]";
+void TransitionToStudioWindow(SDL_Window* window, const boron::core::ProjectData& proj, bool hidden) {
+    const std::string title = "Boron — " + proj.name + " [" + proj.project_dir + "]";
     SDL_SetWindowTitle(window, title.c_str());
     SDL_SetWindowMinimumSize(
         window,
-        autobot::studio::ui::tokens::MinStudioWindowWidth,
-        autobot::studio::ui::tokens::MinStudioWindowHeight);
+        boron::studio::ui::tokens::MinStudioWindowWidth,
+        boron::studio::ui::tokens::MinStudioWindowHeight);
     SDL_SetWindowSize(window, kStudioWidth, kStudioHeight);
     if (!hidden) {
         SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
@@ -60,12 +60,12 @@ void TransitionToStudioWindow(SDL_Window* window, const autobot::core::ProjectDa
 }
 
 void TransitionToLauncherWindow(SDL_Window* window, std::string_view version, bool hidden) {
-    const std::string title = "Autobot Lab v" + std::string(version);
+    const std::string title = "Boron v" + std::string(version);
     SDL_SetWindowTitle(window, title.c_str());
     SDL_SetWindowMinimumSize(
         window,
-        autobot::studio::ui::tokens::MinLauncherWindowWidth,
-        autobot::studio::ui::tokens::MinLauncherWindowHeight);
+        boron::studio::ui::tokens::MinLauncherWindowWidth,
+        boron::studio::ui::tokens::MinLauncherWindowHeight);
     if (!hidden) {
         SDL_SetWindowSize(window, kLauncherWidth, kLauncherHeight);
         SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
@@ -127,14 +127,14 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    const auto info = autobot::core::GetBuildInfo();
+    const auto info = boron::core::GetBuildInfo();
 
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
         std::cerr << "SDL_Init failed: " << SDL_GetError() << "\n";
         return 1;
     }
 
-    const std::string initial_title = "Autobot Lab v" + std::string(info.version);
+    const std::string initial_title = "Boron v" + std::string(info.version);
     SDL_WindowFlags window_flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (smoke_test) {
         window_flags |= SDL_WINDOW_HIDDEN;
@@ -148,8 +148,8 @@ int main(int argc, char* argv[]) {
     }
     SDL_SetWindowMinimumSize(
         window,
-        autobot::studio::ui::tokens::MinLauncherWindowWidth,
-        autobot::studio::ui::tokens::MinLauncherWindowHeight);
+        boron::studio::ui::tokens::MinLauncherWindowWidth,
+        boron::studio::ui::tokens::MinLauncherWindowHeight);
 
     SDL_GPUDevice* gpu_device = CreatePreferredGPUDevice();
     if (!gpu_device) {
@@ -184,8 +184,8 @@ int main(int argc, char* argv[]) {
     io.IniFilename = nullptr;
 
     const float pixel_density = SDL_GetWindowPixelDensity(window);
-    (void)autobot::studio::ui::ConfigureTypography(pixel_density);
-    autobot::studio::ui::ApplySlateTheme();
+    (void)boron::studio::ui::ConfigureTypography(pixel_density);
+    boron::studio::ui::ApplySlateTheme();
 
     ImGui_ImplSDL3_InitForSDLGPU(window);
     ImGui_ImplSDLGPU3_InitInfo imgui_gpu_info{};
@@ -194,14 +194,14 @@ int main(int argc, char* argv[]) {
     imgui_gpu_info.MSAASamples = SDL_GPU_SAMPLECOUNT_1;
     ImGui_ImplSDLGPU3_Init(&imgui_gpu_info);
 
-    autobot::studio::AppConfigManager app_config;
+    boron::studio::AppConfigManager app_config;
     app_config.Load();
     app_config.ProbePythonEnvironment();
 
-    autobot::studio::WelcomePanel welcome_panel(app_config, info);
+    boron::studio::WelcomePanel welcome_panel(app_config, info);
 
-    std::optional<autobot::studio::StudioWorkspace> workspace;
-    const auto open_workspace = [&](autobot::core::ProjectData project) {
+    std::optional<boron::studio::StudioWorkspace> workspace;
+    const auto open_workspace = [&](boron::core::ProjectData project) {
         TransitionToStudioWindow(window, project, smoke_test);
         workspace.emplace(std::move(project), app_config, info, gpu_device);
     };
@@ -220,9 +220,9 @@ int main(int argc, char* argv[]) {
 
     // Optional CLI direct-open support
     if (!cli_project_path.empty()) {
-        autobot::core::ProjectData loaded;
+        boron::core::ProjectData loaded;
         std::string err;
-        if (autobot::studio::LoadProjectFromDisk(cli_project_path, loaded, err)) {
+        if (boron::studio::LoadProjectFromDisk(cli_project_path, loaded, err)) {
             app_config.TouchRecentProject(
                 loaded.name,
                 loaded.project_dir,
@@ -236,8 +236,8 @@ int main(int argc, char* argv[]) {
     }
 
     if (workspace && !capture_view.empty()) {
-        using autobot::studio::WorkspaceView;
-        using autobot::studio::ui::StudioMode;
+        using boron::studio::WorkspaceView;
+        using boron::studio::ui::StudioMode;
         auto& state = workspace->State();
         if (capture_view == "preview") state.mode = StudioMode::Preview;
         if (capture_view == "train") state.mode = StudioMode::Train;
@@ -247,7 +247,7 @@ int main(int argc, char* argv[]) {
             if (state.graph_focus) state.graph_nodes = {state.project.blueprint.nodes.front().id};
         }
         if (capture_view == "edit" && !state.project.parts.empty()) state.selected = state.project.parts.back().id;
-        if (const auto models = autobot::studio::ListModels(state.project.project_dir); capture_view == "model" && !models.empty()) {
+        if (const auto models = boron::studio::ListModels(state.project.project_dir); capture_view == "model" && !models.empty()) {
             state.pending_model = models.front();
         }
         if (capture_view == "list") workspace->Browser().list_view = true;
@@ -256,9 +256,9 @@ int main(int argc, char* argv[]) {
     }
 
     // Automated smoke-test hook exercising Welcome Hub -> Create Project -> Studio -> Close Project -> Welcome Hub
-    const char* smoke_proj_env = std::getenv("AUTOBOT_SMOKE_PROJECT_DIR");
+    const char* smoke_proj_env = std::getenv("BORON_SMOKE_PROJECT_DIR");
 
-    std::cout << "Autobot Lab v" << info.version << " (" << info.platform << ")\n"
+    std::cout << "Boron v" << info.version << " (" << info.platform << ")\n"
               << "GPU Backend: " << gpu_driver << " | Dear ImGui " << IMGUI_VERSION << " (docking)\n"
               << "Logical CPU Cores: " << info.logical_cpu_cores
               << " | Recommended Instances: " << info.recommended_instances << "\n"
@@ -277,7 +277,7 @@ int main(int argc, char* argv[]) {
                 if (workspace) {
                     workspace->ImportModel(file);
                 } else {
-                    std::optional<autobot::core::ProjectData> opened;
+                    std::optional<boron::core::ProjectData> opened;
                     if (welcome_panel.ImportPackage(file.string(), opened) && opened) open_workspace(std::move(*opened));
                 }
             }
@@ -285,7 +285,7 @@ int main(int argc, char* argv[]) {
                 (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
                  event.window.windowID == SDL_GetWindowID(window))) {
                 if (workspace) {
-                    workspace->RequestExit(autobot::studio::StudioWorkspace::Exit::Quit);
+                    workspace->RequestExit(boron::studio::StudioWorkspace::Exit::Quit);
                 } else {
                     running = false;
                 }
@@ -300,12 +300,12 @@ int main(int argc, char* argv[]) {
         // Smoke-test lifecycle transitions across frames
         if (smoke_test && smoke_proj_env && smoke_proj_env[0] != '\0') {
             if (rendered_frames == 1 && !workspace) {
-                autobot::core::ProjectData created;
+                boron::core::ProjectData created;
                 std::string err;
-                if (!autobot::studio::CreateNewProjectOnDisk(
+                if (!boron::studio::CreateNewProjectOnDisk(
                         smoke_proj_env,
                         "Smoke_RC_Plane",
-                        autobot::core::ProjectTemplateKind::StarterRcPlane,
+                        boron::core::ProjectTemplateKind::StarterRcPlane,
                         info.recommended_instances,
                         created,
                         err)) {
@@ -408,7 +408,7 @@ int main(int argc, char* argv[]) {
 
         // Only once the frame is submitted: its draw data points at the workspace's 3D texture.
         if (workspace) {
-            using Exit = autobot::studio::StudioWorkspace::Exit;
+            using Exit = boron::studio::StudioWorkspace::Exit;
             if (workspace->ExitRequested() == Exit::Quit) {
                 running = false;
             } else if (workspace->ExitRequested() == Exit::ToHub) {

@@ -14,7 +14,7 @@
 #include <filesystem>
 #include <functional>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 using namespace ui;
 
@@ -128,9 +128,9 @@ void StudioWorkspace::RenderMenuBar(SDL_Window* window, std::string_view gpu_dri
     constexpr float kLogo = 18.0f;
     ImGui::SetCursorScreenPos(ImVec2(p.x + tokens::SpaceLg, bar.CenterY(kLogo)));
     AppLogoIcon(kLogo);
-    const ImVec2 title_sz = MeasureText(TextVariant::HeadingSm, "AUTOBOT LAB");
+    const ImVec2 title_sz = MeasureText(TextVariant::HeadingSm, "BORON");
     ImGui::SetCursorScreenPos(ImVec2(p.x + 38, bar.CenterY(title_sz.y)));
-    Text(TextVariant::HeadingSm, "AUTOBOT LAB");
+    Text(TextVariant::HeadingSm, "BORON");
 
     ImGui::SetCursorScreenPos(ImVec2(p.x + 38 + title_sz.x + 10, bar.CenterY(MeasureText(TextVariant::Label, "F").y + 6)));
     RenderMenus(window);
@@ -189,7 +189,7 @@ void StudioWorkspace::RenderMenus(SDL_Window* window) {
         if (MenuItem("Train Mode")) editor_.mode = StudioMode::Train;
     });
     menu("Help", [&] {
-        ImGui::TextDisabled("Autobot Lab v%.*s", static_cast<int>(info_.version.size()), info_.version.data());
+        ImGui::TextDisabled("Boron v%.*s", static_cast<int>(info_.version.size()), info_.version.data());
         ImGui::TextDisabled("Docs: ai/ARCHITECTURE.md, ai/CONTEXT.md");
     });
     ImGui::Dummy(ImVec2(1, 1));
@@ -347,7 +347,7 @@ void StudioWorkspace::RenderStatusBar() {
 
 void StudioWorkspace::ExportAlab(SDL_Window* window) {
     if (window && editor_.Save()) {
-        dialogs_.SaveFile(window, kExportAlab, {{"Autobot Lab Package", "alab"}},
+        dialogs_.SaveFile(window, kExportAlab, {{"Boron Package", "alab"}},
                           editor_.project.project_dir + ".alab");
     }
 }
@@ -454,4 +454,4 @@ void StudioWorkspace::HandleDialogs() {
     }
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

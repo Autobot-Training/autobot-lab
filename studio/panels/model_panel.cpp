@@ -6,7 +6,7 @@
 #include <cstdio>
 #include <filesystem>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 using namespace ui;
 
@@ -75,4 +75,4 @@ void AddModelDialog::Render(Editor& ed) {
         });
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

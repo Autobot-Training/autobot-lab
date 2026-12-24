@@ -7,7 +7,7 @@
 #include <cstring>
 #include <string_view>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 namespace {
 
@@ -204,4 +204,4 @@ bool ParseStl(std::string_view bytes, const std::string& name, GlbModel& out, st
     return true;
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 // Zips the saved project folder (minus exports/ and temporary files) into a single .alab archive.
 // The caller saves the project first.
@@ -49,4 +49,4 @@ bool ImportRobotRigFrom(
     core::ProjectData& project,
     std::string& out_error);
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

@@ -4,8 +4,8 @@
 
 #include <doctest/doctest.h>
 
-using namespace autobot::core;
-using autobot::tests::AddPart;
+using namespace boron::core;
+using boron::tests::AddPart;
 
 TEST_CASE("Euler, matrix and quaternion conversions agree") {
     for (const Vec3 deg : {Vec3{10, 20, 30}, Vec3{-170, 45, 120}, Vec3{0, 90, 0}, Vec3{180, 0, 0}}) {

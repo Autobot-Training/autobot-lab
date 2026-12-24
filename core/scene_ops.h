@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-namespace autobot::core {
+namespace boron::core {
 
 // Part and later only exist inside the robot.
 enum class EntityKind : uint8_t { Container, Trigger, Obstacle, Robot, Part, Engine, Sensor };
@@ -98,4 +98,4 @@ std::string MirrorEntity(ProjectData& p, std::string_view id, int axis);
 // Copies pose (mirrored) and hardware specs from `id` to its partner, if it has one.
 void SyncPartner(ProjectData& p, std::string_view id, int axis);
 
-}  // namespace autobot::core
+}  // namespace boron::core

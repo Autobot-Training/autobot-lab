@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 namespace tk = ui::tokens;
 using core::operator*;
@@ -439,4 +439,4 @@ void Viewport::EditFrame(Editor& ed) {
     DrawScene(p, poses, ed.selected);
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

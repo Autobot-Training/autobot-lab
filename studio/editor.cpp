@@ -5,7 +5,7 @@
 
 #include <utility>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 namespace {
 constexpr size_t kMaxUndo = 64;
@@ -87,4 +87,4 @@ void Editor::Restore(std::vector<core::ProjectData>& from, std::vector<core::Pro
 void Editor::Undo() { Restore(undo_, redo_); }
 void Editor::Redo() { Restore(redo_, undo_); }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

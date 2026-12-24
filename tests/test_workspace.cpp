@@ -11,7 +11,7 @@
 #include <chrono>
 #include <filesystem>
 
-using namespace autobot;
+using namespace boron;
 
 namespace {
 core::ProjectData MakeProject(const std::filesystem::path& dir) {
@@ -22,7 +22,7 @@ core::ProjectData MakeProject(const std::filesystem::path& dir) {
 }
 std::filesystem::path TempPath() {
     return std::filesystem::temp_directory_path() /
-        ("autobot_ws_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        ("boron_ws_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
 }
 }  // namespace
 

@@ -13,7 +13,7 @@
 #include <initializer_list>
 #include <type_traits>
 
-namespace autobot::studio::ui {
+namespace boron::studio::ui {
 
 namespace {
 
@@ -2259,4 +2259,4 @@ void ToastManager::Render(float dt_sec) {
         alpha);
 }
 
-}  // namespace autobot::studio::ui
+}  // namespace boron::studio::ui

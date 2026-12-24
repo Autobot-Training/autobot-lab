@@ -10,7 +10,7 @@
 #include <string_view>
 #include <vector>
 
-namespace autobot::core {
+namespace boron::core {
 
 // ---- Robot data the network can read ----
 
@@ -124,4 +124,4 @@ inline constexpr int kMaxSignalValues = 65536;
 // Works out the size of every pin. Layers read their input as one flat list, so [8, 2] counts as 16.
 GraphReport CheckGraph(const ProjectData& p);
 
-}  // namespace autobot::core
+}  // namespace boron::core

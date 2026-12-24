@@ -12,7 +12,7 @@
 #include <optional>
 #include <thread>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 using namespace ui;
 using core::EngineKind;
@@ -334,7 +334,7 @@ void DeleteSelected(Editor& ed) {
 
 namespace {
 
-constexpr const char* kEntityPayload = "AUTOBOT_ENTITY";
+constexpr const char* kEntityPayload = "BORON_ENTITY";
 
 struct HierarchyRow {
     std::string id;
@@ -703,4 +703,4 @@ void RenderSettingsPanel(Editor& ed) {
     if (c) ed.Changed();
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

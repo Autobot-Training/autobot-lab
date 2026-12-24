@@ -10,7 +10,7 @@
 #include <cstdlib>
 #include <fstream>
 
-namespace autobot::studio {
+namespace boron::studio {
 
 namespace {
 
@@ -19,7 +19,7 @@ int64_t CurrentUnixSeconds() {
     return duration_cast<seconds>(system_clock::now().time_since_epoch()).count();
 }
 
-#if defined(AUTOBOT_PLATFORM_WINDOWS)
+#if defined(BORON_PLATFORM_WINDOWS)
 FILE* OpenPipeRead(const std::string& cmd) { return _popen(cmd.c_str(), "r"); }
 int ClosePipe(FILE* pipe) { return _pclose(pipe); }
 #else
@@ -40,7 +40,7 @@ bool ProbeSinglePythonExecutable(const std::string& candidate, PythonEnvStatus& 
         "o = int(importlib.util.find_spec('onnx') is not None); "
         "print(f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}|{t}|{n}|{o}|' + sys.executable)";
 
-#if defined(AUTOBOT_PLATFORM_WINDOWS)
+#if defined(BORON_PLATFORM_WINDOWS)
     const std::string full_cmd = "\"" + candidate + "\" -c \"" + py_code + "\" 2>NUL";
 #else
     const std::string full_cmd = "\"" + candidate + "\" -c \"" + py_code + "\" 2>/dev/null";
@@ -134,47 +134,47 @@ AppConfigManager::AppConfigManager()
       default_projects_dir_(ResolveDefaultProjectsDir().string()) {}
 
 std::filesystem::path AppConfigManager::ResolveConfigDir() {
-    if (const char* override_dir = std::getenv("AUTOBOT_CONFIG_DIR");
+    if (const char* override_dir = std::getenv("BORON_CONFIG_DIR");
         override_dir && override_dir[0] != '\0') {
         return std::filesystem::path(override_dir);
     }
 
-    if (char* sdl_pref = SDL_GetPrefPath("AutobotLab", "AutobotLab")) {
+    if (char* sdl_pref = SDL_GetPrefPath("Boron", "Boron")) {
         std::filesystem::path p(sdl_pref);
         SDL_free(sdl_pref);
         return p;
     }
 
-#if defined(AUTOBOT_PLATFORM_WINDOWS)
+#if defined(BORON_PLATFORM_WINDOWS)
     if (const char* appdata = std::getenv("APPDATA")) {
-        return std::filesystem::path(appdata) / "AutobotLab";
+        return std::filesystem::path(appdata) / "Boron";
     }
-#elif defined(AUTOBOT_PLATFORM_MACOS)
+#elif defined(BORON_PLATFORM_MACOS)
     if (const char* home = std::getenv("HOME")) {
-        return std::filesystem::path(home) / "Library" / "Application Support" / "AutobotLab";
+        return std::filesystem::path(home) / "Library" / "Application Support" / "Boron";
     }
 #else
     if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg && xdg[0] != '\0') {
-        return std::filesystem::path(xdg) / "autobot-lab";
+        return std::filesystem::path(xdg) / "boron";
     }
     if (const char* home = std::getenv("HOME")) {
-        return std::filesystem::path(home) / ".config" / "autobot-lab";
+        return std::filesystem::path(home) / ".config" / "boron";
     }
 #endif
-    return std::filesystem::current_path() / ".autobot_config";
+    return std::filesystem::current_path() / ".boron_config";
 }
 
 std::filesystem::path AppConfigManager::ResolveDefaultProjectsDir() {
-#if defined(AUTOBOT_PLATFORM_WINDOWS)
+#if defined(BORON_PLATFORM_WINDOWS)
     if (const char* userprofile = std::getenv("USERPROFILE")) {
-        return std::filesystem::path(userprofile) / "AutobotLabProjects";
+        return std::filesystem::path(userprofile) / "BoronProjects";
     }
 #else
     if (const char* home = std::getenv("HOME")) {
-        return std::filesystem::path(home) / "AutobotLabProjects";
+        return std::filesystem::path(home) / "BoronProjects";
     }
 #endif
-    return std::filesystem::current_path() / "AutobotLabProjects";
+    return std::filesystem::current_path() / "BoronProjects";
 }
 
 std::string AppConfigManager::NormalizePathString(const std::filesystem::path& p) {
@@ -299,7 +299,7 @@ void AppConfigManager::ProbePythonEnvironment() {
     }
 
     std::error_code ec;
-#if defined(AUTOBOT_PLATFORM_WINDOWS)
+#if defined(BORON_PLATFORM_WINDOWS)
     const auto local_venv = std::filesystem::current_path(ec) / ".venv" / "Scripts" / "python.exe";
 #else
     const auto local_venv = std::filesystem::current_path(ec) / ".venv" / "bin" / "python3";
@@ -309,7 +309,7 @@ void AppConfigManager::ProbePythonEnvironment() {
     }
 
     if (const char* venv = std::getenv("VIRTUAL_ENV"); venv && venv[0] != '\0') {
-#if defined(AUTOBOT_PLATFORM_WINDOWS)
+#if defined(BORON_PLATFORM_WINDOWS)
         candidates.push_back((std::filesystem::path(venv) / "Scripts" / "python.exe").string());
 #else
         candidates.push_back((std::filesystem::path(venv) / "bin" / "python3").string());
@@ -317,18 +317,18 @@ void AppConfigManager::ProbePythonEnvironment() {
     }
 
     if (const char* conda = std::getenv("CONDA_PREFIX"); conda && conda[0] != '\0') {
-#if defined(AUTOBOT_PLATFORM_WINDOWS)
+#if defined(BORON_PLATFORM_WINDOWS)
         candidates.push_back((std::filesystem::path(conda) / "python.exe").string());
 #else
         candidates.push_back((std::filesystem::path(conda) / "bin" / "python3").string());
 #endif
     }
 
-#if defined(AUTOBOT_PLATFORM_MACOS)
+#if defined(BORON_PLATFORM_MACOS)
     candidates.emplace_back("/opt/homebrew/bin/python3");
     candidates.emplace_back("/usr/local/bin/python3");
     candidates.emplace_back("python3");
-#elif defined(AUTOBOT_PLATFORM_WINDOWS)
+#elif defined(BORON_PLATFORM_WINDOWS)
     candidates.emplace_back("python");
     candidates.emplace_back("python3");
 #else
@@ -457,4 +457,4 @@ void AppConfigManager::SetCustomPythonPath(std::string python_path) {
     Save();
 }
 
-}  // namespace autobot::studio
+}  // namespace boron::studio

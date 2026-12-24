@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace autobot::studio::ui {
+namespace boron::studio::ui {
 
 namespace {
 
@@ -73,4 +73,4 @@ void DrawIcon(ImDrawList* dl, std::string_view name, ImVec2 center, float size, 
     dl->AddImage(ImGui::GetIO().Fonts->TexID, a, ImVec2(a.x + size, a.y + size), g_uv[i].a, g_uv[i].b, ToImU32(color));
 }
 
-}  // namespace autobot::studio::ui
+}  // namespace boron::studio::ui
