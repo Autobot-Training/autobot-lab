@@ -44,7 +44,7 @@ The goal is a lightweight, cross-platform (**Linux, macOS, Windows**) native **C
 | Area | Chosen Solution | Rejected Alternative | Why We Chose This |
 | :--- | :--- | :--- | :--- |
 | **App Architecture** | Standalone native C++20 app linking `libmujoco` directly | MuJoCo Studio viewer architecture | Full control over Welcome Hub, UE4-style dock layout, precision rigging gizmos, and `.brn` packaging. |
-| **Physics Engine** | **Native C++ `libmujoco` (3.2.x / 3.3.x+ official prebuilt binaries)** | Python `mujoco` package; or building `libmujoco` from source | Native C++ callbacks (`mjcb_passive`, `mjcb_control`) and C++ thread pools eliminate Python GIL & per-substep overhead. Official prebuilt binaries (`mjSpec` + `mj_multiRay` normals landed in MuJoCo 3.2+) cut initial CMake configure/build time from minutes to seconds. |
+| **Physics Engine** | **Native C++ `libmujoco` (4.2 official prebuilt binaries)** | Python `mujoco` package; or building `libmujoco` from source | Native C++ callbacks (`mjcb_passive`, `mjcb_control`) and C++ thread pools eliminate Python GIL & per-substep overhead. Official prebuilt binaries (`mjSpec` + `mj_multiRay` normals landed in MuJoCo 3.2+) cut initial CMake configure/build time from minutes to seconds. |
 | **Studio $\leftrightarrow$ Python Process Model** | **Crash-Isolated Python Subprocess (`worker_daemon.py`) + Shared Memory IPC** | Embedded Python (`pybind11::embed`) inside `studio` | Arbitrary user Python in custom Blueprint nodes or custom reward scripts can throw, hang, or segfault. Running Python in a child process importing `py_bridge` guarantees **the Studio UI never crashes or loses unsaved scene edits**, avoids GIL contention with the 60 FPS `SDL_GPU` render thread, and streams Live Watch transforms/telemetry over Shared Memory with near-zero latency. |
 | **Windowing & 3D Viewport Renderer** | **`SDL3` + `SDL_GPU` (Native Metal on macOS, Native Vulkan on Linux & Windows) + GLM** | Legacy OpenGL 4.1; Google Filament; or maintaining separate raw Metal + raw Vulkan codebases | Compiles cleanly via CMake `FetchContent` with zero external LunarG Vulkan SDK install required; runs first-class **Metal** on macOS (avoiding Apple's deprecated OpenGL 4.1 translation layer) and **Vulkan** on Linux/Windows (with automatic D3D12 fallback on older budget Windows laptops lacking Vulkan drivers). Supported officially by upstream Dear ImGui (`imgui_impl_sdl3` + `imgui_impl_sdlgpu3`), includes native OS file/folder dialogs (`SDL_ShowOpenFileDialog` / `SDL_ShowOpenFolderDialog`), and needs only ~3 small shaders embedded as MSL + SPIR-V C++ headers. |
 | **3D Model Loader** | **`tinygltf`** for `.glb`/`.gltf`, own readers for `.stl` and `.obj` (retaining CPU triangle buffers for editor picking) | Assimp | Lightweight header-only glTF 2.0 loader preserving parent-child part trees while keeping CPU-side vertex/index arrays available for exact triangle surface, vertex, and edge-midpoint rigging snaps. |
@@ -72,6 +72,14 @@ When an engineer attaches a **Thruster** near a wingtip, physics must reflect th
    * **Thrusters**, **Sensors**, and **Aero Surfaces** require only an `mjsSite` frame—so they attach anywhere on *either* a single static mesh (e.g., a one-piece quadcopter frame) or a child sub-mesh.
    * **Hinge** and **Piston** engines create articulated MuJoCo joints (`mjJNT_HINGE`, `mjJNT_SLIDE`) between a parent body and a child `.glb` sub-mesh node at the snapped hinge pivot/seam.
 
+4. **How a scene becomes physics (`core/scene_compiler.h`):**
+   * The robot starts at the spawn point, raised if it would be in the ground. Parts are held together unless a hinge or piston moves one. If every part had its own hinge or piston, the first part stays fixed so the others have something to push against.
+   * Robot parts that overlap at the start never collide with each other; all others do.
+   * An object with mass moves freely. One without is fixed to the nearest object with mass above it in the hierarchy, or else to the world.
+   * Flat terrain is a box, any other a height field. Triggers are in the model but nothing collides with them.
+   * A hinge or piston also carries a small weight of its own (`max_force / 2000`), so that a strong motor on a tiny flap stays stable.
+   * The network commands every engine by force (-100 to 100%). Moved by hand in Preview, hinges and pistons with limits go to a position instead.
+
 ### Symmetry / Mirror Placement Math
 * Given a robot symmetry plane (default root local `X = 0` sagittal plane with normal $\hat{\mathbf{n}} = (1, 0, 0)$, or $K$-way radial symmetry around root $+Z$):
   * **Planar reflection** mirrors attachment position $\mathbf{p}' = \mathbf{p} - 2(\mathbf{p}\cdot\hat{\mathbf{n}})\hat{\mathbf{n}}$ and reflects the local thrust/sensor forward & lateral axes across the plane so toe-in/dihedral angles mirror symmetrically.
@@ -89,8 +97,8 @@ Injected natively in C++ (`mjcb_passive`) without expensive CFD:
 * **Engine (`Hinge`, `Piston`, `Thruster`):** Enforces `[-F_max, F_max]` saturation and first-order lag integrated at `Physics Hz`:
   $$\dot{f} = \frac{f_{\text{desired}} - f}{\alpha}$$
   Exposes current lagged state $f$ as an optional Blueprint input pin so policies can compensate for spool-up/servo transit delay.
-* **Engines outside the network:** `EngineMount::in_network = false` takes an engine out of the network; it stays on the robot. The physics then applies `HoldValue()`: a thruster pushes with that share of `max_force` (%), and a hinge or piston is **held at that position** (degrees or metres) with up to `max_force`. Zero force would not hold a hinge, so this needs a position controller. Planned with the physics.
-* **Sensor (`RayFan`, `ConeSonar`, `DopplerRadar`, `Altimeter`):** Uses native `mj_multiRay(..., normal, ...)` (MuJoCo 3.2.x/3.3.x+) with `bodyexclude`, `geomgroup` bitmask (ignoring Trigger Volumes), `min_range` blind zone, `max_range` cutoff, Gaussian noise, random dropout, and `update_hz` decimation.
+* **Engines outside the network:** `EngineMount::in_network = false` takes an engine out of the network; it stays on the robot. The physics then applies `HoldValue()`: a thruster pushes with that share of `max_force` (%), and a hinge or piston is **held at that position** (degrees or metres) with up to `max_force`. Zero force would not hold a hinge, so it gets a position controller.
+* **Sensor (`RayFan`, `ConeSonar`, `DopplerRadar`, `Altimeter`):** Uses native `mj_multiRay(..., normal, ...)` (MuJoCo 4.2) with `bodyexclude`, `geomgroup` bitmask (ignoring Trigger Volumes), `min_range` blind zone, `max_range` cutoff, Gaussian noise, random dropout, and `update_hz` decimation.
 
 ---
 

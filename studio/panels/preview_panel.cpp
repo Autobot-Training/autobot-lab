@@ -165,6 +165,8 @@ void RenderPreviewPanel(Editor& ed, PreviewSession& session) {
         session.Watch(p, p.parts[part ? ref->index : 0].id);
         BodyCard(p, *sim, part ? std::optional(ref->index) : std::nullopt, part ? core::EntityName(p, *ref) : p.robot_name);
         HistoryCard(session, "Speed, Last 5 s", {.unit = "m/s"});
+    } else {
+        Text(TextVariant::Label, TextTone::Disabled, "Live values appear here once there is a robot");
     }
 }
 

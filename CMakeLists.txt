@@ -435,3 +435,13 @@ if(BUILD_TESTING)
 
     add_test(NAME boron_unit_and_ui_tests COMMAND boron_tests)
 endif()
+
+# Windows looks for DLLs next to the program.
+if(WIN32)
+    foreach(program boron_studio boron_tests)
+        if(TARGET ${program})
+            add_custom_command(TARGET ${program} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:mujoco> $<TARGET_FILE_DIR:${program}>)
+        endif()
+    endforeach()
+endif()

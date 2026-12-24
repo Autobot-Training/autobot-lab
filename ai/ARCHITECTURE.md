@@ -6,7 +6,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 | Layer | Technology | Role |
 | :--- | :--- | :--- |
 | **Build & Language** | C++20, CMake (`FetchContent` + prebuilt MuJoCo) | Core physics engine wrapper, shared-memory IPC, and native 60 FPS Studio UI |
-| **Physics Engine** | **Native C++ `libmujoco` (3.2.x / 3.3.x+ prebuilt binaries)** *(NOT Python `mujoco`)* | Headless rigid-body/articulated dynamics, heightfields, `mjSpec` in-memory compilation, `mjsSite` off-center force/wrench application, native C++ aero/wind callbacks, thread-safe CPU raycasting (`mj_multiRay` / `mj_ray` with surface normals), and lock-free multi-threaded `mjData` forking |
+| **Physics Engine** | **Native C++ `libmujoco` (4.2 prebuilt binaries)** *(NOT Python `mujoco`)* | Headless rigid-body/articulated dynamics, heightfields, `mjSpec` in-memory compilation, `mjsSite` off-center force/wrench application, native C++ aero/wind callbacks, thread-safe CPU raycasting (`mj_multiRay` / `mj_ray` with surface normals), and lock-free multi-threaded `mjData` forking |
 | **Window, Dialogs & 3D RHI** | **SDL3 + `SDL_GPU` (Metal on macOS, Vulkan on Linux & Windows)** + GLM | Unified modern GPU backend (`imgui_impl_sdl3` + `imgui_impl_sdlgpu3`), native OS file/folder pickers, dynamic transfer-buffer terrain sculpting, offscreen viewport render target & engineering HUD overlays |
 | **3D Asset Loader** | `tinygltf` + own `.stl` and `.obj` readers | Imports `.glb`, `.gltf`, `.obj` and `.stl` models. A `.gltf` or `.obj` is converted on import (`studio/model_convert.h`) to one `.glb` in `assets/`, with its data, colors and textures inside, so projects and `.brn` packages never depend on loose files; retains triangle data for precision surface/edge snapping |
 | **Studio UI & Design System** | Dear ImGui (`docking`), Reusable `studio/ui/` Component System, ImGuizmo, ImPlot | Token-driven UE4 Slate components matching the design files in `docs/design/`, 3D gizmos, 60 FPS plots |
@@ -41,15 +41,15 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 ├── core/                         # Pure C++20 + libmujoco (ZERO graphics/UI dependencies)
 │   ├── scene_data.h              # Authoritative 1-scene structs (terrain, props, triggers, parts, aero, engines, sensors, blueprint, sim/train settings)
 │   ├── scene_compiler.h          # Studio Scene -> MuJoCo mjSpec -> mjModel (mjsSite mounts, part CoM/inertia, geomgroup masks)
-│   ├── env_fields.h              # Native C++ mjcb_passive / mjcb_control callbacks (wind, temp, per-surface aero lift/drag, lag)
-│   ├── just_engine.h             # Hinge / Piston / Thruster wrapper over MuJoCo site/joint motor actuators + saturation & lag
-│   ├── just_sensor.h             # RayFan / ConeSonar / DopplerRadar / Altimeter via mj_multiRay & mj_ray
-│   ├── reward_terms.h            # Tier-1 C++ modular reward stack + sub-step crash/goal event latching
-│   ├── parallel_runner.h         # C++ thread pool (configurable N & thread priority), Physics-Hz sub-stepping, trajectory recorder
-│   ├── shm_protocol.h            # Lock-free Shared Memory layout + command pipe structs between Studio UI and Python worker
-│   └── py_bridge.cpp             # pybind11 module exposing zero-copy batched step(actions_batch) + state dict to Python
+│   ├── env_fields.h              # (planned) Native C++ mjcb_passive / mjcb_control callbacks (wind, temp, per-surface aero lift/drag, lag)
+│   ├── simulation.h              # One running copy of a scene: stepping, engine commands (saturation & lag), sensor readings via mj_multiRay
+│   ├── reward_terms.h            # (planned) Tier-1 C++ modular reward stack + sub-step crash/goal event latching
+│   ├── parallel_runner.h         # (planned) C++ thread pool (configurable N & thread priority), Physics-Hz sub-stepping, trajectory recorder
+│   ├── shm_protocol.h            # (planned) Lock-free Shared Memory layout + command pipe structs between Studio UI and Python worker
+│   └── py_bridge.cpp             # (planned) pybind11 module exposing zero-copy batched step(actions_batch) + state dict to Python
 ├── studio/                       # Native C++ Editor (SDL3 + SDL_GPU [Metal / Vulkan] + Dear ImGui)
 │   ├── main.cpp                  # App shell (#menu-bar, mode pills, #workspace frames, #status-bar)
+│   ├── preview.h                 # Preview Mode's running copy: real-time clock, pause, slow motion, recorded values
 │   ├── app_config.h              # Per-user persistent state (recent_projects.json, default projects dir, Python venv path)
 │   ├── ui/                       # Web-style Design System & Reusable Component Library (built BEFORE panel screens)
 │   │   ├── tokens.h              # Exact #HEX color, spacing, radius, bevel & syntax tokens from docs/design/

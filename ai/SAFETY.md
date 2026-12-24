@@ -35,7 +35,7 @@ Numbers for planned rules are starting points for low-end machines, not measurem
 | :--- | :--- | :--- |
 | Objects in a scene | Warn above 1,000 | Planned |
 | Engines and sensors | Warn above 64 of either | Planned |
-| Part mass | Block zero or negative; warn about extreme differences between parts (unstable physics) | Planned |
+| Part mass | Block zero or negative; warn when one part is over 10,000 times lighter than another (unstable physics) | Done |
 
 ## 4. Simulation and training
 | Rule | Limit | Status |
@@ -43,7 +43,7 @@ Numbers for planned rules are starting points for low-end machines, not measurem
 | Parallel instances | At most 256 in a project | Done |
 | Parallel instances | Warn above the number recommended for the computer | Planned |
 | Memory | Estimate before training; refuse if it will not fit | Planned |
-| Invalid values (NaN, infinity) | Reset that run or pause training, and say why | Planned |
+| Invalid values (NaN, infinity) | Reset that run or pause training, and say why | Done in Preview, planned for training |
 | Checkpoints | Keep the best and the latest 10; pause if the disk is nearly full | Planned |
 | Heat and battery | Warn on battery; keep some processor power free for the app | Planned |
 
