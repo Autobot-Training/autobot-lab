@@ -495,6 +495,7 @@ if(BUILD_TESTING)
         tests/test_training.cpp
         tests/test_scoring.cpp
         tests/test_python.cpp
+        tests/test_observation.cpp
         tests/test_view.cpp
         tests/test_models.cpp
         tests/test_content_browser.cpp

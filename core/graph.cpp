@@ -184,6 +184,15 @@ std::optional<Signal> FindSignal(const ProjectData& p, std::string_view source_i
     return std::nullopt;
 }
 
+std::vector<Signal> ChosenSignals(const ProjectData& p) {
+    std::vector<Signal> out;
+    for (const auto& pin : p.blueprint.pins) {
+        if (pin.feature.empty()) continue;
+        if (auto s = FindSignal(p, pin.source_id, pin.feature)) out.push_back(std::move(*s));
+    }
+    return out;
+}
+
 int FindSignalPin(const ProjectData& p, std::string_view source_id, std::string_view key) {
     for (const auto& pin : p.blueprint.pins) if (pin.source_id == source_id && pin.feature == key) return pin.id;
     return 0;

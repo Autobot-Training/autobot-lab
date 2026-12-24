@@ -31,6 +31,11 @@ std::unique_ptr<RobotPool> RobotPool::Create(const ProjectData& p, uint32_t robo
     for (size_t i = 0; i < robots; ++i) {
         pool->robots_[i].sim = Simulation::Create(scene, out_error);
         if (!pool->robots_[i].sim) return nullptr;
+        pool->inputs_ = pool->robots_[i].sim->ObservationSize();
+        if (i == 0) {
+            pool->observations_.resize(robots * pool->inputs_);
+            pool->last_.resize(robots * pool->inputs_);
+        }
         pool->Begin(i);
     }
     return pool;
@@ -40,6 +45,7 @@ void RobotPool::Begin(size_t index) {
     Slot& slot = robots_[index];
     slot.sim->Reset(Seed(static_cast<uint32_t>(index + 1), slot.episodes + 1));
     slot.judge.Start(*slot.sim);
+    Observe(index, observations_);
     slot.recording = slot.watched;
     if (!slot.recording) return;
     slot.episode = {};
@@ -49,6 +55,10 @@ void RobotPool::Begin(size_t index) {
     slot.episode.parts = static_cast<uint32_t>(slot.sim->Scene().project.parts.size());
     slot.episode.objects = movable_;
     Record(slot);
+}
+
+void RobotPool::Observe(size_t index, std::vector<float>& to) {
+    robots_[index].sim->Observe(std::span(to).subspan(index * inputs_, inputs_));
 }
 
 void RobotPool::Record(Slot& slot) {
@@ -67,7 +77,11 @@ void RobotPool::StepOne(size_t index, std::span<const float> actions) {
     Result& result = results_[index];
     result = {slot.judge.Decide(*slot.sim, stable).Total(), slot.judge.Over()};
     if (slot.recording && stable && (result.ended || slot.judge.Decisions() % steps_per_frame_ == 0)) Record(slot);
-    if (!result.ended) return;
+    if (!result.ended) {
+        Observe(index, observations_);
+        return;
+    }
+    Observe(index, last_);
 
     result.end = slot.judge.Event()->end;
     const float score = slot.judge.Sum().Total();

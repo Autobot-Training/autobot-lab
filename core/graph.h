@@ -24,6 +24,8 @@ struct Signal {
 // Everything the user can choose from. Empty without a robot.
 std::vector<Signal> RobotSignals(const ProjectData& p);
 std::vector<Signal> SignalsOf(const ProjectData& p, std::string_view source_id);
+// The ones the network reads, in the order of their pins. That is also their order in its input.
+std::vector<Signal> ChosenSignals(const ProjectData& p);
 std::optional<Signal> FindSignal(const ProjectData& p, std::string_view source_id, std::string_view key);
 
 // Shows or hides a signal on the robot's input node. AddSignal returns its pin, or 0 when there is no

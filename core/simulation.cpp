@@ -1,5 +1,6 @@
 #include "core/simulation.h"
 
+#include "core/graph.h"
 #include "core/scene_ops.h"
 
 #include <mujoco/mujoco.h>
@@ -7,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
 #include <random>
 
 namespace boron::core {
@@ -30,6 +32,19 @@ Vec3 PointVelocity(const mjModel* m, const mjData* d, int body, const Vec3& at) 
     mjtNum v[6];  // rotation, then movement, in world directions
     mj_objectVelocity(m, d, mjOBJ_XBODY, body, v, 0);
     return ToVec(v + 3) + Cross(ToVec(v), at - ToVec(d->xpos + 3 * body));
+}
+
+using Input = PreparedScene::Input;
+
+Input::Kind KindOf(const Signal& s, EntityKind source) {
+    static const std::map<std::string, Input::Kind, std::less<>> kKinds = {
+        {"goal_dir", Input::Kind::GoalDirection}, {"goal_dist", Input::Kind::GoalDistance}, {"velocity", Input::Kind::Velocity},
+        {"gyro", Input::Kind::TurnRate}, {"accel", Input::Kind::Acceleration}, {"gravity_dir", Input::Kind::Gravity},
+        {"altitude", Input::Kind::Altitude}, {"contact", Input::Kind::Contact}, {"contact_force", Input::Kind::ContactForce},
+        {"airflow", Input::Kind::Airflow}, {"attack_angle", Input::Kind::AttackAngle}, {"sideslip", Input::Kind::Sideslip},
+        {"dynamic_pressure", Input::Kind::Pressure}, {"force", Input::Kind::EngineForce}, {"position", Input::Kind::EnginePosition},
+        {"speed", Input::Kind::EngineSpeed}};
+    return source == EntityKind::Sensor ? Input::Kind::Reading : kKinds.at(s.key);
 }
 
 }  // namespace
@@ -88,6 +103,12 @@ std::shared_ptr<const PreparedScene> PrepareScene(const ProjectData& p, Driver d
     auto scene = std::make_shared<PreparedScene>();
     scene->project = p;
     if (!CompileScene(p, driver, scene->compiled, out_error)) return nullptr;
+    for (const Signal& s : ChosenSignals(p)) {
+        const auto ref = FindEntity(p, s.source_id);
+        size_t size = 1;
+        for (const int n : s.shape) size *= static_cast<size_t>(n);
+        scene->inputs.push_back({KindOf(s, ref->kind), ref->index, size});
+    }
     return scene;
 }
 
@@ -317,6 +338,119 @@ float Simulation::Crowding() const {
         }
     }
     return 1 - static_cast<float>(nearest) / s_->robot_size;
+}
+
+size_t Simulation::ObservationSize() const {
+    size_t n = 0;
+    for (const auto& input : s_->scene->inputs) n += input.size;
+    return n;
+}
+
+void Simulation::Observe(std::span<float> out) const {
+    const ProjectData& p = s_->scene->project;
+    const auto& compiled = s_->scene->compiled;
+    const mjModel* m = compiled.model.get();
+    mjData* d = s_->data.get();
+    const auto& inputs = s_->scene->inputs;
+    if (std::any_of(inputs.begin(), inputs.end(), [](const Input& i) { return i.kind == Input::Kind::Acceleration; })) mj_rnePostConstraint(m, d);
+    size_t at = 0;
+    for (const Input& input : inputs) {
+        const auto write = [&](std::initializer_list<float> values) { std::copy(values.begin(), values.end(), out.begin() + static_cast<std::ptrdiff_t>(at)); };
+        const auto write_vec = [&](const Vec3& v) { write({v[0], v[1], v[2]}); };
+        const size_t i = input.index;
+        // Of the part, in its own directions.
+        const auto pose = [&] { return PartPose(i); };
+        const auto inward = [&](const Vec3& v) { return Transposed(pose().rot) * v; };
+        const auto velocity = [&] { return inward(PointVelocity(m, d, compiled.parts[i], pose().pos)); };
+        switch (input.kind) {
+            case Input::Kind::GoalDirection:
+            case Input::Kind::GoalDistance: {
+                const Rigid robot = PartPose(0);
+                Vec3 to = {0, 0, 0};
+                float nearest = INFINITY;
+                for (const int g : s_->goal_geoms) {
+                    const Vec3 way = ToVec(d->geom_xpos + 3 * g) - robot.pos;
+                    if (Length(way) < nearest) {
+                        nearest = Length(way);
+                        to = way;
+                    }
+                }
+                if (input.kind == Input::Kind::GoalDistance) write({s_->goal_geoms.empty() ? 0.0f : nearest});
+                else write_vec(Length(to) > 1e-6f ? Transposed(robot.rot) * Normalized(to) : Vec3{0, 0, 0});
+                break;
+            }
+            case Input::Kind::Velocity: write_vec(velocity()); break;
+            case Input::Kind::TurnRate: {
+                mjtNum v[6];
+                mj_objectVelocity(m, d, mjOBJ_XBODY, compiled.parts[i], v, 0);
+                write_vec(inward(ToVec(v)));
+                break;
+            }
+            case Input::Kind::Acceleration: {
+                mjtNum a[6];
+                mj_objectAcceleration(m, d, mjOBJ_XBODY, compiled.parts[i], a, 0);
+                write_vec(inward(ToVec(a + 3)));
+                break;
+            }
+            case Input::Kind::Gravity: {
+                const Vec3 g = ToVec(m->opt.gravity);
+                write_vec(Length(g) > 1e-6f ? inward(Normalized(g)) : Vec3{0, 0, 0});
+                break;
+            }
+            case Input::Kind::Altitude: {
+                const Vec3 here = pose().pos;
+                write({here[2] - TerrainHeightAt(p, here[0], here[1]), here[2]});
+                break;
+            }
+            case Input::Kind::Contact: write({Part(i).touching ? 1.0f : 0.0f}); break;
+            case Input::Kind::ContactForce: {
+                const float weight = static_cast<float>(m->body_subtreemass[compiled.robot]) * 9.81f;
+                write({weight > 0 ? Part(i).contact_force / weight : 0.0f});
+                break;
+            }
+            case Input::Kind::Airflow: write_vec(velocity() * -1.0f); break;
+            case Input::Kind::AttackAngle:
+            case Input::Kind::Sideslip:
+            case Input::Kind::Pressure: {
+                const Vec3 v = velocity();
+                const float speed = Length(v);
+                const bool flies = speed > 0.1f;  // slower, the angles only jitter
+                if (input.kind == Input::Kind::Pressure) write({0.5f * 1.225f * speed * speed / 1000});
+                else if (input.kind == Input::Kind::AttackAngle) write({flies ? std::atan2(-v[2], v[0]) : 0.0f});
+                else write({flies ? std::asin(std::clamp(v[1] / speed, -1.0f, 1.0f)) : 0.0f});
+                break;
+            }
+            case Input::Kind::EngineForce: write({PowerShare(i).force}); break;
+            case Input::Kind::EnginePosition:
+            case Input::Kind::EngineSpeed: {
+                const EngineState e = Engine(i);
+                const bool turns = p.engines[i].kind == EngineKind::Hinge;
+                const float value = (input.kind == Input::Kind::EnginePosition ? e.position : e.speed) * (turns ? kDegToRad : 1.0f);
+                const int joint = compiled.engines[i].joint;
+                const bool endless = turns && input.kind == Input::Kind::EnginePosition && joint >= 0 && !m->jnt_limited[joint];
+                write({endless ? std::remainder(value, static_cast<float>(2 * mjPI)) : value});
+                break;
+            }
+            case Input::Kind::Reading: {
+                const SensorMount& spec = p.sensors[i];
+                const SensorReading& reading = readings_[i];
+                const float range = std::max(spec.max_range, 1e-6f);
+                if (spec.kind == SensorKind::RayFan || spec.kind == SensorKind::DopplerRadar) {
+                    const size_t each = spec.kind == SensorKind::DopplerRadar ? 2 : 1;
+                    for (size_t r = 0; r * each < input.size; ++r) {
+                        const bool known = r < reading.rays.size();
+                        out[at + r * each] = known ? reading.rays[r].distance / range : 1.0f;
+                        if (each == 2) out[at + r * each + 1] = known ? reading.rays[r].closing : 0.0f;
+                    }
+                } else {
+                    write({reading.nearest / range});
+                }
+                break;
+            }
+        }
+        at += input.size;
+    }
+    for (float& v : out) if (!std::isfinite(v)) v = 0;
 }
 
 PartState Simulation::Part(size_t i) const {

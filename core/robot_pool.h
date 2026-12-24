@@ -38,6 +38,12 @@ public:
     };
     std::span<const Result> Results() const noexcept { return results_; }
 
+    // What every robot perceives now, for its next decision: Inputs() values each, see Simulation::Observe().
+    size_t Inputs() const noexcept { return inputs_; }
+    std::span<const float> Observations() const noexcept { return observations_; }
+    // The same at the end of an episode, before the robot started over. Only for robots whose Result has ended.
+    std::span<const float> LastObservations() const noexcept { return last_; }
+
     // Finished episodes of all robots together.
     struct Totals {
         uint64_t episodes = 0, goals = 0, crashes = 0;
@@ -69,6 +75,7 @@ private:
     explicit RobotPool(size_t threads) : pool_(threads) {}
     void Begin(size_t index);
     void Record(Slot& slot);
+    void Observe(size_t index, std::vector<float>& to);
     void StepOne(size_t index, std::span<const float> actions);
 
     std::vector<Slot> robots_;
@@ -77,6 +84,8 @@ private:
     uint32_t physics_steps_ = 1;
     uint32_t steps_per_frame_ = 1;    // more in very long episodes, so a recording stays small
     std::vector<Result> results_;
+    size_t inputs_ = 0;
+    std::vector<float> observations_, last_;
     mutable std::mutex mutex_;        // guards what follows
     std::vector<Episode> finished_;
     Totals totals_;
