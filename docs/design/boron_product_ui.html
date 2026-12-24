@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Autobot Lab — Forest_RC_Plane</title>
+<title>Boron — Forest_RC_Plane</title>
 <style>
   :root {
     --bg-void: #13161B;
@@ -665,7 +665,7 @@
     <span class="mac-light mac-min"></span>
     <span class="mac-light mac-zoom"></span>
   </div>
-  <div class="mac-title-text" id="mac-title-text">Autobot Lab — Forest_RC_Plane [/Users/ozan/AutobotLabProjects/Forest_RC_Plane]</div>
+  <div class="mac-title-text" id="mac-title-text">Boron — Forest_RC_Plane [/Users/ozan/BoronProjects/Forest_RC_Plane]</div>
 </div>
 
 <!-- ROW 2: DARK APP MENU & MODE HEADER -->
@@ -676,7 +676,7 @@
       <path d="M10 4.2L15.1 14.2H4.9L10 4.2Z" stroke="#38B6CC" stroke-width="1.4" fill="rgba(56,182,204,0.16)"/>
       <circle cx="10" cy="11.2" r="1.5" fill="#F0A830"/>
     </svg>
-    <span class="app-brand-name">AUTOBOT LAB</span>
+    <span class="app-brand-name">BORON</span>
   </div>
 
   <div class="menu-bar" id="menu-bar">
@@ -686,10 +686,10 @@
         <div class="menu-item" onclick="openHub()"><span>Project Hub...</span></div>
         <div class="menu-item" onclick="openProject('New_Project'); toast('Created New_Project')"><span>New Project...</span><span class="sc">Cmd+N</span></div>
         <div class="menu-item" onclick="openHub()"><span>Open Folder...</span><span class="sc">Cmd+O</span></div>
-        <div class="menu-item" onclick="openExportModal()"><span>Import .alab Package...</span></div>
+        <div class="menu-item" onclick="openExportModal()"><span>Import .brn Package...</span></div>
         <div class="menu-sep"></div>
         <div class="menu-item" onclick="toast('Saved ' + currentProject + '/project.json & terrain.bin')"><span>Save Project</span><span class="sc">Cmd+S</span></div>
-        <div class="menu-item" onclick="openExportModal()"><span>Package &amp; Export (.alab / .mjz)...</span></div>
+        <div class="menu-item" onclick="openExportModal()"><span>Package &amp; Export (.brn / .mjz)...</span></div>
         <div class="menu-item" onclick="openExportModal()"><span>Import Environment / Robot Rig...</span></div>
         <div class="menu-item" onclick="importModel()"><span>Import 3D Model...</span></div>
         <div class="menu-sep"></div>
@@ -741,7 +741,7 @@
         <div class="menu-item" onclick="toast('Right-drag orbit · Middle-drag pan · Scroll zoom · F focus')"><span>Viewport Controls</span></div>
         <div class="menu-item" onclick="toast('W Move · E Rotate · R Scale · F Focus · Esc Close modal')"><span>Keyboard Shortcuts</span></div>
         <div class="menu-sep"></div>
-        <div class="menu-item" onclick="toast('Autobot Lab v1.0 — C++20 / libmujoco 4.2 / PyTorch CPU')"><span>About Autobot Lab</span></div>
+        <div class="menu-item" onclick="toast('Boron v1.0 — C++20 / libmujoco 4.2 / PyTorch CPU')"><span>About Boron</span></div>
       </div>
     </div>
   </div>
@@ -1029,7 +1029,7 @@
         <div class="hub-footer-btns">
           <button class="btn btn-primary" onclick="openProject('New_Project')">+ New Project</button>
           <button class="btn" onclick="openProject('Forest_RC_Plane')">Open Folder...</button>
-          <button class="btn" onclick="openExportModal()">Import .alab Package</button>
+          <button class="btn" onclick="openExportModal()">Import .brn Package</button>
         </div>
       </aside>
       <main class="hub-main">
@@ -1053,7 +1053,7 @@
             <div class="proj-info">
               <div class="proj-name"><span>Forest_RC_Plane</span><span class="chip chip-green">+742.5</span></div>
               <div class="proj-desc">1 Thruster, 3 Hinges &middot; RayFan[16], Doppler[8,2]</div>
-              <div style="display:flex;gap:5px;"><span class="chip">.alab</span><span class="chip chip-blue">16 Forks</span><span class="chip">PPO</span></div>
+              <div style="display:flex;gap:5px;"><span class="chip">.brn</span><span class="chip chip-blue">16 Forks</span><span class="chip">PPO</span></div>
             </div>
           </div>
           <div class="proj-card" data-kind="local" data-name="quadruped_hills" onclick="openProject('Quadruped_Hills')">
@@ -1068,7 +1068,7 @@
             <div class="proj-thumb"><svg viewBox="0 0 280 116"><rect width="280" height="116" fill="#202630"/><polygon points="0,26 68,106 0,116" fill="#262C36" stroke="#384150"/><polygon points="280,20 204,106 280,116" fill="#262C36" stroke="#384150"/><path d="M40 42 Q112 34 184 48" stroke="rgba(138,200,255,0.45)" stroke-width="1.5" fill="none"/><rect x="122" y="46" width="32" height="8" rx="2" fill="#E6EAF0"/></svg></div>
             <div class="proj-info">
               <div class="proj-name"><span>Windy_Canyon_Drone</span><span class="chip chip-amber">Wind 12m/s</span></div>
-              <div class="proj-desc">4 Thrusters &middot; Imported .alab archive</div>
+              <div class="proj-desc">4 Thrusters &middot; Imported .brn archive</div>
               <div style="display:flex;gap:5px;"><span class="chip chip-blue">8 Forks</span><span class="chip">SAC</span></div>
             </div>
           </div>
@@ -1087,7 +1087,7 @@
           </div>
           <div class="proj-card proj-dashed" onclick="openExportModal()">
             <div style="font-size:18px;color:var(--node-in-pin);">&#8681;</div>
-            <div style="font-weight:600;color:var(--text-primary);">Import .alab Project</div>
+            <div style="font-weight:600;color:var(--text-primary);">Import .brn Project</div>
             <div style="font-size:11px;">Unpack archive via miniz</div>
           </div>
         </div>
@@ -1212,7 +1212,7 @@
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
         <span style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--text-secondary);">1. Self-Contained Project Folder</span>
         <div style="display:flex;gap:6px;">
-          <button class="btn btn-sm" onclick="toast('Opened /Users/ozan/AutobotLabProjects/' + currentProject)">Open Folder</button>
+          <button class="btn btn-sm" onclick="toast('Opened /Users/ozan/BoronProjects/' + currentProject)">Open Folder</button>
           <button class="btn btn-sm btn-primary" onclick="toast('Saved ' + currentProject + '/project.json')">Save Project</button>
         </div>
       </div>
@@ -1228,7 +1228,7 @@
         <div class="exp-card">
           <strong style="font-size:12px;">Studio Package</strong>
           <span style="font-size:11px;color:var(--text-secondary);">Whole project in one file.</span>
-          <button class="btn btn-sm btn-primary" style="align-self:flex-start;" onclick="toast('Exported ' + currentProject + '.alab (1.8 MB)')">Export .alab</button>
+          <button class="btn btn-sm btn-primary" style="align-self:flex-start;" onclick="toast('Exported ' + currentProject + '.brn (1.8 MB)')">Export .brn</button>
         </div>
         <div class="exp-card">
           <strong style="font-size:12px;">Native MuJoCo</strong>
@@ -1247,14 +1247,14 @@
           <div style="font-weight:600;margin-bottom:4px;">Import Environment from Project...</div>
           <div style="display:flex;gap:4px;"><span class="chip chip-teal">Terrain</span><span class="chip chip-teal">Obstacles</span><span class="chip chip-teal">Wind</span><span class="chip chip-teal">Triggers</span></div>
         </div>
-        <button class="btn btn-sm" onclick="toast('Select source .alab for Environment import')">Browse</button>
+        <button class="btn btn-sm" onclick="toast('Select source .brn for Environment import')">Browse</button>
       </div>
       <div class="reuse-item">
         <div>
           <div style="font-weight:600;margin-bottom:4px;">Import Robot Rig from Project...</div>
           <div style="display:flex;gap:4px;"><span class="chip">Parts</span><span class="chip chip-orange">Engine</span><span class="chip chip-teal">Sensor</span></div>
         </div>
-        <button class="btn btn-sm" onclick="toast('Select source .alab for Robot Rig import')">Browse</button>
+        <button class="btn btn-sm" onclick="toast('Select source .brn for Robot Rig import')">Browse</button>
       </div>
     </div>
     <div class="modal-ftr">
@@ -1470,9 +1470,9 @@ const BROKEN_CODE = [
 function updateTitleBar() {
   const el = document.getElementById('mac-title-text');
   if (appMode === 'hub') {
-    el.textContent = 'Autobot Lab — Project Hub [/Users/ozan/AutobotLabProjects]';
+    el.textContent = 'Boron — Project Hub [/Users/ozan/BoronProjects]';
   } else {
-    el.textContent = 'Autobot Lab — ' + currentProject + ' [/Users/ozan/AutobotLabProjects/' + currentProject + ']';
+    el.textContent = 'Boron — ' + currentProject + ' [/Users/ozan/BoronProjects/' + currentProject + ']';
   }
   document.getElementById('hier-proj-name').textContent = currentProject;
   document.getElementById('sb-proj').textContent = currentProject;

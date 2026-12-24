@@ -260,7 +260,7 @@ bool HierarchyTreeRow(
     bool* arrow_clicked = nullptr);
 float HierarchyLabelOffset(int indent_level);  // from the left edge of the row
 
-// Line icons for the Content Browser (cbIconSvg in autobot_lab_product_ui.html).
+// Line icons for the Content Browser (cbIconSvg in boron_product_ui.html).
 enum class AssetIcon : uint8_t {
     Folder, Mesh, Thruster, Hinge, Piston, RayFan, Sonar, Radar, Altimeter,
     Spawn, Goal, Kill, Terrain, Cylinder, Sphere, Box, Blueprint, Checkpoint, Container, Robot,

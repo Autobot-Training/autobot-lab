@@ -1,8 +1,8 @@
-# UI / UX & Design System Specification: `Autobot Lab`
+# UI / UX & Design System Specification: `Boron`
 
 > **Authoritative visual references (two files):**
-> * **[`docs/design/autobot_lab_product_ui.html`](../docs/design/autobot_lab_product_ui.html)** (product UI): every screen, menu, dialog and workflow. It decides what the app contains and where things go.
-> * **[`docs/design/autobot_lab_component_library_design_system.html`](../docs/design/autobot_lab_component_library_design_system.html)** (component library): design tokens and every reusable UI element. It decides how each element looks. It is a reference for building the app, **not a page in the app**.
+> * **[`docs/design/boron_product_ui.html`](../docs/design/boron_product_ui.html)** (product UI): every screen, menu, dialog and workflow. It decides what the app contains and where things go.
+> * **[`docs/design/boron_component_library_design_system.html`](../docs/design/boron_component_library_design_system.html)** (component library): design tokens and every reusable UI element. It decides how each element looks. It is a reference for building the app, **not a page in the app**.
 >
 > If the two disagree on a size, the product UI wins. Find things by CSS selector or section heading, not by line number.
 >
@@ -168,8 +168,8 @@ All Studio views assemble exclusively from these tested building blocks:
 ## 4. Screen Workflows, Precision Rigging & Blueprint Feature Catalog
 
 ### A. Screens (product UI)
-1. **App shell:** Native window title (`Autobot Lab — <project> [<folder>]`), then one bar with the logo, `File` / `Edit` / `View` / `Simulation` / `Help` menus, centered `EDIT` / `PREVIEW` / `TRAIN` pills and the hardware readout. `View` switches between `3D Viewport` and `NN Blueprint`, toggles the `Content Browser`, and has `Reset Layout`. The status bar shows project, physics, trainer, reward, episode, crashes and success rate.
-2. **Project Hub (`#screen-hub`):** Sidebar (`Recent Projects`, `Starter Templates`, `Settings`, `Docs`; `+ New Project`, `Open Folder...`, `Import .alab Package`), 3-column recent project cards (`All | Local | Imported` filter + search), dashed `+ Create New Project` and `Import .alab Project` tiles, and 3-column `Starter Templates` (`Aerial RC Flight`, `Ground Rover Maze`, `Blank 1-Scene Project`).
+1. **App shell:** Native window title (`Boron — <project> [<folder>]`), then one bar with the logo, `File` / `Edit` / `View` / `Simulation` / `Help` menus, centered `EDIT` / `PREVIEW` / `TRAIN` pills and the hardware readout. `View` switches between `3D Viewport` and `NN Blueprint`, toggles the `Content Browser`, and has `Reset Layout`. The status bar shows project, physics, trainer, reward, episode, crashes and success rate.
+2. **Project Hub (`#screen-hub`):** Sidebar (`Recent Projects`, `Starter Templates`, `Settings`, `Docs`; `+ New Project`, `Open Folder...`, `Import .brn Package`), 3-column recent project cards (`All | Local | Imported` filter + search), dashed `+ Create New Project` and `Import .brn Project` tiles, and 3-column `Starter Templates` (`Aerial RC Flight`, `Ground Rover Maze`, `Blank 1-Scene Project`).
 3. **Edit Mode (`#screen-edit`):** `Hierarchy` on the left, `Inspector` on the right, and a center column with two tabs, `3D Viewport` and `NN Blueprint`.
    * **3D Viewport:** `.vp-hud` on top and vertical `.float-tools` (`Move`, `Rotate`, `Scale`, `Raise`, `Lower`, `Smooth`, `Place Tree`, `Trigger Volume`).
    * **Content Browser**, docked under the 3D Viewport:
@@ -214,7 +214,7 @@ All Studio views assemble exclusively from these tested building blocks:
 5. **Preview Mode (`#screen-preview`):** Real-time 1-fork `500 Hz` MuJoCo physics (`Pause` / `Reset`), clickable `Blueprint Preview` strip, and live `ImPlot` telemetry + `2D Polar Radar Scope` in the Inspector.
 6. **Train Mode (`#screen-train`):** Amber lock banner (`Scene Editing Locked During Training · N Forks (N-1 Headless + 1 Live Watch) | 500 Hz` with `Pause`, `Stop`, `Live Watch: ON/OFF`), left `Reward & RL Settings` (PPO hyperparameters, Reward Tuner, `Open Reward Script` → `#reward-modal`), center viewport (`Headless Mode Active` cover when Live Watch is off) + `Trajectory Scrubber` (`Best Episode` / `Worst Crash`, `Step- / Play / Step+ / Loop`), and right `Telemetry` (`Mean Reward & Episode Length`, `Action Distribution & Losses`, `2D Polar Radar Scope`).
 7. **Add 3D Model dialog (`#import-modal`):** Opens when an imported model is put in the scene. Shows the file, its contents and its size, and asks for the model's units and whether to keep its pieces separate. Collision boxes are fitted automatically. `+ Import...` itself opens the system file picker and has no dialog.
-8. **Package, Export & Reuse dialog (`#export-modal`):** Project folder tree, `Studio Package` (`.alab`), `Native MuJoCo` (`.mjz`) and `Standalone Brain` export, and `Import Environment` / `Import Robot Rig` from another project.
+8. **Package, Export & Reuse dialog (`#export-modal`):** Project folder tree, `Studio Package` (`.brn`), `Native MuJoCo` (`.mjz`) and `Standalone Brain` export, and `Import Environment` / `Import Robot Rig` from another project.
 
 ### Known differences between the design files and the rest of the plan
 These are not decided. Keep the plan as written until they are.

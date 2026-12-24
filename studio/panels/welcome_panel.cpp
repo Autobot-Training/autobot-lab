@@ -787,12 +787,12 @@ void WelcomePanel::RenderDocsMain() {
         {"doc_ui", "ai/UI_UX_SPEC.md",
          "Authoritative mapping of design tokens, UE4 Slate components, precision rigging, and Blueprint feature pins.",
          "ai/UI_UX_SPEC.md"},
-        {"doc_product", "docs/design/autobot_lab_product_ui.html",
+        {"doc_product", "docs/design/boron_product_ui.html",
          "Interactive prototype of the whole product: every screen and mode.",
-         "docs/design/autobot_lab_product_ui.html"},
-        {"doc_library", "docs/design/autobot_lab_component_library_design_system.html",
+         "docs/design/boron_product_ui.html"},
+        {"doc_library", "docs/design/boron_component_library_design_system.html",
          "Component library: design tokens and every reusable UI element.",
-         "docs/design/autobot_lab_component_library_design_system.html"},
+         "docs/design/boron_component_library_design_system.html"},
     }};
 
     for (const auto& d : kDocs) {

@@ -53,7 +53,7 @@ struct ContentItem {
     std::string Key() const { return folder + "/" + name; }
 };
 
-// The folder-based asset panel under the 3D view (`#cb-dock` in autobot_lab_product_ui.html).
+// The folder-based asset panel under the 3D view (`#cb-dock` in boron_product_ui.html).
 class ContentBrowser {
 public:
     enum class SortBy : int { Name, Type, Folder, Size, Modified };
