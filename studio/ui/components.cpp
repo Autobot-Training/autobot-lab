@@ -256,137 +256,98 @@ void AppLogo(float size) {
     DrawLogo(ImGui::GetWindowDrawList(), ImVec2(at.x + size * 0.5f, at.y + size * 0.5f), size, tokens::TextOnColor);
 }
 
+namespace {
+
+ImVec2 CardChipSize(std::string_view label) {
+    const ImVec2 text = MeasureText(TextVariant::MonoChip, label);
+    return ImVec2(text.x + 12.0f, text.y + 4.0f);
+}
+
+void DrawCardChip(ImDrawList* dl, ImVec2 at, std::string_view label, ChipTone tone) {
+    const ImVec2 size = CardChipSize(label);
+    const ImVec2 end(at.x + size.x, at.y + size.y);
+    const ChipColors colors = GetChipColors(tone);
+    dl->AddRectFilled(at, end, ToImU32(colors.background), tokens::RadiusSm);
+    dl->AddRect(at, end, ToImU32(colors.border), tokens::RadiusSm);
+    DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(std::floor(at.x + 6.0f), std::floor(at.y + 2.0f)), colors.text, label, false);
+}
+
+}  // namespace
+
 bool ProjectCard(const char* id, const ProjectCardProps& props) {
-    const float w = (props.width > 0.0f) ? props.width : std::max(160.0f, ImGui::GetContentRegionAvail().x);
-    constexpr float kThumbH = 118.0f;
-    constexpr float kInfoH  = 92.0f;
-    constexpr float kCardH  = kThumbH + kInfoH;
+    constexpr float kThumbH = 118.0f, kPadX = 11.0f, kPadY = 9.0f, kChipGap = 5.0f;
 
     ImGui::PushID(id);
     const ImVec2 p_min = ImGui::GetCursorScreenPos();
-    const ImVec2 p_max(p_min.x + w, p_min.y + kCardH);
+    const ImVec2 p_max(p_min.x + kProjectCardSize.x, p_min.y + kProjectCardSize.y);
 
-    const bool clicked = ImGui::InvisibleButton("##proj_card", ImVec2(w, kCardH));
+    const bool clicked = ImGui::InvisibleButton("##proj_card", kProjectCardSize);
     const bool hovered = ImGui::IsItemHovered();
-    if (hovered) {
-        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-    }
+    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(p_min, p_max, ToImU32(tokens::BgPanel), tokens::RadiusMd);
 
-    // 1. The logo, dimmed, until projects have pictures of their own
+    // The logo, dimmed, until projects have pictures of their own
     const float thumb_y = p_min.y + kThumbH;
     dl->AddRectFilled(ImVec2(p_min.x + 1, p_min.y + 1), ImVec2(p_max.x - 1, thumb_y), ToImU32(tokens::BgViewport), tokens::RadiusMd, ImDrawFlags_RoundCornersTop);
     dl->AddLine(ImVec2(p_min.x + 1, thumb_y - 1), ImVec2(p_max.x - 1, thumb_y - 1), ToImU32(tokens::Border));
     DrawLogo(dl, ImVec2(std::floor((p_min.x + p_max.x) * 0.5f), p_min.y + std::floor(kThumbH * 0.5f)), 64.0f, tokens::TextSecondary);
 
-    // 2. Bottom .proj-info (padding: 9px 11px)
-    const float info_x = p_min.x + 11.0f;
-    float cur_y = p_min.y + kThumbH + 9.0f;
+    const float left = p_min.x + kPadX, right = p_max.x - kPadX;
+    float y = thumb_y + kPadY;
 
-    // Title + Right Status Chip
+    // Title, with the status on the right
     const float title_h = MeasureText(TextVariant::HeadingSm, "Ag").y;
-    float status_chip_w = 0.0f;
+    float title_right = right;
     if (!props.status_chip_text.empty()) {
-        const ImVec2 c_sz = MeasureText(TextVariant::MonoChip, props.status_chip_text);
-        status_chip_w = c_sz.x + 12.0f;
-        const float chip_h = c_sz.y + 4.0f;
-        const ImVec2 c_min(p_max.x - 11.0f - status_chip_w, std::floor(cur_y + (title_h - chip_h) * 0.5f));
-        const ImVec2 c_max(c_min.x + status_chip_w, c_min.y + chip_h);
-        const ChipColors cc = GetChipColors(props.status_chip_tone);
-        dl->AddRectFilled(c_min, c_max, ToImU32(cc.background), tokens::RadiusSm);
-        dl->AddRect(c_min, c_max, ToImU32(cc.border), tokens::RadiusSm);
-        DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(std::floor(c_min.x + 6.0f), std::floor(c_min.y + 2.0f)),
-                         cc.text, props.status_chip_text, false);
+        const ImVec2 size = CardChipSize(props.status_chip_text);
+        DrawCardChip(dl, ImVec2(right - size.x, std::floor(y + (title_h - size.y) * 0.5f)), props.status_chip_text, props.status_chip_tone);
+        title_right -= size.x + kChipGap;
+    }
+    const std::string title = FitText(TextVariant::HeadingSm, props.title, title_right - left);
+    DrawTextShadowed(dl, TextVariant::HeadingSm, ImVec2(left, y), tokens::TextPrimary, title, false);
+    y += title_h + 5.0f;
+
+    const std::string description = FitText(TextVariant::Label, props.description, right - left);
+    DrawTextShadowed(dl, TextVariant::Label, ImVec2(left, y), tokens::TextSecondary, description, false);
+
+    // Chips along the bottom, as many as fit beside the stamp
+    y = std::floor(p_max.y - kPadX - CardChipSize("Ag").y);
+    float chips_right = right;
+    if (!props.stamp.label.empty()) {
+        const ImVec2 size = CardChipSize(props.stamp.label);
+        DrawCardChip(dl, ImVec2(right - size.x, y), props.stamp.label, props.stamp.tone);
+        chips_right -= size.x + kChipGap;
+    }
+    float x = left;
+    for (const auto& chip : props.meta_chips) {
+        const float chip_w = CardChipSize(chip.label).x;
+        if (x + chip_w > chips_right) break;
+        DrawCardChip(dl, ImVec2(x, y), chip.label, chip.tone);
+        x += chip_w + kChipGap;
     }
 
-    const float max_title_x = p_max.x - 14.0f - status_chip_w;
-    dl->PushClipRect(ImVec2(info_x, cur_y), ImVec2(std::max(info_x + 10.0f, max_title_x), cur_y + title_h + 4.0f), true);
-    DrawTextShadowed(dl, TextVariant::HeadingSm, ImVec2(info_x, cur_y), tokens::TextPrimary, props.title, false);
-    dl->PopClipRect();
-
-    cur_y += title_h + 5.0f;
-
-    // Description (.proj-desc)
-    const float desc_h = MeasureText(TextVariant::Label, "Ag").y;
-    dl->PushClipRect(ImVec2(info_x, cur_y), ImVec2(p_max.x - 11.0f, cur_y + desc_h + 4.0f), true);
-    DrawTextShadowed(dl, TextVariant::Label, ImVec2(info_x, cur_y), tokens::TextSecondary, props.description, false);
-    dl->PopClipRect();
-
-    cur_y += desc_h + 7.0f;
-
-    // Meta Chips (.proj-meta)
-    float chip_x = info_x;
-    for (const auto& mc : props.meta_chips) {
-        const ImVec2 c_sz = MeasureText(TextVariant::MonoChip, mc.label);
-        const float cw = c_sz.x + 12.0f;
-        const float ch = c_sz.y + 4.0f;
-        if (chip_x + cw > p_max.x - 10.0f) {
-            break;
-        }
-        const ImVec2 c_min(chip_x, cur_y);
-        const ImVec2 c_max(chip_x + cw, cur_y + ch);
-        const ChipColors cc = GetChipColors(mc.tone);
-        dl->AddRectFilled(c_min, c_max, ToImU32(cc.background), tokens::RadiusSm);
-        dl->AddRect(c_min, c_max, ToImU32(cc.border), tokens::RadiusSm);
-        DrawTextShadowed(dl, TextVariant::MonoChip, ImVec2(std::floor(c_min.x + 6.0f), std::floor(c_min.y + 2.0f)),
-                         cc.text, mc.label, false);
-        chip_x += cw + 5.0f;
-    }
-
-    // Outer card border (accent on hover)
     dl->AddRect(p_min, p_max, ToImU32(hovered ? tokens::Accent : tokens::Border), tokens::RadiusMd);
+    if (hovered && (title != props.title || description != props.description)) {
+        Tooltip((std::string(props.title) + "\n" + std::string(props.description)).c_str());
+    }
     ImGui::PopID();
     return clicked;
 }
 
-bool TemplateCard(
-    const char* id,
-    std::string_view title,
-    std::string_view description,
-    float width) {
-    const float w = (width > 0.0f) ? width : std::max(150.0f, ImGui::GetContentRegionAvail().x);
-    constexpr float kHeight = 90.0f;
+WrapLayout::WrapLayout(float gap) : gap_(gap), left_(ImGui::GetCursorScreenPos().x), room_(ImGui::GetContentRegionAvail().x) {}
 
-    ImGui::PushID(id);
-    const ImVec2 p_min = ImGui::GetCursorScreenPos();
-    const ImVec2 p_max(p_min.x + w, p_min.y + kHeight);
-
-    const bool clicked = ImGui::InvisibleButton("##tpl_card", ImVec2(w, kHeight));
-    const bool hovered = ImGui::IsItemHovered();
-    if (hovered) {
-        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+void WrapLayout::Next(float width) {
+    if (used_ >= 0 && used_ + gap_ + width <= room_) {
+        ImGui::SameLine(0.0f, gap_);
+        used_ += gap_ + width;
+        return;
     }
-
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(p_min, p_max, ToImU32(tokens::BgPanel), tokens::RadiusMd);
-    dl->AddRect(p_min, p_max, ToImU32(hovered ? tokens::Accent : tokens::Border), tokens::RadiusMd);
-
-    const float title_h = MeasureText(TextVariant::HeadingSm, title).y;
-    DrawTextShadowed(
-        dl,
-        TextVariant::HeadingSm,
-        ImVec2(p_min.x + 11.0f, p_min.y + 10.0f),
-        tokens::TextPrimary,
-        title,
-        false);
-
-    // Word-wrapped description inside card bounds
-    ImFont* font = ResolveFont(TextVariant::Label);
-    if (font) ImGui::PushFont(font);
-    dl->AddText(
-        ImGui::GetFont(),
-        ImGui::GetFontSize(),
-        ImVec2(p_min.x + 11.0f, std::floor(p_min.y + 10.0f + title_h + 5.0f)),
-        ToImU32(tokens::TextSecondary),
-        description.data(),
-        description.data() + description.size(),
-        w - 22.0f);
-    if (font) ImGui::PopFont();
-
-    ImGui::PopID();
-    return clicked;
+    if (used_ >= 0) {  // the same gap below as beside
+        ImGui::SetCursorScreenPos(ImVec2(left_, ImGui::GetCursorScreenPos().y - ImGui::GetStyle().ItemSpacing.y + gap_));
+    }
+    used_ = width;
 }
 
 // ============================================================================

@@ -40,7 +40,7 @@ These apply to every screen, panel and dialog in `studio/`:
 | Screen | Key CSS / DOM Selectors | C++ Implementation Target |
 | :--- | :--- | :--- |
 | **App shell** (title bar, menus, mode pills, status bar) | `#app-shell`, `.menu-trigger`, `.mode-pills`, `#hw-readout` | `studio/workspace.h`, `studio/main.cpp` |
-| **Project Hub** | `#screen-hub`, `.hub-sidebar`, `.hub-nav`, `.filter-bar`, `.proj-grid`, `.proj-card`, `.proj-dashed`, `.tpl-grid` | `studio/panels/welcome_panel.h` |
+| **Project Hub** | `#screen-hub`, `.hub-sidebar`, `.hub-nav`, `.filter-bar`, `.proj-grid`, `.proj-card`, `.proj-dashed` | `studio/panels/welcome_panel.h` |
 | **Edit Mode** | `#screen-edit`, `.hierarchy`, `.dock-tab-bar`, `.vp-hud`, `.float-tools`, `.inspector`, `.mask-row` | `studio/panels/scene_panels.h`, `studio/view/viewport.h` |
 | **Content Browser** (in Edit Mode) | `#cb-dock`, `.cb-tree`, `.cb-toolbar`, `.cb-crumbs`, `.cb-grid`, `.cb-tile`, `.cb-table` | `studio/panels/content_browser.h` |
 | **NN Blueprint** (center tab in Edit Mode) | `#view-blueprint`, `.bp-bar`, `.bp-canvas`, `.bp-group`, `.bp-node`, `.pin-row` | `studio/panels/blueprint_panel.h` (groups, custom code and compiling are planned) |
@@ -121,6 +121,9 @@ Matches the `:root` variables of both design files. `BgProto` is only used by th
 
 All Studio views assemble exclusively from these tested building blocks:
 
+0. **Project Hub:**
+   * `ui::ProjectCard(id, ProjectCardProps)` — one card, always 300 x 210 (`kProjectCardSize`), for recent projects and starter templates: picture (the dimmed logo for now), title, status, one line of text, chips and an optional `stamp` in the bottom right corner. Long texts are shortened, with the full text as tooltip.
+   * `ui::WrapLayout(gap)` — items side by side that keep their size; one that no longer fits starts the next line, like `flex-wrap`. Works for any item with a known width: call `Next(width)` before each.
 1. **Buttons & Tool Controls:**
    * `ui::Button(label, ButtonProps)` — Variants: `Secondary` (default dark), `Primary` (blue), `Success` (green), `Warning` (amber), `Danger` (red), `ToggleOn` (translucent accent), `Ghost`; sizes: `Md` (`5px 10px`), `Sm` (`3px 8px`), `FullWidth`; respects `disabled` (`0.45` opacity) and `ue4_bevel`. `limit = {.max_length, .keep_end}` shortens labels with names in them (`DriveWheel_... Details`); the tooltip then has the full text. `FilterPills` takes the same limit.
    * `ui::ToolButton(id, glyph, active, tooltip)` — `28x26` floating viewport tool button.
@@ -185,7 +188,7 @@ All Studio views assemble exclusively from these tested building blocks:
 
 ### A. Screens (product UI)
 1. **App shell:** Native window title (`Boron — <project> [<folder>]`), then one bar with the logo, `File` / `Edit` / `View` / `Simulation` / `Help` menus, centered `EDIT` / `PREVIEW` / `TRAIN` pills and the hardware readout. `View` switches between `3D Viewport` and `NN Blueprint`, toggles the `Content Browser`, and has `Reset Layout`. The status bar shows project, physics, trainer, reward, episode, crashes and success rate.
-2. **Project Hub (`#screen-hub`):** Sidebar (`Recent Projects`, `Starter Templates`, `Settings`; `+ New Project`, `Open Folder...`, `Import .brn Package`), 3-column recent project cards (`All | Local | Imported` filter + search), dashed `+ Create New Project` and `Import .brn Project` tiles, and 3-column `Starter Templates` (`Aerial RC Flight`, `Ground Rover Maze`, `Blank 1-Scene Project`).
+2. **Project Hub (`#screen-hub`):** Sidebar (`Recent Projects`, `Starter Templates`, `Settings`; `+ New Project`, `Open Folder...`, `Import .brn Package`), recent project cards that wrap to the window (`All | Local | Imported` filter + search), dashed `+ Create New Project` and `Import .brn Project` tiles, each on its own page: `Starter Templates` shows only the templates (`Aerial RC Flight`, `Ground Rover Maze`, `Blank 1-Scene Project`), with the same card and a `Starter` stamp. A new template needs one line in `kStarterTemplates`.
    * **Settings, `Python for Training` card:** every Python on the computer, the best one first and marked `Recommended`. Only ready ones can be chosen; the others say why not. `Test` trains a small network, `Search Again` looks again, and `Add` / `Browse...` take one that was not found, or a virtual environment's folder. `Set Up Own Copy...` says what is downloaded and asks first, then shows how far it is and can be cancelled; `Remove Own Copy` deletes it, unless a training uses it.
 3. **Edit Mode (`#screen-edit`):** `Hierarchy` on the left, `Inspector` on the right, and a center column with two tabs, `3D Viewport` and `NN Blueprint`.
    * **3D Viewport:** `.vp-hud` on top and vertical `.float-tools` (`Move`, `Rotate`, `Scale`, `Raise`, `Lower`, `Smooth`, `Place Tree`, `Trigger Volume`).

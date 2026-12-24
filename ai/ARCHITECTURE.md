@@ -77,7 +77,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── view/viewport.h           # 3D camera, triangle surface/edge/vertex snapping, symmetry rigging, terrain brushes, ImGuizmo
 │   ├── serializer.h              # Project folder I/O, thumbnail capture, binary heightfield, miniz .brn/.zip packaging
 │   └── panels/                   # Composed strictly from `studio/ui/` reusable primitives
-│       ├── welcome_panel.h       # Project Hub (`#screen-hub`): 3-col Project Grid, Local/Imported filter, dashed cards, Starter Templates
+│       ├── welcome_panel.h       # Project Hub (`#screen-hub`): wrapping project cards, Local/Imported filter, dashed cards, Starter Templates
 │       ├── scene_panels.h        # Edit Mode docks: `.hierarchy` scene tree, `.inspector` property cards & GeomGroup mask, Settings (instances, Physics/Brain Hz, trainer, Reward Tuner)
 │       ├── content_browser.h     # `#cb-dock`: folder tree, breadcrumbs, search, type filter, Grid/List of built-in and project assets
 │       ├── model_panel.h         # `#import-modal`: how to add an imported model
@@ -110,7 +110,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 
 ### A. Project Hub, Project Model & Export (`#screen-hub`, `#export-modal`)
 * **Project Hub (`#screen-hub`):**
-  * Matches the product UI: persistent App Shell (menu bar + status bar), left `220px` `.hub-sidebar` (`Recent Projects`, `Starter Templates`, `Settings`, plus bottom `+ New Project`, `Open Folder...`, and `Import .brn Package` buttons), and `.hub-main` featuring search + `All | Local | Imported` `.filter-bar`, a 3-column `.proj-grid` of thumbnail `.proj-card`s (with `.chip` metadata and dashed `+ Create New Project` / `Import .brn Project` cards), and a 3-column `.tpl-grid` (`Aerial RC Flight`, `Ground Rover Maze`, `Blank 1-Scene Project`).
+  * Matches the product UI: persistent App Shell (menu bar + status bar), left `220px` `.hub-sidebar` (`Recent Projects`, `Starter Templates`, `Settings`, plus bottom `+ New Project`, `Open Folder...`, and `Import .brn Package` buttons), and `.hub-main` featuring search + `All | Local | Imported` `.filter-bar`, a wrapping `.proj-grid` of thumbnail `.proj-card`s (with `.chip` metadata and dashed `+ Create New Project` / `Import .brn Project` cards). `Starter Templates` is a page of its own with the same cards, stamped `Starter`.
   * Creating a new project immediately establishes its directory on disk so imported model copies and checkpoints always have an authoritative path from second zero.
 * **Self-Contained Project Folder (`1 Project = 1 Scene`):**
   ```text

@@ -36,16 +36,24 @@ struct ProjectCardProps {
     std::string_view status_chip_text;
     ChipTone status_chip_tone = ChipTone::Neutral;
     std::span<const ProjectCardChip> meta_chips{};
-    float width = 0.0f;  // 0 = fill available column width
+    ProjectCardChip stamp{};  // in the bottom right corner, such as "Starter". Without a label there is none.
 };
 
+// One card for everything the hub lists: recent projects and starter templates. Always the same size.
+inline constexpr ImVec2 kProjectCardSize{300.0f, 210.0f};
 bool ProjectCard(const char* id, const ProjectCardProps& props);
 
-bool TemplateCard(
-    const char* id,
-    std::string_view title,
-    std::string_view description,
-    float width = 0.0f);
+// Items side by side that keep their size. One that no longer fits starts the next line, like `flex-wrap`
+// on the web. For anything with a known width: call Next(width) right before drawing each item.
+class WrapLayout {
+public:
+    explicit WrapLayout(float gap = tokens::SpaceLg);
+    void Next(float width);
+
+private:
+    float gap_, left_, room_;
+    float used_ = -1;  // of the current line, below 0 = nothing yet
+};
 
 // ============================================================================
 // 1. Buttons & Viewport Tool Buttons (studio-ui-project.html lines 82-154, 588-601)

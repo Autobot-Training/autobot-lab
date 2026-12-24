@@ -246,6 +246,7 @@ int main(int argc, char* argv[]) {
     }
 
     if (!workspace && capture_view == "settings") welcome_panel.ShowSettings();
+    if (!workspace && capture_view == "templates") welcome_panel.ShowTemplates();
     if (workspace && !capture_view.empty()) {
         using boron::studio::WorkspaceView;
         using boron::studio::ui::StudioMode;

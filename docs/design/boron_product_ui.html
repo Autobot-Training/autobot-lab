@@ -572,7 +572,7 @@
   .touch-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .touch-cell { width: 82px; appearance: none; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 3px; padding: 3px 6px; font-size: 11px; }
   .filter-pill.active { background: var(--bg-elevated); border-color: var(--border); color: var(--text-primary); }
-  .proj-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .proj-grid { display: grid; grid-template-columns: repeat(auto-fill, 300px); gap: 12px; margin-bottom: 20px; }
   .proj-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; }
   .proj-card:hover { border-color: var(--accent); }
   .proj-thumb { height: 116px; display: flex; align-items: center; justify-content: center; background: var(--bg-viewport); border-bottom: 1px solid var(--border); }
@@ -581,9 +581,6 @@
   .proj-desc { font-size: 11px; color: var(--text-secondary); margin-bottom: 6px; }
   .proj-dashed { border: 1px dashed var(--grid-major); background: transparent; align-items: center; justify-content: center; min-height: 192px; color: var(--text-secondary); gap: 6px; padding: 12px; text-align: center; }
   .proj-dashed:hover { border-color: var(--accent); color: var(--text-primary); background: rgba(59,142,234,0.05); }
-  .tpl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  .tpl-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 4px; padding: 11px; cursor: pointer; }
-  .tpl-card:hover { border-color: var(--accent); }
 
   /* ==================== MODALS & CODE EDITOR ==================== */
   .backdrop { position: fixed; inset: 0; background: rgba(10,12,16,0.72); display: none; align-items: center; justify-content: center; z-index: 400; }
@@ -1028,9 +1025,9 @@
     <!-- ==================== PROJECT HUB ==================== -->
     <section class="screen" id="screen-hub">
       <aside class="hub-sidebar">
-        <div class="hub-nav active" onclick="showHubSettings(false, this)">Recent Projects</div>
-        <div class="hub-nav" onclick="showHubSettings(false, this); document.getElementById('tpl-sec').scrollIntoView({behavior:'smooth'})">Starter Templates</div>
-        <div class="hub-nav" onclick="showHubSettings(true, this)">Settings</div>
+        <div class="hub-nav active" onclick="showHubPage('projects', this)">Recent Projects</div>
+        <div class="hub-nav" onclick="showHubPage('templates', this)">Starter Templates</div>
+        <div class="hub-nav" onclick="showHubPage('settings', this)">Settings</div>
         <div class="hub-footer-btns">
           <button class="btn btn-primary" onclick="openProject('New_Project')">+ New Project</button>
           <button class="btn" onclick="openProject('Forest_RC_Plane')">Open Folder...</button>
@@ -1121,11 +1118,37 @@
             <div style="font-size:11px;">Unpack archive via miniz</div>
           </div>
         </div>
-        <div id="tpl-sec" style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:var(--text-secondary);margin-bottom:8px;">Starter Templates</div>
-        <div class="tpl-grid">
-          <div class="tpl-card" onclick="openProject('Forest_RC_Plane')"><h4>Aerial RC Flight</h4><p>Pre-rigged plane .glb with 1 Thruster, 3 Wing Hinges, and aerodynamic drag callback.</p></div>
-          <div class="tpl-card" onclick="openProject('Rover_Maze')"><h4>Ground Rover Maze</h4><p>Differential-drive chassis with RayFan LiDAR and cylinder obstacle course.</p></div>
-          <div class="tpl-card" onclick="openProject('Blank_Scene')"><h4>Blank 1-Scene Project</h4><p>Flat terrain with Spawn A, Goal B, and empty actuator/sensor slots.</p></div>
+      </main>
+      <main class="hub-main" id="hub-templates" style="display:none;">
+        <div class="hub-top"><div>
+          <div style="font-size:16px;font-weight:700;">Starter Templates</div>
+          <div style="font-size:11px;color:var(--text-secondary);">Pick one to start a new project from it</div>
+        </div></div>
+        <div class="proj-grid">
+          <div class="proj-card" onclick="openProject('Forest_RC_Plane')">
+            <div class="proj-thumb"><svg width="64" height="64" style="color:var(--text-secondary);" role="img" aria-label="Boron"><use href="#boron-logo"/></svg></div>
+            <div class="proj-info">
+              <div class="proj-name"><span>Aerial RC Flight</span></div>
+              <div class="proj-desc">RC plane flying through a forest</div>
+              <div style="display:flex;gap:5px;"><span class="chip">1 Thruster</span><span class="chip">3 Hinges</span><span class="chip chip-blue" style="margin-left:auto;">Starter</span></div>
+            </div>
+          </div>
+          <div class="proj-card" onclick="openProject('Rover_Maze')">
+            <div class="proj-thumb"><svg width="64" height="64" style="color:var(--text-secondary);" role="img" aria-label="Boron"><use href="#boron-logo"/></svg></div>
+            <div class="proj-info">
+              <div class="proj-name"><span>Ground Rover Maze</span></div>
+              <div class="proj-desc">Two-wheeled rover among obstacles</div>
+              <div style="display:flex;gap:5px;"><span class="chip">2 Wheels</span><span class="chip">LiDAR</span><span class="chip chip-blue" style="margin-left:auto;">Starter</span></div>
+            </div>
+          </div>
+          <div class="proj-card" onclick="openProject('Blank_Scene')">
+            <div class="proj-thumb"><svg width="64" height="64" style="color:var(--text-secondary);" role="img" aria-label="Boron"><use href="#boron-logo"/></svg></div>
+            <div class="proj-info">
+              <div class="proj-name"><span>Blank 1-Scene Project</span></div>
+              <div class="proj-desc">Flat ground with a start and a goal</div>
+              <div style="display:flex;gap:5px;"><span class="chip">No Robot</span><span class="chip chip-blue" style="margin-left:auto;">Starter</span></div>
+            </div>
+          </div>
         </div>
       </main>
     </section>
@@ -1964,10 +1987,9 @@ function resetLayout() {
 }
 
 function closeModals() { document.querySelectorAll('.backdrop').forEach(b => b.classList.remove('open')); }
-function showHubSettings(on, nav) {
+function showHubPage(page, nav) {
   document.querySelectorAll('.hub-nav').forEach(n => n.classList.toggle('active', n === nav));
-  document.getElementById('hub-settings').style.display = on ? '' : 'none';
-  document.getElementById('hub-projects').style.display = on ? 'none' : '';
+  ['projects', 'templates', 'settings'].forEach(p => document.getElementById('hub-' + p).style.display = p === page ? '' : 'none');
 }
 function openCompileModal() { closeMenus(); document.getElementById('compile-modal').classList.add('open'); }
 function openAbout() { closeMenus(); document.getElementById('about-modal').classList.add('open'); }

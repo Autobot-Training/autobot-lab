@@ -26,7 +26,7 @@ void SetEnvPortable(const char* name, const std::string& val) {
 
 }  // namespace
 
-TEST_CASE("ProjectCard, TemplateCard, and AppLogo render and respond to clicks") {
+TEST_CASE("ProjectCard and AppLogo render and respond to clicks") {
     using namespace boron::studio::ui;
     boron::tests::HeadlessUiHarness ui;
 
@@ -56,7 +56,6 @@ TEST_CASE("ProjectCard, TemplateCard, and AppLogo render and respond to clicks")
                     .status_chip_text = "+742.5",
                     .status_chip_tone = ChipTone::Green,
                     .meta_chips = chips,
-                    .width = 240.0f,
                 })) {
                 ++project_clicks;
             }
@@ -68,8 +67,8 @@ TEST_CASE("ProjectCard, TemplateCard, and AppLogo render and respond to clicks")
             ++card_idx;
         }
 
-        if (TemplateCard("tpl_aerial", "Aerial RC Flight",
-                         "Pre-rigged plane .glb with 1 Thruster and 3 Wing Hinges.", 260.0f)) {
+        if (ProjectCard("starter", {.title = "Aerial RC Flight", .description = "A description that is far too long for one line of a small card",
+                                    .meta_chips = chips, .stamp = {"Starter", ChipTone::Blue}})) {
             ++template_clicks;
         }
         tpl_center = ImVec2(
@@ -123,7 +122,7 @@ TEST_CASE("WelcomePanel renders Frame 1 Project Hub, opens projects, and switche
         }
     };
 
-    // 1. Initial Frame 1 render with 2 recent project cards + 2 dashed cards + 3 starter template cards
+    // 1. Initial Frame 1 render with 2 recent project cards + 2 dashed cards
     ui.RunRootFrame(render_hub);
     CHECK(ui.TotalRenderedVertices() > 300);
     CHECK(!opened.has_value());
@@ -175,6 +174,15 @@ TEST_CASE("WelcomePanel renders Frame 1 Project Hub, opens projects, and switche
     ui.ClickAtRoot(ImVec2(340.0f, 180.0f), render_hub2);
     REQUIRE(opened2.has_value());
     CHECK(opened2->name == "RC Plane Forest A-to-B");
+
+    // Under "Starter Templates" the first card is a template, which opens the dialog instead of a project.
+    studio::WelcomePanel hub3(config, build_info);
+    const auto render_hub3 = [&] { CHECK(!hub3.Render(nullptr, "headless").has_value()); };
+    ui.RunRootFrame(render_hub3);
+    ui.ClickAtRoot(ImVec2(90.0f, 88.0f), render_hub3);
+    CHECK(!hub3.IsNewProjectModalOpen());
+    ui.ClickAtRoot(ImVec2(340.0f, 180.0f), render_hub3);
+    CHECK(hub3.IsNewProjectModalOpen());
 
     std::error_code ec;
     std::filesystem::remove_all(temp_root, ec);
@@ -256,4 +264,35 @@ TEST_CASE("A project can be renamed from its card without moving its folder") {
     CHECK(!studio::RenameProjectOnDisk(root / "rover", "  ", err));
     CHECK(!studio::RenameProjectOnDisk(root / "missing", "X", err));
     std::filesystem::remove_all(root);
+}
+
+TEST_CASE("Items in a wrap layout keep their size and move to the next line") {
+    using namespace boron::studio::ui;
+    const auto check = [](float room, const std::vector<ImVec2>& sizes, const std::vector<ImVec2>& expected) {
+        CAPTURE(room);
+        boron::tests::HeadlessUiHarness ui(ImVec2(1400.0f, 1600.0f));
+        ui.RunFrame([&] {
+            ImGui::BeginChild("room", ImVec2(room, 0));
+            const ImVec2 origin = ImGui::GetCursorScreenPos();
+            WrapLayout wrap(10.0f);
+            for (size_t i = 0; i < sizes.size(); ++i) {
+                wrap.Next(sizes[i].x);
+                ImGui::PushID(static_cast<int>(i));
+                ImGui::InvisibleButton("item", sizes[i]);
+                ImGui::PopID();
+                CAPTURE(i);
+                CHECK(ImGui::GetItemRectMin().x - origin.x == doctest::Approx(expected[i].x));
+                CHECK(ImGui::GetItemRectMin().y - origin.y == doctest::Approx(expected[i].y));
+                CHECK(ImGui::GetItemRectSize().x == sizes[i].x);
+            }
+            ImGui::EndChild();
+        });
+    };
+    const std::vector<ImVec2> four(4, ImVec2(100, 50));
+    check(1000, four, {{0, 0}, {110, 0}, {220, 0}, {330, 0}});
+    check(320, four, {{0, 0}, {110, 0}, {220, 0}, {0, 60}});  // just enough for three
+    check(319, four, {{0, 0}, {110, 0}, {0, 60}, {110, 60}});
+    check(60, four, {{0, 0}, {0, 60}, {0, 120}, {0, 180}});   // too narrow even for one
+    // Different sizes: the next line starts below the tallest.
+    check(200, {{50, 20}, {100, 80}, {60, 20}, {30, 20}}, {{0, 0}, {60, 0}, {0, 90}, {70, 90}});
 }

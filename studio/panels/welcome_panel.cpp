@@ -40,24 +40,19 @@ void CopyStringToBuffer(const std::string& src, std::array<char, N>& dst) {
     std::snprintf(dst.data(), dst.size(), "%s", src.c_str());
 }
 
-core::ProjectTemplateKind TemplateKindFromIndex(int idx) noexcept {
-    switch (idx) {
-        case 0: return core::ProjectTemplateKind::StarterRcPlane;
-        case 1: return core::ProjectTemplateKind::GroundRoverMaze;
-        case 2:
-        default: return core::ProjectTemplateKind::EmptyArena;
-    }
-}
-
-int IndexFromTemplateKind(core::ProjectTemplateKind kind) noexcept {
-    switch (kind) {
-        case core::ProjectTemplateKind::StarterRcPlane:  return 0;
-        case core::ProjectTemplateKind::GroundRoverMaze: return 1;
-        case core::ProjectTemplateKind::EmptyArena:
-        case core::ProjectTemplateKind::BlankImportGlb:
-        default: return 2;
-    }
-}
+// Everything the hub knows about a starter template. A new one only needs a line here.
+struct StarterTemplate {
+    core::ProjectTemplateKind kind;
+    std::string_view title;
+    std::string_view description;
+    const char* project_name;  // suggested for the new project
+    std::array<std::string_view, 2> chips;
+};
+constexpr std::array<StarterTemplate, 3> kStarterTemplates = {{
+    {core::ProjectTemplateKind::StarterRcPlane, "Aerial RC Flight", "RC plane flying through a forest", "RC_Plane_Forest_A_to_B", {"1 Thruster", "3 Hinges"}},
+    {core::ProjectTemplateKind::GroundRoverMaze, "Ground Rover Maze", "Two-wheeled rover among obstacles", "Ground_Rover_Maze", {"2 Wheels", "LiDAR"}},
+    {core::ProjectTemplateKind::EmptyArena, "Blank 1-Scene Project", "Flat ground with a start and a goal", "Empty_Terrain_Sandbox", {"No Robot"}},
+}};
 
 }  // namespace
 
@@ -177,23 +172,12 @@ void WelcomePanel::ProcessPendingDialogResults(std::optional<core::ProjectData>&
     }
 }
 
-void WelcomePanel::OpenNewProjectModal(core::ProjectTemplateKind preset_template) {
-    new_template_idx_ = IndexFromTemplateKind(preset_template);
+void WelcomePanel::OpenNewProjectModal(size_t starter) {
+    new_template_idx_ = static_cast<int>(starter);
     if (std::strlen(new_project_parent_.data()) == 0) {
         CopyStringToBuffer(config_.DefaultProjectsDir(), new_project_parent_);
     }
-    switch (preset_template) {
-        case core::ProjectTemplateKind::StarterRcPlane:
-            CopyStringToBuffer("RC_Plane_Forest_A_to_B", new_project_name_);
-            break;
-        case core::ProjectTemplateKind::GroundRoverMaze:
-            CopyStringToBuffer("Ground_Rover_Maze", new_project_name_);
-            break;
-        case core::ProjectTemplateKind::EmptyArena:
-        case core::ProjectTemplateKind::BlankImportGlb:
-            CopyStringToBuffer("Empty_Terrain_Sandbox", new_project_name_);
-            break;
-    }
+    CopyStringToBuffer(kStarterTemplates[starter].project_name, new_project_name_);
     modal_error_.clear();
     new_modal_open_ = true;
 }
@@ -316,8 +300,10 @@ std::optional<core::ProjectData> WelcomePanel::Render(
 
             switch (active_section_) {
                 case SidebarSection::RecentProjects:
+                    RenderRecentProjectsMain(window, opened_project);
+                    break;
                 case SidebarSection::StarterTemplates:
-                    RenderProjectsAndTemplatesMain(window, opened_project);
+                    RenderTemplatesMain();
                     break;
                 case SidebarSection::Settings:
                     RenderSettingsMain(window, gpu_driver);
@@ -374,7 +360,6 @@ void WelcomePanel::RenderSidebar(SDL_Window* window) {
     }
     if (ui::HubNavItem("##nav_templates", "Starter Templates", active_section_ == SidebarSection::StarterTemplates)) {
         active_section_ = SidebarSection::StarterTemplates;
-        scroll_to_templates_ = true;
     }
     if (ui::HubNavItem("##nav_settings", "Settings", active_section_ == SidebarSection::Settings)) {
         active_section_ = SidebarSection::Settings;
@@ -401,7 +386,7 @@ void WelcomePanel::RenderSidebar(SDL_Window* window) {
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, kBtnGap));
 
     if (ui::Button("+ New Project", {.variant = ui::ButtonVariant::Primary, .width = -1.0f})) {
-        OpenNewProjectModal(core::ProjectTemplateKind::StarterRcPlane);
+        OpenNewProjectModal();
     }
     if (ui::Button("Open Folder...", {.variant = ui::ButtonVariant::Secondary, .width = -1.0f})) {
         TriggerNativeFolderDialog(window, DialogKind::OpenExistingProjectDir, config_.DefaultProjectsDir());
@@ -413,7 +398,7 @@ void WelcomePanel::RenderSidebar(SDL_Window* window) {
     ImGui::PopStyleVar();
 }
 
-void WelcomePanel::RenderProjectsAndTemplatesMain(
+void WelcomePanel::RenderRecentProjectsMain(
     SDL_Window* window,
     std::optional<core::ProjectData>& out_opened) {
     const float avail_w = ImGui::GetContentRegionAvail().x;
@@ -428,6 +413,7 @@ void WelcomePanel::RenderProjectsAndTemplatesMain(
     ui::Text(ui::TextVariant::Label, ui::TextTone::Secondary,
              "Native C++20 libmujoco · CPU-First PyTorch PPO/SAC");
     ImGui::EndGroup();
+    const float title_bottom = ImGui::GetCursorScreenPos().y;
 
     static constexpr std::array<std::string_view, 3> kFilters = {"All", "Local", "Imported"};
     float filter_bar_w = 8.0f;
@@ -448,26 +434,14 @@ void WelcomePanel::RenderProjectsAndTemplatesMain(
     ImGui::SameLine(0.0f, ui::tokens::SpaceMd);
     ui::FilterPills("hub_filter_pills", kFilters, &hub_filter_idx_);
 
+    const ImVec2 below = ImGui::GetCursorScreenPos();
+    ImGui::SetCursorScreenPos(ImVec2(below.x, std::max(below.y, title_bottom)));
     ui::Gap(14.0f);
 
-    // 2. 3-Column .proj-grid (lines 484-519, 1102-1189)
-    constexpr float kGridGap = ui::tokens::SpaceLg;
-    const int cols = (avail_w >= 660.0f) ? 3 : ((avail_w >= 430.0f) ? 2 : 1);
-    const float card_w = std::floor((avail_w - kGridGap * static_cast<float>(cols - 1)) / static_cast<float>(cols));
-
+    ui::WrapLayout cards;
     const auto& recents = config_.RecentProjects();
     const std::string_view query(search_buf_.data());
     std::string pending_remove_dir;
-
-    int grid_slot = 0;
-    auto advance_grid_slot = [&]() {
-        ++grid_slot;
-        if (grid_slot % cols != 0) {
-            ImGui::SameLine(0.0f, kGridGap);
-        } else {
-            ui::Gap(kGridGap);
-        }
-    };
 
     for (size_t i = 0; i < recents.size(); ++i) {
         const auto& entry = recents[i];
@@ -504,13 +478,13 @@ void WelcomePanel::RenderProjectsAndTemplatesMain(
         chips.push_back({entry.RelativeTimeLabel(), ui::ChipTone::Neutral});
 
         const std::string card_id = "recent_card_" + std::to_string(i);
+        cards.Next(ui::kProjectCardSize.x);
         const bool clicked = ui::ProjectCard(card_id.c_str(), ui::ProjectCardProps{
             .title = entry.name,
             .description = entry.bot_summary,
             .status_chip_text = status_txt,
             .status_chip_tone = status_tone,
             .meta_chips = chips,
-            .width = card_w,
         });
 
         if (clicked) {
@@ -539,87 +513,56 @@ void WelcomePanel::RenderProjectsAndTemplatesMain(
                 pending_remove_dir = entry.project_dir;
             }
         });
-
-        advance_grid_slot();
     }
 
-    // Two dashed action cards inside .proj-grid (lines 1178-1188, matching 210px ProjectCard height)
+    cards.Next(ui::kProjectCardSize.x);
     if (ui::DashedActionCard(
             "##dashed_create_new",
-            ImVec2(card_w, 210.0f),
+            ui::kProjectCardSize,
             "+",
             ui::tokens::Accent,
             "+ Create New Project from Template",
             "Initialize 1-scene project folder")) {
-        OpenNewProjectModal(core::ProjectTemplateKind::StarterRcPlane);
+        OpenNewProjectModal();
     }
-    advance_grid_slot();
-
+    cards.Next(ui::kProjectCardSize.x);
     if (ui::DashedActionCard(
             "##dashed_import_brn",
-            ImVec2(card_w, 210.0f),
+            ui::kProjectCardSize,
             "v",
             ui::tokens::NodeInputsPin,
             "Import .brn Project",
             "Unpack portable archive via miniz")) {
         TriggerNativeFileDialog(window, DialogKind::ImportBrnPackage, true);
     }
-    if (grid_slot % cols != 0) {
-        ImGui::NewLine();
-    }
 
     if (!pending_remove_dir.empty()) {
         config_.RemoveRecentProject(pending_remove_dir);
     }
+    ui::Gap(16.0f);
+}
 
-    ui::Gap(20.0f);
+void WelcomePanel::RenderTemplatesMain() {
+    ui::Text(ui::TextVariant::HeadingLg, "Starter Templates");
+    ui::Gap(2.0f);
+    ui::Text(ui::TextVariant::Label, ui::TextTone::Secondary, "Pick one to start a new project from it");
+    ui::Gap(14.0f);
 
-    // 3. Starter Templates Section (.tpl-grid — lines 1191-1196)
-    if (scroll_to_templates_) {
-        ImGui::SetScrollHereY(0.15f);
-        scroll_to_templates_ = false;
-    }
-
-    ui::Text(ui::TextVariant::CardTitle, "Starter Templates");
-    ui::Gap(ui::tokens::SpaceMd);
-
-    struct StarterTplSpec {
-        const char* id;
-        const char* title;
-        const char* desc;
-        core::ProjectTemplateKind kind;
-    };
-    static constexpr std::array<StarterTplSpec, 3> kStarterTemplates = {{
-        {"tpl_aerial_rc",
-         "Aerial RC Flight",
-         "Pre-rigged plane .glb with 1 Thruster, 3 Wing Hinges, and aerodynamic drag callback.",
-         core::ProjectTemplateKind::StarterRcPlane},
-        {"tpl_ground_rover",
-         "Ground Rover Maze",
-         "Differential-drive chassis with RayFan LiDAR and cylinder obstacle course.",
-         core::ProjectTemplateKind::GroundRoverMaze},
-        {"tpl_blank_scene",
-         "Blank 1-Scene Project",
-         "Flat terrain with Spawn A, Goal B, and empty actuator/sensor slots.",
-         core::ProjectTemplateKind::EmptyArena},
-    }};
-
-    for (size_t t = 0; t < kStarterTemplates.size(); ++t) {
-        if (t > 0 && static_cast<int>(t) % cols != 0) {
-            ImGui::SameLine(0.0f, kGridGap);
-        } else if (t > 0) {
-            ui::Gap(kGridGap);
-        }
-
-        if (ui::TemplateCard(
-                kStarterTemplates[t].id,
-                kStarterTemplates[t].title,
-                kStarterTemplates[t].desc,
-                card_w)) {
-            OpenNewProjectModal(kStarterTemplates[t].kind);
+    ui::WrapLayout cards;
+    for (size_t i = 0; i < kStarterTemplates.size(); ++i) {
+        const auto& starter = kStarterTemplates[i];
+        std::vector<ui::ProjectCardChip> chips;
+        for (const auto text : starter.chips) if (!text.empty()) chips.push_back({std::string(text)});
+        cards.Next(ui::kProjectCardSize.x);
+        if (ui::ProjectCard(("starter_" + std::to_string(i)).c_str(), {
+                .title = starter.title,
+                .description = starter.description,
+                .meta_chips = chips,
+                .stamp = {"Starter", ui::ChipTone::Blue},
+            })) {
+            OpenNewProjectModal(i);
         }
     }
-
     ui::Gap(16.0f);
 }
 
@@ -718,12 +661,9 @@ void WelcomePanel::RenderNewProjectModal(
             ui::Text(ui::TextVariant::CardTitle, "2. Starter Template");
             ui::Gap(ui::tokens::SpaceSm);
 
-            static constexpr std::array<std::string_view, 3> kTplTabs = {
-                "Aerial RC Flight",
-                "Ground Rover Maze",
-                "Blank 1-Scene Project",
-            };
-            ui::FilterPills("modal_tpl_pills", kTplTabs, &new_template_idx_);
+            std::array<std::string_view, kStarterTemplates.size()> titles;
+            std::transform(kStarterTemplates.begin(), kStarterTemplates.end(), titles.begin(), [](const auto& t) { return t.title; });
+            ui::FilterPills("modal_tpl_pills", titles, &new_template_idx_);
 
             if (!modal_error_.empty()) {
                 ui::Gap(ui::tokens::SpaceMd);
@@ -758,7 +698,7 @@ void WelcomePanel::RenderNewProjectModal(
                     if (CreateNewProjectOnDisk(
                             target_dir,
                             new_project_name_.data(),
-                            TemplateKindFromIndex(new_template_idx_),
+                            kStarterTemplates[static_cast<size_t>(new_template_idx_)].kind,
                             build_info_.recommended_instances,
                             created,
                             err)) {

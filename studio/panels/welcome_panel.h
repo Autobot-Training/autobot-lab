@@ -42,6 +42,7 @@ public:
     bool IsNewProjectModalOpen() const noexcept { return new_modal_open_; }
 
     void ShowSettings() noexcept { active_section_ = SidebarSection::Settings; }
+    void ShowTemplates() noexcept { active_section_ = SidebarSection::StarterTemplates; }
 
     bool ImportPackage(const std::string& archive_path, std::optional<core::ProjectData>& out_opened);
 
@@ -71,14 +72,15 @@ private:
         DialogKind kind = DialogKind::OpenExistingProjectDir;
     };
 
-    void OpenNewProjectModal(core::ProjectTemplateKind preset_template);
+    void OpenNewProjectModal(size_t starter = 0);  // an index into the starter templates
     void TriggerNativeFolderDialog(SDL_Window* window, DialogKind kind, const std::string& start_dir);
     void TriggerNativeFileDialog(SDL_Window* window, DialogKind kind, bool brn_filter);
     void ProcessPendingDialogResults(std::optional<core::ProjectData>& out_opened);
 
     void RenderTopBar(std::string_view gpu_driver);
     void RenderSidebar(SDL_Window* window);
-    void RenderProjectsAndTemplatesMain(SDL_Window* window, std::optional<core::ProjectData>& out_opened);
+    void RenderRecentProjectsMain(SDL_Window* window, std::optional<core::ProjectData>& out_opened);
+    void RenderTemplatesMain();
     void RenderSettingsMain(SDL_Window* window, std::string_view gpu_driver);
     void RenderNewProjectModal(SDL_Window* window, std::optional<core::ProjectData>& out_opened);
     void RenderRenameModal();
@@ -95,7 +97,6 @@ private:
     core::BuildInfo build_info_;
 
     SidebarSection active_section_ = SidebarSection::RecentProjects;
-    bool scroll_to_templates_ = false;
     RunningTrainings trainings_;
     bool watch_ = false;
     int hub_filter_idx_ = 0;  // 0 = All, 1 = Local, 2 = Imported
@@ -108,7 +109,7 @@ private:
     bool new_modal_open_ = false;
     std::array<char, 128> new_project_name_{};
     std::array<char, 512> new_project_parent_{};
-    int new_template_idx_ = 0;  // 0 = Aerial RC Flight, 1 = Ground Rover Maze, 2 = Blank 1-Scene
+    int new_template_idx_ = 0;  // into the starter templates
     std::string modal_error_;
 
     // "Rename" on a project card
