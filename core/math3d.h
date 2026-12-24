@@ -86,6 +86,19 @@ struct Rigid {
     Rigid operator*(const Rigid& b) const { return {rot * b.rot, Apply(b.pos)}; }
 };
 
+inline Rigid Inverse(const Rigid& r) {
+    const Mat3 t = Transposed(r.rot);
+    return {t, t * (r.pos * -1.0f)};
+}
+
+// A rotation whose +X is `x`.
+inline Mat3 BasisFromX(const Vec3& x) {
+    const Vec3 a = Normalized(x, {1, 0, 0});
+    const Vec3 b = Normalized(Cross(std::abs(a[2]) < 0.9f ? Vec3{0, 0, 1} : Vec3{0, 1, 0}, a));
+    const Vec3 c = Cross(a, b);
+    return {{{a[0], b[0], c[0]}, {a[1], b[1], c[1]}, {a[2], b[2], c[2]}}};
+}
+
 inline Rigid RigidFrom(const Transform& t) { return {MatFromEulerDeg(t.rot_deg), t.pos}; }
 
 }  // namespace boron::core

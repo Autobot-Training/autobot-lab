@@ -196,6 +196,61 @@ target_include_directories(node_editor_lib SYSTEM PUBLIC ${imgui_node_editor_SOU
 target_link_libraries(node_editor_lib PUBLIC imgui_core)
 
 # ------------------------------------------------------------------------------
+# Dependency 9: MuJoCo (physics). The official prebuilt library: building it takes minutes.
+# ------------------------------------------------------------------------------
+set(MUJOCO_VERSION 4.2.0)
+set(MUJOCO_URL https://github.com/google-deepmind/mujoco/releases/download/${MUJOCO_VERSION}/mujoco-${MUJOCO_VERSION})
+add_library(mujoco SHARED IMPORTED GLOBAL)
+if(APPLE)
+    # Released as a disk image, which FetchContent cannot unpack.
+    if(NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
+        message(FATAL_ERROR "MuJoCo ${MUJOCO_VERSION} has no prebuilt library for Intel Macs")
+    endif()
+    set(MUJOCO_DIR ${CMAKE_BINARY_DIR}/_deps/mujoco-${MUJOCO_VERSION})
+    if(NOT EXISTS ${MUJOCO_DIR}/mujoco.framework)
+        set(dmg ${CMAKE_BINARY_DIR}/_deps/mujoco-${MUJOCO_VERSION}.dmg)
+        file(DOWNLOAD ${MUJOCO_URL}-macos-arm64.dmg ${dmg}
+             EXPECTED_HASH SHA256=88957351b58ed052e06d1c905083f745796ea2b61119800ff3b32c311047f5bf)
+        set(mount ${CMAKE_BINARY_DIR}/_deps/mujoco-mount)
+        file(MAKE_DIRECTORY ${mount} ${MUJOCO_DIR})
+        execute_process(COMMAND hdiutil attach ${dmg} -nobrowse -readonly -mountpoint ${mount}
+                        OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
+        execute_process(COMMAND ditto ${mount}/mujoco.framework ${MUJOCO_DIR}/mujoco.framework RESULT_VARIABLE copied)
+        execute_process(COMMAND hdiutil detach ${mount} OUTPUT_QUIET)
+        if(NOT copied EQUAL 0)
+            file(REMOVE_RECURSE ${MUJOCO_DIR}/mujoco.framework)
+            message(FATAL_ERROR "Could not unpack MuJoCo")
+        endif()
+    endif()
+    set_target_properties(mujoco PROPERTIES
+        IMPORTED_LOCATION ${MUJOCO_DIR}/mujoco.framework/Versions/A/libmujoco.${MUJOCO_VERSION}.dylib
+        INTERFACE_COMPILE_OPTIONS "-iframework${MUJOCO_DIR}"
+        INTERFACE_LINK_OPTIONS "-Wl,-rpath,${MUJOCO_DIR}")
+else()
+    if(WIN32)
+        set(mujoco_file windows-x86_64.zip)
+        set(mujoco_hash 3e423ba77687a34cdca54d25db443542708c746a46373e7e0673006c699872ff)
+    elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
+        set(mujoco_file linux-aarch64.tar.gz)
+        set(mujoco_hash 0c4d33b02f9089bfa3b935b5801e53fedd5907aed27a776e8ace91b0f8c18db8)
+    else()
+        set(mujoco_file linux-x86_64.tar.gz)
+        set(mujoco_hash dcee29be206ff8a6505e976c92276943eefc5b7dc74a5ff3cd2522ef03df3152)
+    endif()
+    FetchContent_Declare(mujoco_prebuilt URL ${MUJOCO_URL}-${mujoco_file} URL_HASH SHA256=${mujoco_hash}
+                         DOWNLOAD_EXTRACT_TIMESTAMP TRUE SOURCE_SUBDIR none)
+    FetchContent_MakeAvailable(mujoco_prebuilt)
+    target_include_directories(mujoco SYSTEM INTERFACE ${mujoco_prebuilt_SOURCE_DIR}/include)
+    if(WIN32)
+        set_target_properties(mujoco PROPERTIES
+            IMPORTED_LOCATION ${mujoco_prebuilt_SOURCE_DIR}/bin/mujoco.dll
+            IMPORTED_IMPLIB ${mujoco_prebuilt_SOURCE_DIR}/lib/mujoco.lib)
+    else()
+        set_target_properties(mujoco PROPERTIES IMPORTED_LOCATION ${mujoco_prebuilt_SOURCE_DIR}/lib/libmujoco.so)
+    endif()
+endif()
+
+# ------------------------------------------------------------------------------
 # Target 1: boron_core (Pure C++20 — ZERO SDL3, Metal, Vulkan, or ImGui deps)
 # ------------------------------------------------------------------------------
 add_library(boron_core STATIC
@@ -203,6 +258,8 @@ add_library(boron_core STATIC
     core/scene_json.cpp
     core/scene_ops.cpp
     core/graph.cpp
+    core/scene_compiler.cpp
+    core/simulation.cpp
 )
 
 target_include_directories(boron_core
@@ -213,6 +270,8 @@ target_include_directories(boron_core
 target_link_libraries(boron_core
     PUBLIC
         nlohmann_json::nlohmann_json
+    PRIVATE
+        mujoco
 )
 
 if(MSVC)
@@ -322,6 +381,7 @@ if(BUILD_TESTING)
         tests/test_workspace.cpp
         tests/test_scene_ops.cpp
         tests/test_graph.cpp
+        tests/test_physics.cpp
         tests/test_view.cpp
         tests/test_models.cpp
         tests/test_content_browser.cpp

@@ -64,8 +64,12 @@ std::string MakeUniqueName(const ProjectData& p, std::string_view base);
 // Transform of a part relative to the robot. Part scale only affects its own geometry.
 Rigid PartInRoot(const ProjectData& p, const RobotPart& part);
 
-// Where the robot starts an episode: the first spawn point, or 1 m above the origin.
+// Where the robot starts an episode: at the first spawn point, or 1 m above the origin, turned the way it
+// was built.
 Rigid SpawnPose(const ProjectData& p);
+
+// Terrain is centred on the origin. Points outside are clamped to the edge.
+float TerrainHeightAt(const ProjectData& p, float x, float y);
 
 // World pose of an entity. An engine's local +X is its axis; triggers never rotate.
 std::optional<Rigid> EntityFrame(const ProjectData& p, std::string_view id);

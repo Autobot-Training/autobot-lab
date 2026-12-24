@@ -325,28 +325,23 @@ Rigid PartInRoot(const ProjectData& p, const RobotPart& part) {
 }
 
 Rigid SpawnPose(const ProjectData& p) {
+    const Mat3 built = MatFromEulerDeg(p.robot_pose.rot_deg);
     for (const auto& t : p.triggers) {
-        if (t.kind == TriggerKind::SpawnPoint) return {{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}}, FrameOf(p, t.parent_id).Apply(t.pos)};
+        if (t.kind == TriggerKind::SpawnPoint) return {built, FrameOf(p, t.parent_id).Apply(t.pos)};
     }
-    return {{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}}, {0, 0, 1}};
+    return {built, {0, 0, 1}};
 }
 
-namespace {
-
-Rigid Inverse(const Rigid& r) {
-    const Mat3 t = Transposed(r.rot);
-    return {t, t * (r.pos * -1.0f)};
+float TerrainHeightAt(const ProjectData& p, float x, float y) {
+    const int w = static_cast<int>(p.terrain_width), h = static_cast<int>(p.terrain_height);
+    if (w < 2 || h < 2 || p.terrain_heights.size() != static_cast<size_t>(w) * static_cast<size_t>(h)) return 0;
+    const float gx = std::clamp(x / p.terrain_cell_size + 0.5f * static_cast<float>(w - 1), 0.0f, static_cast<float>(w - 1));
+    const float gy = std::clamp(y / p.terrain_cell_size + 0.5f * static_cast<float>(h - 1), 0.0f, static_cast<float>(h - 1));
+    const int ix = std::min(static_cast<int>(gx), w - 2), iy = std::min(static_cast<int>(gy), h - 2);
+    const float fx = gx - static_cast<float>(ix), fy = gy - static_cast<float>(iy);
+    const float* row = p.terrain_heights.data() + static_cast<size_t>(iy) * static_cast<size_t>(w) + ix;
+    return std::lerp(std::lerp(row[0], row[1], fx), std::lerp(row[w], row[w + 1], fx), fy);
 }
-
-// A rotation whose +X is `x`.
-Mat3 BasisFromX(const Vec3& x) {
-    const Vec3 a = Normalized(x, {1, 0, 0});
-    const Vec3 b = Normalized(Cross(std::abs(a[2]) < 0.9f ? Vec3{0, 0, 1} : Vec3{0, 1, 0}, a));
-    const Vec3 c = Cross(a, b);
-    return {{{a[0], b[0], c[0]}, {a[1], b[1], c[1]}, {a[2], b[2], c[2]}}};
-}
-
-}  // namespace
 
 std::optional<Rigid> EntityFrame(const ProjectData& p, std::string_view id) {
     const auto ref = FindEntity(p, id);

@@ -1,0 +1,79 @@
+#pragma once
+
+#include "core/scene_compiler.h"
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace boron::core {
+
+struct EngineState {
+    bool works = false;       // false = it has nothing to move
+    EngineControl control = EngineControl::Power;
+    // In the user's units. Power: % of the max force. Position: degrees or metres.
+    float command = 0, lowest = -100, highest = 100;
+    float force = 0;          // N or N*m, after the lag
+    float position = 0;       // degrees or metres; hinges and pistons only
+    float speed = 0;          // per second
+};
+
+struct PartState {
+    float speed = 0;          // m/s
+    float height = 0;         // of its origin above the ground, m
+    bool touching = false;    // anything but the robot itself
+    float contact_force = 0;  // N
+};
+
+struct SensorReading {
+    struct Ray {
+        Vec3 dir;             // in the world
+        float distance = 0;   // what the sensor reports, with noise; max range when it sees nothing
+        float closing = 0;    // DopplerRadar: speed towards the sensor, m/s
+        bool hit = false;
+    };
+    Vec3 origin;
+    std::vector<Ray> rays;    // RayFan and DopplerRadar: right to left. The others may use several for one value
+    float nearest = 0;        // the single value of a ConeSonar or Altimeter
+};
+// Directions of a sensor's rays in its own frame, where it looks along +X.
+std::vector<Vec3> SensorRays(const SensorMount& s);
+
+// One running copy of a project's scene. Later edits to the project do not reach it.
+class Simulation {
+public:
+    // Null when the scene cannot run; `out_error` then says why.
+    static std::unique_ptr<Simulation> Create(const ProjectData& p, Driver driver, std::string& out_error);
+    ~Simulation();
+    Simulation(const Simulation&) = delete;
+    Simulation& operator=(const Simulation&) = delete;
+
+    void Reset();  // back to the start, commands included
+    // One physics step. False when the physics broke down; it is then back at the start.
+    bool Step();
+    double Time() const;      // seconds since the start
+    double TimeStep() const;
+
+    // World poses, in the order of the project's lists.
+    Rigid PartPose(size_t i) const;
+    Rigid ObstaclePose(size_t i) const;
+
+    void SetCommand(size_t engine, float value);  // clamped to its limits
+    EngineState Engine(size_t i) const;
+    PartState Part(size_t i) const;
+    // As of its last update, which follows the sensor's own rate.
+    const SensorReading& Sensor(size_t i) const { return readings_[i]; }
+
+private:
+    struct State;
+    Simulation();
+    void UpdateSensors(bool all);
+    void Read(size_t sensor);
+
+    std::unique_ptr<State> s_;
+    std::vector<SensorReading> readings_;
+};
+
+}  // namespace boron::core
