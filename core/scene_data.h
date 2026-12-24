@@ -143,7 +143,9 @@ struct EngineMount {
     float lag_alpha = 0.05f;       // first-order time constant (s)
     float range_min = -30.0f;      // Hinge: degrees. Piston: metres. min == max means unlimited
     float range_max = 30.0f;
-    float damping = 0.05f;
+    float damping = 0.05f;         // resistance that grows with speed
+    float friction = 0.0f;         // N or N*m that resists any movement, also when the engine is off.
+                                   // Unused by thrusters. New engines get UsualFriction()
     bool in_network = true;        // whether the network controls it
     float hold = 0.0f;             // what it does otherwise. Thruster: % of max_force. Hinge: degrees.
                                    // Piston: metres. Read it with HoldValue()

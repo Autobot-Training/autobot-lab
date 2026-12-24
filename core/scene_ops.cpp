@@ -680,6 +680,7 @@ std::string AddEngine(ProjectData& p, EngineKind kind, std::string_view part_id)
         e.range_min = -0.1f;
         e.range_max = 0.1f;
     }
+    if (kind != EngineKind::Thruster) e.friction = UsualFriction(e.max_force);
     e.order = NextOrder(p);
     p.engines.push_back(e);
     return e.id;

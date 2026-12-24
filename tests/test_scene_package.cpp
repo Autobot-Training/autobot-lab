@@ -74,6 +74,7 @@ TEST_CASE("Schema v1 projects migrate; newer or malformed ones are rejected") {
     CHECK(p.triggers.at(0).half_extents[0] == 6.0f);
     CHECK(p.engines.at(0).kind == core::EngineKind::Hinge);
     CHECK(p.engines.at(0).part_id == p.parts.at(0).id);
+    CHECK(p.engines.at(0).friction == 0);  // it moves as it did before the setting existed
     CHECK(p.rewards.crash_penalty == 25.0f);
     CHECK(p.has_robot);
 

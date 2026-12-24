@@ -1450,7 +1450,8 @@ const N = {
   torque: (v) => numRow('Max Torque', v, { min: 0.001, max: 10000, unit: 'Nm' }),
   lo: (v) => numRow('Min', v, { min: -360, max: 0, smin: -180, smax: 0, unit: 'deg' }),
   hi: (v) => numRow('Max', v, { min: 0, max: 360, smin: 0, smax: 180, unit: 'deg' }),
-  damping: (v) => numRow('Damping', v, { min: 0, max: 1000, smin: 0, smax: 2 })
+  damping: (v) => numRow('Damping', v, { min: 0, max: 1000, smin: 0, smax: 2 }),
+  friction: (v) => numRow('Friction', v, { min: 0, max: 10000, unit: 'Nm' })
 };
 function sensorCard(name) {
   const s = { RayFan_LiDAR: ['RayFan', 50, 0, 16, 120], Doppler_Radar: ['DopplerRadar', 35, 0.6, 8, 90], Altimeter: ['Altimeter', 40, 0] }[name];
@@ -1461,7 +1462,7 @@ function sensorCard(name) {
 function engineCard(name) {
   const hinge = name !== 'Thruster', kinds = ['Thruster', 'Hinge', 'Piston'];
   return card('Engine', textRow('Name', name) + selRow('Kind', kinds, hinge ? 'Hinge' : 'Thruster') + (hinge
-    ? selRow('Moves', [name + '_Flap', 'Fuselage']) + N.torque(4.5) + N.lag(0.03) + N.lo(-25) + N.hi(25) + N.damping(0.05)
+    ? selRow('Moves', [name + '_Flap', 'Fuselage']) + N.torque(4.5) + N.lag(0.03) + N.lo(-25) + N.hi(25) + N.damping(0.05) + N.friction(0.09)
     : selRow('Pushes', ['Fuselage', 'Wing_L', 'Wing_R']) + N.force(45) + N.lag(0.05)) +
     vecRow('Mount Position (m)', ['0.030', '0.000', '0.000']) + vecRow('Axis', hinge ? ['0.000', '1.000', '0.000'] : ['1.000', '0.000', '0.000']));
 }

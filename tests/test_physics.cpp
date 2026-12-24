@@ -229,6 +229,40 @@ TEST_CASE("An engine outside the network holds its position; the network drives 
     CHECK(sim->Engine(0).position == doctest::Approx(30).epsilon(0.05));
 }
 
+TEST_CASE("Motor friction holds against small forces and stops what turns freely") {
+    ProjectData p = Arena();
+    p.sim.gravity = {0, 0, 0};
+    const std::string base = tests::AddPart(p), wheel = tests::AddPart(p, base);
+    p.parts[0].mass = 100;
+    p.parts[1].transform.pos = {0.6f, 0, 0};
+    AddEngine(p, EngineKind::Hinge, wheel);
+    auto& e = p.engines[0];
+    CHECK(e.friction == doctest::Approx(0.4));  // 2% of its strength
+    e.axis = {0, 0, 1};
+    e.range_min = e.range_max = 0;
+    e.max_force = 10;
+    e.damping = 0;
+    e.friction = 1;
+    auto sim = Run(p);
+    sim->SetCommand(0, 8);  // 0.8 of the 1 N*m it takes
+    Go(*sim, 1);
+    CHECK(std::abs(sim->Engine(0).speed) < 1);
+    sim->SetCommand(0, 30);
+    Go(*sim, 1);
+    CHECK(sim->Engine(0).speed > 90);
+    sim->SetCommand(0, 0);
+    Go(*sim, 3);
+    CHECK(std::abs(sim->Engine(0).speed) < 1);
+
+    e.friction = 0;  // the same wheel then keeps turning
+    sim = Run(p);
+    sim->SetCommand(0, 30);
+    Go(*sim, 1);
+    sim->SetCommand(0, 0);
+    Go(*sim, 3);
+    CHECK(sim->Engine(0).speed > 90);
+}
+
 TEST_CASE("The starter rover drives, turns and sees the trees") {
     ProjectData p = Template(ProjectTemplateKind::GroundRoverMaze);
     p.triggers[0].pos = {-20, 2, 0.3f};

@@ -110,6 +110,7 @@ core::EngineMount MakeEngine(
     e.pos = pos;
     e.axis = axis;
     e.max_force = max_force;
+    if (kind != core::EngineKind::Thruster) e.friction = core::UsualFriction(max_force);
     e.lag_alpha = lag;
     e.range_min = -range;
     e.range_max = range;

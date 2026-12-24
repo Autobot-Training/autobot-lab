@@ -193,6 +193,8 @@ bool EngineDetails(const core::ProjectData& p, core::EngineMount& e, std::string
             c |= PropertyNumber("rmin", "Min", &e.range_min, {.min = -most, .max = 0, .slider_min = -usual, .unit = unit});
             c |= PropertyNumber("rmax", "Max", &e.range_max, {.max = most, .slider_max = usual, .unit = unit});
             c |= PropertyNumber("dmp", "Damping", &e.damping, {.max = 1000, .slider_max = 2});
+            c |= PropertyNumber("fric", "Friction", &e.friction, {.max = hinge ? 10000.0 : 100000.0, .unit = hinge ? "Nm" : "N"});
+            if (e.friction >= e.max_force) Text(TextVariant::Label, TextTone::Warning, "Friction is stronger than the engine");
             if (e.range_min >= e.range_max) Text(TextVariant::Label, TextTone::Disabled, "Min = Max: no limit");
             const auto* part = core::OwningPart(p, e.id);
             // What it moves takes along everything below, so something must stay behind.

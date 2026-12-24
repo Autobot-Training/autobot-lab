@@ -91,6 +91,8 @@ std::string AddRobot(ProjectData& p, const Vec3& pos);
 std::string AddContainer(ProjectData& p, std::string_view parent_id);
 std::string AddTrigger(ProjectData& p, TriggerKind kind, const Vec3& pos);
 std::string AddObstacle(ProjectData& p, ProxyShape shape, const Vec3& ground_pos);
+// What the gears of a typical motor of this strength lose.
+inline float UsualFriction(float max_force) { return 0.02f * max_force; }
 std::string AddEngine(ProjectData& p, EngineKind kind, std::string_view part_id);
 std::string AddSensor(ProjectData& p, SensorKind kind, std::string_view part_id);
 

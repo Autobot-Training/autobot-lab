@@ -97,6 +97,7 @@ Injected natively in C++ (`mjcb_passive`) without expensive CFD:
 * **Engine (`Hinge`, `Piston`, `Thruster`):** Enforces `[-F_max, F_max]` saturation and first-order lag integrated at `Physics Hz`:
   $$\dot{f} = \frac{f_{\text{desired}} - f}{\alpha}$$
   Exposes current lagged state $f$ as an optional Blueprint input pin so policies can compensate for spool-up/servo transit delay.
+* **Resistance of hinges and pistons:** `damping` grows with speed and sets the top speed. `friction` (N·m or N) is always there, also when the engine is off: the engine must overcome it before anything moves, and a free wheel comes to rest. New engines get 2% of `max_force`; projects saved before the setting existed load with 0.
 * **Engines outside the network:** `EngineMount::in_network = false` takes an engine out of the network; it stays on the robot. The physics then applies `HoldValue()`: a thruster pushes with that share of `max_force` (%), and a hinge or piston is **held at that position** (degrees or metres) with up to `max_force`. Zero force would not hold a hinge, so it gets a position controller.
 * **Sensor (`RayFan`, `ConeSonar`, `DopplerRadar`, `Altimeter`):** Uses native `mj_multiRay(..., normal, ...)` (MuJoCo 4.2) with `bodyexclude`, `geomgroup` bitmask (ignoring Trigger Volumes), `min_range` blind zone, `max_range` cutoff, Gaussian noise, random dropout, and `update_hz` decimation.
 

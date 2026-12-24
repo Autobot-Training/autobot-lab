@@ -282,6 +282,7 @@ private:
                 joint->range[0] = ToPhysics(e, e.range_min);
                 joint->range[1] = ToPhysics(e, e.range_max);
                 joint->damping[0] = std::max(0.0f, e.damping);
+                joint->frictionloss = std::max(0.0f, e.friction);
                 // The weight of the engine's own moving parts. Without it a strong engine on a tiny
                 // flap would turn it faster than the physics can follow.
                 joint->armature = std::max(1e-6, static_cast<double>(e.max_force) / kMotorAcceleration);
