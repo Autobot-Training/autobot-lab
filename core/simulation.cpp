@@ -68,8 +68,7 @@ struct Simulation::State {
         double next_update = 0;
     };
 
-    ProjectData project;
-    CompiledScene scene;
+    std::shared_ptr<const PreparedScene> scene;
     std::unique_ptr<mjData, FreeData> data;
     std::vector<Mount> mounts;
     std::mt19937 random;
@@ -81,21 +80,33 @@ struct Simulation::State {
 Simulation::Simulation() : s_(std::make_unique<State>()) {}
 Simulation::~Simulation() = default;
 
+std::shared_ptr<const PreparedScene> PrepareScene(const ProjectData& p, Driver driver, std::string& out_error) {
+    auto scene = std::make_shared<PreparedScene>();
+    scene->project = p;
+    if (!CompileScene(p, driver, scene->compiled, out_error)) return nullptr;
+    return scene;
+}
+
 std::unique_ptr<Simulation> Simulation::Create(const ProjectData& p, Driver driver, std::string& out_error) {
+    auto scene = PrepareScene(p, driver, out_error);
+    return scene ? Create(std::move(scene), out_error) : nullptr;
+}
+
+std::unique_ptr<Simulation> Simulation::Create(std::shared_ptr<const PreparedScene> scene, std::string& out_error) {
     std::unique_ptr<Simulation> sim(new Simulation());
     State& s = *sim->s_;
-    if (!CompileScene(p, driver, s.scene, out_error)) return nullptr;
-    s.data.reset(mj_makeData(s.scene.model.get()));
+    s.scene = std::move(scene);
+    const ProjectData& p = s.scene->project;
+    s.data.reset(mj_makeData(s.scene->compiled.model.get()));
     if (!s.data) {
         out_error = "not enough memory";
         return nullptr;
     }
-    s.project = p;
     for (const auto& sensor : p.sensors) {
         auto& mount = s.mounts.emplace_back();
         Rigid offset;
         if (const auto* part = OwningPart(p, sensor.id, &offset)) {
-            mount.body = s.scene.parts[static_cast<size_t>(part - p.parts.data())];
+            mount.body = s.scene->compiled.parts[static_cast<size_t>(part - p.parts.data())];
             mount.local = offset * Rigid{MatFromEulerDeg(sensor.rot_deg), sensor.pos};
             for (const Vec3& dir : SensorRays(sensor)) mount.dirs.push_back(mount.local.rot * dir);
         }
@@ -105,17 +116,17 @@ std::unique_ptr<Simulation> Simulation::Create(const ProjectData& p, Driver driv
     return sim;
 }
 
-void Simulation::Reset() {
-    const mjModel* m = s_->scene.model.get();
+void Simulation::Reset(uint32_t seed) {
+    const mjModel* m = s_->scene->compiled.model.get();
     mj_resetDataKeyframe(m, s_->data.get(), 0);
     mj_forward(m, s_->data.get());
-    s_->random.seed(0);  // the same every time
+    s_->random.seed(seed);
     UpdateSensors(true);
 }
 
 bool Simulation::Step() {
     mjData* d = s_->data.get();
-    mj_step(s_->scene.model.get(), d);
+    mj_step(s_->scene->compiled.model.get(), d);
     // MuJoCo starts over by itself after an impossible number, and counts it here.
     for (const int w : {mjWARN_BADQPOS, mjWARN_BADQVEL, mjWARN_BADQACC, mjWARN_BADCTRL}) {
         if (d->warning[w].number > 0) {
@@ -127,39 +138,40 @@ bool Simulation::Step() {
     return true;
 }
 
+const PreparedScene& Simulation::Scene() const { return *s_->scene; }
 double Simulation::Time() const { return s_->data->time; }
-double Simulation::TimeStep() const { return s_->scene.model->opt.timestep; }
+double Simulation::TimeStep() const { return s_->scene->compiled.model->opt.timestep; }
 
-Rigid Simulation::PartPose(size_t i) const { return BodyPose(s_->data.get(), s_->scene.parts[i]); }
+Rigid Simulation::PartPose(size_t i) const { return BodyPose(s_->data.get(), s_->scene->compiled.parts[i]); }
 
 Rigid Simulation::ObstaclePose(size_t i) const {
-    const auto& at = s_->scene.obstacles[i];
+    const auto& at = s_->scene->compiled.obstacles[i];
     return BodyPose(s_->data.get(), at.body) * at.local;
 }
 
 void Simulation::SetCommand(size_t i, float value) {
-    const auto& engine = s_->scene.engines[i];
+    const auto& engine = s_->scene->compiled.engines[i];
     if (engine.actuator < 0 || !std::isfinite(value)) return;
-    const bool hinge = s_->project.engines[i].kind == EngineKind::Hinge;
+    const bool hinge = s_->scene->project.engines[i].kind == EngineKind::Hinge;
     const double unit = engine.control == EngineControl::Power ? 100 : hinge ? kRadToDeg : 1;
-    const mjtNum* range = s_->scene.model->actuator_ctrlrange + 2 * engine.actuator;
+    const mjtNum* range = s_->scene->compiled.model->actuator_ctrlrange + 2 * engine.actuator;
     s_->data->ctrl[engine.actuator] = std::clamp(static_cast<double>(value) / unit, range[0], range[1]);
 }
 
 void Simulation::ReleaseEngines() {
-    const mjModel* m = s_->scene.model.get();
+    const mjModel* m = s_->scene->compiled.model.get();
     std::copy_n(m->key_ctrl, m->nu, s_->data->ctrl);
 }
 
 EngineState Simulation::Engine(size_t i) const {
-    const mjModel* m = s_->scene.model.get();
+    const mjModel* m = s_->scene->compiled.model.get();
     const mjData* d = s_->data.get();
-    const auto& engine = s_->scene.engines[i];
+    const auto& engine = s_->scene->compiled.engines[i];
     EngineState out;
     out.control = engine.control;
     if (engine.actuator < 0) return out;
     out.works = true;
-    const double turn = s_->project.engines[i].kind == EngineKind::Hinge ? kRadToDeg : 1;
+    const double turn = s_->scene->project.engines[i].kind == EngineKind::Hinge ? kRadToDeg : 1;
     const double unit = engine.control == EngineControl::Power ? 100 : turn;
     out.command = static_cast<float>(d->ctrl[engine.actuator] * unit);
     out.lowest = static_cast<float>(m->actuator_ctrlrange[2 * engine.actuator] * unit);
@@ -173,14 +185,14 @@ EngineState Simulation::Engine(size_t i) const {
 }
 
 PartState Simulation::Part(size_t i) const {
-    const mjModel* m = s_->scene.model.get();
+    const mjModel* m = s_->scene->compiled.model.get();
     const mjData* d = s_->data.get();
-    const int body = s_->scene.parts[i];
+    const int body = s_->scene->compiled.parts[i];
     const Vec3 at = ToVec(d->xpos + 3 * body);
     PartState out;
     out.speed = Length(PointVelocity(m, d, body, at));
-    out.height = at[2] - TerrainHeightAt(s_->project, at[0], at[1]);
-    if (const int joint = s_->scene.rollers[i]; joint >= 0) {
+    out.height = at[2] - TerrainHeightAt(s_->scene->project, at[0], at[1]);
+    if (const int joint = s_->scene->compiled.rollers[i]; joint >= 0) {
         const mjtNum* v = d->qvel + m->jnt_dofadr[joint];
         out.spin = static_cast<float>((m->jnt_type[joint] == mjJNT_BALL ? mju_norm3(v) : std::abs(v[0])) * kRadToDeg);
     }
@@ -205,15 +217,15 @@ void Simulation::UpdateSensors(bool all) {
         // Half a step of slack, so that rounding never delays an update by a whole step.
         if (mount.body < 0 || now + 0.5 * TimeStep() < mount.next_update) continue;
         Read(i);
-        const double every = 1.0 / std::max(1u, s_->project.sensors[i].update_hz);
+        const double every = 1.0 / std::max(1u, s_->scene->project.sensors[i].update_hz);
         mount.next_update = std::max(mount.next_update + every, now);
     }
 }
 
 void Simulation::Read(size_t i) {
-    const mjModel* m = s_->scene.model.get();
+    const mjModel* m = s_->scene->compiled.model.get();
     mjData* d = s_->data.get();
-    const SensorMount& spec = s_->project.sensors[i];
+    const SensorMount& spec = s_->scene->project.sensors[i];
     const auto& mount = s_->mounts[i];
     SensorReading& out = readings_[i];
 

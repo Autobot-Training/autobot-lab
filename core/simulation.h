@@ -43,16 +43,27 @@ struct SensorReading {
 // Directions of a sensor's rays in its own frame, where it looks along +X.
 std::vector<Vec3> SensorRays(const SensorMount& s);
 
+// A project's scene, ready to run. Any number of simulations can share one, also across threads.
+struct PreparedScene {
+    ProjectData project;
+    CompiledScene compiled;
+};
+// Null when the scene cannot run; `out_error` then says why.
+std::shared_ptr<const PreparedScene> PrepareScene(const ProjectData& p, Driver driver, std::string& out_error);
+
 // One running copy of a project's scene. Later edits to the project do not reach it.
 class Simulation {
 public:
     // Null when the scene cannot run; `out_error` then says why.
     static std::unique_ptr<Simulation> Create(const ProjectData& p, Driver driver, std::string& out_error);
+    static std::unique_ptr<Simulation> Create(std::shared_ptr<const PreparedScene> scene, std::string& out_error);
     ~Simulation();
     Simulation(const Simulation&) = delete;
     Simulation& operator=(const Simulation&) = delete;
 
-    void Reset();  // back to the start, commands included
+    // Back to the start, commands included. The same `seed` gives the same sensor noise.
+    void Reset(uint32_t seed = 0);
+    const PreparedScene& Scene() const;
     // One physics step. False when the physics broke down; it is then back at the start.
     bool Step();
     double Time() const;      // seconds since the start

@@ -77,6 +77,13 @@ inline std::array<float, 4> QuatFromMat(const Mat3& m) {
     return q;
 }
 
+inline Mat3 MatFromQuat(const std::array<float, 4>& q) {
+    const auto [w, x, y, z] = q;
+    return {{{1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)},
+             {2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)},
+             {2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)}}};
+}
+
 struct Rigid {
     Mat3 rot = {{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
     Vec3 pos = {0, 0, 0};

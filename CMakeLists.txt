@@ -252,6 +252,7 @@ endif()
 # ------------------------------------------------------------------------------
 # Target 1: boron_core (Pure C++20 — ZERO SDL3, Metal, Vulkan, or ImGui deps)
 # ------------------------------------------------------------------------------
+find_package(Threads REQUIRED)
 add_library(boron_core STATIC
     core/core_version.cpp
     core/scene_json.cpp
@@ -259,6 +260,13 @@ add_library(boron_core STATIC
     core/graph.cpp
     core/scene_compiler.cpp
     core/simulation.cpp
+    core/file_io.cpp
+    core/project_files.cpp
+    core/process.cpp
+    core/thread_pool.cpp
+    core/episode.cpp
+    core/robot_pool.cpp
+    core/training.cpp
 )
 
 target_include_directories(boron_core
@@ -271,6 +279,7 @@ target_link_libraries(boron_core
         nlohmann_json::nlohmann_json
     PRIVATE
         mujoco
+        Threads::Threads
 )
 
 if(MSVC)
@@ -362,7 +371,19 @@ else()
 endif()
 
 # ------------------------------------------------------------------------------
-# Target 4: boron_tests (C++20 doctest Unit + Headless UI Component Suite)
+# Target 4: boron_trainer (trains in the background; the studio starts it from its own folder)
+# ------------------------------------------------------------------------------
+add_executable(boron_trainer trainer/main.cpp)
+target_link_libraries(boron_trainer PRIVATE boron_core)
+if(MSVC)
+    target_compile_options(boron_trainer PRIVATE /W4)
+else()
+    target_compile_options(boron_trainer PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_dependencies(boron_studio boron_trainer)
+
+# ------------------------------------------------------------------------------
+# Target 5: boron_tests (C++20 doctest Unit + Headless UI Component Suite)
 # ------------------------------------------------------------------------------
 if(BUILD_TESTING)
     FetchContent_Declare(
@@ -383,6 +404,7 @@ if(BUILD_TESTING)
         tests/test_scene_ops.cpp
         tests/test_graph.cpp
         tests/test_physics.cpp
+        tests/test_training.cpp
         tests/test_view.cpp
         tests/test_models.cpp
         tests/test_content_browser.cpp
@@ -433,12 +455,15 @@ if(BUILD_TESTING)
         target_compile_options(boron_tests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
 
+    add_dependencies(boron_tests boron_trainer)
+    target_compile_definitions(boron_tests PRIVATE BORON_TRAINER="$<TARGET_FILE:boron_trainer>")
+
     add_test(NAME boron_unit_and_ui_tests COMMAND boron_tests)
 endif()
 
 # Windows looks for DLLs next to the program.
 if(WIN32)
-    foreach(program boron_studio boron_tests)
+    foreach(program boron_studio boron_trainer boron_tests)
         if(TARGET ${program})
             add_custom_command(TARGET ${program} POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:mujoco> $<TARGET_FILE_DIR:${program}>)

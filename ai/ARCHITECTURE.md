@@ -14,7 +14,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 | **Testing Suite** | `doctest` + Headless Dear ImGui UI Harness (`ctest`) | Fast C++20 unit tests (`core`, `serializer`) + deterministic headless UI token, layout, style-stack & click interaction tests |
 | **NN Blueprint & Code UI** | `imgui-node-editor` 0.10.0 (pinned commit of its `develop` branch) + `ImGuiColorTextEdit` | UE4-style visual NN wiring (drag-from-Outliner part nodes, pin splitting, zoom/pan, group boxes, pulsing wires) + embedded Python code editor |
 | **Serialization & Export** | `nlohmann/json` + raw binary (`.bin`) + `miniz` + `stb_image_write` | Self-contained 1-scene project folders, viewport `thumbnail.png`, `.brn`/`.zip` archives, MuJoCo `.mjz`/`.xml`, and standalone Brain bundles (`.py` + `.pt` + `.onnx` + `io_manifest.json`) |
-| **Trainer & IPC Model** | Subprocess Python Worker + Shared Memory IPC + PyTorch (CPU-first) + `pybind11` | Crash-isolated Python worker importing `py_bridge` (`core`), executing code-generated `nn.Module` graphs, shape validation, custom rewards, and batched PPO/SAC updates while streaming Live Watch transforms & telemetry over shared memory |
+| **Trainer** | Background program `boron_trainer` per project + shared folder; PyTorch (CPU-first) on its side later | Keeps training when the studio closes or crashes. Runs many robots in parallel, records episodes by robot ID, and takes commands through files. See `ai/CONTEXT.md` section 4 |
 
 > **Companion Specifications & Authoritative Visual Reference:**
 > * **`docs/design/boron_product_ui.html`** — **Authoritative product UI prototype**: every screen, menu, dialog and workflow.
@@ -29,7 +29,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 
 ```text
 /
-├── CMakeLists.txt                # Targets: `boron_core`, `studio_ui`, `py_bridge`, `boron_studio`, `boron_tests`
+├── CMakeLists.txt                # Targets: `boron_core`, `studio_ui`, `py_bridge` (planned), `boron_studio`, `boron_trainer`, `boron_tests`
 ├── docs/
 │   └── design/
 │       ├── boron_product_ui.html # Authoritative product UI: screens, menus, dialogs
@@ -44,9 +44,12 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── env_fields.h              # (planned) Native C++ mjcb_passive / mjcb_control callbacks (wind, temp, per-surface aero lift/drag, lag)
 │   ├── simulation.h              # One running copy of a scene: stepping, engine commands (saturation & lag), sensor readings via mj_multiRay
 │   ├── reward_terms.h            # (planned) Tier-1 C++ modular reward stack + sub-step crash/goal event latching
-│   ├── parallel_runner.h         # (planned) C++ thread pool (configurable N & thread priority), Physics-Hz sub-stepping, trajectory recorder
-│   ├── shm_protocol.h            # (planned) Lock-free Shared Memory layout + command pipe structs between Studio UI and Python worker
+│   ├── robot_pool.h              # Many robots of one scene at once, with IDs, episodes and recordings (threads: thread_pool.h, format: episode.h)
+│   ├── training.h                # The background training: starting, finding, commanding and watching it, and its main loop
+│   ├── process.h                 # The only per-system code: detached programs, file locks, priority
+│   ├── project_files.h           # project.json + terrain.bin on disk (file_io.h: safe replacing)
 │   └── py_bridge.cpp             # (planned) pybind11 module exposing zero-copy batched step(actions_batch) + state dict to Python
+├── trainer/main.cpp              # `boron_trainer`: the background training program
 ├── studio/                       # Native C++ Editor (SDL3 + SDL_GPU [Metal / Vulkan] + Dear ImGui)
 │   ├── main.cpp                  # App shell (#menu-bar, mode pills, #workspace frames, #status-bar)
 │   ├── preview.h                 # Preview Mode's running copy: real-time clock, pause, slow motion, recorded values
@@ -61,7 +64,6 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── view/renderer.h           # SDL_GPU mesh, heightfield transfer-buffer updates, CoM/lift/thrust HUD, wind, flight trail, sensor rays/cones
 │   ├── view/viewport.h           # 3D camera, triangle surface/edge/vertex snapping, symmetry rigging, terrain brushes, ImGuizmo
 │   ├── serializer.h              # Project folder I/O, thumbnail capture, binary heightfield, miniz .brn/.zip packaging
-│   ├── worker_client.h           # Spawns/monitors Python trainer subprocess, reads SHM Live Watch & telemetry, sends validate/train/export commands
 │   └── panels/                   # Composed strictly from `studio/ui/` reusable primitives
 │       ├── welcome_panel.h       # Project Hub (`#screen-hub`): 3-col Project Grid, Local/Imported filter, dashed cards, Starter Templates
 │       ├── scene_panels.h        # Edit Mode docks: `.hierarchy` scene tree, `.inspector` property cards & GeomGroup mask, Settings (instances, Physics/Brain Hz, trainer, Reward Tuner)
@@ -119,7 +121,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
   * **Trigger Volumes** (`Spawn Point A` with randomization bounds, `Goal Zone B` emitting local-frame target vectors & `reached_goal`, and `Kill / Fail Zones`) live on a dedicated `geomgroup` invisible to physical collisions and obstacle raycasts.
 
 ### B. Distilled UE4-Style 3D Studio, Precision Rigging & Settings (`view/viewport.h`, `view/renderer.h`, `scene_panels.h`, `content_browser.h`)
-* **App State Machine:** `Launcher` $\rightarrow$ **`Edit Mode`** (MuJoCo off, 60 FPS authoring) | **`Preview Mode`** (1 real-time `mjData` fork at 60 FPS) | **`Train Mode`** ($N$ background worker forks via subprocess + optional **`Live Watch`** rendering 1 fork at 60 FPS).
+* **App State Machine:** `Launcher` $\rightarrow$ **`Edit Mode`** (MuJoCo off, 60 FPS authoring) | **`Preview Mode`** (1 real-time `mjData` fork at 60 FPS) | **`Train Mode`** ($N$ background worker forks via subprocess + optional **watching** 1 to 8 robots by ID, replayed at normal speed).
 * **Precision Component Attachment & Symmetry Rigging:**
   * **Exact Point-of-Application Physics:** Fixed components (**Thrusters**, **Sensors**, **Aero Surfaces**) attach to any point on single-mesh or multi-node `.glb` models via MuJoCo **`mjsSite`** mounts, so off-center wingtip thrusters naturally generate exact moment-arm torques $\boldsymbol{\tau} = (\mathbf{r}_{\text{site}} - \mathbf{r}_{\text{CoM}}) \times \mathbf{F}$ around the computed multi-part Center of Mass. Articulated **Hinge** and **Piston** engines bind to child `.glb` sub-meshes with visual axis and deflection-limit gizmos.
   * **Surface, Edge & Vertex Snapping:** Mouse picking raycasts against model triangles to snap attachments to surface normals, vertices, edge midpoints (e.g., wing-aileron hinge seams), or bounding-box centers, paired with `0.001 m` / `0.1°` numeric Inspector fields and grid/angle snapping (`5° / 15° / 45° / 90°`).
@@ -140,9 +142,9 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 * **Physics-Hz vs. Brain-Hz Sub-Stepping:** Inside `parallel_runner.step(actions_batch)`, each worker thread steps MuJoCo $K = \text{round}(f_{\text{physics}} / f_{\text{brain}})$ times in native C++ without touching Python, continuously integrating first-order actuator lag ($\dot{f} = (f_{\text{cmd}} - f)/\alpha$), wind/temperature air density ($\rho = P / (R_{\text{specific}} T)$), and per-part analytical lift/drag, while latching transient ground/obstacle crashes or Goal Zone entries that happen on intermediate sub-steps.
 * **Engine Actuators:** **Hinge** (rotational torque), **Piston** (linear force), and **Thruster** (`mjsSite` directional force wrench), each with `[-F_max, F_max]` saturation and lag time constant $\alpha$.
 * **Sensor Raycast Suite (`mj_multiRay` / `mj_ray`):** **Ray Fan / Ring** (`[nray]`), **Cone / Echo Sonar** (`[1]` min cluster echo), **Doppler Radar** (`[nray, 2]` range + radial closing velocity $\dot{r}$ with optional surface-normal grazing filter), and **Point Distance / Altimeter** (`[1]`), all supporting `min_range` blind zone, `max_range` cutoff, Gaussian noise, dropout probability, `geomgroup` filtering, and `update_hz` decimation.
-* **Subprocess Python Worker + Shared Memory IPC:**
-  * `studio` spawns `python -m trainer.worker_daemon` which imports `py_bridge` (`core`).
-  * Control commands (`VALIDATE_GRAPH`, `START_TRAIN`, `PAUSE`, `STOP`, `UPDATE_SETTINGS`, `EXPORT_BRAIN`) travel over a local pipe/socket, while high-frequency data (the 1 **Live Watch** fork's 60 FPS transforms/rays/wire activations, 1 Hz `ImPlot` telemetry ring buffer, and Best/Worst episode trajectories) streams lock-free over POSIX/Win32 **Shared Memory (`shm_protocol.h`)**.
+* **Background Training Program:**
+  * `studio` starts `boron_trainer`, which keeps running without it. Python joins on that side (planned).
+  * The studio and the training share a folder: status and recordings one way, commands and the watched robot IDs the other way (`core/training.h`).
   * If user-written custom Python inside a Blueprint node or custom reward throws an exception, hangs, or segfaults, **the Studio UI stays 100% alive** and displays the traceback cleanly.
 
 ### D. UE4-Style Visual NN Blueprint & One-Way Code Override (`blueprint_panel.h`, `graph_codegen.py`, `shape_validator.py`)
@@ -160,7 +162,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 ### E. Two-Tier Reward System, RL Loop & Telemetry (`reward_terms.h`, `reward_panel.h`, `reward_runner.py`, `rl_loop.py`, `training_panel.h`)
 * **Tier 1 — Native C++ Modular Reward Stack:** Zero-code toggleable terms in `⚙ Settings` running at native C++ speed: **Goal Progress Shaping** ($\Delta d$) + **Goal Reached Bonus**, **Alive / Pace Term**, **Attitude / Spin Stability Penalty**, **Actuator Effort & Action-Smoothness Penalty** ($\|a_t\|^2$, $\|a_t - a_{t-1}\|^2$), and **Crash / Kill-Zone Penalty**.
 * **Tier 2 — Vectorized Custom Python Reward Hook:** Optional `ImGuiColorTextEdit` script defining `custom_reward(state: dict[str, Tensor], actions: Tensor, base_reward: Tensor) -> Tensor`, evaluated once per `Brain Hz` step across `[N, ...]` tensors, validated on Apply, and serving as the exact hook Phase 2's LLM Supervisor writes into.
-* **Telemetry & Visual Debugging:** 60 FPS `ImPlot` reward/survival/loss curves + action saturation histograms, floating **2D Polar Radar Scope**, **Live Watch** (`N-1` headless max-speed workers + `1` real-time 60 FPS viewport worker), and Best/Worst **Trajectory Scrubber**.
+* **Telemetry & Visual Debugging:** 60 FPS `ImPlot` reward/survival/loss curves + action saturation histograms, floating **2D Polar Radar Scope**, **watching** any robot by ID as a replay of its latest episode, and Best/Worst **Trajectory Scrubber**.
 
 ### F. Frontier LLM Supervisor (Phase 2 — `llm_panel.h`)
 * Operates outside the real-time loop via user BYO-API keys to write Tier-2 Python rewards from natural language, reflect on post-run crash/reward telemetry, and orchestrate progressive curriculum ramps.
@@ -172,4 +174,4 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 2. **Milestone 2 (3D Studio, Precision Symmetry Rigging, Save/Export & Preview):** Heightfield sculpting + obstacle props + trigger volumes + `.glb` and `.stl` import with triangle surface/edge/vertex snapping + planar/radial **Mirror Symmetry** + CoM/Lift/Thrust HUD overlays + `Details` & `⚙ Settings` sibling tabs + `.brn` save/load + `mjSpec` (`mjsSite`) compiler + 60 FPS **Preview Mode**.
 3. **Milestone 3 (Native C++ Physics Core, Timing Decimation & Subprocess SHM Bridge):** Engine actuators (saturation + lag $\alpha$) + Sensor `mj_multiRay` suite + wind/temperature/per-surface aero lift & drag callbacks + Tier-1 C++ reward stack + multi-threaded `mjData` `parallel_runner` (`Parallel Instances N`, `Physics Hz` / `Brain Hz` sub-stepping, worker thread priority) + `py_bridge` + crash-isolated Python `worker_daemon.py` over Shared Memory IPC.
 4. **Milestone 4 (UE4 NN Blueprint, Tier-2 Custom Rewards, Trainer & Brain Export):** Drag-from-Outliner part nodes + selective physical feature pins + `Split / Combine Pin` + `RunningNorm` & `HistoryStack(k)` + auto-shape inference + one-way custom code override & dummy-tensor validator + Tier-2 custom Python reward tab + batched PyTorch PPO/SAC loop + live `ImPlot` curves + **`Export Standalone Brain`** (`.py`, `.pt`, `.onnx`, `io_manifest.json`).
-5. **Milestone 5 (Live Watch Polish, Scrubber & Phase 2 Hooks):** Live Watch (`N-1 + 1`) mode with pulsing Blueprint wires, flight trails, force/wind overlays, 2D Polar Radar scope, Best/Worst Trajectory Scrubber, cross-project Robot/Environment import, and clean hooks for the Phase 2 BYO-API LLM Supervisor panel.
+5. **Milestone 5 (Watching Polish, Scrubber & Phase 2 Hooks):** Watching a grid of robots with pulsing Blueprint wires, flight trails, force/wind overlays, 2D Polar Radar scope, Best/Worst Trajectory Scrubber, cross-project Robot/Environment import, and clean hooks for the Phase 2 BYO-API LLM Supervisor panel.

@@ -42,8 +42,10 @@ Numbers for planned rules are starting points for low-end machines, not measurem
 | :--- | :--- | :--- |
 | Parallel instances | At most 256 in a project | Done |
 | Parallel instances | Warn above the number recommended for the computer | Planned |
+| Trainings of one project | One at a time | Done |
+| Training priority | Below the studio and other programs | Done |
 | Memory | Estimate before training; refuse if it will not fit | Planned |
-| Invalid values (NaN, infinity) | Reset that run or pause training, and say why | Done in Preview, planned for training |
+| Invalid values (NaN, infinity) | Reset that run or pause training, and say why | Done in Preview; training restarts that robot and counts it |
 | Checkpoints | Keep the best and the latest 10; pause if the disk is nearly full | Planned |
 | Heat and battery | Warn on battery; keep some processor power free for the app | Planned |
 
