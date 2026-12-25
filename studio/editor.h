@@ -82,6 +82,8 @@ public:
     bool Dirty() const noexcept { return revision_ != saved_revision_; }
 
     bool Save();
+    // Takes over unsaved changes from an earlier run, as one step that Undo takes back.
+    void Recover(core::ProjectData recovered);
 
     // Call once per frame. While `interacting` (a slider or gizmo is held) edits are merged into
     // one undo step.

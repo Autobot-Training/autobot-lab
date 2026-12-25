@@ -182,6 +182,11 @@ bool AppConfigManager::Load() {
         content_browser_height_ = std::clamp(j["content_browser_height"].get<float>(), 50.0f, 4000.0f);
     }
 
+    if (const auto it = j.find("autosave_seconds"); it != j.end() && it->is_number_integer()) {
+        const int seconds = it->get<int>();
+        if (std::find(kAutosaveChoices.begin(), kAutosaveChoices.end(), seconds) != kAutosaveChoices.end()) autosave_seconds_ = seconds;
+    }
+
     if (j.contains("train_views") && j["train_views"].is_number_integer()) {
         const int count = j["train_views"].get<int>();
         if (count == 1 || count == 2 || count == 4 || count == 8) train_views_ = count;
@@ -224,6 +229,7 @@ bool AppConfigManager::Save() const {
     j["python_paths"] = python_.added;
     j["content_browser_height"] = content_browser_height_;
     j["train_views"] = train_views_;
+    j["autosave_seconds"] = autosave_seconds_;
 
     nlohmann::json arr = nlohmann::json::array();
     for (const auto& item : recent_projects_) {
@@ -376,6 +382,12 @@ void AppConfigManager::SetContentBrowserHeight(float height) {
 void AppConfigManager::SetTrainViews(int count) {
     if (count == train_views_) return;
     train_views_ = count;
+    Save();
+}
+
+void AppConfigManager::SetAutosaveSeconds(int seconds) {
+    if (seconds == autosave_seconds_) return;
+    autosave_seconds_ = seconds;
     Save();
 }
 

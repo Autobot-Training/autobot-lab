@@ -24,6 +24,13 @@ bool Editor::Save() {
     return true;
 }
 
+void Editor::Recover(core::ProjectData recovered) {
+    TickHistory(false);
+    project = std::move(recovered);
+    Changed();
+    TickHistory(false);
+}
+
 void Editor::Select(const std::string& id) {
     selected = id;
     graph_focus = false;

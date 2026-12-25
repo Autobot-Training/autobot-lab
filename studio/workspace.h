@@ -1,6 +1,7 @@
 #pragma once
 
 #include "studio/app_config.h"
+#include "studio/autosave.h"
 #include "studio/editor.h"
 #include "studio/file_dialogs.h"
 #include "studio/panels/blueprint_panel.h"
@@ -37,6 +38,9 @@ public:
     // Leaves at once when there is nothing to save, otherwise asks first.
     void RequestExit(Exit target);
     Exit ExitRequested() const noexcept { return exit_; }
+    // Writes the safety copy of unsaved changes when it is due. Render() does it too; call this while nothing is drawn.
+    void KeepCopy(bool busy = false);
+    Autosave& Copies() noexcept { return autosave_; }
     bool AskingToSave() const noexcept { return confirm_open_; }
 
     // Copies a 3D model into the project and shows it in the Content Browser. Nothing is added to the scene.
@@ -89,11 +93,13 @@ private:
     void OpenPendingModel();
     void RenderStatusBar();
     void RenderConfirmExit();
+    void RenderRecovery();
     void HandleShortcuts();
     void HandleDialogs();
 
     Editor editor_;
     AppConfigManager& config_;
+    Autosave autosave_;
     core::BuildInfo info_;
     Viewport viewport_;
     PreviewSession preview_;

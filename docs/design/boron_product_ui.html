@@ -1085,6 +1085,12 @@
             <button class="btn btn-sm">Browse...</button>
           </div>
         </div>
+        <div class="card-box" style="margin-top:10px;">
+          <div class="card-title">Autosave</div>
+          <div class="row"><span class="lbl">Safety Copy</span><select class="input" style="width:180px;margin-left:auto;"><option>Off</option><option>Every 30 Seconds</option><option selected>Every Minute</option><option>Every 5 Minutes</option></select></div>
+          <div style="font-size:11px;color:var(--text-secondary);margin-top:4px;">Keeps a copy of unsaved changes and offers it after a crash. Your project itself only changes when you save.</div>
+          <button class="btn btn-sm" style="margin-top:8px;" onclick="openRecoveryModal()">Show the Prompt After a Crash</button>
+        </div>
       </main>
       <main class="hub-main" id="hub-projects">
         <div class="card-box">
@@ -1235,6 +1241,22 @@
         <button class="btn" onclick="closeModals()">Close</button>
         <button class="btn btn-primary" onclick="applyCode()">Apply &amp; Validate</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: UNSAVED CHANGES FROM AN EARLIER RUN (openRecoveryModal() shows it) -->
+<div class="backdrop" id="recovery-modal">
+  <div class="modal-card" style="width:460px;">
+    <div class="modal-hdr"><span>Unsaved Changes Found</span><button class="btn btn-sm" onclick="closeModals()">&times;</button></div>
+    <div class="modal-body">
+      <div style="margin-bottom:6px;">Boron closed before your changes to Forest_RC_Plane were saved. There is a safety copy from 2026-12-24 14:05.</div>
+      <div style="font-size:11px;color:var(--text-secondary);">Restoring does not change the saved project until you save.</div>
+    </div>
+    <div class="modal-ftr" style="justify-content:flex-start;gap:8px;">
+      <button class="btn btn-primary" onclick="closeModals(); toast('Restored your changes from 2026-12-24 14:05. Save to keep them.')">Restore</button>
+      <button class="btn btn-danger" onclick="closeModals()">Discard</button>
+      <button class="btn" onclick="closeModals()">Decide Later</button>
     </div>
   </div>
 </div>
@@ -2068,6 +2090,7 @@ function showModelSize() {
   document.getElementById('imp-size').textContent = [1.2, 1.6, 0.34].map(v => +(v * k).toPrecision(3)).join(' x ') + ' m';
 }
 function confirmAddModel() { closeModals(); toast('Added ' + document.getElementById('imp-name').textContent); }
+function openRecoveryModal() { document.getElementById('recovery-modal').classList.add('open'); }
 function openRewardModal() { document.getElementById('reward-modal').classList.add('open'); }
 
 let toastTimer;

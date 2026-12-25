@@ -168,7 +168,9 @@ TEST_CASE("Tiles select on click, add on double-click, and keep Delete away from
 
 TEST_CASE("The Content Browser is resized by its top edge and the height is remembered") {
     TempProject t;
-    const std::string config_dir = (t.dir / "config").string();  // never the user's own settings
+    const std::string config_dir = (t.dir / "config").string();
+    const char* const set = std::getenv("BORON_CONFIG_DIR");
+    const std::string before = set ? set : "";
 #if defined(_WIN32)
     _putenv_s("BORON_CONFIG_DIR", config_dir.c_str());
 #else
@@ -215,8 +217,8 @@ TEST_CASE("The Content Browser is resized by its top edge and the height is reme
     ui.ClickAtRoot(edge(tokens::ContentBrowserMinHeight), draw);
     CHECK(config.ContentBrowserHeight() == doctest::Approx(tokens::ContentBrowserHeight));
 #if defined(_WIN32)
-    _putenv_s("BORON_CONFIG_DIR", "");
+    _putenv_s("BORON_CONFIG_DIR", before.c_str());
 #else
-    unsetenv("BORON_CONFIG_DIR");
+    setenv("BORON_CONFIG_DIR", before.c_str(), 1);
 #endif
 }

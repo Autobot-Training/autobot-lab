@@ -28,7 +28,7 @@ Numbers for planned rules are starting points for low-end machines, not measurem
 | Older project versions | Keep a backup before converting | Planned |
 | Total project size | Warn above 2 GB | Planned |
 | Disk space | Check before importing, saving or exporting | Planned |
-| Autosave | Recovery copy every 5 minutes, offered after a crash | Planned |
+| Autosave | Safety copy of unsaved changes every minute (30 s, 5 min or off in Settings), offered after a crash | Done |
 
 ## 3. Scene and robot
 | Rule | Limit | Status |
@@ -76,5 +76,4 @@ Rules to keep; not yet audited.
 
 ## Build first
 1. Import limits (section 1)
-2. Autosave
-3. Disk space check
+2. Disk space check

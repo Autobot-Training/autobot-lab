@@ -14,6 +14,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstdio>
 #include <cstring>
@@ -580,7 +581,21 @@ void WelcomePanel::RenderSettingsMain(SDL_Window* window, std::string_view gpu_d
 
     ui::Gap(10.0f);
 
-    // Card 2: Native Physics & Graphics Runtime
+    // Card 2: Autosave
+    ui::CardBox("hub_autosave_card", "Autosave", [&] {
+        static constexpr std::array<const char*, 4> kNames = {"Off", "Every 30 Seconds", "Every Minute", "Every 5 Minutes"};
+        const auto& choices = AppConfigManager::kAutosaveChoices;
+        static_assert(kNames.size() == AppConfigManager::kAutosaveChoices.size());
+        int now = static_cast<int>(std::find(choices.begin(), choices.end(), config_.AutosaveSeconds()) - choices.begin());
+        if (ui::PropertySelect("autosave", "Safety Copy", &now, kNames, 180.0f)) config_.SetAutosaveSeconds(choices[static_cast<size_t>(now)]);
+        ui::Gap(ui::tokens::SpaceXs);
+        ui::Paragraph(ui::TextVariant::Label, ui::TextTone::Secondary,
+                      "Keeps a copy of unsaved changes and offers it after a crash. Your project itself only changes when you save.");
+    });
+
+    ui::Gap(10.0f);
+
+    // Card 3: Native Physics & Graphics Runtime
     ui::CardBox("hub_toolchain_card", "Native Engine & Compute Toolchain", [&] {
         ui::PropertyValue("Physics Core", "Native C++20 libmujoco (Headless Multi-Threaded)", ui::tokens::TextPrimary);
         ui::Gap(ui::tokens::SpaceXs);
@@ -597,7 +612,7 @@ void WelcomePanel::RenderSettingsMain(SDL_Window* window, std::string_view gpu_d
 
     ui::Gap(10.0f);
 
-    // Card 3: Workspace & Storage Paths
+    // Card 4: Workspace & Storage Paths
     ui::CardBox("hub_workspace_card", "Workspace & Storage Paths", [&] {
         ui::Text(ui::TextVariant::Label, "Default Projects Directory");
         ui::Gap(ui::tokens::SpaceXs);

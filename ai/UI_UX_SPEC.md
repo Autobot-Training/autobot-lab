@@ -29,7 +29,7 @@ These apply to every screen, panel and dialog in `studio/`:
 **Older code that does not follow these yet.** Fix it when you work on that screen, and do not copy it:
 * Some gaps are off the scale (such as 3, 10, 14, 16 and 20), mostly on the Welcome screen.
 * Viewport tools, Content Browser arrows and the blueprint zoom buttons use letters or symbols instead of icons.
-* The Content Browser list, "Unsaved changes" and "Take it out of the robot?" prompts, and centred empty messages are built by hand.
+* The Content Browser list, "Unsaved changes", "Unsaved Changes Found" and "Take it out of the robot?" prompts, and centred empty messages are built by hand.
 
 ---
 
@@ -192,6 +192,11 @@ All Studio views assemble exclusively from these tested building blocks:
 ### A. Screens (product UI)
 1. **App shell:** Native window title (`Boron — <project> [<folder>]`), then one bar with the logo, `File` / `Edit` / `View` / `Simulation` / `Help` menus, centered `EDIT` / `PREVIEW` / `TRAIN` pills and the hardware readout. `View` switches between `3D Viewport` and `NN Blueprint`, toggles the `Content Browser`, and has `Reset Layout`. The status bar shows project, physics, trainer, reward, episode, crashes and success rate.
 2. **Project Hub (`#screen-hub`):** Sidebar (`Recent Projects`, `Starter Templates`, `Settings`; `+ New Project`, `Open Folder...`, `Import .brn Package`), recent project cards that wrap to the window (`All | Local | Imported` filter + search), dashed `+ Create New Project` and `Import .brn Project` tiles, each on its own page: `Starter Templates` shows only the templates (`Aerial RC Flight`, `Ground Rover Maze`, `Blank 1-Scene Project`), with the same card and a `Starter` stamp. A new template needs one line in `kStarterTemplates`.
+   * **Settings, `Autosave` card:** how often unsaved changes are copied: `Off`, `Every 30 Seconds`, `Every Minute` (at first) or `Every 5 Minutes`.
+     * The copy lies in Boron's own folder. The project itself only changes when the user saves, and saving or `Don't Save` deletes the copy.
+     * It is written in the background and waits while something is dragged. The status bar then says `Unsaved, copy from 14:05`.
+     * After a crash, opening the project shows `Unsaved Changes Found` with `Restore`, `Discard` and `Decide Later` (closes the project, keeps the copy). A restored state is unsaved, and `Undo` goes back to the saved one. The prompt warns when the project was saved after the copy.
+     * A second window with the same project keeps no copy and says so.
    * **Settings, `Python for Training` card:** every Python on the computer, the best one first and marked `Recommended`. Only ready ones can be chosen; the others say why not. `Test` trains a small network, `Search Again` looks again, and `Add` / `Browse...` take one that was not found, or a virtual environment's folder. `Set Up Own Copy...` says what is downloaded and asks first, then shows how far it is and can be cancelled; `Remove Own Copy` deletes it, unless a training uses it.
 3. **Edit Mode (`#screen-edit`):** `Hierarchy` on the left, `Inspector` on the right, and a center column with two tabs, `3D Viewport` and `NN Blueprint`.
    * **3D Viewport:** `.vp-hud` on top and vertical `.float-tools` (`Move`, `Rotate`, `Scale`, `Raise`, `Lower`, `Smooth`, `Place Tree`, `Trigger Volume`).

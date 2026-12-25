@@ -336,6 +336,7 @@ int main(int argc, char* argv[]) {
         }
 
         if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) {
+            if (workspace) workspace->KeepCopy();
             SDL_Delay(16);
             continue;
         }

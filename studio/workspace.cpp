@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <functional>
@@ -29,13 +30,14 @@ constexpr float kMinViewportHeight = 160.0f;
 
 StudioWorkspace::StudioWorkspace(
     core::ProjectData project, AppConfigManager& config, const core::BuildInfo& info, SDL_GPUDevice* device)
-    : editor_(std::move(project)), config_(config), info_(info), viewport_(device),
+    : editor_(std::move(project)), config_(config), autosave_(config.RecoveryDir(), editor_.project), info_(info), viewport_(device),
       train_(config.TrainingsDir()), device_(config.TrainingsDir()), browser_height_(config.ContentBrowserHeight()) {
     browser_.Refresh(editor_.project);
     RestoreView();
     if (const auto missing = MissingModels(editor_.project); !missing.empty()) {
         editor_.toast.Show("Model file missing: " + missing.front() + ". Shown as a red shape.", 10.0f);
     }
+    if (autosave_.OpenElsewhere()) editor_.toast.Show("This project is open in another window. Changes made here have no safety copy.", 10.0f);
 }
 
 void StudioWorkspace::RememberView() {
@@ -75,6 +77,7 @@ void StudioWorkspace::RequestExit(Exit target) {
         pending_exit_ = target;
         confirm_open_ = true;
     } else {
+        autosave_.Clear();
         exit_ = target;
     }
 }
@@ -83,7 +86,7 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
     ImGuizmo::BeginFrame();
     HandleDialogs();
     HandleShortcuts();
-    if (window && editor_.project.pending_glb_import && !asked_for_model_) {
+    if (window && editor_.project.pending_glb_import && !asked_for_model_ && !autosave_.Found()) {
         asked_for_model_ = true;  // the "Import .glb" template opens the picker once
         BrowseForModel(window);
     }
@@ -148,13 +151,24 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
     model_dialog_.Render(editor_);
     RenderMovePrompt(editor_);
     RenderConfirmExit();
+    RenderRecovery();
     editor_.toast.Render(ImGui::GetIO().DeltaTime);
     ImGui::End();
     if (help_.IsOpen()) help_.Render(editor_.project, device_.Rows(editor_));
 
     if (was_dirty_ && !editor_.Dirty()) RememberView();
     was_dirty_ = editor_.Dirty();
-    editor_.TickHistory(ImGui::IsAnyItemActive() || ImGui::IsMouseDown(ImGuiMouseButton_Left));
+    const bool busy = ImGui::IsAnyItemActive() || ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    editor_.TickHistory(busy);
+    KeepCopy(busy);
+}
+
+void StudioWorkspace::KeepCopy(bool busy) {
+    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    autosave_.Update(editor_.project, editor_.Revision(), editor_.Dirty(), busy, now, config_.AutosaveSeconds());
+    if (const std::string error = autosave_.TakeError(); !error.empty()) {
+        editor_.toast.Show("No safety copy could be written: " + error + ". Save your project.", 10.0f);
+    }
 }
 
 void StudioWorkspace::RenderMenuBar(SDL_Window* window, std::string_view gpu_driver) {
@@ -283,7 +297,7 @@ void StudioWorkspace::RenderEditMode(SDL_Window* window) {
     Dock("##right", ImVec2(tokens::InspectorWidth, area.y), [&] { RenderInspector(); });
     ImGui::PopStyleVar();
 
-    if (!ImGui::GetIO().WantTextInput && !confirm_open_ && !export_open_ && !model_dialog_.IsOpen() && !editor_.pending_move &&
+    if (!ImGui::GetIO().WantTextInput && !autosave_.Found() && !confirm_open_ && !export_open_ && !model_dialog_.IsOpen() && !editor_.pending_move &&
         !(!blueprint && show_browser_ && browser_.HasKeyFocus()) &&
         (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false))) {
         if (editor_.graph_focus) DeleteGraphSelection(editor_);
@@ -498,10 +512,11 @@ void StudioWorkspace::RenderStatusBar() {
                               std::to_string(editor_.project.sim.brain_hz) + " Hz";
     const std::string rig = std::to_string(editor_.project.engines.size()) + " eng, " +
                             std::to_string(editor_.project.sensors.size()) + " sens";
+    const std::string copied = autosave_.CopyTime(), unsaved = copied.empty() ? "Unsaved changes" : "Unsaved, copy from " + copied;
     const std::array<StatusBarRightItem, 3> right = {{
         {"Rig", rig, tokens::TextPrimary},
         {"Physics/Brain", rates, tokens::TextPrimary},
-        {"File", editor_.Dirty() ? "Unsaved changes" : "Saved", editor_.Dirty() ? tokens::Warning : tokens::Success}}};
+        {"File", editor_.Dirty() ? std::string_view(unsaved) : "Saved", editor_.Dirty() ? tokens::Warning : tokens::Success}}};
     StatusBar(left, right);
 }
 
@@ -562,6 +577,7 @@ void StudioWorkspace::OpenPendingModel() {
 void StudioWorkspace::RenderConfirmExit() {
     if (!confirm_open_) return;
     const auto leave = [&] {
+        autosave_.Clear();
         exit_ = pending_exit_;
         confirm_open_ = false;
         ImGui::CloseCurrentPopup();
@@ -580,8 +596,38 @@ void StudioWorkspace::RenderConfirmExit() {
         });
 }
 
+void StudioWorkspace::RenderRecovery() {
+    if (!autosave_.Found()) return;
+    bool open = true;
+    ModalCard("##recovery", "Unsaved Changes Found", &open, 460,
+        [&] {
+            const auto& copy = *autosave_.Found();
+            Paragraph(TextVariant::Body, TextTone::Primary, "Boron closed before your changes to " + editor_.project.name + " were saved. There is a safety copy from " + copy.time + ".");
+            Gap(tokens::SpaceSm);
+            if (copy.saved_since) Notice(NoticeTone::Warning, "The project was saved again after this copy was made. Restoring brings back the older state.");
+            else Paragraph(TextVariant::Label, TextTone::Secondary, "Restoring does not change the saved project until you save.");
+        },
+        [&] {
+            const auto answer = [&](bool restore) {
+                const std::string time = autosave_.Found()->time;
+                if (auto copy = autosave_.Answer(restore, editor_.Revision() + 1)) {
+                    editor_.Recover(std::move(*copy));
+                    browser_.Refresh(editor_.project);
+                    editor_.toast.Show("Restored your changes from " + time + ". Save to keep them.", 6.0f);
+                }
+                ImGui::CloseCurrentPopup();
+            };
+            if (Button("Restore", {.variant = ButtonVariant::Primary})) answer(true);
+            ImGui::SameLine();
+            if (autosave_.Found() && Button("Discard", {.variant = ButtonVariant::Danger, .tooltip = "Deletes the safety copy for good"})) answer(false);
+            ImGui::SameLine();
+            if (autosave_.Found() && Button("Decide Later", {.tooltip = "Closes the project and keeps the copy"})) open = false;
+        });
+    if (!open) exit_ = Exit::ToHub;
+}
+
 void StudioWorkspace::HandleShortcuts() {
-    if (confirm_open_ || model_dialog_.IsOpen() || editor_.pending_move) return;
+    if (autosave_.Found() || confirm_open_ || model_dialog_.IsOpen() || editor_.pending_move) return;
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_S)) editor_.Save();
     if (ImGui::GetIO().WantTextInput) return;
     if (editor_.mode == StudioMode::Preview && ImGui::IsKeyChordPressed(ImGuiKey_P)) preview_.playing = !preview_.playing;

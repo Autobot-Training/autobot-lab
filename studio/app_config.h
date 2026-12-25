@@ -80,6 +80,12 @@ public:
     float ContentBrowserHeight() const noexcept { return content_browser_height_; }
     void SetContentBrowserHeight(float height);
 
+    // Seconds between two safety copies of unsaved changes, 0 = off.
+    static constexpr std::array<int, 4> kAutosaveChoices = {0, 30, 60, 300};
+    int AutosaveSeconds() const noexcept { return autosave_seconds_; }
+    void SetAutosaveSeconds(int seconds);
+    std::filesystem::path RecoveryDir() const { return config_dir_ / "recovery"; }
+
     int TrainViews() const noexcept { return train_views_; }  // robots on screen in Train Mode: 1, 2, 4 or 8
     void SetTrainViews(int count);
 
@@ -96,6 +102,7 @@ private:
     std::string default_projects_dir_;
     float content_browser_height_ = 220.0f;
     int train_views_ = 4;
+    int autosave_seconds_ = 60;
     std::vector<RecentProjectEntry> recent_projects_;
     PythonSetup python_;
 };

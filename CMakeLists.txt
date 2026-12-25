@@ -446,6 +446,7 @@ add_executable(boron_studio
     studio/python_setup.cpp
     studio/file_dialogs.cpp
     studio/editor.cpp
+    studio/autosave.cpp
     studio/preview.cpp
     studio/workspace.cpp
     studio/glb_model.cpp
@@ -558,6 +559,7 @@ if(BUILD_TESTING)
         tests/test_watching.cpp
         tests/test_brain.cpp
         tests/test_air.cpp
+        tests/test_autosave.cpp
         tests/test_scoring.cpp
         tests/test_python.cpp
         tests/test_observation.cpp
@@ -590,6 +592,7 @@ if(BUILD_TESTING)
         studio/python_setup.cpp
         studio/file_dialogs.cpp
         studio/editor.cpp
+        studio/autosave.cpp
         studio/preview.cpp
         studio/workspace.cpp
         studio/glb_model.cpp
