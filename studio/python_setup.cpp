@@ -1,10 +1,14 @@
 #include "studio/python_setup.h"
 
+#include "core/text.h"
+
 #include <SDL3/SDL.h>
 
 #include <algorithm>
 
 namespace boron::studio {
+
+using core::Word;
 
 PythonSetup::Job::~Job() {
     cancel = true;
@@ -99,8 +103,8 @@ bool PythonSetup::Update() {
 
 std::string PythonSetup::Summary() {
     if (const auto* active = Active()) return "PyTorch " + active->torch;
-    if (Finding()) return "Looking...";
-    return Found().empty() ? "No Python" : ChoiceLost() ? "Choose a Python" : "No PyTorch";
+    if (Finding()) return Word("python_setup.looking");
+    return Found().empty() ? Word("python_setup.none") : ChoiceLost() ? Word("python_setup.choose") : Word("python_setup.no_torch");
 }
 
 void PythonSetup::Test(const std::filesystem::path& python) {

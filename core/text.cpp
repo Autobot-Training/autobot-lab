@@ -5,6 +5,8 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <mutex>
+#include <set>
 
 namespace boron::core {
 
@@ -29,6 +31,15 @@ const std::map<std::string, TextEntry, std::less<>>& AllTexts() {
         return out;
     }();
     return texts;
+}
+
+const char* Word(std::string_view key) {
+    const auto it = AllTexts().find(key);
+    if (it != AllTexts().end()) return it->second.other.c_str();
+    static std::set<std::string, std::less<>> unknown;  // only after a mistake, so this stays small
+    static std::mutex mutex;
+    const std::scoped_lock lock(mutex);
+    return unknown.emplace(key).first->c_str();
 }
 
 std::string Say(std::string_view key, std::initializer_list<TextValue> values) {

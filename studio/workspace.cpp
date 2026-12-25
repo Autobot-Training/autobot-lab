@@ -23,6 +23,8 @@
 namespace boron::studio {
 
 using namespace ui;
+using core::Say;
+using core::Word;
 
 namespace {
 
@@ -37,9 +39,9 @@ StudioWorkspace::StudioWorkspace(
     browser_.Refresh(editor_.project);
     RestoreView();
     if (const auto missing = MissingModels(editor_.project); !missing.empty()) {
-        editor_.toast.Show("Model file missing: " + missing.front() + ". Shown as a red shape.", 10.0f);
+        editor_.toast.Show(Say("workspace.model_missing", {{"file", missing.front()}}), 10.0f);
     }
-    if (autosave_.OpenElsewhere()) editor_.toast.Show("This project is open in another window. Changes made here have no safety copy.", 10.0f);
+    if (autosave_.OpenElsewhere()) editor_.toast.Show(Word("recovery.open_elsewhere"), 10.0f);
 }
 
 void StudioWorkspace::RememberView() {
@@ -171,7 +173,7 @@ void StudioWorkspace::KeepCopy(bool busy) {
     const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     autosave_.Update(editor_.project, editor_.Revision(), editor_.Dirty(), busy, now, config_.AutosaveSeconds());
     if (const std::string error = autosave_.TakeError(); !error.empty()) {
-        editor_.toast.Show("No safety copy could be written: " + error + ". Save your project.", 10.0f);
+        editor_.toast.Show(Say("recovery.not_written", {{"error", error}}), 10.0f);
     }
 }
 
@@ -185,9 +187,9 @@ void StudioWorkspace::RenderMenuBar(SDL_Window* window, std::string_view gpu_dri
     RenderMenus(window);
     const float menus_end = ImGui::GetItemRectMax().x;
 
-    const float pills_h = MeasureText(TextVariant::Control, "EDIT").y + 10;
+    const float pills_h = MeasureText(TextVariant::Control, Word("mode.edit")).y + 10;
     float pills_w = 8;
-    for (const char* label : {"EDIT", "PREVIEW", "TRAIN"}) pills_w += MeasureText(TextVariant::Control, label).x + 26;
+    for (const char* label : {Word("mode.edit"), Word("mode.preview"), Word("mode.train")}) pills_w += MeasureText(TextVariant::Control, label).x + 26;
     const float pills_x = std::max(menus_end + 10, p.x + (w - pills_w) * 0.5f);
     ImGui::SetCursorScreenPos(ImVec2(std::floor(pills_x), bar.CenterY(pills_h)));
     ModePills("##mode", &editor_.mode);
@@ -216,39 +218,39 @@ void StudioWorkspace::RenderMenus(SDL_Window* window) {
         editor_.view = view;
     };
 
-    menu("File", [&] {
-        if (MenuItem("Save Project", {.shortcut = "Cmd/Ctrl+S"})) editor_.Save();
-        if (MenuItem("Export .brn Package...", {.disabled = !window})) ExportBrn(window);
-        if (MenuItem("Project Package, Export & Reuse...")) OpenExportModal();
-        if (MenuItem("Export Brain...")) export_brain_.Open(editor_);
+    menu(Word("menu.file"), [&] {
+        if (MenuItem(Word("common.save_project"), {.shortcut = "Cmd/Ctrl+S"})) editor_.Save();
+        if (MenuItem(Word("menu.export_brn"), {.disabled = !window})) ExportBrn(window);
+        if (MenuItem(Word("menu.package"))) OpenExportModal();
+        if (MenuItem(Word("menu.export_brain"))) export_brain_.Open(editor_);
         ImGui::Separator();
-        if (MenuItem("Import 3D Model...", {.disabled = !window})) BrowseForModel(window);
+        if (MenuItem(Word("menu.import_model"), {.disabled = !window})) BrowseForModel(window);
         ImGui::Separator();
-        if (MenuItem("Close Project")) RequestExit(Exit::ToHub);
+        if (MenuItem(Word("menu.close_project"))) RequestExit(Exit::ToHub);
     });
     const bool edit = editor_.mode == StudioMode::Edit;  // the scene only changes in Edit Mode
-    menu("Edit", [&] {
-        if (MenuItem("Undo", {.shortcut = "Cmd/Ctrl+Z", .disabled = !edit || !editor_.CanUndo()})) editor_.Undo();
-        if (MenuItem("Redo", {.shortcut = "Cmd/Ctrl+Shift+Z", .disabled = !edit || !editor_.CanRedo()})) editor_.Redo();
+    menu(Word("menu.edit"), [&] {
+        if (MenuItem(Word("menu.undo"), {.shortcut = "Cmd/Ctrl+Z", .disabled = !edit || !editor_.CanUndo()})) editor_.Undo();
+        if (MenuItem(Word("menu.redo"), {.shortcut = "Cmd/Ctrl+Shift+Z", .disabled = !edit || !editor_.CanRedo()})) editor_.Redo();
         if (edit && !editor_.graph_focus) {
             ImGui::Separator();
             EditMenuItems(editor_);
         }
     });
-    menu("View", [&] {
-        if (MenuItem("3D Viewport", {.selected = edit && editor_.view == WorkspaceView::Scene})) show(StudioMode::Edit, WorkspaceView::Scene);
-        if (MenuItem("NN Blueprint", {.selected = edit && editor_.view == WorkspaceView::Blueprint})) show(StudioMode::Edit, WorkspaceView::Blueprint);
+    menu(Word("menu.view"), [&] {
+        if (MenuItem(Word("view.scene"), {.selected = edit && editor_.view == WorkspaceView::Scene})) show(StudioMode::Edit, WorkspaceView::Scene);
+        if (MenuItem(Word("view.blueprint"), {.selected = edit && editor_.view == WorkspaceView::Blueprint})) show(StudioMode::Edit, WorkspaceView::Blueprint);
         ImGui::Separator();
-        if (MenuItem("Content Browser", {.selected = show_browser_})) show_browser_ = !show_browser_;
+        if (MenuItem(Word("view.content"), {.selected = show_browser_})) show_browser_ = !show_browser_;
     });
-    menu("Simulation", [&] {
-        if (MenuItem("Edit Mode")) editor_.mode = StudioMode::Edit;
-        if (MenuItem("Preview Mode")) editor_.mode = StudioMode::Preview;
-        if (MenuItem("Train Mode")) editor_.mode = StudioMode::Train;
+    menu(Word("menu.simulation"), [&] {
+        if (MenuItem(Word("menu.edit_mode"))) editor_.mode = StudioMode::Edit;
+        if (MenuItem(Word("menu.preview_mode"))) editor_.mode = StudioMode::Preview;
+        if (MenuItem(Word("menu.train_mode"))) editor_.mode = StudioMode::Train;
     });
-    menu("Help", [&] {
-        if (MenuItem("Settings Help")) help_.Open();
-        if (MenuItem("About Boron")) about_open_ = true;
+    menu(Word("menu.help"), [&] {
+        if (MenuItem(Word("view.settings_help"))) help_.Open();
+        if (MenuItem(Word("about.title"))) about_open_ = true;
     });
     ImGui::Dummy(ImVec2(1, 1));
 }
@@ -287,7 +289,7 @@ void StudioWorkspace::RenderEditMode(SDL_Window* window) {
     ImGui::BeginGroup();
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     ImGui::BeginChild("##center", ImVec2(center_w, area.y), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-    static constexpr std::array<std::string_view, 2> kViews = {"3D Viewport", "NN Blueprint"};
+    const std::array<std::string_view, 2> kViews = {Word("view.scene"), Word("view.blueprint")};
     int tab = static_cast<int>(editor_.view);
     if (DockTabs("##views", kViews, &tab)) editor_.view = static_cast<WorkspaceView>(tab);
     const bool blueprint = editor_.view == WorkspaceView::Blueprint;
@@ -337,7 +339,7 @@ void StudioWorkspace::UpdatePreview() {
     brain_.Update(editor_, preview_, config_);
     preview_.Advance(static_cast<double>(ImGui::GetIO().DeltaTime));
     if (preview_.TakeBreakdown()) {
-        editor_.toast.Show(core::Say("physics.started_over"), 8.0f);
+        editor_.toast.Show(Say("physics.started_over"), 8.0f);
     }
 }
 
@@ -360,7 +362,7 @@ void StudioWorkspace::RenderPreviewMode() {
 
     Dock("##right", ImVec2(tokens::InspectorWidth, area.y), [&] {
         const auto ref = core::FindEntity(editor_.project, editor_.selected);
-        PanelHeader("Live", ref ? core::EntityName(editor_.project, *ref) : "");
+        PanelHeader(Word("live.title"), ref ? core::EntityName(editor_.project, *ref) : "");
         PaddedScroll("##live", [&] { RenderPreviewPanel(editor_, preview_, [&] { brain_.Render(editor_, preview_, config_); }); });
     });
     ImGui::PopStyleVar();
@@ -378,7 +380,7 @@ void StudioWorkspace::RenderTrainMode() {
         watching_ = true;
         ImGui::SameLine();
         Dock("##right", ImVec2(tokens::TrainRightWidth, area.y), [&] {
-            PanelHeader("Training", editor_.project.name);
+            PanelHeader(Word("card.training"), editor_.project.name);
             PaddedScroll("##train", [&] { train_.Render(editor_, config_, device_); });
         });
         ImGui::PopStyleVar();
@@ -398,7 +400,7 @@ void StudioWorkspace::RenderPreviewHud(ImVec2 origin, float width) {
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(tokens::SpaceSm, 3));
     ImGui::SetCursorScreenPos(ImVec2(origin.x + 8, origin.y + 8));
     HudPill("##hud_mode", [&] {
-        TextColored(TextVariant::Control, tokens::Success, "Preview Mode");
+        TextColored(TextVariant::Control, tokens::Success, Word("menu.preview_mode"));
         ImGui::SameLine();
         char now[64];
         std::snprintf(now, sizeof(now), "| %u Hz | %.1f s", editor_.project.sim.physics_hz, preview_.Sim() ? preview_.Sim()->Time() : 0.0);
@@ -413,18 +415,18 @@ void StudioWorkspace::RenderPreviewHud(ImVec2 origin, float width) {
         HudPill("##hud_play", [&] {
             ControlRow("##controls", {
                 [&] {
-                    if (Button(preview_.playing ? "Pause" : "Play", {.variant = ButtonVariant::Success, .size = ButtonSize::Sm, .tooltip = "P"})) {
+                    if (Button(preview_.playing ? Word("common.pause") : Word("common.play"), {.variant = ButtonVariant::Success, .size = ButtonSize::Sm, .tooltip = "P"})) {
                         preview_.playing = !preview_.playing;
                     }
                 },
-                [&] { if (Button("Reset", {.size = ButtonSize::Sm, .tooltip = "Back to the start"})) preview_.Reset(); },
+                [&] { if (Button(Word("live.reset"), {.size = ButtonSize::Sm, .tooltip = Word("live.reset_tip")})) preview_.Reset(); },
                 [&] {
                     int speed = static_cast<int>(std::find(kFactors.begin(), kFactors.end(), preview_.speed) - kFactors.begin());
                     if (FilterPills("##speed", kSpeeds, &speed)) preview_.speed = kFactors[static_cast<size_t>(speed)];
                 },
-                [&] { ToggleButton("Follow", &viewport_.follow, ButtonSize::Sm); },
-                [&] { ToggleButton("Rays", &viewport_.show_rays, ButtonSize::Sm); },
-                [&] { ToggleButton("Forces", &viewport_.show_forces, ButtonSize::Sm); },
+                [&] { ToggleButton(Word("common.follow"), &viewport_.follow, ButtonSize::Sm); },
+                [&] { ToggleButton(Word("field.rays"), &viewport_.show_rays, ButtonSize::Sm); },
+                [&] { ToggleButton(Word("live.forces"), &viewport_.show_forces, ButtonSize::Sm); },
             });
         });
         hud_width_ = ImGui::GetItemRectSize().x;
@@ -458,12 +460,12 @@ void StudioWorkspace::RenderInspector() {
     const auto ref = core::FindEntity(editor_.project, editor_.selected);
     // The first tab is about what is selected, the second about the whole project. Their names say so.
     std::string name = editor_.graph_focus ? GraphSelectionName(editor_) : ref ? core::EntityName(editor_.project, *ref) : "";
-    if (!editor_.graph_focus && editor_.Selection().size() > 1) name = "Selection";
-    if (name.empty()) name = editor_.graph_focus ? "Blueprint" : editor_.selected == kSelectTerrain ? "Terrain" : "Environment";
-    PanelHeader("Inspector", right_tab_ == 0 ? "" : editor_.project.name);
+    if (!editor_.graph_focus && editor_.Selection().size() > 1) name = Word("inspector.selection");
+    if (name.empty()) name = editor_.graph_focus ? Word("entity.blueprint") : editor_.selected == kSelectTerrain ? Word("entity.terrain") : Word("entity.environment");
+    PanelHeader(Word("inspector.title"), right_tab_ == 0 ? "" : editor_.project.name);
     PaddedScroll(right_tab_ == 0 ? (editor_.graph_focus ? "##node_details" : "##details") : "##settings", [&] {
-        const std::string details = name + " Details";
-        FilterPills("##tabs", std::array<std::string_view, 2>{details, "Project Settings"}, &right_tab_, {.max_length = 26, .keep_end = " Details"});
+        const std::string details = Say("inspector.details", {{"name", name}}), end = Say("inspector.details", {{"name", ""}});
+        FilterPills("##tabs", std::array<std::string_view, 2>{details, Word("inspector.project_settings")}, &right_tab_, {.max_length = 26, .keep_end = end});
         if (right_tab_ != 0) help_.Marks([&] { RenderSettingsPanel(editor_, device_); });
         else if (editor_.graph_focus) RenderNodeDetails(editor_);
         else RenderDetailsPanel(editor_);
@@ -476,17 +478,17 @@ void StudioWorkspace::RenderViewport() {
 
     viewport_.EditFrame(editor_);
 
-    static constexpr const char* kToolNames[] = {"Move", "Rotate", "Scale", "Raise", "Lower", "Smooth", "Place Tree", "Trigger Volume"};
+    const char* const kToolNames[] = {Word("tool.move"), Word("tool.rotate"), Word("field.scale"), Word("tool.raise"), Word("tool.lower"), Word("tool.smooth"), Word("tool.place_tree"), Word("card.trigger")};
     static constexpr const char* kGlyphs[] = {"M", "R", "S", "+", "-", "~", "T", "V"};
 
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(tokens::SpaceSm, 3));
     ImGui::SetCursorScreenPos(ImVec2(origin.x + 8, origin.y + 8));
     HudPill("##hud_mode", [&] {
-        TextColored(TextVariant::Control, tokens::AccentHover, "Edit Mode");
+        TextColored(TextVariant::Control, tokens::AccentHover, Word("menu.edit_mode"));
         ImGui::SameLine();
-        Text(TextVariant::Label, TextTone::Secondary, "Right-drag orbit, middle-drag pan, scroll zoom, F focus, W/E/R move/rotate/scale");
+        Text(TextVariant::Label, TextTone::Secondary, Word("tool.mouse"));
     });
-    const std::string tool = std::string("Tool: ") + kToolNames[static_cast<size_t>(editor_.tool)];
+    const std::string tool = Say("tool.current", {{"tool", kToolNames[static_cast<size_t>(editor_.tool)]}});
     ImGui::SetCursorScreenPos(ImVec2(origin.x + size.x - MeasureText(TextVariant::Control, tool).x - 26, origin.y + 8));
     HudPill("##hud_tool", [&] { Text(TextVariant::Control, tool); });
 
@@ -504,7 +506,7 @@ void StudioWorkspace::RenderViewport() {
     Gap(tokens::SpaceXs);
     static constexpr const char* kMirror[] = {"|", "X", "Y", "Z"};
     if (ToolButton("mirror", kMirror[editor_.mirror_axis + 1], editor_.mirror_axis >= 0,
-                   "Mirror plane used by right-click > Mirror (default Y)")) {
+                   Word("tool.mirror_tip"))) {
         editor_.mirror_axis = editor_.mirror_axis == 2 ? -1 : editor_.mirror_axis + 1;
     }
     ImGui::EndChild();
@@ -516,16 +518,16 @@ void StudioWorkspace::RenderViewport() {
 void StudioWorkspace::RenderStatusBar() {
     const std::string trainer = config_.Python().Summary();
     const std::array<std::pair<std::string_view, std::string_view>, 3> left = {{
-        {"Project", editor_.project.name}, {"Physics", "C++ libmujoco"}, {"Trainer", trainer}}};
+        {Word("status.project"), editor_.project.name}, {Word("field.physics"), "C++ libmujoco"}, {Word("card.trainer"), trainer}}};
     const std::string rates = std::to_string(editor_.project.sim.physics_hz) + "/" +
                               std::to_string(editor_.project.sim.brain_hz) + " Hz";
     const core::RobotTotals robot = core::TotalsOf(editor_.project);
-    const std::string rig = std::to_string(robot.engines) + " eng, " + std::to_string(robot.sensors) + " sens";
-    const std::string copied = autosave_.CopyTime(), unsaved = copied.empty() ? "Unsaved changes" : "Unsaved, copy from " + copied;
+    const std::string rig = Say("status.rig_value", {{"engines", robot.engines}, {"sensors", robot.sensors}});
+    const std::string copied = autosave_.CopyTime(), unsaved = copied.empty() ? Word("common.unsaved") : Say("status.unsaved_copy", {{"time", copied}});
     const std::array<StatusBarRightItem, 3> right = {{
-        {"Rig", rig, tokens::TextPrimary},
-        {"Physics/Brain", rates, tokens::TextPrimary},
-        {"File", editor_.Dirty() ? std::string_view(unsaved) : "Saved", editor_.Dirty() ? tokens::Warning : tokens::Success}}};
+        {Word("status.rig"), rig, tokens::TextPrimary},
+        {Word("status.rates"), rates, tokens::TextPrimary},
+        {Word("menu.file"), editor_.Dirty() ? std::string_view(unsaved) : Word("common.saved"), editor_.Dirty() ? tokens::Warning : tokens::Success}}};
     StatusBar(left, right);
 }
 
@@ -536,23 +538,23 @@ void StudioWorkspace::OpenExportModal() {
 
 void StudioWorkspace::ExportBrn(SDL_Window* window) {
     if (window && editor_.Save()) {
-        dialogs_.SaveFile(window, kExportBrn, {{"Boron Package", "brn"}},
+        dialogs_.SaveFile(window, kExportBrn, {{Word("workspace.file.brn"), "brn"}},
                           editor_.project.project_dir + ".brn");
     }
 }
 
 void StudioWorkspace::BrowseForMjz(SDL_Window* window) {
-    if (window) dialogs_.SaveFile(window, kExportMjz, {{"MuJoCo model", "mjz"}}, editor_.project.project_dir + ".mjz");
+    if (window) dialogs_.SaveFile(window, kExportMjz, {{Word("workspace.file.mjz"), "mjz"}}, editor_.project.project_dir + ".mjz");
 }
 
 void StudioWorkspace::BrowseForModel(SDL_Window* window) {
-    if (window) dialogs_.OpenFile(window, kImportModel, {{"3D model (.glb, .gltf, .obj, .stl)", "glb;gltf;obj;stl"}}, "");
+    if (window) dialogs_.OpenFile(window, kImportModel, {{Word("workspace.file.model"), "glb;gltf;obj;stl"}}, "");
 }
 
 void StudioWorkspace::ImportModel(const std::filesystem::path& file) {
     std::string rel, err;
     if (!ImportModelFile(file, editor_.project.project_dir, rel, err)) {
-        editor_.toast.Show("Import failed: " + err, 8.0f);
+        editor_.toast.Show(Say("workspace.import_failed", {{"error", err}}), 8.0f);
         return;
     }
     viewport_.Models().Forget(rel);  // it may have been missing until now
@@ -567,7 +569,7 @@ void StudioWorkspace::ImportModel(const std::filesystem::path& file) {
         editor_.project.pending_glb_import = false;
         editor_.Changed();
     }
-    editor_.toast.Show("Imported " + std::filesystem::path(rel).filename().string() + ". Drag it into the 3D view, or onto Robot in the Hierarchy.", 6.0f);
+    editor_.toast.Show(Say("workspace.model_imported", {{"file", std::filesystem::path(rel).filename().string()}}), 6.0f);
 }
 
 void StudioWorkspace::OpenPendingModel() {
@@ -579,7 +581,7 @@ void StudioWorkspace::OpenPendingModel() {
         editor_.view = WorkspaceView::Scene;
         model_dialog_.Open(rel, model, std::exchange(editor_.pending_place, {}));
     } else {
-        editor_.toast.Show("Could not read " + rel, 6.0f);
+        editor_.toast.Show(Say("workspace.could_not_read", {{"file", rel}}), 6.0f);
     }
 }
 
@@ -591,14 +593,14 @@ void StudioWorkspace::RenderConfirmExit() {
         confirm_open_ = false;
         ImGui::CloseCurrentPopup();
     };
-    ModalCard("##confirm_exit", "Unsaved changes", &confirm_open_, 420,
-        [&] { Text(TextVariant::Body, "Save your changes to " + editor_.project.name + "?"); },
+    ModalCard("##confirm_exit", Word("common.unsaved"), &confirm_open_, 420,
+        [&] { Text(TextVariant::Body, Say("workspace.save_question", {{"project", editor_.project.name}})); },
         [&] {
-            if (Button("Save", {.variant = ButtonVariant::Primary}) && editor_.Save()) leave();
+            if (Button(Word("workspace.save"), {.variant = ButtonVariant::Primary}) && editor_.Save()) leave();
             ImGui::SameLine();
-            if (Button("Don't Save", {.variant = ButtonVariant::Danger})) leave();
+            if (Button(Word("workspace.dont_save"), {.variant = ButtonVariant::Danger})) leave();
             ImGui::SameLine();
-            if (Button("Cancel")) {
+            if (Button(Word("common.cancel"))) {
                 confirm_open_ = false;
                 ImGui::CloseCurrentPopup();
             }
@@ -608,13 +610,13 @@ void StudioWorkspace::RenderConfirmExit() {
 void StudioWorkspace::RenderRecovery() {
     if (!autosave_.Found()) return;
     bool open = true;
-    ModalCard("##recovery", "Unsaved Changes Found", &open, 460,
+    ModalCard("##recovery", Word("recovery.title"), &open, 460,
         [&] {
             const auto& copy = *autosave_.Found();
-            Paragraph(TextVariant::Body, TextTone::Primary, "Boron closed before your changes to " + editor_.project.name + " were saved. There is a safety copy from " + copy.time + ".");
+            Paragraph(TextVariant::Body, TextTone::Primary, Say("recovery.about", {{"project", editor_.project.name}, {"time", copy.time}}));
             Gap(tokens::SpaceSm);
-            if (copy.saved_since) Notice(NoticeTone::Warning, "The project was saved again after this copy was made. Restoring brings back the older state.");
-            else Paragraph(TextVariant::Label, TextTone::Secondary, "Restoring does not change the saved project until you save.");
+            if (copy.saved_since) Notice(NoticeTone::Warning, Word("recovery.saved_since"));
+            else Paragraph(TextVariant::Label, TextTone::Secondary, Word("recovery.safe"));
         },
         [&] {
             const auto answer = [&](bool restore) {
@@ -622,15 +624,15 @@ void StudioWorkspace::RenderRecovery() {
                 if (auto copy = autosave_.Answer(restore, editor_.Revision() + 1)) {
                     editor_.Recover(std::move(*copy));
                     browser_.Refresh(editor_.project);
-                    editor_.toast.Show("Restored your changes from " + time + ". Save to keep them.", 6.0f);
+                    editor_.toast.Show(Say("recovery.restored", {{"time", time}}), 6.0f);
                 }
                 ImGui::CloseCurrentPopup();
             };
-            if (Button("Restore", {.variant = ButtonVariant::Primary})) answer(true);
+            if (Button(Word("recovery.restore"), {.variant = ButtonVariant::Primary})) answer(true);
             ImGui::SameLine();
-            if (autosave_.Found() && Button("Discard", {.variant = ButtonVariant::Danger, .tooltip = "Deletes the safety copy for good"})) answer(false);
+            if (autosave_.Found() && Button(Word("recovery.discard"), {.variant = ButtonVariant::Danger, .tooltip = Word("recovery.discard_tip")})) answer(false);
             ImGui::SameLine();
-            if (autosave_.Found() && Button("Decide Later", {.tooltip = "Closes the project and keeps the copy"})) open = false;
+            if (autosave_.Found() && Button(Word("recovery.later"), {.tooltip = Word("recovery.later_tip")})) open = false;
         });
     if (!open) exit_ = Exit::ToHub;
 }
@@ -650,7 +652,7 @@ void StudioWorkspace::HandleShortcuts() {
 void StudioWorkspace::HandleDialogs() {
     for (const auto& r : dialogs_.Poll()) {
         if (!r.error.empty()) {
-            editor_.toast.Show("Dialog error: " + r.error, 6.0f);
+            editor_.toast.Show(Say("error.dialog", {{"error", r.error}}), 6.0f);
             continue;
         }
         std::string err;
@@ -660,13 +662,13 @@ void StudioWorkspace::HandleDialogs() {
             case kExportBrn:
                 if (path.extension() != ".brn") path += ".brn";
                 editor_.toast.Show(ExportBrnPackage(editor_.project.project_dir, path, err)
-                                       ? "Exported " + path.filename().string()
-                                       : "Export failed: " + err, 4.0f);
+                                       ? Say("workspace.exported", {{"file", path.filename().string()}})
+                                       : Say("workspace.export_failed", {{"error", err}}), 4.0f);
                 break;
             case kExportMjz:
                 if (path.extension() != ".mjz") path += ".mjz";
-                editor_.toast.Show(core::ExportMjz(editor_.project, path, err) ? "Exported " + path.filename().string()
-                                                                               : "Export failed: " + err, 6.0f);
+                editor_.toast.Show(core::ExportMjz(editor_.project, path, err) ? Say("workspace.exported", {{"file", path.filename().string()}})
+                                                                               : Say("workspace.export_failed", {{"error", err}}), 6.0f);
                 break;
             case kImportEnvironment:
             case kImportRobot: {
@@ -676,10 +678,9 @@ void StudioWorkspace::HandleDialogs() {
                     editor_.Changed();
                     browser_.Refresh(editor_.project);
                     editor_.selected = env ? kSelectEnvironment : kSelectRobot;
-                    editor_.toast.Show((env ? "Imported environment from " : "Imported robot from ") +
-                                       path.filename().string());
+                    editor_.toast.Show(Say(env ? "workspace.environment_imported" : "workspace.robot_imported", {{"project", path.filename().string()}}));
                 } else {
-                    editor_.toast.Show("Import failed: " + err, 6.0f);
+                    editor_.toast.Show(Say("workspace.import_failed", {{"error", err}}), 6.0f);
                 }
                 break;
             }

@@ -1,11 +1,14 @@
 #include "studio/editor.h"
 
+#include "core/text.h"
 #include "studio/serializer.h"
 
 #include <algorithm>
 #include <utility>
 
 namespace boron::studio {
+
+using core::Say;
 
 namespace {
 constexpr size_t kMaxUndo = 64;
@@ -16,11 +19,11 @@ Editor::Editor(core::ProjectData opened) : project(std::move(opened)), snapshot_
 bool Editor::Save() {
     std::string err;
     if (!SaveProjectToDisk(project, err)) {
-        toast.Show("Save failed: " + err, 6.0f);
+        toast.Show(Say("workspace.save_failed", {{"error", err}}), 6.0f);
         return false;
     }
     saved_revision_ = revision_;
-    toast.Show("Saved " + project.name);
+    toast.Show(Say("workspace.saved", {{"project", project.name}}));
     return true;
 }
 

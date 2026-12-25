@@ -107,7 +107,7 @@ WireCheck Compare(const ProjectData& trained, const ProjectData& now, const Brai
         const char* unit = ForceUnit(a->kind);
         if (Differs(a->max_force, b->max_force)) other.push_back(Say("connect_brain.different.max_force", {{"now", Num(b->max_force)}, {"trained", Num(a->max_force)}, {"unit", unit}}));
         if (a->kind != EngineKind::Thruster && (Differs(a->range_min, b->range_min) || Differs(a->range_max, b->range_max))) {
-            const auto range = [&](const EngineMount& e) { return e.range_min < e.range_max ? Say("connect_brain.different.range_from_to", {{"from", Num(e.range_min)}, {"to", Num(e.range_max)}}) : Say("connect_brain.different.range_unlimited"); };
+            const auto range = [&](const EngineMount& e) { return e.range_min < e.range_max ? Say("common.from_to", {{"from", Num(e.range_min)}, {"to", Num(e.range_max)}}) : Say("connect_brain.different.range_unlimited"); };
             other.push_back(Say("connect_brain.different.range", {{"now", range(*b)}, {"trained", range(*a)}}));
         }
         ComparePlaces(trained, now, slot.source_id, to, true, true, other);

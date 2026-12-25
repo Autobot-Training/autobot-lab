@@ -2,6 +2,7 @@
 
 #include "core/scene_compiler.h"
 #include "core/scene_ops.h"
+#include "core/text.h"
 #include "studio/panels/content_browser.h"
 #include "studio/package.h"
 #include "studio/panels/scene_panels.h"
@@ -18,6 +19,8 @@
 namespace boron::studio {
 
 using namespace ui;
+using core::Say;
+using core::Word;
 using core::EntityKind;
 using core::TriggerKind;
 
@@ -65,27 +68,26 @@ void RenderMovePrompt(Editor& ed) {
     }
     size_t engines = 0;
     for (const auto& m : mounts) engines += core::FindEntity(p, m)->kind == EntityKind::Engine;
-    const auto count = [](size_t n, const char* noun) { return std::to_string(n) + " " + noun + (n == 1 ? "" : "s"); };
     const size_t sensors = mounts.size() - engines;
-    const std::string what = !sensors ? count(engines, "engine") : !engines ? count(sensors, "sensor")
-                                      : count(engines, "engine") + " and " + count(sensors, "sensor");
+    const std::string some_engines = Say("count.engines", {{"count", engines}}), some_sensors = Say("count.sensors", {{"count", sensors}});
+    const std::string what = !sensors ? some_engines : !engines ? some_sensors : Say("hierarchy.leave.both", {{"engines", some_engines}, {"sensors", some_sensors}});
     const auto tops = core::TopLevelOf(p, move.ids);
     const bool one = tops.size() == 1;
     bool open = true;
-    ModalCard("##leave_robot", one ? "Take it out of the robot?" : "Take them out of the robot?", &open, 420,
+    ModalCard("##leave_robot", one ? Word("hierarchy.leave.title_one") : Word("hierarchy.leave.title_several"), &open, 420,
         [&] {
-            Paragraph(TextVariant::Body, TextTone::Primary, one ? NameOf(p, tops.front()) + " has " + what + "."
-                                                                : "These " + std::to_string(tops.size()) + " items have " + what + ".");
-            Text(TextVariant::Body, TextTone::Secondary, "Engines and sensors only work on the robot. Outside of it they are removed.");
+            Paragraph(TextVariant::Body, TextTone::Primary, one ? Say("hierarchy.leave.one", {{"name", NameOf(p, tops.front())}, {"mounts", what}})
+                                                                : Say("hierarchy.leave.several", {{"items", tops.size()}, {"mounts", what}}));
+            Text(TextVariant::Body, TextTone::Secondary, Word("hierarchy.leave.about"));
         },
         [&] {
-            if (Button("Take Out", {.variant = ButtonVariant::Danger})) {
+            if (Button(Word("hierarchy.leave.take_out"), {.variant = ButtonVariant::Danger})) {
                 if (core::MoveEntities(ed.project, move.ids, move.parent, move.before)) EntityEdited(ed);
                 open = false;
                 ImGui::CloseCurrentPopup();
             }
             ImGui::SameLine();
-            if (Button("Cancel")) {
+            if (Button(Word("common.cancel"))) {
                 open = false;
                 ImGui::CloseCurrentPopup();
             }
@@ -174,7 +176,7 @@ bool CanPasteHere(const Editor& ed) { return FindPasteSpot(ed).has_value(); }
 void PasteCopied(Editor& ed) {
     const auto spot = FindPasteSpot(ed);
     if (!spot) {
-        if (!ed.copied.Empty() || !ed.cut.empty()) ed.toast.Show("It cannot go here. Select another place and paste again.", 5.0f);
+        if (!ed.copied.Empty() || !ed.cut.empty()) ed.toast.Show(Word("hierarchy.paste_refused"), 5.0f);
         return;
     }
     if (!ed.cut.empty()) {
@@ -187,13 +189,13 @@ void PasteCopied(Editor& ed) {
     const bool drops = !core::InRobot(ed.project, spot->parent) && !(items.engines.empty() && items.sensors.empty());
     ed.pasted = core::PasteEntities(ed.project, ed.copied, spot->parent, spot->before);
     Finish(ed, ed.pasted);
-    if (drops) ed.toast.Show("Pasted without its engines and sensors. They only work on the robot.", 6.0f);
+    if (drops) ed.toast.Show(Word("hierarchy.paste_dropped"), 6.0f);
 }
 
 void GroupSelected(Editor& ed) {
     if (!CanCopySelected(ed)) return;
     const auto group = core::GroupEntities(ed.project, ed.Selection());
-    if (group.empty()) ed.toast.Show("These cannot share a container. Things in the robot must sit on the same object.", 6.0f);
+    if (group.empty()) ed.toast.Show(Word("hierarchy.group_refused"), 6.0f);
     else Finish(ed, {group});
 }
 
@@ -208,22 +210,22 @@ void UngroupSelected(Editor& ed) {
         if (freed->empty()) ed.Select(kSelectEnvironment);
         Finish(ed, *freed);
     } else {
-        ed.toast.Show("What is in the container cannot be where the container is.", 5.0f);
+        ed.toast.Show(Word("hierarchy.ungroup_refused"), 5.0f);
     }
 }
 
 void EditMenuItems(Editor& ed) {
     const bool any = !ed.Selection().empty(), copy = CanCopySelected(ed);
-    if (MenuItem("Cut", {.shortcut = "Cmd/Ctrl+X", .disabled = !copy})) CutSelected(ed);
-    if (MenuItem("Copy", {.shortcut = "Cmd/Ctrl+C", .disabled = !copy})) CopySelected(ed);
-    if (MenuItem("Paste", {.shortcut = "Cmd/Ctrl+V", .disabled = !CanPasteHere(ed)})) PasteCopied(ed);
-    if (MenuItem("Duplicate", {.shortcut = "Cmd/Ctrl+D", .disabled = !copy})) DuplicateSelected(ed);
-    if (MenuItem("Delete", {.shortcut = "Del", .disabled = !any})) DeleteSelected(ed);
+    if (MenuItem(Word("menu.cut"), {.shortcut = "Cmd/Ctrl+X", .disabled = !copy})) CutSelected(ed);
+    if (MenuItem(Word("menu.copy"), {.shortcut = "Cmd/Ctrl+C", .disabled = !copy})) CopySelected(ed);
+    if (MenuItem(Word("common.paste"), {.shortcut = "Cmd/Ctrl+V", .disabled = !CanPasteHere(ed)})) PasteCopied(ed);
+    if (MenuItem(Word("common.duplicate"), {.shortcut = "Cmd/Ctrl+D", .disabled = !copy})) DuplicateSelected(ed);
+    if (MenuItem(Word("common.delete"), {.shortcut = "Del", .disabled = !any})) DeleteSelected(ed);
     ImGui::Separator();
-    if (MenuItem("Group in Container", {.shortcut = "Cmd/Ctrl+G", .disabled = !copy})) GroupSelected(ed);
-    if (MenuItem("Ungroup", {.shortcut = "Cmd/Ctrl+Shift+G", .disabled = !CanUngroupSelected(ed)})) UngroupSelected(ed);
+    if (MenuItem(Word("common.group"), {.shortcut = "Cmd/Ctrl+G", .disabled = !copy})) GroupSelected(ed);
+    if (MenuItem(Word("menu.ungroup"), {.shortcut = "Cmd/Ctrl+Shift+G", .disabled = !CanUngroupSelected(ed)})) UngroupSelected(ed);
     ImGui::Separator();
-    if (MenuItem("Select All", {.shortcut = "Cmd/Ctrl+A"})) SelectAll(ed);
+    if (MenuItem(Word("menu.select_all"), {.shortcut = "Cmd/Ctrl+A"})) SelectAll(ed);
 }
 
 namespace {
@@ -330,9 +332,9 @@ std::vector<HierarchyRow> BuildRows(const Editor& ed) {
         row.arrow = Closed(ed, id) ? FolderArrow::Closed : FolderArrow::Open;
         return row;
     };
-    std::vector<HierarchyRow> rows = {top(kSelectEnvironment, "Environment", tokens::GroupFrozenBorder, AssetIcon::World)};
+    std::vector<HierarchyRow> rows = {top(kSelectEnvironment, Word("entity.environment"), tokens::GroupFrozenBorder, AssetIcon::World)};
     if (rows[0].arrow == FolderArrow::Open) {
-        rows.push_back(top(kSelectTerrain, "Terrain", tokens::GridMajor, AssetIcon::Terrain));
+        rows.push_back(top(kSelectTerrain, Word("entity.terrain"), tokens::GridMajor, AssetIcon::Terrain));
         rows.back().depth = 1;
         rows.back().arrow = FolderArrow::None;
         AddRows(ed, rows, "", 1);
@@ -340,7 +342,7 @@ std::vector<HierarchyRow> BuildRows(const Editor& ed) {
     if (ed.project.has_robot) {
         const size_t robot = rows.size();
         const std::string& name = ed.project.robot_name;
-        rows.push_back(top(kSelectRobot, name == "Robot" ? name : "Robot " + name, tokens::AccentHover, AssetIcon::Robot));
+        rows.push_back(top(kSelectRobot, name == "Robot" ? std::string(Word("entity.robot")) : Say("hierarchy.robot", {{"name", name}}), tokens::AccentHover, AssetIcon::Robot));
         if (core::ChildrenOf(ed.project, kSelectRobot).empty()) rows[robot].arrow = FolderArrow::None;
         else if (rows[robot].arrow == FolderArrow::Open) AddRows(ed, rows, kSelectRobot, 1);
     }
@@ -363,7 +365,7 @@ const std::map<std::string, std::string>& Problems(Editor& ed) {
     const auto missing = MissingModels(p);
     const auto check_file = [&](const auto& items) {
         for (const auto& e : items) {
-            if (std::find(missing.begin(), missing.end(), e.glb_relpath) != missing.end()) add(e.id, "The model file " + e.glb_relpath + " is missing.");
+            if (std::find(missing.begin(), missing.end(), e.glb_relpath) != missing.end()) add(e.id, Say("hierarchy.model_missing", {{"file", e.glb_relpath}}));
         }
     };
     if (!missing.empty()) {
@@ -461,10 +463,10 @@ std::optional<DropSpot> FindDropSpot(const core::ProjectData& p, const Hierarchy
 void ShowWhyNot(const core::ProjectData& p, const Dragged& drag, const std::string& row) {
     for (const auto& id : drag.ids) if (core::IsWithin(p, row, id)) return;  // still over itself
     ImGui::SetMouseCursor(ImGuiMouseCursor_NotAllowed);
-    if (drag.Any(EntityKind::Robot, EntityKind::Robot)) Tooltip("The Robot stays at the top");
-    else if (drag.Any(EntityKind::Trigger, EntityKind::Trigger)) Tooltip("Triggers go in the Environment, or in a Container there");
-    else if (drag.Any(EntityKind::Engine, EntityKind::Sensor)) Tooltip("Engines and sensors go on an object inside the Robot");
-    else Tooltip("What is inside it cannot be here");
+    if (drag.Any(EntityKind::Robot, EntityKind::Robot)) Tooltip(Word("hierarchy.drop.robot"));
+    else if (drag.Any(EntityKind::Trigger, EntityKind::Trigger)) Tooltip(Word("hierarchy.drop.trigger"));
+    else if (drag.Any(EntityKind::Engine, EntityKind::Sensor)) Tooltip(Word("hierarchy.drop.mount"));
+    else Tooltip(Word("hierarchy.drop.inside"));
 }
 
 // Carries out a drop. Runs after the rows are drawn.
@@ -549,17 +551,17 @@ void RowMenu(Editor& ed, const HierarchyRow& row, std::function<void()>& action)
     const bool one = ids.size() == 1;
     const auto kind = core::FindEntity(p, row.id)->kind;
     // Adding goes by what is selected, which is this row.
-    SubMenu("Add", [&] { AddMenuItems(ed); }, !one || kind == EntityKind::Trigger);
-    if (MenuItem("Focus", {.shortcut = "F"})) {
+    SubMenu(Word("common.add"), [&] { AddMenuItems(ed); }, !one || kind == EntityKind::Trigger);
+    if (MenuItem(Word("menu.focus"), {.shortcut = "F"})) {
         ed.focus_view = true;
         ed.view = WorkspaceView::Scene;
     }
-    if (MenuItem("Rename", {.shortcut = "F2", .disabled = !one})) action = [&ed, id = row.id] { StartRename(ed, id); };
-    if (one && kind >= EntityKind::Part && MenuItem("Mirror")) {
+    if (MenuItem(Word("common.rename"), {.shortcut = "F2", .disabled = !one})) action = [&ed, id = row.id] { StartRename(ed, id); };
+    if (one && kind >= EntityKind::Part && MenuItem(Word("menu.mirror"))) {
         action = [&ed, id = row.id] {
             const std::string twin = core::MirrorEntity(ed.project, id, ed.mirror_axis < 0 ? 1 : ed.mirror_axis);
             if (twin.empty()) {
-                ed.toast.Show("Already mirrored");
+                ed.toast.Show(Word("hierarchy.already_mirrored"));
             } else {
                 ed.Select(twin);
                 ed.Changed();
@@ -568,20 +570,20 @@ void RowMenu(Editor& ed, const HierarchyRow& row, std::function<void()>& action)
     }
     if (kind != EntityKind::Robot) {
         const bool hidden = core::HidesItself(p, row.id);
-        if (MenuItem(hidden ? "Show" : "Hide")) action = [&ed, id = row.id, hidden] { SetSwitch(ed, id, false, !hidden); };
+        if (MenuItem(hidden ? Word("common.show") : Word("common.hide"))) action = [&ed, id = row.id, hidden] { SetSwitch(ed, id, false, !hidden); };
     }
     const bool lock = !ed.locked.contains(row.id);
-    if (MenuItem(lock ? "Lock" : "Unlock")) action = [&ed, id = row.id, lock] { SetSwitch(ed, id, true, lock); };
+    if (MenuItem(lock ? Word("menu.lock") : Word("menu.unlock"))) action = [&ed, id = row.id, lock] { SetSwitch(ed, id, true, lock); };
     ImGui::Separator();
     EditMenuItems(ed);
 }
 
 void SpaceMenu(Editor& ed) {
-    SubMenu("Add", [&] { AddMenuItems(ed); });
-    if (MenuItem("Paste", {.shortcut = "Cmd/Ctrl+V", .disabled = !CanPasteHere(ed)})) PasteCopied(ed);
+    SubMenu(Word("common.add"), [&] { AddMenuItems(ed); });
+    if (MenuItem(Word("common.paste"), {.shortcut = "Cmd/Ctrl+V", .disabled = !CanPasteHere(ed)})) PasteCopied(ed);
     ImGui::Separator();
-    if (MenuItem("Expand All")) ed.collapsed.clear();
-    if (MenuItem("Collapse All")) {
+    if (MenuItem(Word("menu.expand_all"))) ed.collapsed.clear();
+    if (MenuItem(Word("menu.collapse_all"))) {
         const auto& p = ed.project;
         const auto close = [&](const auto& items) { for (const auto& e : items) if (!core::ChildrenOf(p, e.id).empty()) ed.collapsed.insert(e.id); };
         close(p.containers);
@@ -613,7 +615,7 @@ std::string HierarchyWarning(Editor& ed, const std::string& row, bool closed) {
             text = problem;
         }
     }
-    return more ? text + "\nAnd " + std::to_string(more) + " more inside." : text;
+    return more ? text + "\n" + Say("hierarchy.more_inside", {{"count", more}}) : text;
 }
 
 void SelectAll(Editor& ed) {
@@ -645,14 +647,14 @@ void HandleSceneKeys(Editor& ed) {
 
 void RenderHierarchyPanel(Editor& ed) {
     auto& p = ed.project;
-    PanelHeader("Hierarchy", p.name);
+    PanelHeader(Word("hierarchy.title"), p.name);
     const bool locked = ed.mode != StudioMode::Edit;  // look and select only
     if (locked) ed.renaming.clear();
 
     ImGui::SetCursorPos(ImVec2(ImGui::GetCursorPosX() + tokens::SpaceMd, ImGui::GetCursorPosY() + tokens::SpaceMd));
     char search[64] = {};
     ed.search.copy(search, sizeof(search) - 1);
-    if (SearchInput("##search", "Search", search, sizeof(search), std::max(60.0f, ImGui::GetContentRegionAvail().x - tokens::SpaceMd))) ed.search = search;
+    if (SearchInput("##search", Word("common.search"), search, sizeof(search), std::max(60.0f, ImGui::GetContentRegionAvail().x - tokens::SpaceMd))) ed.search = search;
 
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tokens::SpaceMd, tokens::SpaceMd));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 1));
@@ -694,10 +696,10 @@ void RenderHierarchyPanel(Editor& ed) {
             const bool self = core::HidesItself(p, row.id);
             if (ref->kind != EntityKind::Robot) look.hidden = SwitchOf(self, hidden, !locked);
             look.locked = SwitchOf(locked_here, ed.IsLocked(row.id), !locked);
-            look.hidden_tip = look.hidden == RowSwitch::Off ? "Hide. It is then left out of Preview and training too"
-                            : look.hidden == RowSwitch::On ? "Show" : self ? "Hidden" : "Hidden with what it is in";
-            look.locked_tip = look.locked == RowSwitch::Off ? "Lock. It then cannot be clicked or moved in the 3D view"
-                            : look.locked == RowSwitch::On ? "Unlock" : locked_here ? "Locked" : "Locked with what it is in";
+            look.hidden_tip = look.hidden == RowSwitch::Off ? Word("hierarchy.hide_tip")
+                            : look.hidden == RowSwitch::On ? Word("common.show") : self ? Word("hierarchy.hidden") : Word("hierarchy.hidden_inside");
+            look.locked_tip = look.locked == RowSwitch::Off ? Word("hierarchy.lock_tip")
+                            : look.locked == RowSwitch::On ? Word("menu.unlock") : locked_here ? Word("hierarchy.locked") : Word("hierarchy.locked_inside");
         }
         const TreeRowClick click = HierarchyTreeRow("##row", look);
         const bool toggled = click == TreeRowClick::Arrow;
@@ -718,7 +720,7 @@ void RenderHierarchyPanel(Editor& ed) {
         if (ref && ref->kind != EntityKind::Robot && !renaming && !locked && ImGui::BeginDragDropSource()) {
             ImGui::SetDragDropPayload(kEntityPayload, row.id.c_str(), row.id.size() + 1);
             const auto drag = CurrentDrag(ed);
-            ImGui::TextUnformatted(drag && drag->ids.size() > 1 ? (std::to_string(drag->ids.size()) + " items").c_str() : row.label.c_str());
+            ImGui::TextUnformatted(drag && drag->ids.size() > 1 ? Say("count.items", {{"count", drag->ids.size()}}).c_str() : row.label.c_str());
             ImGui::EndDragDropSource();
         }
         if (ImGui::BeginDragDropTarget()) {
@@ -765,7 +767,7 @@ void RenderHierarchyPanel(Editor& ed) {
         }
         ImGui::PopID();
     }
-    if (rows.empty()) Text(TextVariant::Label, TextTone::Disabled, "Nothing has this name");
+    if (rows.empty()) Text(TextVariant::Label, TextTone::Disabled, Word("hierarchy.nothing_found"));
     if (!rename_shown) ed.renaming.clear();  // its row is gone or hidden
     // The empty space below the rows is the environment: click to select nothing, drop to add there.
     if (ImGui::InvisibleButton("##empty", ImVec2(std::max(1.0f, ImGui::GetContentRegionAvail().x), std::max(28.0f, ImGui::GetContentRegionAvail().y)))) {

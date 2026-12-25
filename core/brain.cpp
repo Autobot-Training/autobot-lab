@@ -5,6 +5,7 @@
 #include "core/file_io.h"
 #include "core/progress.h"
 #include "core/project_files.h"
+#include "core/text.h"
 #include "core/training.h"
 #include "core/training_changes.h"
 
@@ -130,10 +131,10 @@ std::vector<BrainFile> FindBrains(const fs::path& project_dir) {
 }
 
 std::string BrainName(const BrainFile& b) {
-    std::string out = b.kind == BrainFile::Kind::Best         ? "Best"
-                      : b.kind == BrainFile::Kind::Newest     ? "Newest"
-                      : b.kind == BrainFile::Kind::BestBefore ? "Best Before Changes"
-                                                              : "Update " + std::to_string(b.update);
+    std::string out = b.kind == BrainFile::Kind::Best         ? Word("brain.name.best")
+                      : b.kind == BrainFile::Kind::Newest     ? Word("brain.name.newest")
+                      : b.kind == BrainFile::Kind::BestBefore ? Word("brain.name.best_before")
+                                                              : Say("brain.name.update", {{"number", b.update}});
     if (b.last_run) return out;
     std::string date = b.Run().filename().string();  // 2026-12-24_14-05-33
     if (date.size() >= 16 && date[10] == '_') date = date.substr(0, 10) + " " + date.substr(11, 2) + ":" + date.substr(14, 2);

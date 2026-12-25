@@ -23,6 +23,9 @@ struct TextValue {
 // the value named count decides which. An unknown key comes back as it is, so that a mistake is seen but harmless.
 std::string Say(std::string_view key, std::initializer_list<TextValue> values = {});
 
+// A text without values, such as a label. The result stays valid; an unknown key comes back as it is.
+const char* Word(std::string_view key);
+
 struct TextEntry {
     std::string one;         // empty = the same for any number
     std::string other;

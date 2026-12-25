@@ -1,6 +1,7 @@
 #include "studio/panels/model_panel.h"
 
 #include "core/scene_ops.h"
+#include "core/text.h"
 
 #include <array>
 #include <cstdio>
@@ -9,6 +10,8 @@
 namespace boron::studio {
 
 using namespace ui;
+using core::Say;
+using core::Word;
 
 namespace {
 constexpr std::array<float, 3> kUnits = {1.0f, 0.01f, 0.001f};
@@ -35,40 +38,40 @@ void AddModelDialog::Confirm(Editor& ed) {
     ed.Place(id, place_);
     ed.SelectAdded(id, place_.parent);
     ed.Changed();
-    ed.toast.Show("Added " + std::filesystem::path(relpath_).filename().string());
+    ed.toast.Show(Say("change.added", {{"name", std::filesystem::path(relpath_).filename().string()}}));
     open_ = false;
 }
 
 void AddModelDialog::Render(Editor& ed) {
     if (!open_) return;
-    ModalCard("##add_model", "Add 3D Model", &open_, 460,
+    ModalCard("##add_model", Word("model.title"), &open_, 460,
         [&] {
             const glm::vec3 size = (model_->hi - model_->lo) * kUnits[static_cast<size_t>(unit)];
             char buf[96];
             std::snprintf(buf, sizeof(buf), "%.3g x %.3g x %.3g m", size.x, size.y, size.z);
-            PropertyValue("File", std::filesystem::path(relpath_).filename().string());
-            PropertyValue("Contents", std::to_string(model_->nodes.size()) + " meshes, " + std::to_string(model_->triangles) + " triangles");
+            PropertyValue(Word("model.file"), std::filesystem::path(relpath_).filename().string());
+            PropertyValue(Word("model.contents"), Say("model.contents_value", {{"meshes", model_->nodes.size()}, {"triangles", model_->triangles}}));
 
-            static constexpr std::array<const char*, 3> kUnitNames = {"Metres", "Centimetres", "Millimetres"};
-            PropertySelect("unit", "Model units", &unit, kUnitNames, 170);
-            PropertyValue("Size (L x W x H)", buf);
-            if (IsStlFile(relpath_)) Text(TextVariant::Label, TextTone::Secondary, "STL files do not store their units. Check that the size is right.");
-            if (model_->nodes.size() > 1) PropertyToggle("split", "Keep pieces separate", &split);
-            if (const auto parent = core::FindEntity(ed.project, place_.parent)) PropertyValue("Goes into", core::EntityName(ed.project, *parent));
+            const std::array<const char*, 3> kUnitNames = {Word("model.metres"), Word("model.centimetres"), Word("model.millimetres")};
+            PropertySelect("unit", Word("model.units"), &unit, kUnitNames, 170);
+            PropertyValue(Word("model.size"), buf);
+            if (IsStlFile(relpath_)) Text(TextVariant::Label, TextTone::Secondary, Word("model.stl_units"));
+            if (model_->nodes.size() > 1) PropertyToggle("split", Word("model.keep_pieces"), &split);
+            if (const auto parent = core::FindEntity(ed.project, place_.parent)) PropertyValue(Word("model.goes_into"), core::EntityName(ed.project, *parent));
             if (!core::InRobot(ed.project, place_.parent)) {
-                Text(TextVariant::Label, TextTone::Secondary, "To make it part of the robot, drag it onto Robot in the Hierarchy.");
+                Text(TextVariant::Label, TextTone::Secondary, Word("model.robot_hint"));
             }
             if (model_->missing_textures) {
-                Text(TextVariant::Label, TextTone::Warning, "Some colors or textures could not be found and will not show.");
+                Text(TextVariant::Label, TextTone::Warning, Word("model.colors_missing"));
             }
         },
         [&] {
-            if (Button("Add", {.variant = ButtonVariant::Primary})) {
+            if (Button(Word("common.add"), {.variant = ButtonVariant::Primary})) {
                 Confirm(ed);
                 ImGui::CloseCurrentPopup();
             }
             ImGui::SameLine();
-            if (Button("Cancel")) {
+            if (Button(Word("common.cancel"))) {
                 open_ = false;
                 ImGui::CloseCurrentPopup();
             }

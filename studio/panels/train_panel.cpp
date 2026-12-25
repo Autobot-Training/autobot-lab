@@ -11,6 +11,8 @@
 namespace boron::studio {
 
 using namespace ui;
+using core::Say;
+using core::Word;
 using core::TrainingCommand;
 using core::TrainingState;
 
@@ -23,7 +25,7 @@ void ShowChanges(const std::vector<core::ProjectChange>& changes) {
         std::vector<std::string> texts;
         for (const auto& c : changes) if (c.kind == kind) texts.push_back(c.text);
         if (texts.empty()) continue;
-        const std::string text = core::Say(kind == ChangeKind::Robot     ? "change.group.robot"
+        const std::string text = Say(kind == ChangeKind::Robot     ? "change.group.robot"
                                            : kind == ChangeKind::Rewards ? "change.group.rewards"
                                            : kind == ChangeKind::Scene   ? "change.group.scene"
                                                                          : "change.group.learning",
@@ -33,7 +35,7 @@ void ShowChanges(const std::vector<core::ProjectChange>& changes) {
         Gap(tokens::SpaceSm);
     }
     if (!core::SameRules(changes)) {
-        Paragraph(TextVariant::Label, TextTone::Secondary, core::Say("change.new_best_score"));
+        Paragraph(TextVariant::Label, TextTone::Secondary, Say("change.new_best_score"));
         Gap(tokens::SpaceXs);
     }
 }
@@ -69,12 +71,12 @@ void TrainPanel::Refresh(const Editor& ed, bool shown) {
 bool TrainPanel::Start(const Editor& ed, AppConfigManager& config, TrainStart how) {
     error_.clear();
     if (how == TrainStart::AsBefore && (!training_ || !trained_)) {
-        error_ = core::Say("training.nothing_to_go_on");
+        error_ = Say("training.nothing_to_go_on");
         return false;
     }
     const auto* python = config.Python().Active();
     if (!python) {
-        error_ = "Training needs a Python with PyTorch.";
+        error_ = Word("training.needs_python");
         return false;
     }
     const core::TrainingOptions options{.project_name = ed.project.name, .project_dir = ed.project.project_dir, .python = python->path.string(),
@@ -94,8 +96,8 @@ void TrainPanel::Send(TrainingCommand command) {
 void TrainPanel::Numbers() {
     const auto& s = training_->status;
     TrainingNumbers(s);
-    PropertyValue("Times Learned", GroupedNumber(static_cast<int64_t>(s.updates)));
-    if (!s.checkpoint.empty()) PropertyValue("Last Checkpoint", s.checkpoint);
+    PropertyValue(Word("training.times_learned"), GroupedNumber(static_cast<int64_t>(s.updates)));
+    if (!s.checkpoint.empty()) PropertyValue(Word("training.last_checkpoint"), s.checkpoint);
 }
 
 void TrainPanel::StartButtons(const Editor& ed, AppConfigManager& config, bool blocked, bool ready) {
@@ -104,9 +106,9 @@ void TrainPanel::StartButtons(const Editor& ed, AppConfigManager& config, bool b
         const bool disabled = !ready || (blocked && how != TrainStart::AsBefore);
         if (Button(label, {.variant = variant, .disabled = disabled, .width = width, .tooltip = tooltip})) Start(ed, config, how);
     };
-    const char* const scratch = "Begins with a new brain and the project as it is now. Earlier checkpoints are kept";
+    const char* const scratch = Word("training.scratch_tip");
     if (!training_ || !go_on_.as_before) {
-        button("Start Training", TrainStart::Scratch, ButtonVariant::Primary, scratch);
+        button(Word("training.start"), TrainStart::Scratch, ButtonVariant::Primary, scratch);
         if (training_ && !training_->options.run.empty()) {
             Gap(tokens::SpaceSm);
             Paragraph(TextVariant::Label, TextTone::Secondary, go_on_.problem);
@@ -115,8 +117,8 @@ void TrainPanel::StartButtons(const Editor& ed, AppConfigManager& config, bool b
     }
     if (go_on_.problem.empty() && go_on_.changes.empty()) {
         ControlRow("##start_actions", {
-            [&] { button("Go On", TrainStart::GoOn, ButtonVariant::Primary, "Continues the last training from its newest checkpoint"); },
-            [&] { button("Start From Scratch", TrainStart::Scratch, ButtonVariant::Secondary, scratch); },
+            [&] { button(Word("training.go_on"), TrainStart::GoOn, ButtonVariant::Primary, Word("training.go_on_tip")); },
+            [&] { button(Word("training.scratch"), TrainStart::Scratch, ButtonVariant::Secondary, scratch); },
         });
         return;
     }
@@ -124,29 +126,29 @@ void TrainPanel::StartButtons(const Editor& ed, AppConfigManager& config, bool b
     if (!go_on_.problem.empty()) {
         Notice(NoticeTone::Warning, go_on_.problem);
     } else {
-        Text(TextVariant::CardTitle, TextTone::Secondary, "Changed Since the Last Training");
+        Text(TextVariant::CardTitle, TextTone::Secondary, Word("training.changed"));
         Gap(tokens::SpaceXs);
         ShowChanges(go_on_.changes);
     }
     Gap(tokens::SpaceSm);
     const float width = ImGui::GetContentRegionAvail().x;
     const bool fits = go_on_.problem.empty();
-    if (fits) button("Go On With Changes", TrainStart::GoOn, ButtonVariant::Primary, "Keeps what the brain has learned and continues with the project as it is now", width);
-    button("Go On As Before", TrainStart::AsBefore, fits ? ButtonVariant::Secondary : ButtonVariant::Primary,
-           "Keeps what the brain has learned and continues with the project it trained with. Your changes stay in the open project", width);
-    button("Start From Scratch", TrainStart::Scratch, ButtonVariant::Secondary, scratch, width);
+    if (fits) button(Word("training.go_on_changes"), TrainStart::GoOn, ButtonVariant::Primary, Word("training.go_on_changes_tip"), width);
+    button(Word("training.go_on_before"), TrainStart::AsBefore, fits ? ButtonVariant::Secondary : ButtonVariant::Primary,
+           Word("training.go_on_before_tip"), width);
+    button(Word("training.scratch"), TrainStart::Scratch, ButtonVariant::Secondary, scratch, width);
 }
 
 void TrainPanel::Running() {
     const auto& s = training_->status;
     const StateLook look = LookOf(s.state);
-    CardBox("##training", "Training", [&] {
+    CardBox("##training", Word("card.training"), [&] {
         Numbers();
-        PropertyValue("Instances", std::to_string(training_->options.robots));
+        PropertyValue(Word("setting.instances"), std::to_string(training_->options.robots));
         SpeedRow(s);
         Gap(tokens::SpaceSm);
         if (!s.warning.empty()) Notice(NoticeTone::Warning, s.warning);
-        Paragraph(TextVariant::Label, TextTone::Secondary, "Score and goals are of the last 100 episodes. The training goes on when you close Boron.");
+        Paragraph(TextVariant::Label, TextTone::Secondary, Word("training.running_about"));
         Gap(tokens::SpaceSm);
         if (const auto clicked = TrainingButtons(s.state, asked_)) Send(*clicked);
     }, [&] { Chip(look.text, look.tone); });
@@ -155,11 +157,11 @@ void TrainPanel::Running() {
 void TrainPanel::Last() {
     const auto& s = training_->status;
     const StateLook look = LookOf(s.state);
-    CardBox("##last", "Last Training", [&] {
+    CardBox("##last", Word("training.last"), [&] {
         if (s.state == TrainingState::Failed) Notice(NoticeTone::Error, s.error);
-        if (s.state == TrainingState::Interrupted) Notice(NoticeTone::Warning, "It ended without being stopped, for example because the computer was switched off.");
+        if (s.state == TrainingState::Interrupted) Notice(NoticeTone::Warning, Word("training.interrupted_about"));
         Numbers();
-        if (!training_->options.run.empty()) PropertyValue("Folder", std::filesystem::path(training_->options.run).filename().string());
+        if (!training_->options.run.empty()) PropertyValue(Word("field.folder"), std::filesystem::path(training_->options.run).filename().string());
     }, [&] { Chip(look.text, look.tone); });
 }
 
@@ -184,7 +186,7 @@ bool TrainPanel::Indicator(const BarArea& bar, float right) {
         SpeedRow(s);
         if (progress_.Points().size() >= 2) {
             Gap(tokens::SpaceSm);
-            Text(TextVariant::Label, TextTone::Secondary, "Average Score From the Start");
+            Text(TextVariant::Label, TextTone::Secondary, Word("training.score_curve"));
             ScoreCurve(56);
         }
         if (!s.warning.empty()) Notice(NoticeTone::Warning, s.warning);
@@ -206,12 +208,12 @@ void TrainPanel::Curves() {
         CardBox(id, title, [&] { LinePlot("##curve", curve, props); });
     };
     using P = core::ProgressPoint;
-    CardBox("##score_curve", "Average Score", [&] { ScoreCurve(tokens::PlotHeight); });
-    plot("##goal_curve", "Reached the Goal", &P::goals, {.lowest = 0, .highest = 100, .unit = "%", .color = tokens::AccentHover}, 100);
-    plot("##try_curve", "Trying Things Out", &P::exploration, {.lowest = 0, .highest = 0, .color = tokens::Warning});
-    plot("##loss_curve", "Value Loss", &P::value_loss, {.lowest = 0, .highest = 0, .color = tokens::NodeActPin});
+    CardBox("##score_curve", Word("field.average_score"), [&] { ScoreCurve(tokens::PlotHeight); });
+    plot("##goal_curve", Word("field.reached_goal"), &P::goals, {.lowest = 0, .highest = 100, .unit = "%", .color = tokens::AccentHover}, 100);
+    plot("##try_curve", Word("training.exploration"), &P::exploration, {.lowest = 0, .highest = 0, .color = tokens::Warning});
+    plot("##loss_curve", Word("training.value_loss"), &P::value_loss, {.lowest = 0, .highest = 0, .color = tokens::NodeActPin});
     Gap(tokens::SpaceSm);
-    Paragraph(TextVariant::Label, TextTone::Secondary, "From the start until now, " + GroupedNumber(static_cast<int64_t>(training_->status.episodes)) + " episodes.");
+    Paragraph(TextVariant::Label, TextTone::Secondary, Say("training.curve_about", {{"episodes", GroupedNumber(static_cast<int64_t>(training_->status.episodes))}}));
 }
 
 void TrainPanel::Render(Editor& ed, AppConfigManager& config, DevicePanel& device) {
@@ -229,17 +231,17 @@ void TrainPanel::Render(Editor& ed, AppConfigManager& config, DevicePanel& devic
         const bool blocked = !notes.empty() && notes.front().level == core::CheckLevel::Error;
         auto& python = config.Python();
         const bool ready = python.Active() != nullptr;
-        CardBox("##start", "Start Training", [&] {
-            PropertyValue("Instances", std::to_string(ed.project.sim.parallel_instances));
-            PropertyValue("Python", python.Finding() && !ready ? "Looking for it..." : python.Summary(), ready ? tokens::TextPrimary : tokens::Warning);
+        CardBox("##start", Word("training.start"), [&] {
+            PropertyValue(Word("setting.instances"), std::to_string(ed.project.sim.parallel_instances));
+            PropertyValue("Python", python.Finding() && !ready ? Word("training.finding_python") : python.Summary(), ready ? tokens::TextPrimary : tokens::Warning);
             Gap(tokens::SpaceSm);
-            ShowNotes(notes, "Ready to train on this computer.");
+            ShowNotes(notes, Word("device.ready"));
             Gap(tokens::SpaceSm);
             StartButtons(ed, config, blocked, ready);
         });
         Gap(tokens::SpaceMd);
         if (!ready && !python.Finding()) {
-            CardBox("##train_python", "Python for Training", [&] { python_.Render(config, nullptr); });
+            CardBox("##train_python", Word("card.python"), [&] { python_.Render(config, nullptr); });
             Gap(tokens::SpaceMd);
         }
         if (training_) {

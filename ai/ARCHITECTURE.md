@@ -47,7 +47,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── robot_pool.h              # Many robots of one scene at once, with IDs, episodes and recordings (threads: thread_pool.h, format: episode.h)
 │   ├── training.h                # The background training: starting, finding, commanding and watching it, and its main loop
 │   ├── brain.h                  # Trained brains of a project: find them, check whether they fit, let one decide
-│   ├── text.h                   # What the app says: `Say()` fills in the sentences of assets/text/en.json
+│   ├── text.h                   # What the app says: `Say()` and `Word()` read assets/text/en.json
 │   ├── brain_connections.h      # Lets a brain drive another robot: what takes the place of what it learned with
 │   ├── brain_export.h           # A trained brain as a folder that runs without Boron
 │   ├── success_test.h           # 100 episodes with a brain, and how they ended

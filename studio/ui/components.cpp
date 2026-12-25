@@ -1,5 +1,6 @@
 #include "studio/ui/components.h"
 
+#include "core/text.h"
 #include "studio/ui/icons.h"
 
 #include <imgui_internal.h>
@@ -484,10 +485,10 @@ bool ModePills(const char* id, StudioMode* active_mode) {
         const char* label;
         StudioMode mode;
     };
-    static constexpr ModeSpec kModes[3] = {
-        {"EDIT", StudioMode::Edit},
-        {"PREVIEW", StudioMode::Preview},
-        {"TRAIN", StudioMode::Train},
+    const ModeSpec kModes[3] = {
+        {core::Word("mode.edit"), StudioMode::Edit},
+        {core::Word("mode.preview"), StudioMode::Preview},
+        {core::Word("mode.train"), StudioMode::Train},
     };
 
     ImGui::PushID(id);
@@ -1334,7 +1335,7 @@ bool NumberRow(const char* id, std::string_view label, double* value, NumberProp
                          tokens::TextDisabled, props.unit, false);
     }
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip) && !ImGui::IsItemActive()) {
-        const std::string limits = FormatNumber(props.min) + " to " + FormatNumber(props.max) + (props.unit.empty() ? "" : " ") + std::string(props.unit);
+        const std::string limits = core::Say("common.from_to", {{"from", FormatNumber(props.min)}, {"to", FormatNumber(props.max)}}) + (props.unit.empty() ? "" : " ") + std::string(props.unit);
         Tooltip(limits.c_str());
     }
     ImGui::SetCursorScreenPos(row);
@@ -1800,7 +1801,7 @@ int SearchMenu(const char* placeholder, std::span<const SearchMenuItem> items, S
     ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     ImGui::BeginChild("##items", ImVec2(kWidth, kMaxHeight));
-    if (count == 0) Text(TextVariant::Label, TextTone::Secondary, "Nothing found");
+    if (count == 0) Text(TextVariant::Label, TextTone::Secondary, core::Word("common.nothing_found"));
     ImDrawList* dl = ImGui::GetWindowDrawList();
     std::string_view group;
     for (int i = 0; i < count; ++i) {

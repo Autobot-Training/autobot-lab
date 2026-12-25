@@ -1,31 +1,35 @@
 #include "studio/panels/training_look.h"
 
+#include "core/text.h"
+
 #include <cstdio>
 
 namespace boron::studio {
 
 using namespace ui;
+using core::Say;
+using core::Word;
 using core::TrainingCommand;
 using core::TrainingState;
 
 StateLook LookOf(TrainingState state) {
     switch (state) {
-        case TrainingState::Starting: return {"Starting", ChipTone::Blue};
-        case TrainingState::Running: return {"Training", ChipTone::Green};
-        case TrainingState::Paused: return {"Paused", ChipTone::Amber};
-        case TrainingState::Stopped: return {"Stopped", ChipTone::Neutral};
-        case TrainingState::TimeUp: return {"Time Is Up", ChipTone::Neutral};
-        case TrainingState::Failed: return {"Failed", ChipTone::Red};
+        case TrainingState::Starting: return {Word("training.state.starting"), ChipTone::Blue};
+        case TrainingState::Running: return {Word("card.training"), ChipTone::Green};
+        case TrainingState::Paused: return {Word("training.state.paused"), ChipTone::Amber};
+        case TrainingState::Stopped: return {Word("training.state.stopped"), ChipTone::Neutral};
+        case TrainingState::TimeUp: return {Word("training.state.time_up"), ChipTone::Neutral};
+        case TrainingState::Failed: return {Word("training.state.failed"), ChipTone::Red};
         case TrainingState::Interrupted: break;
     }
-    return {"Interrupted", ChipTone::Amber};
+    return {Word("training.state.interrupted"), ChipTone::Amber};
 }
 
 std::string TimeText(double seconds) {
     const auto s = static_cast<long long>(seconds);
-    if (s >= 3600) return std::to_string(s / 3600) + " h " + std::to_string(s / 60 % 60) + " min";
-    if (s >= 60) return std::to_string(s / 60) + " min " + std::to_string(s % 60) + " s";
-    return std::to_string(s) + " s";
+    if (s >= 3600) return Say("time.hours", {{"hours", s / 3600}, {"minutes", s / 60 % 60}});
+    if (s >= 60) return Say("time.minutes", {{"minutes", s / 60}, {"seconds", s % 60}});
+    return Say("time.seconds", {{"seconds", s}});
 }
 
 std::string ScoreText(double score) {
@@ -41,24 +45,24 @@ std::string GoalsText(double share) {
 }
 
 std::string TrainingLabel(TrainingState state) {
-    if (state == TrainingState::Running) return "Training";
-    if (state == TrainingState::TimeUp) return "Training Finished";
-    return std::string("Training ") + LookOf(state).text;
+    if (state == TrainingState::Running) return Word("card.training");
+    if (state == TrainingState::TimeUp) return Word("training.state.finished");
+    return Say("training.state.title", {{"state", LookOf(state).text}});
 }
 
 void TrainingNumbers(const core::TrainingStatus& s) {
-    PropertyValue("Time", TimeText(s.active_seconds));
-    PropertyValue("Episodes", GroupedNumber(static_cast<int64_t>(s.episodes)));
-    PropertyValue("Average Score", s.episodes ? ScoreText(s.recent_score) : "-");
-    PropertyValue("Reached the Goal", s.episodes ? GoalsText(s.recent_goals) : "-");
-    if (s.has_best) PropertyValue("Best Saved Score", ScoreText(s.best_score), tokens::Success);
+    PropertyValue(Word("training.time"), TimeText(s.active_seconds));
+    PropertyValue(Word("training.episodes"), GroupedNumber(static_cast<int64_t>(s.episodes)));
+    PropertyValue(Word("field.average_score"), s.episodes ? ScoreText(s.recent_score) : "-");
+    PropertyValue(Word("field.reached_goal"), s.episodes ? GoalsText(s.recent_goals) : "-");
+    if (s.has_best) PropertyValue(Word("training.best_saved"), ScoreText(s.best_score), tokens::Success);
 }
 
 void SpeedRow(const core::TrainingStatus& s) {
     if (s.state != TrainingState::Running) return;
     char text[48];
-    std::snprintf(text, sizeof(text), "%.0fx real time", s.times_real_time);
-    PropertyValue("Speed", text);
+    std::snprintf(text, sizeof(text), "%.0f", s.times_real_time);
+    PropertyValue(Word("field.speed"), Say("common.real_time", {{"times", text}}));
 }
 
 std::optional<TrainingCommand> TrainingButtons(TrainingState state, std::optional<TrainingCommand> asked, ButtonSize size) {
@@ -67,15 +71,15 @@ std::optional<TrainingCommand> TrainingButtons(TrainingState state, std::optiona
     ControlRow("##training_actions", {
         [&] {
             if (state == TrainingState::Paused) {
-                if (Button("Resume", {.variant = ButtonVariant::Primary, .size = size, .disabled = asked.has_value()})) clicked = TrainingCommand::Run;
-            } else if (Button(asked == TrainingCommand::Pause ? "Pausing..." : "Pause",
+                if (Button(Word("training.resume"), {.variant = ButtonVariant::Primary, .size = size, .disabled = asked.has_value()})) clicked = TrainingCommand::Run;
+            } else if (Button(asked == TrainingCommand::Pause ? Word("training.pausing") : Word("common.pause"),
                               {.size = size, .disabled = asked.has_value() || state == TrainingState::Starting})) {
                 clicked = TrainingCommand::Pause;
             }
         },
         [&] {
-            if (Button(stopping ? "Saving..." : "Stop", {.variant = ButtonVariant::Danger, .size = size, .disabled = stopping,
-                                                         .tooltip = "Saves a checkpoint, so you can go on later"})) clicked = TrainingCommand::Stop;
+            if (Button(stopping ? Word("training.saving") : Word("training.stop"), {.variant = ButtonVariant::Danger, .size = size, .disabled = stopping,
+                                                         .tooltip = Word("training.stop_tip")})) clicked = TrainingCommand::Stop;
         }});
     return clicked;
 }

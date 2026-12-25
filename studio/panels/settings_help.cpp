@@ -1,6 +1,7 @@
 #include "studio/panels/settings_help.h"
 
 #include "core/scene_data.h"
+#include "core/text.h"
 #include "core/touch_rules.h"
 #include "studio/ui/components.h"
 
@@ -16,15 +17,17 @@
 namespace boron::studio {
 
 using namespace ui;
+using core::Say;
+using core::Word;
 
 const std::vector<SettingHelpSection>& SettingHelpTexts() {
     static const auto sections = [] {
         std::vector<SettingHelpSection> out;
         for (const auto& s : nlohmann::json::parse(kSettingsHelpJson)) {
             auto& section = out.emplace_back();
-            section.title = s.at("section").get<std::string>();
+            section.title = Word(s.at("section").get<std::string>());
             for (const auto& i : s.at("items")) {
-                section.items.push_back({i.at("title").get<std::string>(), i.at("text").get<std::string>(),
+                section.items.push_back({Word(i.at("title").get<std::string>()), i.at("text").get<std::string>(),
                                          i.value("higher", std::string()), i.value("lower", std::string())});
             }
         }
@@ -42,37 +45,37 @@ const SettingHelp* FindSettingHelp(std::string_view title) {
 
 SettingValues SettingValuesOf(const core::ProjectData& p) {
     const auto num = [](double v, const char* unit = "") { return FormatNumber(v) + unit; };
-    const auto on = [](bool v) { return std::string(v ? "On" : "Off"); };
+    const auto on = [](bool v) { return std::string(Word(v ? "common.on_title" : "common.off_title")); };
     const auto& s = p.sim;
     const auto& t = p.trainer;
     const auto& r = p.rewards;
     const int chosen = core::ChosenTouchRules(p);
     return {
-        {"Instances", num(s.parallel_instances)},
-        {"Keep UI Smooth", on(s.ui_friendly_priority)},
-        {"Physics Rate", num(s.physics_hz, " Hz")},
-        {"Brain Rate", num(s.brain_hz, " Hz")},
-        {"Steps per Action", num(s.physics_hz / std::max(1u, s.brain_hz))},
-        {"Max Episode", num(s.max_episode_sec, " s")},
-        {"Algorithm", t.algo},
-        {"Optimizer", t.optimizer},
-        {"Batch Size", num(t.batch_size)},
-        {"Mini-Batch", num(t.mini_batch)},
-        {"Epochs", num(t.epochs)},
-        {"Learn Rate", num(t.learning_rate)},
-        {"Gamma", num(t.gamma)},
-        {"Entropy", num(t.entropy_coef)},
-        {"Progress", num(r.progress)},
-        {"Goal Bonus", num(r.goal_bonus)},
-        {"Alive", num(r.alive)},
-        {"Crash Pen", num(r.crash_penalty)},
-        {"Clearance", num(r.clearance)},
-        {"Attitude Pen", num(r.attitude_penalty)},
-        {"Effort Pen", num(r.effort_penalty)},
-        {"Smoothness", num(r.smoothness_penalty)},
-        {"Time Pen", num(r.time_penalty)},
-        {"Touch Pen", num(r.touch_penalty)},
-        {"Touch Rules", chosen ? std::to_string(chosen) + " changed" : "Automatic"},
+        {Word("setting.instances"), num(s.parallel_instances)},
+        {Word("setting.keep_smooth"), on(s.ui_friendly_priority)},
+        {Word("setting.physics_rate"), num(s.physics_hz, " Hz")},
+        {Word("setting.brain_rate"), num(s.brain_hz, " Hz")},
+        {Word("setting.steps_per_action"), num(s.physics_hz / std::max(1u, s.brain_hz))},
+        {Word("setting.max_episode"), num(s.max_episode_sec, " s")},
+        {Word("setting.algorithm"), t.algo},
+        {Word("setting.optimizer"), t.optimizer},
+        {Word("setting.batch_size"), num(t.batch_size)},
+        {Word("setting.mini_batch"), num(t.mini_batch)},
+        {Word("setting.epochs"), num(t.epochs)},
+        {Word("setting.learn_rate"), num(t.learning_rate)},
+        {Word("setting.gamma"), num(t.gamma)},
+        {Word("setting.entropy"), num(t.entropy_coef)},
+        {Word("setting.progress"), num(r.progress)},
+        {Word("setting.goal_bonus"), num(r.goal_bonus)},
+        {Word("setting.alive"), num(r.alive)},
+        {Word("setting.crash"), num(r.crash_penalty)},
+        {Word("setting.clearance"), num(r.clearance)},
+        {Word("setting.attitude"), num(r.attitude_penalty)},
+        {Word("setting.effort"), num(r.effort_penalty)},
+        {Word("setting.smoothness"), num(r.smoothness_penalty)},
+        {Word("setting.time"), num(r.time_penalty)},
+        {Word("setting.touch"), num(r.touch_penalty)},
+        {Word("card.touch_rules"), chosen ? Say("touch_rule.changed", {{"count", chosen}}) : Word("touch_rule.automatic")},
     };
 }
 
@@ -108,7 +111,7 @@ void Effect(std::string_view name, const std::string& text) {
     if (text.empty()) return;
     ImGui::SetCursorPosX(kPad);
     Text(TextVariant::Body, TextTone::Secondary, name);
-    ImGui::SameLine(kPad + MeasureText(TextVariant::Body, "Higher:").x + tokens::SpaceSm);
+    ImGui::SameLine(kPad + MeasureText(TextVariant::Body, Word("help.higher")).x + tokens::SpaceSm);
     Wrapped(text);
 }
 
@@ -122,10 +125,10 @@ void Item(const SettingHelp& h, const std::string* now, const std::string* stand
     ImGui::SetCursorPos(ImVec2(kPad, ImGui::GetCursorPosY() + tokens::SpaceLg));
     Text(TextVariant::HeadingSm, h.title);
     if (now) {
-        const std::string value = *now, rest = standard ? "  default " + *standard : "";
-        const float right = w - kPad - MeasureText(TextVariant::MonoChip, "now " + value + rest).x;
+        const std::string value = *now, before = std::string(Word("help.now")) + " ", rest = standard ? std::string("  ") + Word("help.default") + " " + *standard : "";
+        const float right = w - kPad - MeasureText(TextVariant::MonoChip, before + value + rest).x;
         ImGui::SameLine(right);
-        Text(TextVariant::MonoChip, TextTone::Secondary, "now ");
+        Text(TextVariant::MonoChip, TextTone::Secondary, before);
         ImGui::SameLine(0, 0);
         Text(TextVariant::MonoChip, value);
         ImGui::SameLine(0, 0);
@@ -135,8 +138,8 @@ void Item(const SettingHelp& h, const std::string* now, const std::string* stand
     ImGui::SetCursorPosX(kPad);
     Wrapped(h.text);
     if (!h.higher.empty() || !h.lower.empty()) Gap(tokens::SpaceSm);
-    Effect("Higher:", h.higher);
-    Effect("Lower:", h.lower);
+    Effect(Word("help.higher"), h.higher);
+    Effect(Word("help.lower"), h.lower);
     Gap(tokens::SpaceLg);
 
     const ImVec2 b(a.x + w, ImGui::GetCursorScreenPos().y);
@@ -170,15 +173,15 @@ void SettingsHelp::Render(const core::ProjectData& p, const std::vector<std::pai
     SettingValues now = SettingValuesOf(p);
     now.insert(measured.begin(), measured.end());
     SettingValues defaults = SettingValuesOf({});
-    defaults.erase("Steps per Action");  // worked out, not set
+    defaults.erase(Word("setting.steps_per_action"));  // worked out, not set
 
     // Beside the Inspector, where the question marks are.
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const ImVec2 size(std::min(460.0f, vp->Size.x - 40), std::min(620.0f, vp->Size.y - 140));
     const ImVec2 pos(std::max(vp->Pos.x + 20, vp->Pos.x + vp->Size.x - tokens::InspectorWidth - size.x - 16), vp->Pos.y + 96);
-    FloatingWindow("##settings_help", "Settings Help", &open_, pos, size, std::exchange(raise_, false), [&] {
+    FloatingWindow("##settings_help", Word("view.settings_help"), &open_, pos, size, std::exchange(raise_, false), [&] {
         ImGui::SetCursorPos(ImVec2(kPad, tokens::SpaceMd));
-        SearchInput("##search", "Search settings...", search_.data(), search_.size(), size.x - kPad * 2);
+        SearchInput("##search", Word("help.search"), search_.data(), search_.size(), size.x - kPad * 2);
         Gap(tokens::SpaceMd);
         ImGui::BeginChild("##page", ImVec2(0, 0));
         RenderPage(now, defaults);
@@ -209,7 +212,7 @@ void SettingsHelp::RenderPage(const SettingValues& now, const SettingValues& def
     }
     if (sections.empty()) {
         ImGui::SetCursorPos(ImVec2(kPad, tokens::SpaceLg));
-        Text(TextVariant::Body, TextTone::Secondary, "Nothing matches.");
+        Text(TextVariant::Body, TextTone::Secondary, Word("help.nothing"));
     } else if (query.empty()) {  // so that the last setting can also move to the top
         Gap(std::max(0.0f, ImGui::GetWindowHeight() - kHeadingH - (ImGui::GetCursorPosY() - last_top)));
     }

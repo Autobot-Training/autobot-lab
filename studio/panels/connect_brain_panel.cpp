@@ -94,8 +94,8 @@ void ConnectBrainPanel::Summary() const {
 void ConnectBrainPanel::Render(const Editor& ed) {
     if (!open_) return;
     ModalCard("##connect_brain", Say("connect_brain.title"), &open_, 680, [&] {
-        PropertyValue(Say("connect_brain.brain"), core::BrainName(brain_) + (brain_.score ? ": " + ScoreText(*brain_.score) : ""));
-        PropertyValue(Say("connect_brain.robot"), ed.project.robot_name);
+        PropertyValue(Say("entity.brain"), core::BrainName(brain_) + (brain_.score ? ": " + ScoreText(*brain_.score) : ""));
+        PropertyValue(Say("entity.robot"), ed.project.robot_name);
         Gap(tokens::SpaceSm);
         // A robot can have a lot of signals: they scroll, the buttons stay.
         ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, std::floor(ImGui::GetMainViewport()->Size.y * 0.55f)));
@@ -111,7 +111,7 @@ void ConnectBrainPanel::Render(const Editor& ed) {
         ImGui::SameLine(0, tokens::SpaceSm);
         if (Button(Say("connect_brain.match_again").c_str(), {.tooltip = Say("connect_brain.match_again_tip").c_str()})) MatchAgain(ed.project);
         ImGui::SameLine(0, tokens::SpaceSm);
-        if (Button(Say("connect_brain.cancel").c_str())) {
+        if (Button(Say("common.cancel").c_str())) {
             open_ = false;
             ImGui::CloseCurrentPopup();
         }

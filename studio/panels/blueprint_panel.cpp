@@ -15,6 +15,8 @@ namespace boron::studio {
 
 namespace ed_ = ax::NodeEditor;
 using namespace ui;
+using core::Say;
+using core::Word;
 using core::EntityKind;
 using core::NodeType;
 using core::PinKind;
@@ -73,7 +75,7 @@ NodeView Describe(const core::ProjectData& p, const core::GraphNode& node, const
         for (const auto* pin : out) {
             if (pin->id == v.header_pin) continue;
             const bool hidden = core::IsHidden(p, pin->source_id);  // the network does not read it, but its wires stay
-            v.Add(core::PinLabel(p, *pin) + " " + (hidden ? "[hidden]" : shape(pin)), nullptr, pin, PinHasIssue(report, pin->id));
+            v.Add(core::PinLabel(p, *pin) + " " + (hidden ? Word("blueprint.hidden") : shape(pin)), nullptr, pin, PinHasIssue(report, pin->id));
             total += report.SizeOf(pin->id);
         }
         v.size = "[" + std::to_string(total) + "]";
@@ -93,34 +95,34 @@ NodeView Describe(const core::ProjectData& p, const core::GraphNode& node, const
     return v;
 }
 
-// What "+ Add Node" offers. Custom code nodes come later.
+// What "+ Add Node" offers: its name in the code, and the keys of its group and its hint. Custom code nodes come later.
 struct NodeChoice {
     NodeType type;
     SearchMenuItem item;
 };
 constexpr NodeChoice kChoices[] = {
-    {NodeType::Linear, {"Linear", "LAYERS", "Learned weights, the main building block"}},
-    {NodeType::LayerNorm, {"LayerNorm", "LAYERS", "Keeps values in a steady range"}},
-    {NodeType::RunningNorm, {"RunningNorm", "LAYERS", "Scales sensor data as it learns"}},
-    {NodeType::Dropout, {"Dropout", "LAYERS", "Drops random values while training"}},
-    {NodeType::HistoryStack, {"HistoryStack", "MEMORY", "Remembers the last few steps"}},
-    {NodeType::GRU, {"GRU", "MEMORY", "Learned memory, light"}},
-    {NodeType::LSTM, {"LSTM", "MEMORY", "Learned memory, stronger and slower"}},
-    {NodeType::Activation, {"Tanh", "ACTIVATIONS", "Output between -1 and 1"}},
-    {NodeType::Activation, {"SiLU", "ACTIVATIONS", "Smooth version of ReLU"}},
-    {NodeType::Activation, {"ReLU", "ACTIVATIONS", "Turns negative values into 0"}},
-    {NodeType::Activation, {"GELU", "ACTIVATIONS", "Smooth, common in large networks"}},
-    {NodeType::Activation, {"Sigmoid", "ACTIVATIONS", "Output between 0 and 1"}},
-    {NodeType::Concat, {"Concat", "COMBINE", "Joins inputs into one list"}},
-    {NodeType::Split, {"Split", "COMBINE", "Divides a list in two"}},
-    {NodeType::MathOp, {"Add", "COMBINE", "Adds inputs of the same size"}},
-    {NodeType::MathOp, {"Multiply", "COMBINE", "Multiplies inputs of the same size"}},
+    {NodeType::Linear, {"Linear", "node_group.layers", "node_hint.linear"}},
+    {NodeType::LayerNorm, {"LayerNorm", "node_group.layers", "node_hint.layernorm"}},
+    {NodeType::RunningNorm, {"RunningNorm", "node_group.layers", "node_hint.runningnorm"}},
+    {NodeType::Dropout, {"Dropout", "node_group.layers", "node_hint.dropout"}},
+    {NodeType::HistoryStack, {"HistoryStack", "node_group.memory", "node_hint.historystack"}},
+    {NodeType::GRU, {"GRU", "node_group.memory", "node_hint.gru"}},
+    {NodeType::LSTM, {"LSTM", "node_group.memory", "node_hint.lstm"}},
+    {NodeType::Activation, {"Tanh", "node_group.activations", "node_hint.tanh"}},
+    {NodeType::Activation, {"SiLU", "node_group.activations", "node_hint.silu"}},
+    {NodeType::Activation, {"ReLU", "node_group.activations", "node_hint.relu"}},
+    {NodeType::Activation, {"GELU", "node_group.activations", "node_hint.gelu"}},
+    {NodeType::Activation, {"Sigmoid", "node_group.activations", "node_hint.sigmoid"}},
+    {NodeType::Concat, {"Concat", "node_group.combine", "node_hint.concat"}},
+    {NodeType::Split, {"Split", "node_group.combine", "node_hint.split"}},
+    {NodeType::MathOp, {"Add", "node_group.combine", "node_hint.add"}},
+    {NodeType::MathOp, {"Multiply", "node_group.combine", "node_hint.multiply"}},
 };
-constexpr auto kChoiceItems = [] {
+std::array<SearchMenuItem, std::size(kChoices)> ChoiceItems() {
     std::array<SearchMenuItem, std::size(kChoices)> items;
-    for (size_t i = 0; i < items.size(); ++i) items[i] = kChoices[i].item;
+    for (size_t i = 0; i < items.size(); ++i) items[i] = {kChoices[i].item.label, Word(kChoices[i].item.group), Word(kChoices[i].item.hint)};
     return items;
-}();
+}
 
 int FirstPin(const core::BlueprintGraph& g, int node_id, PinKind kind) {
     for (const auto& pin : g.pins) if (pin.node_id == node_id && pin.kind == kind) return pin.id;
@@ -182,7 +184,7 @@ void BlueprintPanel::Toolbar(Editor& ed, const core::GraphReport& report) {
     const float y = bar.CenterY(MeasureText(TextVariant::Control, "F").y + 6);
     ImGui::SetCursorScreenPos(ImVec2(bar.min.x + 10, y));
     const bool empty = ed.project.blueprint.nodes.empty();
-    if (Button("+ Add Node", {.size = ButtonSize::Sm, .tooltip = "Or right-click on the canvas"})) {
+    if (Button(Word("blueprint.add_node"), {.size = ButtonSize::Sm, .tooltip = Word("blueprint.add_node_tip")})) {
         // Into the middle of the view, beside anything that is there already.
         const auto view = ed_::GetViewState();
         ImVec2 at((view.VisibleMin.x + view.VisibleMax.x) * 0.5f - 60, (view.VisibleMin.y + view.VisibleMax.y) * 0.5f - 30);
@@ -191,34 +193,34 @@ void BlueprintPanel::Toolbar(Editor& ed, const core::GraphReport& report) {
         OpenAddMenu(ImVec2(ImGui::GetItemRectMin().x, bar.Below().y), at);
     }
     ImGui::SameLine(0, tokens::SpaceSm);
-    if (Button("Auto-Layout", {.size = ButtonSize::Sm, .disabled = empty, .tooltip = "Line the nodes up from left to right"})) AutoLayout(ed);
+    if (Button(Word("blueprint.auto_layout"), {.size = ButtonSize::Sm, .disabled = empty, .tooltip = Word("blueprint.auto_layout_tip")})) AutoLayout(ed);
     ImGui::SameLine(0, tokens::SpaceSm);
-    if (Button("Validate Graph", {.size = ButtonSize::Sm, .disabled = empty, .tooltip = "Go to the first problem"})) Validate(ed, report);
+    if (Button(Word("blueprint.validate"), {.size = ButtonSize::Sm, .disabled = empty, .tooltip = Word("blueprint.validate_tip")})) Validate(ed, report);
     ImGui::SameLine(0, tokens::SpaceSm);
-    if (Button("Compile to PyTorch", {.variant = ButtonVariant::Primary, .size = ButtonSize::Sm, .disabled = empty, .tooltip = "Build the network and try it"})) {
+    if (Button(Word("blueprint.compile"), {.variant = ButtonVariant::Primary, .size = ButtonSize::Sm, .disabled = empty, .tooltip = Word("blueprint.compile_tip")})) {
         if (report.issues.empty()) compile_ = true;
         else Validate(ed, report);
     }
     if (!report.issues.empty()) {
         ImGui::SameLine(0, tokens::SpaceLg);
-        const std::string count = core::Say("blueprint.problems", {{"count", report.issues.size()}});
+        const std::string count = Say("blueprint.problems", {{"count", report.issues.size()}});
         ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, bar.CenterY(MeasureText(TextVariant::MonoChip, count).y + 4)));
         if (Chip(count, ChipTone::Red, true)) Validate(ed, report);
     }
 
     const std::string percent = std::to_string(static_cast<int>(std::lround(zoom_ * 100))) + "%";
     const float label_w = MeasureText(TextVariant::MonoValue, "100%").x + 12;
-    const float right_w = label_w + 24 * 2 + MeasureText(TextVariant::Control, "Fit").x + 16 + 12;
+    const float right_w = label_w + 24 * 2 + MeasureText(TextVariant::Control, Word("blueprint.fit")).x + 16 + 12;
     ImGui::SetCursorScreenPos(ImVec2(bar.Right() - right_w - 10, y));
-    if (Button("-", {.size = ButtonSize::Sm, .width = 24, .tooltip = "Zoom out"})) wanted_zoom_ = zoom_ / 1.1f;
+    if (Button("-", {.size = ButtonSize::Sm, .width = 24, .tooltip = Word("blueprint.zoom_out")})) wanted_zoom_ = zoom_ / 1.1f;
     const ImVec2 text = MeasureText(TextVariant::MonoValue, percent);
     const float label_x = bar.Right() - right_w - 10 + 24;
     DrawTextShadowed(ImGui::GetWindowDrawList(), TextVariant::MonoValue,
                      ImVec2(std::floor(label_x + (label_w - text.x) * 0.5f), bar.CenterY(text.y)), tokens::TextSecondary, percent, false);
     ImGui::SetCursorScreenPos(ImVec2(label_x + label_w, y));
-    if (Button("+", {.size = ButtonSize::Sm, .width = 24, .tooltip = "Zoom in"})) wanted_zoom_ = zoom_ * 1.1f;
+    if (Button("+", {.size = ButtonSize::Sm, .width = 24, .tooltip = Word("blueprint.zoom_in")})) wanted_zoom_ = zoom_ * 1.1f;
     ImGui::SameLine(0, tokens::SpaceSm);
-    if (Button("Fit", {.size = ButtonSize::Sm, .tooltip = "Show every node"})) fit_in_ = 1;
+    if (Button(Word("blueprint.fit"), {.size = ButtonSize::Sm, .tooltip = Word("blueprint.fit_tip")})) fit_in_ = 1;
     ImGui::SetCursorScreenPos(bar.Below());
 }
 
@@ -301,7 +303,7 @@ void BlueprintPanel::AddMenu(Editor& ed) {
     if (std::exchange(menu_.open, false)) ImGui::OpenPopup("##add_node");
     ImGui::SetNextWindowPos(menu_.screen, ImGuiCond_Appearing);
     MenuPopup("##add_node", [&] {
-        const int picked = SearchMenu("Search nodes...", kChoiceItems, &menu_.search);
+        const int picked = SearchMenu(Word("blueprint.search"), ChoiceItems(), &menu_.search);
         if (picked < 0) return;
         const NodeChoice& choice = kChoices[static_cast<size_t>(picked)];
         auto& g = ed.project.blueprint;
@@ -329,13 +331,13 @@ void BlueprintPanel::AutoLayout(Editor& ed) {
 void BlueprintPanel::Validate(Editor& ed, const core::GraphReport& report) {
     if (report.issues.empty()) {
         const bool robot = std::any_of(ed.project.blueprint.nodes.begin(), ed.project.blueprint.nodes.end(), [](const auto& n) { return core::IsRobotNode(n.type); });
-        ed.toast.Show(core::Say(robot ? "blueprint.no_problems" : "blueprint.add_robot"), 3.0f);
+        ed.toast.Show(Say(robot ? "blueprint.no_problems" : "blueprint.add_robot"), 3.0f);
         return;
     }
     const auto& first = report.issues.front();
     SelectNode(ed, first.node_id);
     CenterOn(first.node_id);
-    ed.toast.Show(core::Say("blueprint.at_node", {{"node", core::NodeTitle(*core::FindNode(ed.project.blueprint, first.node_id))}, {"problem", first.text}}), 4.0f);
+    ed.toast.Show(Say("blueprint.at_node", {{"node", core::NodeTitle(*core::FindNode(ed.project.blueprint, first.node_id))}, {"problem", first.text}}), 4.0f);
 }
 
 void BlueprintPanel::SelectNode(Editor& ed, int id) {
@@ -382,13 +384,13 @@ void BlueprintPanel::Canvas(Editor& ed, const core::GraphReport& report) {
                          ImGui::IsMouseHoveringRect(a, b);
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) ed.graph_focus = true;
     if (const int all = core::AllSignalsPin(g); all && hovered && !ImGui::IsMouseDown(ImGuiMouseButton_Left) && static_cast<int>(ed_::GetHoveredPin().Get()) == all) {
-        Tooltip("Drag to connect everything in this list");
+        Tooltip(Word("blueprint.all_pin"));
     }
     ReportEdits(ed);
     AddMenu(ed);
 
     if (g.nodes.empty()) {
-        const char* hint = "Add a Robot in the 3D Viewport. Its sensors and engines appear here.";
+        const char* hint = Word("blueprint.empty");
         const ImVec2 sz = MeasureText(TextVariant::Body, hint);
         DrawTextShadowed(ImGui::GetWindowDrawList(), TextVariant::Body, ImVec2(std::floor(a.x + (area.x - sz.x) * 0.5f), std::floor(a.y + area.y * 0.5f)),
                          tokens::TextSecondary, hint, false);
@@ -498,7 +500,7 @@ bool SignalPicker(core::ProjectData& p) {
                              : ref->kind == EntityKind::Engine ? tokens::NodeEnginePin : tokens::TextPrimary;
         bool* open = ImGui::GetStateStorage()->GetBoolRef(ImGui::GetID("open"), robot || ref->kind == EntityKind::Sensor);
         bool arrow = false;
-        if (FolderTreeRow("##source", robot ? std::string("Goal") : core::EntityName(p, *ref), 0, color, on,
+        if (FolderTreeRow("##source", robot ? std::string(Word("blueprint.goal")) : core::EntityName(p, *ref), 0, color, on,
                           *open ? FolderArrow::Open : FolderArrow::Closed, false, &arrow) || arrow) {
             *open = !*open;
         }
@@ -530,7 +532,7 @@ bool EngineChoice(core::EngineMount& e) {
         const bool thruster = e.kind == core::EngineKind::Thruster, piston = e.kind == core::EngineKind::Piston;
         const NumberProps props = {.min = lo, .max = hi, .slider_min = piston ? 0 : lo, .slider_max = piston ? 0 : hi, .unit = thruster ? "%" : piston ? "m" : "deg"};
         float hold = core::HoldValue(e);
-        if (PropertyNumber("hold", thruster ? "Fixed Power" : "Stays At", &hold, props)) {
+        if (PropertyNumber("hold", thruster ? Word("blueprint.fixed_power") : Word("blueprint.stays_at"), &hold, props)) {
             e.hold = hold;
             changed = true;
         }
@@ -545,11 +547,11 @@ bool LayerDetails(core::GraphNode& node, int inputs) {
     bool changed = false;
     const core::NodeSpec& spec = core::SpecOf(node.type);
     CardBox("##node", spec.name, [&] {
-        changed |= PropertyString("title", "Name", &node.title);
+        changed |= PropertyString("title", Word("field.name"), &node.title);
         if (!spec.ops.empty()) {
             const auto it = std::find(spec.ops.begin(), spec.ops.end(), node.op);
             int index = it == spec.ops.end() ? 0 : static_cast<int>(it - spec.ops.begin());
-            if (PropertySelect("op", spec.op_label, &index, spec.ops, 130)) {
+            if (PropertySelect("op", Word(spec.op_label), &index, spec.ops, 130)) {
                 node.op = spec.ops[static_cast<size_t>(index)];
                 changed = true;
             }
@@ -559,15 +561,15 @@ bool LayerDetails(core::GraphNode& node, int inputs) {
             bool edited = false;
             if (param.toggle) {
                 bool on = value != 0;
-                edited = PropertyToggle(param.key, param.label, &on);
+                edited = PropertyToggle(param.key, Word(param.label), &on);
                 value = on ? 1.0f : 0.0f;
             } else if (param.fraction) {
-                edited = PropertyNumber(param.key, param.label, &value, {.min = param.min, .max = param.max, .slider_min = param.min, .slider_max = param.max});
+                edited = PropertyNumber(param.key, Word(param.label), &value, {.min = param.min, .max = param.max, .slider_min = param.min, .slider_max = param.max});
             } else {
                 // A split must leave something for its second part.
                 const double most = node.type == NodeType::Split && inputs > 1 ? std::min(param.max, static_cast<float>(inputs - 1)) : param.max;
                 int whole = static_cast<int>(value);
-                edited = PropertyNumber(param.key, param.label, &whole, {.min = param.min, .max = most});
+                edited = PropertyNumber(param.key, Word(param.label), &whole, {.min = param.min, .max = most});
                 value = static_cast<float>(whole);
             }
             if (edited) node.params[param.key] = value;
@@ -590,9 +592,9 @@ std::string GraphSelectionName(const Editor& ed) {
     const auto& g = ed.project.blueprint;
     const auto nodes = Present(g, ed.graph_nodes, true);
     if (nodes.size() == 1) return core::NodeTitle(*core::FindNode(g, nodes.front()));
-    if (nodes.size() > 1) return std::to_string(nodes.size()) + " nodes";
+    if (nodes.size() > 1) return Say("count.nodes", {{"count", nodes.size()}});
     const auto links = Present(g, ed.graph_links, false);
-    return links.empty() ? "" : links.size() == 1 ? "Wire" : std::to_string(links.size()) + " wires";
+    return links.empty() ? "" : links.size() == 1 ? Word("blueprint.wire_title") : Say("count.wires", {{"count", links.size()}});
 }
 
 void RenderNodeDetails(Editor& ed) {
@@ -601,7 +603,7 @@ void RenderNodeDetails(Editor& ed) {
     const auto nodes = Present(g, ed.graph_nodes, true);
     const auto links = Present(g, ed.graph_links, false);
     if (nodes.empty() && links.empty()) {
-        Text(TextVariant::Label, TextTone::Secondary, "Click a node to see its settings.");
+        Text(TextVariant::Label, TextTone::Secondary, Word("blueprint.nothing_selected"));
         return;
     }
     bool changed = false, can_delete = !links.empty();
@@ -615,10 +617,10 @@ void RenderNodeDetails(Editor& ed) {
             Gap(tokens::SpaceSm);
         }
         if (node.type == NodeType::RobotInput) {
-            CardBox("##inputs", "What the network reads", [&] { changed = SignalPicker(p); });
+            CardBox("##inputs", Word("blueprint.reads"), [&] { changed = SignalPicker(p); });
         } else if (node.type == NodeType::EngineOutput) {
-            CardBox("##outputs", "What the network controls", [&] {
-                if (p.engines.empty()) Text(TextVariant::Label, TextTone::Secondary, "The robot has no engines yet.");
+            CardBox("##outputs", Word("blueprint.controls"), [&] {
+                if (p.engines.empty()) Text(TextVariant::Label, TextTone::Secondary, Word("blueprint.no_engines"));
                 for (auto& e : p.engines) if (!core::IsHidden(p, e.id)) changed |= EngineChoice(e);
             });
         } else {
@@ -627,19 +629,19 @@ void RenderNodeDetails(Editor& ed) {
         }
         ImGui::PopID();
     } else if (nodes.size() > 1) {
-        Text(TextVariant::Body, std::to_string(nodes.size()) + " nodes selected");
+        Text(TextVariant::Body, Say("blueprint.selected", {{"count", nodes.size()}}));
         can_delete = can_delete || std::any_of(nodes.begin(), nodes.end(), [&](int id) { return !core::IsRobotNode(core::FindNode(g, id)->type); });
     } else if (links.size() == 1) {
         const auto* link = core::FindLink(g, links.front());
         const auto* from = core::FindPin(g, link->start_pin_id);
         const auto* to = core::FindPin(g, link->end_pin_id);
-        CardBox("##wire", "Wire", [&] {
-            PropertyValue("From", from->source_id.empty() ? core::NodeTitle(*core::FindNode(g, from->node_id)) : core::PinLabel(p, *from));
-            PropertyValue("To", core::NodeTitle(*core::FindNode(g, to->node_id)));
+        CardBox("##wire", Word("blueprint.wire_title"), [&] {
+            PropertyValue(Word("blueprint.from"), from->source_id.empty() ? core::NodeTitle(*core::FindNode(g, from->node_id)) : core::PinLabel(p, *from));
+            PropertyValue(Word("blueprint.to"), core::NodeTitle(*core::FindNode(g, to->node_id)));
         });
     }
     if (changed) ed.Changed();
-    if (can_delete && Button("Delete", {.variant = ButtonVariant::Danger, .size = ButtonSize::Sm})) DeleteGraphSelection(ed);
+    if (can_delete && Button(Word("common.delete"), {.variant = ButtonVariant::Danger, .size = ButtonSize::Sm})) DeleteGraphSelection(ed);
 }
 
 void DeleteGraphSelection(Editor& ed) {
@@ -655,7 +657,7 @@ void DeleteGraphSelection(Editor& ed) {
         ed.graph_links.clear();
         ed.Changed();
     } else if (kept) {
-        ed.toast.Show("This node belongs to the robot and stays while there is one", 4.0f);
+        ed.toast.Show(Word("blueprint.robot_node"), 4.0f);
     }
 }
 

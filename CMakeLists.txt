@@ -328,6 +328,11 @@ else()
     endif()
 endif()
 
+# What the app says. On its own, because the interface needs it without the rest of the core.
+add_library(boron_text STATIC core/text.cpp)
+target_include_directories(boron_text PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
+target_link_libraries(boron_text PRIVATE nlohmann_json::nlohmann_json)
+
 # ------------------------------------------------------------------------------
 # Target 1: boron_core (Pure C++20 — ZERO SDL3, Metal, Vulkan, or ImGui deps)
 # ------------------------------------------------------------------------------
@@ -350,7 +355,6 @@ add_library(boron_core STATIC
     core/training.cpp
     core/training_changes.cpp
     core/brain_connections.cpp
-    core/text.cpp
     core/touch_rules.cpp
     core/device.cpp
     core/speed_test.cpp
@@ -375,6 +379,7 @@ target_include_directories(boron_core
 target_link_libraries(boron_core
     PUBLIC
         nlohmann_json::nlohmann_json
+        boron_text
     PRIVATE
         mujoco
         Threads::Threads
@@ -411,6 +416,7 @@ target_link_libraries(studio_ui
     PUBLIC
         imgui_core
     PRIVATE
+        boron_text
         nanosvg_lib
 )
 

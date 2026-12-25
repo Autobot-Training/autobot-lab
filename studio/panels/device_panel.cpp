@@ -3,6 +3,7 @@
 #include "core/graph.h"
 #include "core/scene_ops.h"
 #include "core/scoring.h"
+#include "core/text.h"
 #include "core/torch_code.h"
 #include "core/training.h"
 #include "studio/editor.h"
@@ -14,6 +15,8 @@
 namespace boron::studio {
 
 using namespace ui;
+using core::Say;
+using core::Word;
 
 void ShowNotes(std::span<const core::CheckNote> notes, std::string_view all_good) {
     if (notes.empty()) Notice(NoticeTone::Ok, all_good);
@@ -72,14 +75,14 @@ std::vector<std::pair<std::string, std::string>> DevicePanel::Rows(const Editor&
     Refresh(ed);
     const std::string cores = std::to_string(device_.cores), threads = std::to_string(device_.threads);
     std::vector<std::pair<std::string, std::string>> rows;
-    rows.emplace_back("Processor", device_.cores && cores != threads ? cores + " cores, " + threads + " threads" : threads + " cores");
-    if (device_.memory) rows.emplace_back("Memory Free", core::MemoryText(device_.memory_free) + " of " + core::MemoryText(device_.memory));
-    if (device_.disk_free) rows.emplace_back("Disk Free", core::DiskText(device_.disk_free));
+    rows.emplace_back(Word("setting.processor"), device_.cores && cores != threads ? Say("device.cores_threads", {{"cores", cores}, {"threads", threads}}) : Say("device.cores", {{"cores", threads}}));
+    if (device_.memory) rows.emplace_back(Word("setting.memory_free"), Say("common.of", {{"now", core::MemoryText(device_.memory_free)}, {"all", core::MemoryText(device_.memory)}}));
+    if (device_.disk_free) rows.emplace_back(Word("setting.disk_free"), core::DiskText(device_.disk_free));
     if (const auto* speed = tester_.Result(); speed && speed->scene == scene_) {
         char text[32];
-        std::snprintf(text, sizeof(text), "%.0fx real time", speed->At(ed.project.sim.parallel_instances));
-        rows.emplace_back("Physics Speed", text);
-        rows.emplace_back("Best Instances", std::to_string(speed->BestRobots()));
+        std::snprintf(text, sizeof(text), "%.0f", speed->At(ed.project.sim.parallel_instances));
+        rows.emplace_back(Word("setting.physics_speed"), Say("common.real_time", {{"times", text}}));
+        rows.emplace_back(Word("setting.best_instances"), std::to_string(speed->BestRobots()));
     }
     return rows;
 }
@@ -87,26 +90,26 @@ std::vector<std::pair<std::string, std::string>> DevicePanel::Rows(const Editor&
 void DevicePanel::Render(Editor& ed) {
     const auto notes = Check(ed);
     const auto rows = Rows(ed);
-    CardBox("##device", "This Computer", [&] {
+    CardBox("##device", Word("card.computer"), [&] {
         for (const auto& [label, value] : rows) PropertyValue(label, value);
         auto& robots = ed.project.sim.parallel_instances;
         const auto* speed = tester_.Result();
         const bool current = speed && speed->scene == scene_;
         ControlRow("##speed", {
-            [&] { if (Button(tester_.Running() ? "Testing..." : "Test Speed", {.size = ButtonSize::Sm, .disabled = tester_.Running()})) tester_.Start(ed.project, robots); },
+            [&] { if (Button(tester_.Running() ? Word("device.testing") : Word("device.test"), {.size = ButtonSize::Sm, .disabled = tester_.Running()})) tester_.Start(ed.project, robots); },
             [&] {
                 if (tester_.Running()) {
-                    if (Button("Cancel", {.size = ButtonSize::Sm})) tester_.Cancel();
+                    if (Button(Word("common.cancel"), {.size = ButtonSize::Sm})) tester_.Cancel();
                 } else if (current && robots != speed->BestRobots()) {
-                    if (Button("Use Best", {.variant = ButtonVariant::Primary, .size = ButtonSize::Sm})) {
+                    if (Button(Word("device.use_best"), {.variant = ButtonVariant::Primary, .size = ButtonSize::Sm})) {
                         robots = speed->BestRobots();
                         ed.Changed();
                     }
                 }
             }});
         if (!tester_.Error().empty()) Notice(NoticeTone::Error, tester_.Error());
-        if (speed && !current) Text(TextVariant::Label, TextTone::Secondary, "The scene changed. Test again.");
-        ShowNotes(notes, "Ready to train on this computer.");
+        if (speed && !current) Text(TextVariant::Label, TextTone::Secondary, Word("device.outdated"));
+        ShowNotes(notes, Word("device.ready"));
     });
 }
 

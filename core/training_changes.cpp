@@ -28,21 +28,30 @@ const std::set<std::string_view> kUnnoticed = {
     "touch_ground", "touch_objects", "safe_power"};
 
 // As the panels call them. Every other key reads well once its underscores are gone.
-const std::map<std::string_view, const char*> kLabels = {
-    {"pos", "Position"}, {"rot_deg", "Rotation"}, {"parent_id", "Place in the Hierarchy"}, {"part_id", "Place in the Hierarchy"},
-    {"proxy_center", "Shape Center"}, {"roll", "Rolls"}, {"roll_friction", "Bearing Friction"}, {"aero", "Aero Surface"},
-    {"air_drag", "Air Drag"}, {"yaw_jitter_deg", "Yaw Jitter"}, {"initial_speed", "Start Speed"}, {"lag_alpha", "Response Lag"}, {"range_min", "Min"},
-    {"range_max", "Max"}, {"in_network", "Controlled by the Network"}, {"num_rays", "Rays"}, {"fov_deg", "Field of View"},
-    {"min_range", "Blind Zone"}, {"noise_std", "Noise Std"}, {"update_hz", "Update Rate"}, {"geomgroup", "Group"}, {"geomgroup_mask", "Sees"},
-    {"parallel_instances", "Instances"}, {"physics_hz", "Physics Rate"}, {"brain_hz", "Brain Rate"}, {"max_episode_sec", "Max Episode"},
-    {"base_wind", "Wind"}, {"wind_gust_amplitude", "Gusts"}, {"ambient_temp_celsius", "Temp"}, {"width", "Terrain Width"},
-    {"height", "Terrain Height"}, {"cell_size", "Terrain Cell Size"}, {"crash_penalty", "Crash Pen"}, {"attitude_penalty", "Attitude Pen"},
-    {"effort_penalty", "Effort Pen"}, {"smoothness_penalty", "Smoothness"}, {"time_penalty", "Time Pen"}, {"touch_penalty", "Touch Pen"}, {"custom_enabled", "Custom Reward"},
-    {"custom_python", "Custom Reward Script"}, {"algo", "Algorithm"}, {"mini_batch", "Mini-Batch"}, {"learning_rate", "Learn Rate"},
-    {"entropy_coef", "Entropy"}, {"gae_lambda", "GAE Lambda"}, {"clip_eps", "Clip"}, {"value_coef", "Value Weight"}, {"checkpoint_every", "Checkpoint Every"}};
+const std::map<std::string_view, std::string_view> kLabels = {
+    {"pos", "field.position"}, {"rot_deg", "field.rotation"}, {"parent_id", "field.place"}, {"part_id", "field.place"},
+    {"proxy_center", "field.shape_center"}, {"roll", "field.rolls"}, {"roll_friction", "field.bearing_friction"}, {"aero", "card.aero"},
+    {"air_drag", "field.air_drag"}, {"yaw_jitter_deg", "field.yaw_jitter"}, {"initial_speed", "field.start_speed"},
+    {"lag_alpha", "field.response_lag"}, {"range_min", "field.min"}, {"range_max", "field.max"}, {"in_network", "field.in_network"},
+    {"num_rays", "field.rays"}, {"fov_deg", "field.field_of_view"}, {"min_range", "field.blind_zone"}, {"noise_std", "field.noise_std"},
+    {"update_hz", "field.update_rate"}, {"geomgroup", "field.group"}, {"geomgroup_mask", "field.sees"},
+    {"parallel_instances", "setting.instances"}, {"physics_hz", "setting.physics_rate"}, {"brain_hz", "setting.brain_rate"},
+    {"max_episode_sec", "setting.max_episode"}, {"base_wind", "field.wind"}, {"wind_gust_amplitude", "field.gusts"},
+    {"ambient_temp_celsius", "field.temperature"}, {"width", "field.terrain_width"}, {"height", "field.terrain_height"},
+    {"cell_size", "field.terrain_cell"}, {"crash_penalty", "setting.crash"}, {"attitude_penalty", "setting.attitude"},
+    {"effort_penalty", "setting.effort"}, {"smoothness_penalty", "setting.smoothness"}, {"time_penalty", "setting.time"},
+    {"touch_penalty", "setting.touch"}, {"custom_enabled", "field.custom_reward"}, {"custom_python", "field.custom_script"},
+    {"algo", "setting.algorithm"}, {"mini_batch", "setting.mini_batch"}, {"learning_rate", "setting.learn_rate"},
+    {"entropy_coef", "setting.entropy"}, {"gae_lambda", "setting.gae_lambda"}, {"clip_eps", "setting.clip"},
+    {"value_coef", "setting.value_weight"}, {"checkpoint_every", "setting.checkpoint_every"}, {"mass", "field.mass"},
+    {"grip", "field.grip"}, {"shape", "field.shape"}, {"kind", "field.kind"}, {"scale", "field.scale"}, {"axis", "field.axis"},
+    {"damping", "field.damping"}, {"friction", "field.friction"}, {"max_force", "field.max_force"}, {"max_range", "field.max_range"},
+    {"dropout", "field.dropout"}, {"area", "field.area"}, {"gravity", "field.gravity"}, {"progress", "setting.progress"},
+    {"goal_bonus", "setting.goal_bonus"}, {"alive", "setting.alive"}, {"clearance", "setting.clearance"},
+    {"optimizer", "setting.optimizer"}, {"batch_size", "setting.batch_size"}, {"epochs", "setting.epochs"}, {"gamma", "setting.gamma"}};
 
 std::string LabelOf(std::string_view key) {
-    if (const auto it = kLabels.find(key); it != kLabels.end()) return it->second;
+    if (const auto it = kLabels.find(key); it != kLabels.end()) return Word(it->second);
     std::string out(key);
     bool first = true;
     for (char& c : out) {
@@ -131,7 +140,7 @@ private:
 // By what counts in the end, so Automatic and the same choice by hand are equal.
 void TouchChanges(const ProjectData& a, const ProjectData& b, std::vector<ProjectChange>& out) {
     const auto before = TouchRulesOf(a), now = TouchRulesOf(b);
-    const auto text = [](TouchRule r) { return Say(r == TouchRule::Allowed ? "change.touch.allowed" : r == TouchRule::LosePoints ? "change.touch.lose_points" : "change.touch.crash"); };
+    const auto text = [](TouchRule r) { return Say(r == TouchRule::Allowed ? "touch_rule.allowed" : r == TouchRule::LosePoints ? "touch_rule.lose_points" : "touch_rule.crash"); };
     for (size_t i = 0; i < b.parts.size(); ++i) {
         const auto* old = FindPart(a, b.parts[i].id);
         if (!old) continue;
@@ -201,7 +210,7 @@ std::vector<ProjectChange> ChangesSince(const ProjectData& all_trained, const Pr
     TouchChanges(trained, now, d.out);
     for (const char* list : {"triggers", "obstacles", "containers"}) d.Entities(ChangeKind::Scene, "environment", list);
     if (trained.terrain_width != now.terrain_width || trained.terrain_height != now.terrain_height ||
-        trained.terrain_cell_size != now.terrain_cell_size || trained.terrain_heights != now.terrain_heights) d.out.push_back({ChangeKind::Scene, Say("change.terrain")});
+        trained.terrain_cell_size != now.terrain_cell_size || trained.terrain_heights != now.terrain_heights) d.out.push_back({ChangeKind::Scene, Say("entity.terrain")});
     d.Settings(ChangeKind::Scene, "environment", {"gravity", "base_wind", "wind_gust_amplitude", "ambient_temp_celsius"});
     d.Settings(ChangeKind::Scene, "simulation_settings", {"physics_hz", "brain_hz", "max_episode_sec"});
     d.Settings(ChangeKind::Learning, "simulation_settings", {"parallel_instances"});

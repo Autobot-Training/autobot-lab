@@ -1,5 +1,6 @@
 #include "studio/panels/export_panel.h"
 
+#include "core/text.h"
 #include "studio/file_dialogs.h"
 
 #include <cstdint>
@@ -9,6 +10,8 @@
 namespace boron::studio {
 
 using namespace ui;
+using core::Say;
+using core::Word;
 namespace fs = std::filesystem;
 
 namespace {
@@ -38,7 +41,7 @@ std::string FolderLabel(const fs::path& dir) {
             bytes += it->file_size(fec);
         }
     }
-    return std::to_string(files) + (files == 1 ? " file, " : " files, ") + SizeLabel(bytes);
+    return Say("package.files", {{"count", files}, {"size", SizeLabel(bytes)}});
 }
 
 void TreeLine(const char* name, const std::string& size, const char* note) {
@@ -54,17 +57,16 @@ void FolderTree(const Editor& ed) {
     const auto file = [&](const char* name) {
         std::error_code ec;
         const auto n = fs::file_size(dir / name, ec);
-        return ec ? std::string("not saved") : SizeLabel(n);
+        return ec ? std::string(Word("package.not_saved")) : SizeLabel(n);
     };
-    const std::string terrain = "// " + std::to_string(ed.project.terrain_width) + "x" +
-                                std::to_string(ed.project.terrain_height) + " heightfield";
+    const std::string terrain = Say("package.terrain", {{"width", ed.project.terrain_width}, {"height", ed.project.terrain_height}});
     CardBox("##tree", "", [&] {
         Text(TextVariant::MonoValue, dir.filename().string() + "/");
-        TreeLine("project.json", file("project.json"), "// scene, rig, blueprint, rewards");
+        TreeLine("project.json", file("project.json"), Word("package.project"));
         TreeLine("terrain.bin", file("terrain.bin"), terrain.c_str());
-        TreeLine("assets/", FolderLabel(dir / "assets"), "// local 3D models");
-        TreeLine("checkpoints/", FolderLabel(dir / "checkpoints"), "// trained weights");
-        TreeLine("exports/", FolderLabel(dir / "exports"), "// exported brains, not in the .brn");
+        TreeLine("assets/", FolderLabel(dir / "assets"), Word("package.assets"));
+        TreeLine("checkpoints/", FolderLabel(dir / "checkpoints"), Word("package.checkpoints"));
+        TreeLine("exports/", FolderLabel(dir / "exports"), Word("package.exports"));
     });
 }
 
@@ -92,7 +94,7 @@ bool ReuseRow(const char* id, const char* title, std::initializer_list<const cha
         const float width = ImGui::GetContentRegionAvail().x;
         Text(TextVariant::HeadingSm, title);
         ImGui::SameLine(width - 62);
-        clicked = Button("Browse", {.size = ButtonSize::Sm});
+        clicked = Button(Word("package.browse"), {.size = ButtonSize::Sm});
         bool first = true;
         for (const char* chip : chips) {
             if (!first) ImGui::SameLine(0, tokens::SpaceXs);
@@ -109,54 +111,54 @@ bool ReuseRow(const char* id, const char* title, std::initializer_list<const cha
 void RenderExportModal(Editor& ed, bool* open, bool trained, const ExportActions& actions) {
     if (!*open) return;
     const bool dirty = ed.Dirty();
-    ModalCard("##export_modal", "Project Package, Export & Reuse", open, kModalWidth,
+    ModalCard("##export_modal", Word("package.title"), open, kModalWidth,
         [&] {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(tokens::SpaceMd, 7));
-            SectionTitle("1. Self-Contained Project Folder");
+            SectionTitle(Word("package.section_folder"));
             FolderTree(ed);
-            if (Button("Save Project", {.variant = ButtonVariant::Primary, .size = ButtonSize::Sm})) ed.Save();
+            if (Button(Word("common.save_project"), {.variant = ButtonVariant::Primary, .size = ButtonSize::Sm})) ed.Save();
             ImGui::SameLine();
-            if (Button("Open Folder", {.size = ButtonSize::Sm})) {
-                if (const std::string error = ShowFolder(ed.project.project_dir); !error.empty()) ed.toast.Show("Could not open folder: " + error, 5.0f);
+            if (Button(Word("common.open_folder"), {.size = ButtonSize::Sm})) {
+                if (const std::string error = ShowFolder(ed.project.project_dir); !error.empty()) ed.toast.Show(Say("error.could_not_open_folder", {{"error", error}}), 5.0f);
             }
 
             Gap(3);
-            SectionTitle("2. Export");
+            SectionTitle(Word("package.section_export"));
             const float third = (ImGui::GetContentRegionAvail().x - 16) / 3;
-            if (ExportCard("##brn", "Studio Package", "Whole project in one file.", "Export .brn",
+            if (ExportCard("##brn", Word("package.studio"), Word("package.studio_about"), Word("package.export_brn"),
                            third, ButtonVariant::Primary) && actions.export_brn) {
                 actions.export_brn();
             }
             ImGui::SameLine();
-            if (ExportCard("##mjz", "Native MuJoCo", "Physics only, no 3D models.", "Export .mjz", third,
+            if (ExportCard("##mjz", Word("package.mujoco"), Word("package.mujoco_about"), Word("package.export_mjz"), third,
                            ButtonVariant::Secondary) && actions.export_mjz) {
                 actions.export_mjz();
             }
             ImGui::SameLine();
-            if (ExportCard("##brain", "Standalone Brain", "Runs without Boron.", "Export Brain", third,
-                           ButtonVariant::Secondary, trained ? nullptr : "Train the robot first.") && actions.export_brain) {
+            if (ExportCard("##brain", Word("package.brain"), Word("package.brain_about"), Word("export_brain.title"), third,
+                           ButtonVariant::Secondary, trained ? nullptr : Word("package.train_first")) && actions.export_brain) {
                 *open = false;  // one window at a time
                 ImGui::CloseCurrentPopup();
                 actions.export_brain();
             }
 
             Gap(3);
-            SectionTitle("3. Reuse From Another Project");
-            if (ReuseRow("env", "Import Environment from Project...", {"Terrain", "Obstacles", "Wind", "Triggers"},
+            SectionTitle(Word("package.section_reuse"));
+            if (ReuseRow("env", Word("package.import_environment"), {Word("entity.terrain"), Word("package.obstacles"), Word("field.wind"), Word("entity.triggers")},
                          ChipTone::Teal) && actions.import_environment) {
                 actions.import_environment();
             }
-            if (ReuseRow("rig", "Import Robot Rig from Project...", {"Parts", "Engine", "Sensor"},
+            if (ReuseRow("rig", Word("package.import_robot"), {Word("entity.parts"), Word("entity.engine"), Word("entity.sensor")},
                          ChipTone::Orange) && actions.import_robot) {
                 actions.import_robot();
             }
-            Text(TextVariant::Label, TextTone::Disabled, "Replaces what this project has now. You can undo it.");
+            Text(TextVariant::Label, TextTone::Disabled, Word("package.replaces"));
             ImGui::PopStyleVar();
         },
         [&] {
-            Chip(dirty ? "Unsaved changes" : "Saved", dirty ? ChipTone::Amber : ChipTone::Green);
+            Chip(dirty ? Word("common.unsaved") : Word("common.saved"), dirty ? ChipTone::Amber : ChipTone::Green);
             ImGui::SameLine(kModalWidth - 72);
-            if (Button("Done", {.variant = ButtonVariant::Primary})) {
+            if (Button(Word("package.done"), {.variant = ButtonVariant::Primary})) {
                 *open = false;
                 ImGui::CloseCurrentPopup();
             }

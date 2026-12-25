@@ -1,10 +1,14 @@
 #include "studio/watch.h"
 
 #include "core/project_files.h"
+#include "core/text.h"
 
 #include <algorithm>
 
 namespace boron::studio {
+
+using core::Say;
+using core::Word;
 
 namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
@@ -18,7 +22,7 @@ constexpr auto kAskEvery = std::chrono::seconds(core::kWatchSeconds / 3);
 }  // namespace
 
 std::string WatchName(uint32_t id) {
-    return id == core::kBestEpisode ? "Best Lately" : id == core::kWorstEpisode ? "Worst Lately" : "Robot " + std::to_string(id);
+    return id == core::kBestEpisode ? Word("watching.best") : id == core::kWorstEpisode ? Word("watching.worst") : Say("watching.robot", {{"id", id}});
 }
 
 bool WatchSession::Open(const core::Training& training) {

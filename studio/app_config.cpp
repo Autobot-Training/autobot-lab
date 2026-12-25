@@ -1,5 +1,7 @@
 #include "studio/app_config.h"
 
+#include "core/text.h"
+
 #include <cmath>
 #include <SDL3/SDL.h>
 #include <nlohmann/json.hpp>
@@ -24,25 +26,25 @@ int64_t CurrentUnixSeconds() {
 
 std::string RecentProjectEntry::RelativeTimeLabel() const {
     if (last_opened_unix <= 0) {
-        return "Unknown";
+        return core::Word("time.unknown");
     }
     const int64_t diff = std::max<int64_t>(0, CurrentUnixSeconds() - last_opened_unix);
     if (diff < 60) {
-        return "Just now";
+        return core::Word("time.just_now");
     }
     if (diff < 3600) {
         const int64_t mins = diff / 60;
-        return std::to_string(mins) + (mins == 1 ? " min ago" : " mins ago");
+        return core::Say("time.minutes_ago", {{"count", mins}});
     }
     if (diff < 86400) {
         const int64_t hrs = diff / 3600;
-        return std::to_string(hrs) + (hrs == 1 ? " hour ago" : " hours ago");
+        return core::Say("time.hours_ago", {{"count", hrs}});
     }
     const int64_t days = diff / 86400;
     if (days == 1) {
-        return "Yesterday";
+        return core::Word("time.yesterday");
     }
-    return std::to_string(days) + " days ago";
+    return core::Say("time.days_ago", {{"count", days}});
 }
 
 namespace {

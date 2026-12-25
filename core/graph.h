@@ -50,16 +50,16 @@ float HoldValue(const EngineMount& e);
 
 struct NodeParam {
     const char* key;
-    const char* label;
+    const char* label;       // the key of its text
     float initial, min, max;
     bool toggle = false;     // otherwise a whole number, except Dropout's probability
     bool fraction = false;
 };
 struct NodeSpec {
-    const char* name;
+    const char* name;        // also in the PyTorch code, so it is never translated
     std::span<const NodeParam> params;
     std::span<const char* const> ops;  // choices for GraphNode::op, the first is the default
-    const char* op_label;
+    const char* op_label;              // the key of its text
 };
 const NodeSpec& SpecOf(NodeType type);
 float ParamOf(const GraphNode& node, std::string_view key);

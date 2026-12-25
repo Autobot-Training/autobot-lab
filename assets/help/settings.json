@@ -1,35 +1,35 @@
 [
   {
-    "section": "Compute",
+    "section": "card.compute",
     "items": [
       {
-        "title": "Instances",
+        "title": "setting.instances",
         "text": "How many copies of your robot train at the same time.",
         "higher": "Experience comes in faster, until the computer is full.",
         "lower": "Lighter on the computer, but slower training."
       },
       {
-        "title": "Keep UI Smooth",
+        "title": "setting.keep_smooth",
         "text": "Lets the studio and your other programs go before training."
       },
       {
-        "title": "Physics Rate",
+        "title": "setting.physics_rate",
         "text": "How often per second the physics is worked out. Never lower than the Brain Rate.",
         "higher": "More exact and stable, but slower.",
         "lower": "Faster, but fast or stiff robots can become unstable."
       },
       {
-        "title": "Brain Rate",
+        "title": "setting.brain_rate",
         "text": "How often per second the network decides what the engines do. Rewards that count per decision, such as Alive and Time Pen, weigh more at a higher rate.",
         "higher": "Quicker reactions, but more decisions to learn from.",
         "lower": "Calmer and easier to learn, but slower to react."
       },
       {
-        "title": "Steps per Action",
+        "title": "setting.steps_per_action",
         "text": "How many physics steps pass between two decisions. Worked out from the two rates above."
       },
       {
-        "title": "Max Episode",
+        "title": "setting.max_episode",
         "text": "The time limit of one attempt. After it, the robot starts again.",
         "higher": "Leaves time for long routes.",
         "lower": "More fresh starts, but the goal must be reachable in time."
@@ -37,73 +37,73 @@
     ]
   },
   {
-    "section": "This Computer",
+    "section": "card.computer",
     "items": [
       {
-        "title": "Processor",
+        "title": "setting.processor",
         "text": "The cores that share the training work. Training keeps two threads free for the studio."
       },
       {
-        "title": "Memory Free",
+        "title": "setting.memory_free",
         "text": "Memory that programs can still use. Every instance needs some of it."
       },
       {
-        "title": "Disk Free",
+        "title": "setting.disk_free",
         "text": "Room for recordings and saved networks."
       },
       {
-        "title": "Physics Speed",
+        "title": "setting.physics_speed",
         "text": "How much faster than real time your robot runs with the chosen number of instances. All instances together. Press Test Speed to measure it."
       },
       {
-        "title": "Best Instances",
+        "title": "setting.best_instances",
         "text": "From this number on, more instances add little speed on this computer. Use Best applies it."
       }
     ]
   },
   {
-    "section": "Trainer",
+    "section": "card.trainer",
     "items": [
       {
-        "title": "Algorithm",
+        "title": "setting.algorithm",
         "text": "The learning method. PPO is steady and a good first choice. SAC does not work yet."
       },
       {
-        "title": "Optimizer",
+        "title": "setting.optimizer",
         "text": "How the network's weights are changed while learning. AdamW also keeps them small, Adam does not."
       },
       {
-        "title": "Batch Size",
+        "title": "setting.batch_size",
         "text": "How many decisions are collected from all robots before the network learns from them.",
         "higher": "Steadier learning, but fewer updates.",
         "lower": "More updates, but shakier ones."
       },
       {
-        "title": "Mini-Batch",
+        "title": "setting.mini_batch",
         "text": "The batch is learned in pieces of this size. Never larger than the Batch Size.",
         "higher": "Smoother learning steps.",
         "lower": "More steps, but noisier ones."
       },
       {
-        "title": "Epochs",
+        "title": "setting.epochs",
         "text": "How many times each batch is gone through.",
         "higher": "Gets more out of each batch, but learning can become unstable.",
         "lower": "Safer, but needs more experience."
       },
       {
-        "title": "Learn Rate",
+        "title": "setting.learn_rate",
         "text": "How big each learning step is. If you change only one thing here, change this one.",
         "higher": "Faster, but learning can collapse.",
         "lower": "Safer, but slow."
       },
       {
-        "title": "Gamma",
+        "title": "setting.gamma",
         "text": "How much later rewards count. At 0.99 the robot looks about 100 decisions ahead, at 0.9 about 10.",
         "higher": "Plans further ahead. Good for goals that are far away.",
         "lower": "Cares mostly about what happens right now."
       },
       {
-        "title": "Entropy",
+        "title": "setting.entropy",
         "text": "A bonus for trying different things.",
         "higher": "Explores more. Helps when the robot is stuck in a bad habit.",
         "lower": "Settles on what already works."
@@ -111,70 +111,70 @@
     ]
   },
   {
-    "section": "Reward Tuner",
+    "section": "card.rewards",
     "items": [
       {
-        "title": "Progress",
+        "title": "setting.progress",
         "text": "Points for every metre closer to the goal. Moving away takes them back.",
         "higher": "Heads for the goal more directly.",
         "lower": "Other rewards matter more."
       },
       {
-        "title": "Goal Bonus",
+        "title": "setting.goal_bonus",
         "text": "Points given once, for touching the goal.",
         "higher": "Finishing matters more.",
         "lower": "Getting close is nearly as good as arriving."
       },
       {
-        "title": "Alive",
+        "title": "setting.alive",
         "text": "Points for every decision without a crash. Good for balancing or hovering.",
         "higher": "Staying safe pays more. Too much, and the robot just waits.",
         "lower": "No reward for waiting."
       },
       {
-        "title": "Crash Pen",
+        "title": "setting.crash",
         "text": "Points taken once, for a crash.",
         "higher": "More careful, but it may not dare to move.",
         "lower": "Takes more risks."
       },
       {
-        "title": "Clearance",
+        "title": "setting.clearance",
         "text": "Takes points for being closer to an object than one robot length. Only counts for parts that may not touch objects, see Touch Rules.",
         "higher": "Keeps more distance.",
         "lower": "Passes closer."
       },
       {
-        "title": "Attitude Pen",
+        "title": "setting.attitude",
         "text": "Takes points for leaning over and spinning.",
         "higher": "Stays more upright.",
         "lower": "Free to lean and turn."
       },
       {
-        "title": "Effort Pen",
+        "title": "setting.effort",
         "text": "Takes points for the engine power used.",
         "higher": "Saves energy.",
         "lower": "Uses full power freely."
       },
       {
-        "title": "Smoothness",
+        "title": "setting.smoothness",
         "text": "Takes points for sudden changes of engine power.",
         "higher": "Softer movement, less shaking.",
         "lower": "Quicker, jerkier movement."
       },
       {
-        "title": "Time Pen",
+        "title": "setting.time",
         "text": "Takes points for every decision, so that the robot does not waste time.",
         "higher": "Hurries more.",
         "lower": "Takes its time."
       },
       {
-        "title": "Touch Pen",
+        "title": "setting.touch",
         "text": "Points taken per second, for every part that touches something while its touch rule is Lose Points.",
         "higher": "Avoids touching more.",
         "lower": "Minds touching less."
       },
       {
-        "title": "Touch Rules",
+        "title": "card.touch_rules",
         "text": "What happens when a part touches the ground, or an object outside the robot. Allowed: nothing. Lose Points: the attempt goes on, but costs the Touch Pen. Crash: the attempt ends and costs the Crash Pen. Boron guesses at first: parts that move against the body, such as wheels and legs, may touch the ground, all others may not. Change what does not fit your robot, such as the landing legs of a drone or the flaps of a plane."
       }
     ]

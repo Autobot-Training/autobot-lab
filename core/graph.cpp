@@ -13,32 +13,32 @@ namespace {
 
 constexpr int kMaxId = 1'000'000'000;
 
-constexpr NodeParam kLinearParams[] = {{"out_features", "Outputs", 64, 1, 4096}, {"bias", "Bias", 1, 0, 1, true}};
-constexpr NodeParam kHistoryParams[] = {{"k", "Steps", 4, 1, 64}};
-constexpr NodeParam kDropoutParams[] = {{"p", "Probability", 0.1f, 0, 0.9f, false, true}};
-constexpr NodeParam kRecurrentParams[] = {{"hidden", "Memory Size", 64, 1, 4096}};
-constexpr NodeParam kSplitParams[] = {{"first", "First Part", 1, 1, kMaxSignalValues}};
-constexpr NodeParam kCustomParams[] = {{"out_features", "Outputs", 64, 1, 4096}};
+constexpr NodeParam kLinearParams[] = {{"out_features", "node.outputs_count", 64, 1, 4096}, {"bias", "node.bias", 1, 0, 1, true}};
+constexpr NodeParam kHistoryParams[] = {{"k", "node.steps", 4, 1, 64}};
+constexpr NodeParam kDropoutParams[] = {{"p", "node.probability", 0.1f, 0, 0.9f, false, true}};
+constexpr NodeParam kRecurrentParams[] = {{"hidden", "node.memory_size", 64, 1, 4096}};
+constexpr NodeParam kSplitParams[] = {{"first", "node.first_part", 1, 1, kMaxSignalValues}};
+constexpr NodeParam kCustomParams[] = {{"out_features", "node.outputs_count", 64, 1, 4096}};
 constexpr const char* kInits[] = {"xavier_uniform", "kaiming_normal"};
 constexpr const char* kActivations[] = {"Tanh", "SiLU", "ReLU", "GELU", "Sigmoid"};
 constexpr const char* kMathOps[] = {"Add", "Multiply"};
 
 // In the order of NodeType.
 constexpr NodeSpec kSpecs[] = {
-    {"State & Sensors", {}, {}, nullptr},
+    {"RobotInput", {}, {}, nullptr},
     {"RunningNorm", {}, {}, nullptr},
     {"HistoryStack", kHistoryParams, {}, nullptr},
-    {"Linear", kLinearParams, kInits, "Starting Weights"},
+    {"Linear", kLinearParams, kInits, "node.starting_weights"},
     {"LayerNorm", {}, {}, nullptr},
     {"Dropout", kDropoutParams, {}, nullptr},
     {"GRU", kRecurrentParams, {}, nullptr},
     {"LSTM", kRecurrentParams, {}, nullptr},
-    {"Activation", {}, kActivations, "Function"},
-    {"Math", {}, kMathOps, "Operation"},
+    {"Activation", {}, kActivations, "node.function"},
+    {"Math", {}, kMathOps, "node.operation"},
     {"Concat", {}, {}, nullptr},
     {"Split", kSplitParams, {}, nullptr},
     {"Custom", kCustomParams, {}, nullptr},
-    {"Engine Outputs", {}, {}, nullptr},
+    {"EngineOutput", {}, {}, nullptr},
 };
 static_assert(std::size(kSpecs) == static_cast<size_t>(NodeType::EngineOutput) + 1);
 
@@ -133,26 +133,26 @@ std::vector<Signal> SignalsOf(const ProjectData& p, std::string_view source_view
     if (!ref) return {};
     switch (ref->kind) {
         case EntityKind::Robot:
-            return {{id, "goal_dir", "Goal Direction", {3}}, {id, "goal_dist", "Goal Distance", {1}}};
+            return {{id, "goal_dir", Word("signal.goal_direction"), {3}}, {id, "goal_dist", Word("signal.goal_distance"), {1}}};
         case EntityKind::Part: {
             std::vector<Signal> out = {
-                {id, "velocity", "Velocity", {3}},          {id, "gyro", "Turn Rate", {3}},
-                {id, "accel", "Acceleration", {3}},         {id, "gravity_dir", "Gravity Direction", {3}},
-                {id, "altitude", "Altitude", {2}},          {id, "contact", "In Contact", {1}},
-                {id, "contact_force", "Contact Force", {1}}};
+                {id, "velocity", Word("signal.velocity"), {3}},          {id, "gyro", Word("signal.turn_rate"), {3}},
+                {id, "accel", Word("signal.acceleration"), {3}},         {id, "gravity_dir", Word("signal.gravity_direction"), {3}},
+                {id, "altitude", Word("signal.altitude"), {2}},          {id, "contact", Word("signal.contact"), {1}},
+                {id, "contact_force", Word("signal.contact_force"), {1}}};
             if (p.parts[ref->index].aero.enabled) {
-                out.push_back({id, "airflow", "Airflow", {3}});
-                out.push_back({id, "attack_angle", "Angle of Attack", {1}});
-                out.push_back({id, "sideslip", "Sideslip", {1}});
-                out.push_back({id, "dynamic_pressure", "Dynamic Pressure", {1}});
+                out.push_back({id, "airflow", Word("signal.airflow"), {3}});
+                out.push_back({id, "attack_angle", Word("signal.attack_angle"), {1}});
+                out.push_back({id, "sideslip", Word("signal.sideslip"), {1}});
+                out.push_back({id, "dynamic_pressure", Word("signal.dynamic_pressure"), {1}});
             }
             return out;
         }
         case EntityKind::Engine: {
-            std::vector<Signal> out = {{id, "force", "Current Force", {1}}};
+            std::vector<Signal> out = {{id, "force", Word("signal.force"), {1}}};
             if (p.engines[ref->index].kind != EngineKind::Thruster) {
-                out.push_back({id, "position", "Position", {1}});
-                out.push_back({id, "speed", "Speed", {1}});
+                out.push_back({id, "position", Word("field.position"), {1}});
+                out.push_back({id, "speed", Word("field.speed"), {1}});
             }
             return out;
         }
@@ -162,7 +162,7 @@ std::vector<Signal> SignalsOf(const ProjectData& p, std::string_view source_view
             std::vector<int> shape = {1};
             if (s.kind == SensorKind::RayFan) shape = {rays};
             if (s.kind == SensorKind::DopplerRadar) shape = {rays, 2};  // distance and closing speed
-            return {{id, "reading", "Reading", shape}};
+            return {{id, "reading", Word("signal.reading"), shape}};
         }
         default: return {};
     }
@@ -259,6 +259,8 @@ const GraphLink* FindLink(const BlueprintGraph& g, int id) { return ById(g.links
 std::string NodeTitle(const GraphNode& node) {
     if (!node.title.empty()) return node.title;
     if (node.type == NodeType::Activation || node.type == NodeType::MathOp) return node.op;
+    if (node.type == NodeType::RobotInput) return Word("node.inputs");
+    if (node.type == NodeType::EngineOutput) return Word("node.outputs");
     return SpecOf(node.type).name;
 }
 
