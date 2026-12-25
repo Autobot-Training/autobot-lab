@@ -1,5 +1,6 @@
 #include "studio/panels/scene_panels.h"
 
+#include "core/placing.h"
 #include "core/air.h"
 #include "core/scene_ops.h"
 #include "core/text.h"
@@ -208,7 +209,37 @@ bool PartDetails(const core::ProjectData& p, core::RobotPart& part, std::string*
     return c;
 }
 
-bool EngineDetails(const core::ProjectData& p, core::EngineMount& e, std::string* new_parent) {
+// Where an engine or sensor points: buttons for the usual directions, and angles for any other.
+bool PointingRows(Editor& ed, const std::string& id) {
+    auto& p = ed.project;
+    bool c = false;
+    Gap(2);
+    Text(TextVariant::Label, TextTone::Secondary, Word("field.point_along"));
+    const std::array kNames = {Word("mount.forward"), Word("mount.left"), Word("mount.up"), Word("mount.back"), Word("mount.right"), Word("mount.down")};
+    const auto now = core::DirectionOf(p, id);
+    if (const int to = ButtonGrid("along", kNames, 3, now ? static_cast<int>(*now) : -1); to >= 0) {
+        core::PointAlong(p, id, core::VectorOf(static_cast<core::Direction>(to)));
+        c = true;
+    }
+    if (Button(Word("mount.turn_around"), {.size = ButtonSize::Sm, .width = -1, .tooltip = Word("mount.turn_around_tip")})) {
+        core::TurnAround(p, id);
+        c = true;
+    }
+    core::TurnTilt angles = core::AnglesOf(p, id);
+    bool turned = PropertyNumber("turn", Word("field.turn"), &angles.turn, {.min = -180, .max = 180, .slider_min = -180, .slider_max = 180, .unit = "deg"});
+    turned |= PropertyNumber("tilt", Word("field.tilt"), &angles.tilt, {.min = -90, .max = 90, .slider_min = -90, .slider_max = 90, .unit = "deg"});
+    if (turned) core::SetAngles(p, id, angles);
+    return c || turned;
+}
+
+// Below the place of an engine or sensor.
+void PlacingNotes(const Editor& ed, const std::string& id) {
+    if (const auto it = ed.mount_problems.find(id); it != ed.mount_problems.end()) Paragraph(TextVariant::Label, TextTone::Warning, it->second);
+    Paragraph(TextVariant::Label, TextTone::Disabled, Word("mount.drag_hint"));
+}
+
+bool EngineDetails(Editor& ed, core::EngineMount& e, std::string* new_parent) {
+    const auto& p = ed.project;
     bool c = false;
     CardBox("##eng", Word("entity.engine"), [&] {
         c |= PropertyString("name", Word("field.name"), &e.name);
@@ -237,13 +268,23 @@ bool EngineDetails(const core::ProjectData& p, core::EngineMount& e, std::string
             });
             if (alone) Text(TextVariant::Label, TextTone::Warning, Word("inspector.engine_alone"));
         }
+        if (e.kind != EngineKind::Thruster) {
+            const bool limited = e.range_min < e.range_max;
+            const double low = limited ? e.range_min : hinge ? -180 : -1, high = limited ? e.range_max : hinge ? 180 : 1;
+            float tried = ed.Tried();
+            if (PropertyNumber("try", Word("field.try_it"), &tried, {.min = low, .max = high, .slider_min = low, .slider_max = high, .unit = hinge ? "deg" : "m"})) ed.Try(tried);
+            Paragraph(TextVariant::Label, TextTone::Disabled, Word("mount.try_hint"));
+        }
         c |= PropertyVec3("pos", Word("field.mount_position_m"), e.pos.data());
-        if (PropertyVec3("axis", Word("field.axis"), e.axis.data())) c = true;
+        PlacingNotes(ed, e.id);
+        c |= PointingRows(ed, e.id);
+        c |= PropertyVec3("axis", Word("field.axis"), e.axis.data());
     });
     return c;
 }
 
-bool SensorDetails(const core::ProjectData& p, core::SensorMount& s, std::string* new_parent) {
+bool SensorDetails(Editor& ed, core::SensorMount& s, std::string* new_parent) {
+    const auto& p = ed.project;
     bool c = false;
     CardBox("##sens", Word("entity.sensor"), [&] {
         c |= PropertyString("name", Word("field.name"), &s.name);
@@ -263,6 +304,8 @@ bool SensorDetails(const core::ProjectData& p, core::SensorMount& s, std::string
         c |= GeomGroupMaskRow("mask", &s.geomgroup_mask);
         Text(TextVariant::Label, TextTone::Disabled, Word("inspector.group_mask"));
         c |= PropertyVec3("pos", Word("field.mount_position_m"), s.pos.data());
+        PlacingNotes(ed, s.id);
+        c |= PointingRows(ed, s.id);
         c |= PropertyVec3("rot", Word("field.rotation_deg"), s.rot_deg.data(), 0.5f, "%.1f");
     });
     return c;
@@ -363,8 +406,8 @@ void RenderDetailsPanel(Editor& ed) {
         case EntityKind::Obstacle: changed = ObstacleDetails(p, p.obstacles[ref->index]); break;
         case EntityKind::Robot: changed = RobotDetails(p); break;
         case EntityKind::Part: changed = PartDetails(p, p.parts[ref->index], &new_parent); break;
-        case EntityKind::Engine: changed = EngineDetails(p, p.engines[ref->index], &new_parent); break;
-        case EntityKind::Sensor: changed = SensorDetails(p, p.sensors[ref->index], &new_parent); break;
+        case EntityKind::Engine: changed = EngineDetails(ed, p.engines[ref->index], &new_parent); break;
+        case EntityKind::Sensor: changed = SensorDetails(ed, p.sensors[ref->index], &new_parent); break;
     }
     if (!new_parent.empty()) changed = core::MoveEntity(p, ed.selected, new_parent) || changed;
     if (changed) EntityEdited(ed);

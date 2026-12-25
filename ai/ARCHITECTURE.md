@@ -42,6 +42,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── scene_data.h              # Authoritative 1-scene structs (terrain, props, triggers, parts, aero, engines, sensors, blueprint, sim/train settings)
 │   ├── scene_compiler.h          # Studio Scene -> MuJoCo mjSpec -> mjModel (mjsSite mounts, part CoM/inertia, geomgroup masks)
 │   ├── air.h                     # Air density, gusts, lift and drag of wings, drag of everything else that moves
+│   ├── placing.h                # Where engines and sensors point, putting them on a surface, and what an engine moves
 │   ├── simulation.h              # One running copy of a scene: stepping, engine commands (saturation & lag), sensor readings via mj_multiRay
 │   ├── scoring.h                 # Judge: when an episode ends (goal, crash, time) and its points from the reward settings
 │   ├── robot_pool.h              # Many robots of one scene at once, with IDs, episodes and recordings (threads: thread_pool.h, format: episode.h)
@@ -80,6 +81,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── shaders/                  # Embedded header shaders (MSL for macOS Metal + SPIR-V bytecode for Linux/Win Vulkan)
 │   ├── autosave.h                # Safety copy of unsaved changes, in Boron's own folder: two copies in turn, a lock per open project
 │   ├── view/renderer.h           # SDL_GPU mesh, heightfield transfer-buffer updates, CoM/lift/thrust HUD, wind, flight trail, sensor rays/cones
+│   ├── view/mounts.h            # Engines and sensors in the 3D view: size, surfaces under the mouse, what a sensor sees in Edit Mode, warnings
 │   ├── view/viewport.h           # 3D camera, triangle surface/edge/vertex snapping, symmetry rigging, terrain brushes, ImGuizmo
 │   ├── serializer.h              # Project folder I/O, thumbnail capture, binary heightfield, miniz .brn/.zip packaging
 │   └── panels/                   # Composed strictly from `studio/ui/` reusable primitives

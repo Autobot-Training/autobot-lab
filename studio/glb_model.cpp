@@ -485,7 +485,7 @@ bool LoadGlb(const std::filesystem::path& file, GlbModel& out, std::string& out_
     return true;
 }
 
-float RaycastModel(const GlbModel& model, int node, const glm::mat4& to_local, const Ray& ray) {
+float RaycastModel(const GlbModel& model, int node, const glm::mat4& to_local, const Ray& ray, glm::vec3* normal) {
     float best = -1;
     for (const auto& n : model.nodes) {
         if (node >= 0 && n.index != node) continue;
@@ -503,7 +503,9 @@ float RaycastModel(const GlbModel& model, int node, const glm::mat4& to_local, c
                 const float u = glm::dot(s, h) / det;
                 const glm::vec3 q = glm::cross(s, e1);
                 const float v = glm::dot(d, q) / det, t = glm::dot(e2, q) / det;
-                if (u >= 0 && v >= 0 && u + v <= 1 && t >= 0 && (best < 0 || t < best)) best = t;
+                if (u < 0 || v < 0 || u + v > 1 || t < 0 || (best >= 0 && t >= best)) continue;
+                best = t;
+                if (normal) *normal = glm::transpose(glm::mat3(m)) * glm::cross(e1, e2);
             }
         }
     }

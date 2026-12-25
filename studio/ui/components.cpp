@@ -443,6 +443,20 @@ bool ToggleButton(const char* label, bool* active, ButtonSize size, bool disable
     return clicked;
 }
 
+int ButtonGrid(const char* id, std::span<const char* const> labels, int columns, int active) {
+    int clicked = -1;
+    ImGui::PushID(id);
+    const float width = (ImGui::GetContentRegionAvail().x - tokens::SpaceXs * static_cast<float>(columns - 1)) / static_cast<float>(columns);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(tokens::SpaceXs, tokens::SpaceXs));
+    for (int i = 0; i < static_cast<int>(labels.size()); ++i) {
+        if (i % columns) ImGui::SameLine();
+        if (Button(labels[static_cast<size_t>(i)], {.variant = i == active ? ButtonVariant::Primary : ButtonVariant::Secondary, .size = ButtonSize::Sm, .width = std::floor(width)})) clicked = i;
+    }
+    ImGui::PopStyleVar();
+    ImGui::PopID();
+    return clicked;
+}
+
 bool ToolButton(const char* id, const char* short_glyph, bool active, const char* tooltip) {
     ImGui::PushID(id);
     const bool clicked = Button("##tool", ButtonProps{
@@ -459,6 +473,9 @@ bool ToolButton(const char* id, const char* short_glyph, bool active, const char
         const ImVec2 p_max = ImGui::GetItemRectMax();
         const ImVec2 g_sz = MeasureText(TextVariant::Control, short_glyph);
         const ImVec4 g_col = active ? tokens::TextOnColor : tokens::TextSecondary;
+        if (HasIcon(short_glyph)) {
+            DrawIcon(ImGui::GetWindowDrawList(), short_glyph, ImVec2((p_min.x + p_max.x) * 0.5f, (p_min.y + p_max.y) * 0.5f), tokens::TreeIconSize, g_col);
+        } else
         DrawTextShadowed(
             ImGui::GetWindowDrawList(),
             TextVariant::Control,

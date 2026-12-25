@@ -509,6 +509,7 @@ void StudioWorkspace::RenderViewport() {
                    Word("tool.mirror_tip"))) {
         editor_.mirror_axis = editor_.mirror_axis == 2 ? -1 : editor_.mirror_axis + 1;
     }
+    if (ToolButton("icons", viewport_.show_icons ? "eye" : "eye-off", viewport_.show_icons, Word("tool.icons_tip"))) viewport_.show_icons = !viewport_.show_icons;
     ImGui::EndChild();
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();

@@ -5,6 +5,7 @@
 #include "studio/editor.h"
 #include "studio/glb_model.h"
 #include "studio/view/camera.h"
+#include "studio/view/mounts.h"
 #include "studio/view/renderer.h"
 
 #include <functional>
@@ -50,6 +51,10 @@ public:
     bool show_rays = true;
     // Whether lift, drag and wind are drawn in Preview.
     bool show_forces = true;
+    // Whether Edit Mode shows an icon above every engine and sensor.
+    bool show_icons = true;
+    // Where the icon of an engine or sensor was in the last frame of Edit Mode.
+    std::optional<ImVec2> IconAt(std::string_view id) const;
     // Glides to the robot, or stays when there is none.
     void ShowRobot(const core::ProjectData& p, const ScenePoses& poses);
 
@@ -76,6 +81,16 @@ private:
     void BeginScene(const core::ProjectData& p, uint64_t revision, int view = 0);
     OrbitCamera WatchCamera(const core::ProjectData& p, const ScenePoses& start) const;
     void DrawScene(const core::ProjectData& p, const ScenePoses& poses, const std::vector<std::string>& selection);
+    // The small shape of an engine or sensor.
+    void DrawMount(const core::ProjectData& p, const Mount& m, float size, const glm::vec4& color);
+    // Edit Mode: what a selected engine or sensor does, such as the angles of a hinge. `tried` is where `Try It` has it.
+    void DrawGuide(const core::ProjectData& p, const ScenePoses& still, const Mount& m, float size, float tried);
+    void SolidArrow(const core::Rigid& from, float length, float radius, const glm::vec4& color);
+    void PlaceIcons(const Editor& ed, const core::ProjectData& p, const ScenePoses& poses);
+    void DrawIcons(const Editor& ed, const core::ProjectData& p);
+    std::string IconUnder(ImVec2 mouse, const Editor& ed) const;
+    // Slides an engine or sensor over the surface of its part, while its icon or shape is dragged.
+    void DragMount(Editor& ed);
     void DrawShape(core::ProxyShape shape, const core::Vec3& half, const glm::mat4& model, const glm::vec4& color, bool translucent = false);
     void Arrow(const glm::vec3& from, const glm::vec3& to, const glm::vec4& color);
     void DrawAir(const core::ProjectData& p, const ScenePoses& poses);
@@ -104,6 +119,16 @@ private:
         std::vector<std::vector<MeshId>> meshes;  // [node][primitive]
         std::vector<TextureId> textures;
     };
+
+    struct MountIcon {
+        std::string id, name;
+        ui::AssetIcon icon;
+        ImVec4 color;
+        ImVec2 at, foot;  // its middle, and what it belongs to
+    };
+    std::vector<MountIcon> icons_;
+    std::string dragged_mount_;
+    uint64_t problems_revision_ = 0;
 
     struct GroupStart {
         std::string id;

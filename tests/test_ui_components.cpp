@@ -86,6 +86,21 @@ TEST_CASE("UE4 Slate Buttons handle variants, bevel toggle, clicks, and disabled
         CHECK(disabled_clicks == 0);
     }
 
+    SUBCASE("ButtonGrid lays out rows of equal buttons and says which was clicked") {
+        int clicked = -1;
+        ImVec2 last_min{}, last_max{};
+        const auto render = [&] {
+            if (const int c = ButtonGrid("grid", std::array{"Forward", "Left", "Up", "Back", "Right", "Down"}, 3, 1); c >= 0) clicked = c;
+            last_min = ImGui::GetItemRectMin();
+            last_max = ImGui::GetItemRectMax();
+        };
+        ui.RunFrame(render);
+        ui.ClickAt(ImVec2((last_min.x + last_max.x) * 0.5f, (last_min.y + last_max.y) * 0.5f), render);
+        CHECK(clicked == 5);
+        ui.ClickAt(ImVec2(last_min.x - 20, last_min.y - 10), render);  // the one before the last, a row higher
+        CHECK(clicked == 1);
+    }
+
     SUBCASE("ToggleButton flips state and ToolButton enforces exact 28x26 pixel geometry") {
         bool bevel_toggle = true;
         ImVec2 toggle_center{};

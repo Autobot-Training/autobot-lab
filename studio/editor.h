@@ -69,6 +69,16 @@ public:
         std::map<std::string, std::string> by_id;
     } problems;
 
+    std::map<std::string, std::string> mount_problems;  // likely mistakes in placing engines and sensors, from the 3D view
+
+    // `Try It`: how far the selected hinge or piston is moved in the 3D view, without changing the project.
+    float Tried() const { return tried_id_ == selected && tried_revision_ == revision_ ? tried_ : 0; }
+    void Try(float value) {
+        tried_ = value;
+        tried_id_ = selected;
+        tried_revision_ = revision_;
+    }
+
     std::string renaming;             // hierarchy row whose name is being typed
     std::string rename_text;
     bool rename_focus = false;
@@ -130,6 +140,10 @@ private:
     std::string range_start_;
     std::string added_, added_under_;
     bool added_container_ = false;
+
+    float tried_ = 0;
+    std::string tried_id_;
+    uint64_t tried_revision_ = 0;
 
     uint64_t revision_ = 1;
     uint64_t saved_revision_ = 1;

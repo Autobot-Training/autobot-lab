@@ -60,7 +60,7 @@ bool ParseStl(std::string_view bytes, const std::string& name, GlbModel& out, st
 bool LoadGlb(const std::filesystem::path& file, GlbModel& out, std::string& out_error);
 
 // Nearest hit along the ray, or negative. `node` = -1 tests the whole model.
-float RaycastModel(const GlbModel& model, int node, const glm::mat4& to_local, const Ray& ray);
+float RaycastModel(const GlbModel& model, int node, const glm::mat4& to_local, const Ray& ray, glm::vec3* normal = nullptr);
 
 // Loads project models on first use. Failures are remembered until Forget().
 class ModelCache {

@@ -133,7 +133,8 @@ All Studio views assemble exclusively from these tested building blocks:
    * `ui::WrapLayout(gap)` — items side by side that keep their size; one that no longer fits starts the next line, like `flex-wrap`. Works for any item with a known width: call `Next(width)` before each.
 1. **Buttons & Tool Controls:**
    * `ui::Button(label, ButtonProps)` — Variants: `Secondary` (default dark), `Primary` (blue), `Success` (green), `Warning` (amber), `Danger` (red), `ToggleOn` (translucent accent), `Ghost`; sizes: `Md` (`5px 10px`), `Sm` (`3px 8px`), `FullWidth`; respects `disabled` (`0.45` opacity) and `ue4_bevel`. `limit = {.max_length, .keep_end}` shortens labels with names in them (`DriveWheel_... Details`); the tooltip then has the full text. `FilterPills` takes the same limit.
-   * `ui::ToolButton(id, glyph, active, tooltip)` — `28x26` floating viewport tool button.
+   * `ui::ToolButton(id, glyph, active, tooltip)` — `28x26` floating viewport tool button. `glyph` is a letter or the name of an icon.
+   * `ui::ButtonGrid(id, labels, columns, active)` — `.btn-grid`: small buttons of one width in rows, with one highlighted. Returns the one that was clicked. Used for `Point Along`.
 2. **Mode Switchers, Filter Bars & Bitmasks:**
    * `ui::ModePills(&active_mode)` — Segmented, centered in the menu bar: `EDIT` / `PREVIEW` / `TRAIN` pill.
    * `ui::DockTabs(id, labels, &active_index)` — `.dock-tab-bar`, the `3D Viewport` / `NN Blueprint` tabs.
@@ -208,6 +209,13 @@ All Studio views assemble exclusively from these tested building blocks:
    * **Settings, `Python for Training` card:** every Python on the computer, the best one first and marked `Recommended`. Only ready ones can be chosen; the others say why not. `Test` trains a small network, `Search Again` looks again, and `Add` / `Browse...` take one that was not found, or a virtual environment's folder. `Set Up Own Copy...` says what is downloaded and asks first, then shows how far it is and can be cancelled; `Remove Own Copy` deletes it, unless a training uses it.
 3. **Edit Mode (`#screen-edit`):** `Hierarchy` on the left, `Inspector` on the right, and a center column with two tabs, `3D Viewport` and `NN Blueprint`.
    * **3D Viewport:** `.vp-hud` on top and vertical `.float-tools` (`Move`, `Rotate`, `Scale`, `Raise`, `Lower`, `Smooth`, `Place Tree`, `Trigger Volume`).
+   * **Engines and sensors in the 3D view:**
+     * Each has a small shape (nozzle, axle, rod, housing with a lens), about 5 % of the robot's size, and a line in its direction. Shapes are only drawn: no weight, no collisions, and sensors do not see them.
+     * In Edit Mode an icon floats above each one, the same as in the Hierarchy. It keeps its size, shows through the robot, and stands beside its neighbor when both are in the same place. The eye button below the tools turns the icons off.
+     * Click the icon or the shape to select it. `F` moves close to it, from the 3D view and from the Hierarchy.
+     * **Drag the icon** to place it: it sticks to the surface of its own part and points outward. With Shift it keeps its direction. Dropping an engine or sensor from the Content Browser on a part does the same. To put it on another part, drag its row in the Hierarchy.
+     * **When selected** it shows what it does. Thruster: an arrow in the direction it pushes. Hinge: its axis and an arc from `Min` to `Max`, limits in red. Piston: how far it slides. Sensor: its rays, where they hit, the edge of what it sees, and the blind zone in red. The rays are tested against the same shapes as in the physics, at most 128 of them.
+     * A new sensor starts on the surface it looks out of.
    * **Content Browser**, docked under the 3D Viewport:
      * Folder tree with item counts: `Imported`, `Engines`, `Sensors`, `Triggers`, `Environment`, `Blueprints`, `Checkpoints`. `Container` and `Robot` sit at the top level. Folders inside the project's `assets/` appear under `Imported`.
      * `+ Import...`, `Save All`, `Grid` / `List`, back / forward / up, breadcrumbs, `Recursive` (off by default), search and a type filter. List columns sort.
@@ -236,6 +244,11 @@ All Studio views assemble exclusively from these tested building blocks:
      * **Lock:** cannot be clicked or moved in the 3D view; clicks go through to what is behind. It can still be selected in the Hierarchy and changed in the Inspector. Kept per project on this computer like the closed rows, so Undo does not touch it.
      * On a selected row, the eye and the lock work on everything selected. On rows inside a hidden or locked one they are greyed out. Preview shows them but changes nothing.
      * **Warning icon:** a missing model file, or a problem that Preview would report, such as a part without weight. Hovering says what it is. A closed row also shows it for what is inside.
+   * **Placing in the Inspector** (engines and sensors):
+     * `Point Along`: `Forward`, `Left`, `Up`, `Back`, `Right`, `Down` and `Turn Around`. `Turn` (left) and `Tilt` (up) give any other angle in degrees. All of them are the robot's directions: +X is forward, +Y left, +Z up. A sensor stays level.
+     * `Axis` and `Rotation (deg)` below are exact values in the frame of the part.
+     * `Try It` moves a hinge or piston in the 3D view only. It goes back after any edit or when something else is selected.
+     * **Warnings**, also in the Hierarchy and on the icon: a sensor that looks into the robot, and a thruster or sensor further from its part than a quarter of the robot.
    * **Inspector:** with several selected, how many of each kind, and `Duplicate`, `Group in Container` and `Delete`. Otherwise context cards for the selection: Sensor (with `GeomGroup Mask`), Engine, Robot, Part, 3D Object, `Terrain Brush`, `Environment Fields` or Transform.
    * **Building a robot** (app rules; the design files show the result, not every rule):
      * `Robot` is an item added from the Content Browser. A scene holds at most one; its tile is greyed out while one exists. Blank projects start without it.

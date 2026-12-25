@@ -93,7 +93,10 @@ struct ButtonProps {
 bool Button(const char* label, const ButtonProps& props = {});
 bool PrimaryButton(const char* label, ButtonSize size = ButtonSize::Md, float width = 0.0f, bool disabled = false);
 bool ToggleButton(const char* label, bool* active, ButtonSize size = ButtonSize::Md, bool disabled = false);
+// `short_glyph` is a letter, or the name of an icon.
 bool ToolButton(const char* id, const char* short_glyph, bool active, const char* tooltip = nullptr);
+// Small buttons of the same width in rows. `active` is highlighted, -1 = none. Returns which one was clicked, or -1.
+int ButtonGrid(const char* id, std::span<const char* const> labels, int columns, int active = -1);
 
 // ============================================================================
 // 2. Mode Pills, Segmented Filter Bars & GeomGroup Masks (lines 272-295, 480-483, 621-631)

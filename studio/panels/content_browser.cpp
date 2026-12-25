@@ -3,6 +3,7 @@
 #include "core/scene_ops.h"
 #include "core/text.h"
 #include "studio/model_import.h"
+#include "studio/view/mounts.h"
 
 #include <map>
 #include <algorithm>
@@ -267,6 +268,7 @@ void PlaceAsset(Editor& ed, const AssetDrop& asset, const AssetPlace& place) {
         case EntityKind::Sensor:
             id = a.entity == EntityKind::Engine ? core::AddEngine(p, static_cast<EngineKind>(a.sub), place.parent)
                                                 : core::AddSensor(p, static_cast<SensorKind>(a.sub), place.parent);
+            if (a.entity == EntityKind::Sensor) StartOnSurface(p, id);  // in the middle of the part it would only see that
             if (!place.before.empty()) core::MoveEntity(p, id, place.parent, place.before);
             break;
     }

@@ -279,6 +279,18 @@ int main(int argc, char* argv[]) {
             if (state.graph_focus) state.graph_nodes = {state.project.blueprint.nodes.front().id};
         }
         if (capture_view == "edit" && !state.project.parts.empty()) state.selected = state.project.parts.back().id;
+        if (capture_view == "engine" || capture_view == "sensor") {  // placing one
+            const auto& p = state.project;
+            const auto hinge = std::find_if(p.engines.begin(), p.engines.end(), [](const auto& e) { return e.kind != boron::core::EngineKind::Thruster; });
+            if (capture_view == "sensor" && !p.sensors.empty()) state.selected = p.sensors.front().id;
+            else if (hinge != p.engines.end()) state.selected = hinge->id;
+            state.focus_view = true;
+            if (capture_view == "engine") state.Try(hinge != p.engines.end() ? 0.7f * hinge->range_max : 0);
+        }
+        if (capture_view == "thruster" && !state.project.engines.empty()) {
+            for (const auto& e : state.project.engines) if (e.kind == boron::core::EngineKind::Thruster) state.selected = e.id;
+            state.focus_view = true;
+        }
         if (capture_view == "several") {  // a selection of more than one
             std::vector<std::string> ids;
             for (size_t i = 0; i < std::min<size_t>(3, state.project.parts.size()); ++i) ids.push_back(state.project.parts[state.project.parts.size() - 1 - i].id);

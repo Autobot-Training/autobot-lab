@@ -483,6 +483,9 @@
   .tool-btn:hover { background-color: var(--bg-hover); color: var(--text-primary); }
   .tool-btn.active { background: linear-gradient(180deg, #4B9BF2 0%, #2F7BD3 100%); border-color: #205B9E; color: #fff; }
 
+  .btn-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 4px 0; }
+  .btn-grid .btn { justify-content: center; text-align: center; }
+  .btn-grid .wide { grid-column: 1 / -1; }
   .mask-row { display: flex; gap: 4px; }
   .mask-btn { flex: 1; padding: 4px 0; font-size: 11px; font-family: var(--font-mono); background: var(--bg-elevated); border: 1px solid var(--border); color: var(--text-secondary); }
   .mask-btn.on { background: rgba(56, 182, 204, 0.22); border-color: var(--node-in-pin); color: var(--node-in-pin); }
@@ -851,6 +854,7 @@
               <button class="tool-btn" data-tool="Place Tree" title="Place Tree" onclick="setEditTool('Place Tree', this)">T</button>
               <button class="tool-btn" data-tool="Trigger" title="Trigger Volume" onclick="setEditTool('Trigger', this)">V</button>
               <button class="tool-btn" style="margin-top:6px;" title="Mirror plane used by right-click &gt; Mirror (default Y)" onclick="cycleMirror(this)">|</button>
+              <button class="tool-btn active" id="tool-icons" title="Icons of engines and sensors" onclick="toggleIcons(this)"></button>
             </div>
           </div>
 
@@ -1551,18 +1555,24 @@ const N = {
   damping: (v) => numRow('Damping', v, { min: 0, max: 1000, smin: 0, smax: 2 }),
   friction: (v) => numRow('Friction', v, { min: 0, max: 10000, unit: 'Nm' })
 };
+const DIRECTIONS = ['Forward', 'Left', 'Up', 'Back', 'Right', 'Down'];
+function pointingRows(active, turn, tilt) {
+  return '<div class="hint">Or drag its icon over the part in the 3D view. It sticks to the surface and faces outward; hold Shift to keep its direction.</div><div class="lbl" style="margin-top:6px;">Point Along</div>' + buttonGrid(DIRECTIONS, active, 'Turn Around') +
+    numRow('Turn', turn, { min: -180, max: 180, smin: -180, smax: 180, unit: 'deg' }) + numRow('Tilt', tilt, { min: -90, max: 90, smin: -90, smax: 90, unit: 'deg' });
+}
 function sensorCard(name) {
   const s = { RayFan_LiDAR: ['RayFan', 50, 0, 16, 120], Doppler_Radar: ['DopplerRadar', 35, 0.6, 8, 90], Altimeter: ['Altimeter', 40, 0] }[name];
   return card('Sensor', textRow('Name', name) + selRow('Kind', ['RayFan', 'ConeSonar', 'DopplerRadar', 'Altimeter'], s[0]) + selRow('Mounted On', ['Fuselage', 'Wing_L', 'Wing_R'], 'Fuselage') +
     N.range(s[1]) + N.blind(s[2]) + N.noise(0.03) + N.dropout(0) + N.update(40) + (s[3] ? N.rays(s[3]) + N.fov(s[4]) : '') + maskRow() +
-    vecRow('Mount Position (m)', ['0.560', '0.000', '0.000']) + vecRow('Rotation (deg)', ['0.0', '0.0', '0.0']));
+    vecRow('Mount Position (m)', ['0.560', '0.000', '0.000']) + (name === 'Altimeter' ? pointingRows('Down', 0, -90) : pointingRows('Forward', 0, 0)) + vecRow('Rotation (deg)', ['0.0', '0.0', '0.0']));
 }
 function engineCard(name) {
   const hinge = name !== 'Thruster', kinds = ['Thruster', 'Hinge', 'Piston'];
   return card('Engine', textRow('Name', name) + selRow('Kind', kinds, hinge ? 'Hinge' : 'Thruster') + (hinge
     ? selRow('Moves', [name + '_Flap', 'Fuselage']) + N.torque(4.5) + N.lag(0.03) + N.lo(-25) + N.hi(25) + N.damping(0.05) + N.friction(0.09)
     : selRow('Pushes', ['Fuselage', 'Wing_L', 'Wing_R']) + N.force(45) + N.lag(0.05)) +
-    vecRow('Mount Position (m)', ['0.030', '0.000', '0.000']) + vecRow('Axis', hinge ? ['0.000', '1.000', '0.000'] : ['1.000', '0.000', '0.000']));
+    (hinge ? numRow('Try It', 0, { min: -25, max: 25, smin: -25, smax: 25, unit: 'deg' }) + '<div class="hint">Only shows the movement. The project does not change.</div>' : '') +
+    vecRow('Mount Position (m)', ['0.030', '0.000', '0.000']) + (hinge ? pointingRows('Left', 90, 0) : pointingRows('Forward', 0, 0)) + vecRow('Axis', hinge ? ['0.000', '1.000', '0.000'] : ['1.000', '0.000', '0.000']));
 }
 function envCard() {
   return card('Environment Fields', numRow('Gravity', -9.81, { min: -100, max: 0, smin: -25, smax: 0, unit: 'm/s2' }) + vecRow('Wind (m/s)', ['3.5', '0.0', '0.0']) +
@@ -1960,6 +1970,11 @@ const ICONS = {
   'topology-star-3': '<path d="M10 19a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M18 5a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M10 5a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M6 12a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M18 19a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M14 12a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M22 12a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M6 12h4" /><path d="M14 12h4" /><path d="M15 7l-2 3" /><path d="M9 7l2 3" /><path d="M11 14l-2 3" /><path d="M13 14l2 3" />',
   'volume': '<path d="M15 8a5 5 0 0 1 0 8" /><path d="M17.7 5a9 9 0 0 1 0 14" /><path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5" />'
 };
+// Small buttons of one width, one highlighted.
+function buttonGrid(labels, active, wide) {
+  return '<div class="btn-grid">' + labels.map(l => '<button class="btn btn-sm' + (l === active ? ' btn-primary' : '') + '" onclick="gridPick(this)">' + l + '</button>').join('') + (wide ? '<button class="btn btn-sm wide">' + wide + '</button>' : '') + '</div>';
+}
+function gridPick(btn) { btn.parentElement.querySelectorAll('.btn').forEach(b => b.classList.toggle('btn-primary', b === btn)); }
 function icon(name, color, size) { return '<svg width="' + (size || 26) + '" height="' + (size || 26) + '" viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ICONS[name] + '</svg>'; }
 // Which lines go on past each row, as one bit per level. `depths` are those of the rows shown.
 function treeLines(depths) {
@@ -2351,6 +2366,7 @@ function treeRows() {
   }).filter(Boolean).reverse();
 }
 function renderTree() {
+  if (appMode === 'edit' && centerTab === 'viewport' && typeof editCv !== 'undefined') drawEditCanvas();
   const rows = treeRows();
   const lines = treeLines(rows.map(r => r[2]));
   document.getElementById('hier-body').innerHTML = rows.map(([key, name, depth, color, , ic, faded], at) => {
@@ -2652,6 +2668,47 @@ function drawWorld(ctx, w, h) {
   drawBox(ctx, w * 0.72 + sx * 0.7, h * 0.68, 20, 'rgba(229,83,83,0.18)', '#E55353', 'Kill Zone');
   return trees;
 }
+// Icons of engines and sensors: where they are, seen from the plane, and which way they point.
+const MOUNT_AT = { thruster: [-26, 6, -0.22], rayfan: [22, -6, -0.22], doppler: [12, -4, -0.22], altimeter: [0, 3, 1.57], aileron_l: [2, -22, 1.2], aileron_r: [-3, 22, 1.2], elevator: [-22, 3, 1.2] };
+let showIcons = true, mountIcons = [];
+function toggleIcons(btn) { showIcons = !showIcons; btn.classList.toggle('active', showIcons); btn.innerHTML = icon(showIcons ? 'eye' : 'eye-off', 'currentColor', 14); drawEditCanvas(); }
+document.getElementById('tool-icons').innerHTML = icon('eye', 'currentColor', 14);
+function drawMounts(ctx, px, py) {
+  mountIcons = [];
+  Object.keys(MOUNT_AT).filter(k => !treeAbove(k).some(a => treeHidden.has(a))).forEach(key => {
+    const [dx, dy, angle] = MOUNT_AT[key], row = treeRow(key), on = !bpSel && treePicked.includes(key), color = on ? '#55A2F6' : row[3];
+    const x = px + dx, y = py + dy;
+    if (on) {  // what it does
+      ctx.save(); ctx.translate(x, y); ctx.lineWidth = 1.5; ctx.strokeStyle = '#F0A830';
+      if (key === 'thruster') { ctx.rotate(angle); ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(62, 0); ctx.moveTo(52, -8); ctx.lineTo(64, 0); ctx.lineTo(52, 8); ctx.stroke(); }
+      else if (row[4] === 'engine') {
+        ctx.beginPath(); ctx.arc(0, 0, 40, Math.PI - 0.65, Math.PI + 0.2); ctx.stroke();
+        ctx.strokeStyle = '#E55353'; ctx.beginPath(); [-0.65, 0.2].forEach(a => { ctx.moveTo(0, 0); ctx.lineTo(-40 * Math.cos(a), -40 * Math.sin(a)); }); ctx.stroke();
+      } else {
+        const half = key === 'altimeter' ? 0 : 0.5, n = key === 'altimeter' ? 1 : 9;
+        ctx.strokeStyle = 'rgba(56,182,204,0.6)'; ctx.lineWidth = 1; ctx.beginPath();
+        for (let i = 0; i < n; i++) { const a = angle - half + (n > 1 ? i / (n - 1) * 2 * half : 0); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * 130, Math.sin(a) * 130); }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (!showIcons) return;
+    const at = [x, y - 34];
+    for (let i = 0; i < mountIcons.length; i++) if (Math.hypot(at[0] - mountIcons[i].x, at[1] - mountIcons[i].y) < 22) { at[0] = mountIcons[i].x + 23; at[1] = mountIcons[i].y; i = -1; }
+    mountIcons.push({ key, x: at[0], y: at[1] });
+    ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(at[0], at[1] + 11); ctx.lineTo(x, y); ctx.stroke();
+    ctx.fillStyle = 'rgba(19,22,27,0.92)'; ctx.lineWidth = on ? 2 : 1; ctx.beginPath(); ctx.arc(at[0], at[1], 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.save(); ctx.translate(at[0] - 7, at[1] - 7); ctx.scale(14 / 24, 14 / 24); ctx.lineWidth = 2; ctx.lineCap = ctx.lineJoin = 'round';
+    [...ICONS[row[5]].matchAll(/ d="([^"]+)"/g)].forEach(m => ctx.stroke(new Path2D(m[1])));
+    ctx.restore();
+  });
+}
+function mountUnder(e) {
+  const box = editCv.getBoundingClientRect(), w = box.width, h = box.height;
+  const x = (e.clientX - box.left - w * 0.5 - panX) / zoom + w * 0.5, y = (e.clientY - box.top - h * 0.5 - panY) / zoom + h * 0.5;
+  const hit = mountIcons.find(m => Math.hypot(m.x - x, m.y - y) <= 11 && !treeAbove(m.key).some(a => treeLocked.has(a)));
+  return hit && hit.key;
+}
 function drawEditCanvas() {
   const s = prepCanvas(document.getElementById('canvas-edit')); if (!s) return;
   const { ctx, w, h } = s;
@@ -2662,18 +2719,19 @@ function drawEditCanvas() {
     ctx.beginPath(); ctx.ellipse(w * 0.36, h * 0.64, 34, 14, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
   }
   const px = w * 0.48, py = h * 0.56;
-  ctx.fillStyle = 'rgba(56,182,204,0.12)'; ctx.strokeStyle = 'rgba(56,182,204,0.55)';
-  ctx.beginPath(); ctx.moveTo(px + 18, py - 4); ctx.lineTo(px + 145, py - 62); ctx.lineTo(px + 158, py + 28); ctx.closePath(); ctx.fill(); ctx.stroke();
   drawPlane(ctx, px, py, -0.22);
   ctx.lineWidth = 2.4;
   ctx.strokeStyle = '#E55353'; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 42, py); ctx.stroke();
   ctx.strokeStyle = '#2EC486'; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, py - 40); ctx.stroke();
   ctx.strokeStyle = '#3B8EEA'; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - 24, py + 22); ctx.stroke();
+  drawMounts(ctx, px, py);
   ctx.restore();
 }
 const editCv = document.getElementById('canvas-edit');
 editCv.addEventListener('contextmenu', e => e.preventDefault());
 editCv.addEventListener('mousedown', e => {
+  const mount = e.button === 0 && mountUnder(e);
+  if (mount) { selectHierarchy(mount); return; }
   lastMX = e.clientX; lastMY = e.clientY;
   dragMode = (e.button === 1) ? 'pan' : 'orbit';
 });

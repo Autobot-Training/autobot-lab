@@ -481,6 +481,9 @@
   .tool-btn.active { background: linear-gradient(180deg, #4B9BF2 0%, #2F7BD3 100%); border-color: #205B9E; color: #fff; }
   .hud-pill { display: inline-flex; align-items: center; gap: 6px; background: rgba(19, 22, 27, 0.90); border: 1px solid var(--border); border-radius: 3px; padding: 4px 9px; font-size: 11px; color: var(--text-secondary); }
 
+  .btn-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 4px 0; }
+  .btn-grid .btn { justify-content: center; text-align: center; }
+  .btn-grid .wide { grid-column: 1 / -1; }
   .mask-row { display: flex; gap: 4px; }
   .mask-btn { flex: 1; padding: 4px 0; font-size: 11px; font-family: var(--font-mono); background: var(--bg-elevated); border: 1px solid var(--border); color: var(--text-secondary); }
   .mask-btn.on { background: rgba(56, 182, 204, 0.22); border-color: var(--node-in-pin); color: var(--node-in-pin); }
@@ -714,9 +717,10 @@
     </div>
 
     <div class="nav-group">
-      <div class="nav-group-title"><span>4. Inputs &amp; Controls</span><span class="nav-count">4</span></div>
+      <div class="nav-group-title"><span>4. Inputs &amp; Controls</span><span class="nav-count">5</span></div>
       <div class="nav-item" data-target="sec-inputs" onclick="selectGroup('sec-inputs', 'st-text-inputs')"><span class="nav-dot" style="background:#2EC486;"></span>Text, Search, Select &amp; Vec3</div>
       <div class="nav-item" data-target="sec-inputs" onclick="selectGroup('sec-inputs', 'st-sliders')"><span class="nav-dot" style="background:#2EC486;"></span>Number Settings &amp; Bitmask</div>
+      <div class="nav-item" data-target="sec-inputs" onclick="selectGroup('sec-inputs', 'st-button-grid')"><span class="nav-dot" style="background:#2EC486;"></span>Button Grid</div>
       <div class="nav-item" data-target="sec-inputs" onclick="selectGroup('sec-inputs', 'st-toggles')"><span class="nav-dot" style="background:#2EC486;"></span>Checkboxes &amp; Segmented</div>
       <div class="nav-item" data-target="sec-inputs" onclick="selectGroup('sec-inputs', 'st-inspector-cards')"><span class="nav-dot" style="background:#2EC486;"></span>Inspector Cards</div>
     </div>
@@ -1078,6 +1082,11 @@
             <div id="st-num-field"></div>
             <div id="st-num-mask"></div>
           </div>
+        </article>
+
+        <article class="story-card" id="st-button-grid" data-keywords="button grid point along direction forward left up engine sensor placing">
+          <div class="story-hdr"><span class="story-title">Button Grid</span><span class="story-spec">Small buttons of one width, one highlighted &middot; used for Point Along</span></div>
+          <div class="story-stage"><div class="card-box" style="max-width:270px;"><div class="lbl">Point Along</div><div id="story-button-grid"></div></div></div>
         </article>
 
         <article class="story-card" id="st-toggles" data-keywords="checkbox toggle switch segmented filter bar brush">
@@ -1911,6 +1920,11 @@ const ICONS = {
   'topology-star-3': '<path d="M10 19a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M18 5a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M10 5a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M6 12a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M18 19a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M14 12a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M22 12a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M6 12h4" /><path d="M14 12h4" /><path d="M15 7l-2 3" /><path d="M9 7l2 3" /><path d="M11 14l-2 3" /><path d="M13 14l2 3" />',
   'volume': '<path d="M15 8a5 5 0 0 1 0 8" /><path d="M17.7 5a9 9 0 0 1 0 14" /><path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5" />'
 };
+// Small buttons of one width, one highlighted.
+function buttonGrid(labels, active, wide) {
+  return '<div class="btn-grid">' + labels.map(l => '<button class="btn btn-sm' + (l === active ? ' btn-primary' : '') + '" onclick="gridPick(this)">' + l + '</button>').join('') + (wide ? '<button class="btn btn-sm wide">' + wide + '</button>' : '') + '</div>';
+}
+function gridPick(btn) { btn.parentElement.querySelectorAll('.btn').forEach(b => b.classList.toggle('btn-primary', b === btn)); }
 function icon(name, color, size) { return '<svg width="' + (size || 26) + '" height="' + (size || 26) + '" viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ICONS[name] + '</svg>'; }
 // Which lines go on past each row, as one bit per level. `depths` are those of the rows shown.
 function treeLines(depths) {
@@ -2186,6 +2200,7 @@ function renderStoryTree() {
       right: (warning ? treeWarning(warning) : '') + (eye ? treeButton(eye, 'eye-off', 'eye', eye === 'on' ? 'Show' : 'Hide', click(4)) : '') + (lock ? treeButton(lock, 'lock', 'lock-open', lock === 'on' ? 'Unlock' : 'Lock', click(5)) : '') }) + '</div>';
   }).join('');
 }
+document.getElementById('story-button-grid').innerHTML = buttonGrid(['Forward', 'Left', 'Up', 'Back', 'Right', 'Down'], 'Forward', 'Turn Around');
 renderStoryTree();
 function hierSel(e, row) {
   const rows = [...document.querySelectorAll('#story-hier .tree-row')], start = rows.findIndex(r => r.dataset.start);

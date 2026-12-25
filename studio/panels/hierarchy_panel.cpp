@@ -373,6 +373,7 @@ const std::map<std::string, std::string>& Problems(Editor& ed) {
         check_file(p.parts);
     }
     for (const auto& problem : core::CheckPhysics(p)) if (!problem.entity_id.empty()) add(problem.entity_id, problem.text);
+    for (const auto& [id, text] : ed.mount_problems) add(id, text);
     return known.by_id;
 }
 
@@ -638,6 +639,7 @@ void HandleSceneKeys(Editor& ed) {
     if (pressed(ImGuiMod_Ctrl | ImGuiKey_G)) GroupSelected(ed);
     if (pressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_G)) UngroupSelected(ed);
     if (pressed(ImGuiMod_Ctrl | ImGuiKey_A)) SelectAll(ed);
+    if (ImGui::GetIO().KeyMods == ImGuiMod_None && ImGui::IsKeyPressed(ImGuiKey_F, false) && ed.view == WorkspaceView::Scene) ed.focus_view = true;
     if (pressed(ImGuiKey_F2) && ed.Selection().size() == 1) StartRename(ed, ed.selected);
     if (pressed(ImGuiKey_Escape)) {
         if (!ed.cut.empty()) ed.cut.clear();
