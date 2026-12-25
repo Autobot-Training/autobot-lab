@@ -11,7 +11,7 @@ In your own program:
     while running:                            # brain.rate times per second
         powers = brain.decide(readings)       # one number per input, see brain.inputs
         for engine, power in zip(brain.outputs, powers):
-            send(engine["name"], power * engine["max_force"])     # -1 to 1 is the engine's whole range
+            send(engine["name"], power * engine["max_force"])     # never outside of engine["power_range"]
 
 BEFORE USING IT ON A REAL ROBOT: test with low power, with the robot held or lifted, and with an emergency stop
 that works without this program. The brain has only ever driven a simulation.
@@ -34,6 +34,7 @@ class Brain:
         self.rate = self.manifest["decisions_per_second"]
         self.count = sum(i["count"] for i in self.inputs)
         self.max_power = min(1.0, max(0.0, max_power))
+        self.ranges = [e["power_range"] for e in self.outputs]
         self.safe = [e["safe_power"] for e in self.outputs]
         self.problem = ""                          # why the last answer was the safe one, or empty
         self._run = self._torch(folder) if use == "torch" else self._onnx(folder)
@@ -44,7 +45,7 @@ class Brain:
         self.memory = [[0.0] * n for n in self.manifest["memory"]]
 
     def decide(self, readings):
-        """The power of every engine from -1 to 1. With a missing or impossible reading: the safe powers."""
+        """The power of every engine, 1 = its max_force, -1 = the same backward. With a missing or impossible reading: the safe powers."""
         try:
             values = [float(v) for v in readings]
         except (TypeError, ValueError):
@@ -56,7 +57,8 @@ class Brain:
             self.reset()
             return self._be_safe("the brain gave a value that is not a number")
         self.memory, self.problem = memory, ""
-        return [min(self.max_power, max(-self.max_power, v)) for v in powers]
+        allowed = [min(high, max(low, v)) for v, (low, high) in zip(powers, self.ranges)]
+        return [min(self.max_power, max(-self.max_power, v)) for v in allowed]
 
     def _be_safe(self, why):
         self.problem = why
@@ -98,7 +100,8 @@ def check(folder=HERE, use="torch"):
         test = json.load(f)
     for step, (readings, right) in enumerate(zip(test["observations"], test["actions"])):
         for engine, power, wanted in zip(brain.outputs, brain.decide(readings), right):
-            wanted = min(1.0, max(-1.0, wanted))
+            low, high = engine["power_range"]
+            wanted = min(high, max(low, wanted))
             if brain.problem or abs(power - wanted) > 1e-3:
                 return "%s gets %.4f instead of %.4f in step %d. %s" % (engine["name"], power, wanted, step + 1, brain.problem)
     brain.decide([float("nan")] * brain.count)
@@ -116,4 +119,4 @@ if __name__ == "__main__":
         print("  %-36s %4d x %-8s %s" % (i["name"], i["count"], i["unit"], i["meaning"]))
     print("It controls:")
     for e in brain.outputs:
-        print("  %-36s up to %g %s, safe power %g" % (e["name"], e["max_force"], e["unit"], e["safe_power"]))
+        print("  %-36s power %g to %g of %g %s, safe power %g" % (e["name"], *e["power_range"], e["max_force"], e["unit"], e["safe_power"]))

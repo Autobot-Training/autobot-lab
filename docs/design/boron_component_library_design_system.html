@@ -1565,8 +1565,10 @@ const N = {
   lag: (v) => numRow('Response Lag', v, { min: 0.001, max: 5, smin: 0.001, smax: 0.5, unit: 's' }),
   force: (v) => numRow('Max Force', v, { min: 0.001, max: 100000, unit: 'N' }),
   torque: (v) => numRow('Max Torque', v, { min: 0.001, max: 10000, unit: 'Nm' }),
-  lo: (v) => numRow('Min', v, { min: -360, max: 0, smin: -180, smax: 0, unit: 'deg' }),
-  hi: (v) => numRow('Max', v, { min: 0, max: 360, smin: 0, smax: 180, unit: 'deg' }),
+  pmin: (v) => numRow('Min Power', v, { min: -100, max: 100, smin: -100, smax: 100, unit: '%' }),
+  pmax: (v) => numRow('Max Power', v, { min: -100, max: 100, smin: -100, smax: 100, unit: '%' }),
+  lo: (v) => numRow('Lowest Angle', v, { min: -360, max: 0, smin: -180, smax: 0, unit: 'deg' }),
+  hi: (v) => numRow('Highest Angle', v, { min: 0, max: 360, smin: 0, smax: 180, unit: 'deg' }),
   damping: (v) => numRow('Damping', v, { min: 0, max: 1000, smin: 0, smax: 2 }),
   friction: (v) => numRow('Friction', v, { min: 0, max: 10000, unit: 'Nm' })
 };
@@ -1579,8 +1581,8 @@ function sensorCard(name) {
 function engineCard(name) {
   const hinge = name !== 'Thruster', kinds = ['Thruster', 'Hinge', 'Piston'];
   return card('Engine', textRow('Name', name) + selRow('Kind', kinds, hinge ? 'Hinge' : 'Thruster') + (hinge
-    ? selRow('Moves', [name + '_Flap', 'Fuselage']) + N.torque(4.5) + N.lag(0.03) + N.lo(-25) + N.hi(25) + N.damping(0.05) + N.friction(0.09)
-    : selRow('Pushes', ['Fuselage', 'Wing_L', 'Wing_R']) + N.force(45) + N.lag(0.05)) +
+    ? selRow('Moves', [name + '_Flap', 'Fuselage']) + N.torque(4.5) + N.pmin(-100) + N.pmax(100) + N.lag(0.03) + N.lo(-25) + N.hi(25) + N.damping(0.05) + N.friction(0.09)
+    : selRow('Pushes', ['Fuselage', 'Wing_L', 'Wing_R']) + N.force(45) + N.pmin(0) + N.pmax(100) + N.lag(0.05)) +
     vecRow('Mount Position (m)', ['0.030', '0.000', '0.000']) + vecRow('Axis', hinge ? ['0.000', '1.000', '0.000'] : ['1.000', '0.000', '0.000']));
 }
 function envCard() {

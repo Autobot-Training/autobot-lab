@@ -55,7 +55,8 @@ void ExportBrainPanel::SafePowers(Editor& ed, const core::BrainNet& net) {
         for (auto& e : ed.project.engines) {
             if (std::none_of(controlled.begin(), controlled.end(), [&](const auto* c) { return c->id == e.id; })) continue;
             ImGui::PushID(e.id.c_str());
-            if (PropertyNumber("##power", e.name, &e.safe_power, {.min = -100, .max = 100, .slider_min = -100, .slider_max = 100, .unit = "%"})) ed.Changed();
+            const auto [lo, hi] = core::SafePowerLimits(e);
+            if (PropertyNumber("##power", e.name, &e.safe_power, {.min = lo, .max = hi, .slider_min = lo, .slider_max = hi, .unit = "%"})) ed.Changed();
             ImGui::PopID();
         }
     });

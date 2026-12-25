@@ -118,10 +118,10 @@ stop that works without this program. The brain has only ever driven a simulatio
 How to use it in your own program is described at the top of `run_brain.py`.
 
 * Give it every input in the order and unit of `io_manifest.json`, `decisions_per_second` times per second.
-* Its answer has one power per engine. -1 to 1 is the engine's whole range (`max_force`). `run_brain.py` never
-  returns more than that, and less with `max_power`.
+* Its answer has one power per engine. 1 is its `max_force`, and below 0 it pushes the other way. `run_brain.py`
+  never leaves the engine's `power_range`, as in the simulation, and stays below `max_power` when you set one.
 * When a reading is missing or not a number, `run_brain.py` returns the `safe_power` of every engine.
-* With `policy.onnx` alone you have to do both yourself: limit `actions` to -1 to 1, and check the readings. Feed
+* With `policy.onnx` alone you have to do both yourself: limit `actions` to each `power_range`, and check the readings. Feed
   every `next_memory_...` back as `memory_...`, starting with zeros.
 )";
 
@@ -150,7 +150,10 @@ std::optional<std::string> WriteManifest(const ProjectData& all, std::string& ou
         ordered_json engine = EngineOf(e);
         if (e.in_network) {
             engine["response_lag_seconds"] = Plain(e.lag_alpha);
-            engine["safe_power"] = Plain(std::clamp(e.safe_power, -100.0f, 100.0f) / 100);
+            const auto [lo, hi] = PowerLimits(e);
+            engine["power_range"] = {Plain(lo / 100), Plain(hi / 100)};
+            const auto [safe_lo, safe_hi] = SafePowerLimits(e);
+            engine["safe_power"] = Plain(std::clamp(e.safe_power, safe_lo, safe_hi) / 100);
             out["outputs"].push_back(std::move(engine));
         } else {  // the brain learned with these at a fixed value
             engine["fixed_at"] = Plain(HoldValue(e));

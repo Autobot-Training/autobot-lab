@@ -376,6 +376,8 @@ TEST_CASE("Engines can be taken out of the network and stay on the robot") {
     hinge.range_min = hinge.range_max = 0;  // no limit
     CHECK(HoldValue(hinge) == 45);
     b.p.engines[1].hold = -300;
+    CHECK(HoldValue(b.p.engines[1]) == 0);  // a new thruster cannot push backward
+    b.p.engines[1].power_min = -100;
     CHECK(HoldValue(b.p.engines[1]) == -100);
 }
 

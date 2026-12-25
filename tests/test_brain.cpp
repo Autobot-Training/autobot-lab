@@ -150,6 +150,10 @@ TEST_CASE("The manifest names every input and engine with its unit and limits") 
     REQUIRE(p.engines.size() >= 2);
     p.engines[0].safe_power = 25;
     p.engines[0].lag_alpha = 0.05f;
+    p.engines[0].power_min = 10;
+    p.engines[0].power_max = 80;
+    p.engines[1].power_min = 0;
+    p.engines[1].safe_power = -50;  // from before the limit
     SetUpRobotNodes(p);
     const int layer = tests::Add(p, NodeType::Linear);
     FindNode(p.blueprint, layer)->params["out_features"] = static_cast<float>(NetworkEngines(p).size());
@@ -171,6 +175,9 @@ TEST_CASE("The manifest names every input and engine with its unit and limits") 
     CHECK(j["outputs"].size() + j["other_engines"].size() == p.engines.size());
     CHECK(j["outputs"][0]["name"] == p.engines[0].name);
     CHECK(j["outputs"][0]["safe_power"] == 0.25);
+    CHECK(j["outputs"][0]["power_range"] == nlohmann::json({0.1, 0.8}));
+    CHECK(j["outputs"][1]["power_range"] == nlohmann::json({0.0, 1.0}));
+    CHECK(j["outputs"][1]["safe_power"] == 0.0);
     CHECK(text->find("\"response_lag_seconds\": 0.05,") != std::string::npos);
     CHECK(text->find(dir.path.string()) == std::string::npos);
     CHECK(j["decisions_per_second"].get<double>() > 0);
@@ -694,6 +701,9 @@ assert b.decide(far) == [-0.3, 0.0]
 b._run = lambda values, memory: ([7.0, -7.0], memory)
 assert Brain(sys.argv[1]).max_power == 1 and b.decide(far) == [0.2, -0.2]
 assert b.outputs[1]["name"] == 'New "name"' and b.rate == 20
+b.ranges = [(0.0, 1.0), (-0.1, 0.5)]
+b._run = lambda values, memory: ([-7.0, -7.0], memory)
+assert b.decide(far) == [0.0, -0.1]
 )");
     CHECK_MESSAGE(used.exit_code == 0, used.output);
     // A changed file is noticed.

@@ -1,6 +1,8 @@
+#include "core/graph.h"
 #include "core/scene_json.h"
 #include "core/scene_ops.h"
 #include "core/simulation.h"
+#include "core/training_changes.h"
 #include "studio/serializer.h"
 #include "tests/robot_helpers.h"
 
@@ -180,6 +182,7 @@ TEST_CASE("A thruster pushes where it sits, with its share of the force and its 
 
     e.in_network = false;  // a fixed share of its force from the start
     e.hold = -100;
+    e.power_min = -100;
     sim = Run(p, Driver::Network);
     CHECK(sim->Engine(0).force == doctest::Approx(-10));
 }
@@ -480,4 +483,85 @@ TEST_CASE("Grip survives saving and moving into and out of the robot") {
     CHECK(FindPart(back, id)->grip == 0.3f);
     REQUIRE(MoveEntity(back, id, ""));
     CHECK(back.obstacles[Index(back, id)].grip == 0.3f);
+}
+
+TEST_CASE("An engine never gives more or less than its power limits, whatever it is told") {
+    ProjectData p = Arena();
+    p.sim.gravity = {0, 0, 0};
+    const std::string body = tests::AddPart(p), arm = tests::AddPart(p, body);
+    FindPart(p, arm)->transform.pos = {0, 0, 3};
+    AddEngine(p, EngineKind::Thruster, body);
+    AddEngine(p, EngineKind::Hinge, arm);
+    CHECK(PowerLimits(p.engines[0]) == std::array<float, 2>{0, 100});  // most cannot push backward
+    CHECK(PowerLimits(p.engines[1]) == std::array<float, 2>{-100, 100});
+    CHECK(PowerLimits(EngineMount{}) == std::array<float, 2>{-100, 100});  // projects from before there were limits
+
+    const auto force = [&](size_t i, float command) {
+        const auto sim = Run(p, Driver::Network);
+        sim->SetCommand(i, command);
+        Go(*sim, 0.5);
+        const auto now = sim->Engine(i);
+        CHECK(sim->PowerShare(i).command == doctest::Approx(now.command / 100));
+        return now.force / p.engines[i].max_force;
+    };
+    CHECK(force(0, -100) == doctest::Approx(0));
+    CHECK(force(0, 60) == doctest::Approx(0.6).epsilon(0.01));
+    CHECK(force(1, -100) == doctest::Approx(-1).epsilon(0.01));
+    p.engines[1].power_min = -20;
+    p.engines[1].power_max = 40;
+    CHECK(force(1, -100) == doctest::Approx(-0.2).epsilon(0.01));
+    CHECK(force(1, 100) == doctest::Approx(0.4).epsilon(0.01));
+
+    // One that may never be off gives its least power from the start, and when it is released.
+    p.engines[0].power_min = 20;
+    p.engines[0].power_max = 80;
+    const auto sim = Run(p, Driver::Network);
+    CHECK(sim->Engine(0).command == doctest::Approx(20));
+    CHECK(sim->Engine(0).force == doctest::Approx(0.2 * static_cast<double>(p.engines[0].max_force)).epsilon(0.01));
+    sim->SetCommand(0, 100);
+    CHECK(sim->Engine(0).command == doctest::Approx(80));
+    sim->ReleaseEngines();
+    CHECK(sim->Engine(0).command == doctest::Approx(20));
+    // Also with a fixed power, but a safe power may be 0.
+    p.engines[0].in_network = false;
+    CHECK(HoldValue(p.engines[0]) == 20);
+    CHECK(SafePowerLimits(p.engines[0]) == std::array<float, 2>{0, 80});
+
+    // Limits that make no sense still run.
+    p.engines[0].in_network = true;
+    p.engines[0].power_min = 300;
+    p.engines[0].power_max = -300;
+    CHECK(PowerLimits(p.engines[0]) == std::array<float, 2>{99, 100});
+    Run(p, Driver::Network);
+
+    // By hand, a hinge with limits is told an angle, so its power limits do not count.
+    CHECK(Run(p)->Engine(1).control == EngineControl::Position);
+
+    // They are saved, and files without them keep both directions.
+    ProjectData read;
+    std::string err;
+    auto j = ProjectToJson(p);
+    REQUIRE(ProjectFromJson(j, read, err));
+    CHECK(read.engines[1].power_max == 40);
+    for (auto& e : j["robot_rig"]["engines"]) {
+        e.erase("power_min");
+        e.erase("power_max");
+    }
+    REQUIRE(ProjectFromJson(j, read, err));
+    CHECK(PowerLimits(read.engines[0]) == std::array<float, 2>{-100, 100});
+}
+
+TEST_CASE("Changed limits are named as the Inspector names them") {
+    ProjectData before = Arena();
+    const std::string body = tests::AddPart(before), arm = tests::AddPart(before, body);
+    AddEngine(before, EngineKind::Hinge, arm);
+    AddEngine(before, EngineKind::Piston, arm);
+    ProjectData now = before;
+    for (auto& e : now.engines) e.range_max = 0.5f;
+    now.engines[0].power_min = 0;
+    std::string all;
+    for (const auto& change : ChangesSince(before, now)) all += change.text + "\n";
+    CHECK_MESSAGE(all.find("Highest Angle from 30 to 0.5") != std::string::npos, all);
+    CHECK_MESSAGE(all.find("Min Power from -100 to 0") != std::string::npos, all);
+    CHECK_MESSAGE(all.find("Longest from 0.1 to 0.5") != std::string::npos, all);
 }

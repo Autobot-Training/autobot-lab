@@ -1,5 +1,6 @@
 #include "studio/panels/scene_panels.h"
 
+#include "core/graph.h"
 #include "core/placing.h"
 #include "core/air.h"
 #include "core/scene_ops.h"
@@ -253,17 +254,24 @@ bool EngineDetails(Editor& ed, core::EngineMount& e, std::string* new_parent, Mo
         c |= PropertyString("name", Word("field.name"), &e.name);
         if (EnumSelect("kind", Word("field.kind"), &e.kind, std::array{Word("kind.thruster.name"), Word("kind.hinge.name"), Word("kind.piston.name")})) {
             e.hold = 0;  // its unit is different now
+            core::SetUsualPowerLimits(e);
             c = true;
         }
         ParentSelect(e.kind == EngineKind::Thruster ? Word("field.pushes") : Word("field.moves"), p, e.id, new_parent);
         const bool hinge = e.kind == EngineKind::Hinge;
         c |= PropertyNumber("fmax", hinge ? Word("field.max_torque") : Word("field.max_force"), &e.max_force, {.min = 0.001, .max = hinge ? 10000.0 : 100000.0, .unit = hinge ? "Nm" : "N"});
+        const auto [low_power, high_power] = core::PowerLimits(e);
+        c |= PropertyNumber("pmin", Word("field.min_power"), &e.power_min, {.min = -100, .max = high_power - 1, .slider_min = -100, .slider_max = 100, .unit = "%"});
+        c |= PropertyNumber("pmax", Word("field.max_power"), &e.power_max, {.min = low_power + 1, .max = 100, .slider_min = -100, .slider_max = 100, .unit = "%"});
+        if (e.kind != EngineKind::Thruster && (e.kind == EngineKind::Piston || e.range_min < e.range_max) && (low_power >= 0 || high_power <= 0)) {
+            Paragraph(TextVariant::Label, TextTone::Warning, Word("inspector.one_way"));
+        }
         c |= PropertyNumber("lag", Word("field.response_lag"), &e.lag_alpha, {.min = 0.001, .max = 5, .slider_min = 0.001, .slider_max = 0.5, .unit = "s"});
         if (e.kind != EngineKind::Thruster) {
             const double most = hinge ? 360 : 100, usual = hinge ? 180 : 0;  // a piston has no slider
             const char* unit = hinge ? "deg" : "m";
-            c |= PropertyNumber("rmin", Word("field.min"), &e.range_min, {.min = -most, .max = 0, .slider_min = -usual, .unit = unit});
-            c |= PropertyNumber("rmax", Word("field.max"), &e.range_max, {.max = most, .slider_max = usual, .unit = unit});
+            c |= PropertyNumber("rmin", hinge ? Word("field.lowest_angle") : Word("field.shortest"), &e.range_min, {.min = -most, .max = 0, .slider_min = -usual, .unit = unit});
+            c |= PropertyNumber("rmax", hinge ? Word("field.highest_angle") : Word("field.longest"), &e.range_max, {.max = most, .slider_max = usual, .unit = unit});
             c |= PropertyNumber("dmp", Word("field.damping"), &e.damping, {.max = 1000, .slider_max = 2});
             c |= PropertyNumber("fric", Word("field.friction"), &e.friction, {.max = hinge ? 10000.0 : 100000.0, .unit = hinge ? "Nm" : "N"});
             if (e.friction >= e.max_force) Text(TextVariant::Label, TextTone::Warning, Word("inspector.friction_wins"));

@@ -432,7 +432,8 @@ Simulation::Share Simulation::PowerShare(size_t i) const {
     const EngineState now = Engine(i);
     if (!now.works) return {};
     const float most = s_->scene->project.engines[i].max_force, half = 0.5f * (now.highest - now.lowest);
-    return {half > 0 ? (now.command - now.lowest) / half - 1 : 0.0f, most > 0 ? now.force / most : 0.0f};
+    const float command = now.control == EngineControl::Power ? now.command / 100 : half > 0 ? (now.command - now.lowest) / half - 1 : 0.0f;
+    return {command, most > 0 ? now.force / most : 0.0f};
 }
 
 std::optional<RobotEvent> Simulation::Event() const {

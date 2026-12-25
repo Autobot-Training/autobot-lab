@@ -232,8 +232,23 @@ std::vector<const EngineMount*> NetworkEngines(const ProjectData& p) {
     return out;
 }
 
+std::array<float, 2> PowerLimits(const EngineMount& e) {
+    const float lo = std::clamp(e.power_min, -100.0f, 99.0f);
+    return {lo, std::clamp(e.power_max, lo + 1, 100.0f)};
+}
+
+void SetUsualPowerLimits(EngineMount& e) {
+    e.power_min = e.kind == EngineKind::Thruster ? 0.0f : -100.0f;
+    e.power_max = 100;
+}
+
+std::array<float, 2> SafePowerLimits(const EngineMount& e) {
+    const auto [lo, hi] = PowerLimits(e);
+    return {std::min(lo, 0.0f), std::max(hi, 0.0f)};
+}
+
 std::array<float, 2> HoldLimits(const EngineMount& e) {
-    if (e.kind == EngineKind::Thruster) return {-100, 100};
+    if (e.kind == EngineKind::Thruster) return PowerLimits(e);
     if (e.range_min < e.range_max) return {e.range_min, e.range_max};
     return e.kind == EngineKind::Hinge ? std::array<float, 2>{-180, 180} : std::array<float, 2>{-10, 10};  // no limit set
 }

@@ -102,12 +102,13 @@ Simple formulas instead of CFD. `Simulation::ApplyAir()` adds the forces between
 * The brain's airflow signals are exactly these values, wind and density included.
 
 ### Engine & Sensor Hardware Guardrails
-* **Engine (`Hinge`, `Piston`, `Thruster`):** Enforces `[-F_max, F_max]` saturation and first-order lag integrated at `Physics Hz`:
+* **Engine (`Hinge`, `Piston`, `Thruster`):** Enforces its power limits, at most `[-F_max, F_max]`, and first-order lag integrated at `Physics Hz`:
   $$\dot{f} = \frac{f_{\text{desired}} - f}{\alpha}$$
   Exposes current lagged state $f$ as an optional Blueprint input pin so policies can compensate for spool-up/servo transit delay.
+* **Power limits:** `EngineMount::power_min` and `power_max` (% of `max_force`) are part of the physics, not a penalty: a command outside of them gives the nearest allowed power. They count in training, in Preview and in exported brains (`power_range` in `io_manifest.json`). Read them with `PowerLimits()`. New thrusters start at 0 to 100, because most cannot push backward; hinges and pistons at -100 to 100. Projects saved before the setting existed load with -100 to 100. They limit power, not speed, and do not count while a hinge or piston is told a position (driven by hand with limits, or outside the network).
 * **Resistance of hinges and pistons:** `damping` grows with speed and sets the top speed. `friction` (N·m or N) is always there, also when the engine is off: the engine must overcome it before anything moves, and a free wheel comes to rest. New engines get 2% of `max_force`; projects saved before the setting existed load with 0.
 * **Engines outside the network:** `EngineMount::in_network = false` takes an engine out of the network; it stays on the robot. The physics then applies `HoldValue()`: a thruster pushes with that share of `max_force` (%), and a hinge or piston is **held at that position** (degrees or metres) with up to `max_force`. Zero force would not hold a hinge, so it gets a position controller.
-* **Safe power:** `EngineMount::safe_power` (% of `max_force`, 0 at first) is only for exported brains: what the engine gives when a sensor fails. It changes neither the simulation nor the training.
+* **Safe power:** `EngineMount::safe_power` (% of `max_force`, 0 at first) is only for exported brains: what the engine gives when a sensor fails. It stays inside the power limits, but 0 (off) is always allowed. It changes neither the simulation nor the training.
 * **Sensor (`RayFan`, `ConeSonar`, `DopplerRadar`, `Altimeter`):** Uses native `mj_multiRay(..., normal, ...)` (MuJoCo 4.2) with `bodyexclude`, `geomgroup` bitmask (ignoring Trigger Volumes), `min_range` blind zone, `max_range` cutoff, Gaussian noise, random dropout, and `update_hz` decimation.
 
 ---

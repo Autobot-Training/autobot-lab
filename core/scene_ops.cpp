@@ -811,6 +811,7 @@ std::string AddEngine(ProjectData& p, EngineKind kind, std::string_view part_id)
     e.id = MakeUniqueId(p, "eng");
     e.name = MakeUniqueName(p, kNames[static_cast<size_t>(kind)]);
     e.kind = kind;
+    SetUsualPowerLimits(e);
     if (kind == EngineKind::Thruster) e.axis = {0, 0, 1};
     if (kind == EngineKind::Hinge) e.axis = {0, 1, 0};
     if (kind == EngineKind::Piston) {

@@ -337,8 +337,9 @@ private:
             a->gaintype = mjGAIN_FIXED;
             if (control == EngineControl::Power) {
                 a->gainprm[0] = e.max_force;
-                a->ctrlrange[0] = -1;
-                a->ctrlrange[1] = 1;
+                const auto [lo, hi] = PowerLimits(e);
+                a->ctrlrange[0] = static_cast<double>(lo) / 100;
+                a->ctrlrange[1] = static_cast<double>(hi) / 100;
             } else {
                 const auto [lo, hi] = HoldLimits(e);
                 a->biastype = mjBIAS_AFFINE;  // its strength is set in Settle()
@@ -392,7 +393,8 @@ private:
             const EngineMount& e = p_.engines[i];
             const auto& engine = out_.engines[i];
             if (engine.actuator < 0) continue;
-            double command = e.in_network ? 0.0 : static_cast<double>(HoldValue(e)) / 100;
+            const auto [lo, hi] = PowerLimits(e);  // off, unless it may not be
+            double command = static_cast<double>(e.in_network ? std::clamp(0.0f, lo, hi) : HoldValue(e)) / 100;
             if (engine.joint >= 0) {
                 const double start = StartPosition(e);
                 d->qpos[m->jnt_qposadr[engine.joint]] = start;

@@ -50,6 +50,7 @@ std::string Replace(ProjectData& p, size_t engine, const std::string& name) {
     e.pos = old.pos;
     e.axis = old.axis;
     e.max_force = old.max_force;
+    e.power_min = old.power_min;
     return id;
 }
 
@@ -133,6 +134,10 @@ TEST_CASE("What cannot work is blocked, what is only different is a warning") {
         return check;
     };
     CHECK(with(0, hinge).state == State::Different);
+    CHECK(with(0, strong).text.find("ower goes from") == std::string::npos);
+    now.engines.back().power_max = 50;
+    CHECK(with(0, strong).text.find("power goes from -100 to 50 %, trained with -100 to 100 %") != std::string::npos);
+    now.engines.back().power_max = 100;
     CHECK(with(0, hinge).text == "A Hinge instead of a Thruster");
     CHECK(with(force, hinge).text == "A Hinge instead of a Thruster");
     CHECK(with(0, "").state == State::Blocked);

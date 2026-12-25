@@ -196,6 +196,7 @@ TEST_CASE("Every reward setting gives what it says") {
     engine.axis = {1, 0, 0};
     engine.pos = {0, 0, 0};
     engine.max_force = 10;
+    engine.power_min = -100;
     engine.lag_alpha = 0;
     Zone(base, TriggerKind::GoalZone, {20, 0, 3}, {1, 1, 1});
     const auto sum = [&](auto change, float power) {
@@ -216,6 +217,8 @@ TEST_CASE("Every reward setting gives what it says") {
     CHECK(sum([](auto& p) { p.rewards.smoothness_penalty = 1; }, 50).smoothness == doctest::Approx(-0.25));  // one change
     CHECK(sum([](auto& p) { p.rewards.attitude_penalty = 1; }, 100).attitude == doctest::Approx(0));
     CHECK(sum([](auto& p) { p.rewards.attitude_penalty = 1; p.engines[0].pos = {0, 0, 0.1f}; }, 100).attitude < -5);
+    // Counted in shares of its force, whatever its limits are.
+    CHECK(sum([](auto& p) { p.rewards.smoothness_penalty = 1; p.engines[0].power_min = 0; }, 50).smoothness == doctest::Approx(-0.25));
     // An engine the network does not control costs nothing.
     CHECK(sum([](auto& p) { p.rewards.effort_penalty = 1; p.engines[0].in_network = false; }, 50).effort == 0);
 

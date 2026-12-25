@@ -84,6 +84,7 @@ inline ProjectData Puck(const fs::path& dir) {
         p.engines.back().axis = axis;
         p.engines.back().pos = {0, 0, 0};
         p.engines.back().max_force = 4;
+        p.engines.back().power_min = -100;  // it brakes by pushing backward
     }
     p.sim.gravity = {0, 0, 0};
     p.sim.max_episode_sec = 6;

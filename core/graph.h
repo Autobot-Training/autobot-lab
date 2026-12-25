@@ -41,6 +41,13 @@ int AllSignalsPin(const BlueprintGraph& g);
 
 // The engines the network controls, in the order of its output values.
 std::vector<const EngineMount*> NetworkEngines(const ProjectData& p);
+// The least and most power an engine may be told to give, in % of its max force. Always at least 1 apart. They do not
+// count while a hinge or piston is told a position instead.
+std::array<float, 2> PowerLimits(const EngineMount& e);
+// What a new engine of its kind starts with.
+void SetUsualPowerLimits(EngineMount& e);
+// The limits of its safe power, which may also be 0: off.
+std::array<float, 2> SafePowerLimits(const EngineMount& e);
 // What an engine does while the network does not control it, and the limits of that value. A thruster
 // pushes with a fixed share of its force; a hinge or piston stays at a position.
 std::array<float, 2> HoldLimits(const EngineMount& e);
