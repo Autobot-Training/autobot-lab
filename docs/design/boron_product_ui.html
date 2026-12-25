@@ -2172,10 +2172,10 @@ function matchAgain() { CN_ROWS.forEach(r => { r.to = r.first; r.seen = !r.guess
 function connectCheck(r) {
   if (!r.to) return ['Not Connected', '#FFB6B6', 'Choose what takes its place'];
   const t = (r.e ? CN_ENGINES : CN_SIGNALS)[r.to];
-  if (r.e && t[0] !== r.kind) return ['Cannot Connect', '#FFB6B6', 'This is a ' + t[0] + ', the brain expects a ' + r.kind];
   if (!r.e && t[1] !== r.n) return ['Cannot Connect', '#FFB6B6', 'It gives ' + t[1] + ' values, the brain expects ' + r.n];
   const twin = CN_ROWS.find(o => o !== r && o.e === r.e && o.to === r.to);
   if (twin && r.e) return ['Cannot Connect', '#FFB6B6', 'Already used for ' + twin.name];
+  if (r.e && t[0] !== r.kind) return ['Different', 'var(--warning)', 'A ' + t[0] + ' instead of a ' + r.kind];
   if (r.e && t[1] !== r.n) return ['Different', 'var(--warning)', 'Max force is ' + t[1] + ' N, trained with ' + r.n + ' N'];
   return r.seen ? ['OK', 'var(--success)', ''] : ['Check This', 'var(--accent)', 'Boron chose this. Is it right?'];
 }

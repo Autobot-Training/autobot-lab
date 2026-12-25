@@ -113,6 +113,9 @@ WireCheck Sentence(const Differences& found) {
     return {found.big.empty() ? State::Ok : State::Different, text};
 }
 
+// Works, because every engine takes -1 to 1 and every signal is only numbers. What comes of it is up to the user.
+WireCheck OtherKind(auto now, auto trained) { return Sentence({{Say("connect_brain.different.kind", {{"now", AKind(now)}, {"trained", AKind(trained)}})}, {}}); }
+
 // Whether `to` can take the place of the slot at all, and what is not the same about it.
 WireCheck Compare(const ProjectData& trained, const ProjectData& now, const BrainSlot& slot, std::string_view to) {
     if (to.empty()) return {State::Blocked, Say("connect_brain.blocked.nothing_chosen")};
@@ -120,7 +123,7 @@ WireCheck Compare(const ProjectData& trained, const ProjectData& now, const Brai
     if (slot.engine) {
         const EngineMount *a = ById(trained.engines, slot.source_id), *b = ById(now.engines, to);
         if (!a || !b) return {State::Blocked, Say("connect_brain.blocked.gone")};
-        if (a->kind != b->kind) return {State::Blocked, Say("connect_brain.blocked.wrong_kind", {{"now", AKind(b->kind)}, {"trained", AKind(a->kind)}})};
+        if (a->kind != b->kind) return OtherKind(b->kind, a->kind);  // their forces and ranges cannot be compared
         const char* unit = ForceUnit(a->kind);
         if (Differs(a->max_force, b->max_force)) other.big.push_back(Say("connect_brain.different.max_force", {{"now", Num(b->max_force)}, {"trained", Num(a->max_force)}, {"unit", unit}}));
         if (a->kind != EngineKind::Thruster && (Differs(a->range_min, b->range_min) || Differs(a->range_max, b->range_max))) {
@@ -132,19 +135,15 @@ WireCheck Compare(const ProjectData& trained, const ProjectData& now, const Brai
     }
     const auto a = FindSignal(trained, slot.source_id, slot.key), b = FindSignal(now, to, slot.key);
     if (!a || !b) return {State::Blocked, Say("connect_brain.blocked.gone")};
-    if (const SensorMount *s = ById(trained.sensors, slot.source_id), *t = ById(now.sensors, to); s && t) {
-        if (s->kind != t->kind) return {State::Blocked, Say("connect_brain.blocked.wrong_kind", {{"now", AKind(t->kind)}, {"trained", AKind(s->kind)}})};
-        if (ValuesOf(*a) == ValuesOf(*b)) {
-            if (Differs(s->max_range, t->max_range)) other.big.push_back(Say("connect_brain.different.sensor_range", {{"now", Num(t->max_range)}, {"trained", Num(s->max_range)}}));
-            if (s->kind != SensorKind::Altimeter && Differs(s->fov_deg, t->fov_deg)) other.big.push_back(Say("connect_brain.different.sensor_angle", {{"now", Num(t->fov_deg)}, {"trained", Num(s->fov_deg)}}));
-            if (s->update_hz != t->update_hz) other.small.push_back(Say("connect_brain.different.sensor_rate", {{"now", t->update_hz}, {"trained", s->update_hz}}));
-            ComparePlaces(trained, now, slot.source_id, to, false, true, other);
-        }
-    }
     if (ValuesOf(*a) != ValuesOf(*b)) return {State::Blocked, Say("connect_brain.blocked.wrong_size", {{"now", Values(ValuesOf(*b))}, {"trained", ValuesOf(*a)}})};
-    if (ById(trained.engines, slot.source_id) && ById(now.engines, to)) {
-        if (ById(trained.engines, slot.source_id)->kind != ById(now.engines, to)->kind) other.big.push_back(Say("connect_brain.different.engine_kind"));
+    if (const SensorMount *s = ById(trained.sensors, slot.source_id), *t = ById(now.sensors, to); s && t) {
+        if (s->kind != t->kind) return OtherKind(t->kind, s->kind);
+        if (Differs(s->max_range, t->max_range)) other.big.push_back(Say("connect_brain.different.sensor_range", {{"now", Num(t->max_range)}, {"trained", Num(s->max_range)}}));
+        if (s->kind != SensorKind::Altimeter && Differs(s->fov_deg, t->fov_deg)) other.big.push_back(Say("connect_brain.different.sensor_angle", {{"now", Num(t->fov_deg)}, {"trained", Num(s->fov_deg)}}));
+        if (s->update_hz != t->update_hz) other.small.push_back(Say("connect_brain.different.sensor_rate", {{"now", t->update_hz}, {"trained", s->update_hz}}));
+        ComparePlaces(trained, now, slot.source_id, to, false, true, other);
     }
+    if (const EngineMount *e = ById(trained.engines, slot.source_id), *f = ById(now.engines, to); e && f && e->kind != f->kind) return OtherKind(f->kind, e->kind);
     // What a part feels is measured along its own axes.
     if (ById(trained.parts, slot.source_id) && ById(now.parts, to)) ComparePlaces(trained, now, slot.source_id, to, false, false, other);
     return Sentence(other);
@@ -152,6 +151,15 @@ WireCheck Compare(const ProjectData& trained, const ProjectData& now, const Brai
 
 bool Fits(const ProjectData& trained, const ProjectData& now, const BrainSlot& slot, std::string_view to) {
     return Compare(trained, now, slot, to).state != State::Blocked;
+}
+
+// What Boron may choose by itself: another kind is only for the user to choose.
+bool Suggested(const ProjectData& trained, const ProjectData& now, const BrainSlot& slot, std::string_view to) {
+    const auto same_kind = [&](const auto& before, const auto& after) {
+        const auto *a = ById(before, slot.source_id), *b = ById(after, to);
+        return !a || !b || a->kind == b->kind;
+    };
+    return Fits(trained, now, slot, to) && same_kind(trained.engines, now.engines) && same_kind(trained.sensors, now.sensors);
 }
 
 float DecisionsPerSecond(const ProjectData& p) { return static_cast<float>(p.sim.physics_hz) / static_cast<float>(std::max(1u, StepsPerDecision(p.sim))); }
@@ -199,7 +207,7 @@ std::vector<BrainWire> SuggestWires(const ProjectData& all_trained, const Projec
         for (size_t i = 0; i < slots.size(); ++i) {
             if (!wires[i].to.empty()) continue;
             const std::string to = find(slots[i]);
-            if (to.empty() || taken(slots[i], to) || !Fits(trained, now, slots[i], to)) continue;
+            if (to.empty() || taken(slots[i], to) || !Suggested(trained, now, slots[i], to)) continue;
             wires[i] = {to, to != slots[i].source_id};
             instead.emplace(slots[i].source_id, to);
         }
@@ -225,14 +233,14 @@ std::vector<BrainWire> SuggestWires(const ProjectData& all_trained, const Projec
     each([&](const BrainSlot& s) {
         std::string only;
         for (const auto& t : TargetsFor(now, s)) {
-            if (taken(s, t.id) || !Fits(trained, now, s, t.id)) continue;
+            if (taken(s, t.id) || !Suggested(trained, now, s, t.id)) continue;
             if (!only.empty()) return std::string();
             only = t.id;
         }
         // Two slots that want the same one: neither is clear.
         size_t wanting = 0;
         for (size_t i = 0; i < slots.size(); ++i) {
-            wanting += slots[i].engine == s.engine && slots[i].key == s.key && wires[i].to.empty() && !only.empty() && Fits(trained, now, slots[i], only);
+            wanting += slots[i].engine == s.engine && slots[i].key == s.key && wires[i].to.empty() && !only.empty() && Suggested(trained, now, slots[i], only);
         }
         return wanting == 1 ? only : std::string();
     });

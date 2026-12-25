@@ -52,7 +52,7 @@ TEST_CASE("Texts get their values, and mistakes stay harmless") {
     CHECK(Say("connect_brain.summary.blocked", {{"count", 0}}) == "0 rows need another choice.");
     CHECK(Say("connect_brain.summary.blocked", {{"count", 11}}) == "11 rows need another choice.");
     // A name the user chose is never taken for a placeholder.
-    CHECK(Say("connect_brain.blocked.wrong_kind", {{"now", "{trained}"}, {"trained", "x"}}) == "This is {trained}, the brain expects x");
+    CHECK(Say("connect_brain.different.kind", {{"now", "{trained}"}, {"trained", "x"}}) == "{trained} instead of x");
     CHECK(Say("connect_brain.different.position") == "sits {distance} m from where it was");
     CHECK(Say("training.check.little_memory_free", {{"count", 1}, {"needed", "8 GB"}, {"free", "2 GB"}}) ==
           "1 instance needs about 8 GB of memory. Only 2 GB is free, so the computer may freeze. Close other programs.");

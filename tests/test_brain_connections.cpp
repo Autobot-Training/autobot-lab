@@ -132,14 +132,48 @@ TEST_CASE("What cannot work is blocked, what is only different is a warning") {
         CHECK((ConnectRobot(trained, now, wires) == std::nullopt) == (check.state == State::Blocked));
         return check;
     };
-    CHECK(with(0, hinge).state == State::Blocked);
-    CHECK(with(0, hinge).text == "This is a Hinge, the brain expects a Thruster");
+    CHECK(with(0, hinge).state == State::Different);
+    CHECK(with(0, hinge).text == "A Hinge instead of a Thruster");
+    CHECK(with(force, hinge).text == "A Hinge instead of a Thruster");
     CHECK(with(0, "").state == State::Blocked);
     CHECK(with(0, "gone").state == State::Blocked);
     CHECK(with(0, trained.engines[1].id).text == "Already used for " + slots[1].name);
     CHECK(with(rays, few).text == "It gives 5 values, the brain expects 16");
     CHECK(with(rays, trained.sensors[1].id).state == State::Blocked);
-    CHECK(with(belly, few).text == "This is a Ray Fan, the brain expects an Altimeter");
+    CHECK(with(belly, few).text == "It gives 5 values, the brain expects 1");
+    const std::string sonar = AddSensor(now, SensorKind::ConeSonar, body);
+    CHECK(with(belly, sonar).state == State::Different);
+    CHECK(with(belly, sonar).text == "A Sonar instead of an Altimeter");
+    {  // Boron does not choose another kind, not even when nothing else is left.
+        ProjectData left = now;
+        for (const auto& e : std::vector<EngineMount>(left.engines)) if (e.id != hinge) REQUIRE(RemoveEntity(left, e.id));
+        REQUIRE(RemoveEntity(left, trained.sensors[1].id));
+        const auto own = SuggestWires(trained, left);
+        CHECK(own[0].to.empty());
+        CHECK(own[1].to.empty());
+        CHECK(own[belly].to.empty());
+        CHECK(own[force].to.empty());
+    }
+    {  // The brain's signals follow the engine that the user chose. One that it does not have stays open.
+        ProjectData turning = trained;
+        const std::string flap = AddEngine(turning, EngineKind::Hinge, body);
+        turning.engines.back().in_network = true;
+        REQUIRE(AddSignal(turning, flap, "force"));
+        REQUIRE(AddSignal(turning, flap, "position"));
+        const auto all = SlotsOf(turning);
+        std::vector<BrainWire> chosen(all.size());
+        const auto at = [&](const std::string& key) {
+            for (size_t i = 0; i < all.size(); ++i) if (all[i].source_id == flap && all[i].key == key) return i;
+            return all.size();
+        };
+        REQUIRE(at("position") < all.size());
+        SetWire(turning, now, chosen, at(""), strong);
+        CHECK(chosen[at("")].to == strong);
+        CHECK(chosen[at("force")].to == strong);
+        CHECK(chosen[at("position")].to.empty());
+        chosen[at("position")].to = strong;
+        CHECK(CheckWires(turning, now, chosen)[at("position")].state == State::Blocked);
+    }
     CHECK(with(0, strong).state == State::Different);
     CHECK(with(0, strong).text == "Max force is 20 N, trained with 4 N");
 

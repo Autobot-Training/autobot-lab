@@ -38,6 +38,7 @@ struct BrainWire {
     bool guessed = false;    // chosen by Boron, and not the very same thing as in training
 };
 // One wire per slot: the same thing if it is still there, then one with the same name, then the only one that fits.
+// Never another kind of engine or sensor, that is for the user to choose.
 // Signals follow what took the place of their source.
 std::vector<BrainWire> SuggestWires(const ProjectData& trained, const ProjectData& now);
 // Sets one wire. After an engine, the signals of the old one move along to the new one.

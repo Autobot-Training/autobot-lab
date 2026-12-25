@@ -541,7 +541,6 @@
     "blocked": {
       "nothing_chosen": "Choose what takes its place",
       "gone": "It is no longer there",
-      "wrong_kind": "This is {now}, the brain expects {trained}",
       "wrong_size": "It gives {now}, the brain expects {trained}",
       "used_twice": "Already used for {other}"
     },
@@ -554,7 +553,7 @@
       "sensor_range": "sees {now} m far, trained with {trained} m",
       "sensor_angle": "sees {now} degrees wide, trained with {trained}",
       "sensor_rate": "measures {now} times a second, trained with {trained}",
-      "engine_kind": "comes from another kind of engine",
+      "kind": "{now} instead of {trained}",
       "shared": "Also used for {other}"
     },
     "guessed": "Boron chose this. Is it right?",

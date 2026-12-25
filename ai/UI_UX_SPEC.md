@@ -315,6 +315,7 @@ All Studio views assemble exclusively from these tested building blocks:
 10. **Connect Brain dialog (`#connect-modal`):** Which engine and signal of this robot takes the place of each one that the brain learned with. The brain's list is fixed on the left, the user chooses on the right.
    * Boron fills in what is clear: the same thing, then the same name, then the only one that fits. Signals follow the engine they came from. `Match Again` goes back to that.
    * `OK`, `Check This` (Boron chose it), `Different` (works, but not like in training), `Not Connected` or `Cannot Connect`. Only the last two show their reason below the list; the others show it on hovering over the status, which then has a question mark.
+   * Block only what cannot run: nothing chosen, another number of values, a signal that is not there, one engine for two outputs. Another kind of engine or sensor is `Different`: the engineer may choose it, Boron never suggests it.
    * Small differences do not make a row `Different`: a place that moved by at most 10 % of the longest side of the robot, and how often a sensor measures. They are only in the tooltip.
    * `Connect` needs every row filled and none blocked.
    * Below the rows is the summary, and what is different about the whole robot: its weight, the decisions per second, engines that the brain does not know.

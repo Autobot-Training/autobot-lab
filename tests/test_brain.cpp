@@ -499,6 +499,61 @@ TEST_CASE("After an engine was replaced, a connected brain decides exactly as be
     CHECK(undone->engine_order.empty());
 }
 
+TEST_CASE("The user may let a hinge do what a thruster did") {
+    const Trained* t = TrainedPuck();
+    if (!t) return;
+    std::string err;
+    const auto brains = FindBrains(t->p.project_dir);
+    const fs::path trainings = t->dir.Trainings(), run = brains[0].Run();
+    struct Cleanup {
+        fs::path file;
+        ~Cleanup() { std::error_code ec; fs::remove(file, ec); }
+    } cleanup{WiresFile(run)};
+    ProjectData p = t->p;
+    REQUIRE(RemoveEntity(p, p.engines[0].id));
+    p.parts.push_back(p.parts[0]);  // something to turn
+    p.parts.back().id = "arm";
+    p.parts.back().name = "Arm";
+    p.parts.back().parent_id = p.parts[0].id;
+    p.parts.back().transform.pos = {0, 0, 1};
+    const std::string hinge = AddEngine(p, EngineKind::Hinge, "arm");
+    const auto trained = TrainedProjectOf(brains[0], p.project_dir, trainings);
+    REQUIRE(trained);
+    auto wires = SuggestWires(*trained, p);
+    REQUIRE(wires[0].to.empty());
+    SetWire(*trained, p, wires, 0, hinge);
+    REQUIRE_MESSAGE(SaveWires(run, *trained, wires, err), err);
+    const auto net = NetOfBrain(brains[0], p, trainings, err);
+    REQUIRE_MESSAGE(net, err);
+
+    SuccessTester tester;
+    tester.Start(net->robot, TorchPython(), brains[0].file, *net, t->dir.path / "work");
+    CHECK(WaitFor([&] { return !tester.Running(); }, 60));
+    REQUIRE_MESSAGE(tester.Result(), tester.Error());
+    CHECK(tester.Result()->episodes == SuccessTester::kEpisodes);
+
+    BrainExporter exporter;
+    exporter.Start(net->robot, TorchPython(), brains[0].file, *net);
+    CHECK(WaitFor([&] { return !exporter.Running(); }, 60));
+    REQUIRE_MESSAGE(exporter.Result(), exporter.Error());
+    std::string text;
+    REQUIRE(ReadFile(exporter.Result()->folder / "io_manifest.json", text, err));
+    CHECK(nlohmann::json::parse(text)["outputs"][0]["name"] == p.engines.back().name);
+    fs::remove_all(exporter.Result()->folder);
+
+    // What the brain said to the thruster now goes to the hinge, which is the last engine.
+    REQUIRE(net->engine_order == std::vector<size_t>{1, 0});
+    const auto before = Wake(*t, t->p, brains[0], 1), after = Wake(*t, p, brains[0], 1);
+    const std::vector<float> seen = {1, 0, 0, 3, 0.5f, 0, 0}, fresh = {1};
+    for (Brain* b : {before.get(), after.get()}) {
+        REQUIRE(b->Ready(30) == Worker::Got::All);
+        REQUIRE(b->Ask(seen, fresh));
+        REQUIRE(b->Answer(5) == Worker::Got::All);
+    }
+    CHECK(before->Actions()[0] == after->Actions()[1]);
+    CHECK(before->Actions()[1] == after->Actions()[0]);
+}
+
 TEST_CASE("The error in Preview opens Connect Brain, and then the brain drives") {
     const Trained* t = TrainedPuck();
     if (!t) return;
