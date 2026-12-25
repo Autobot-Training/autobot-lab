@@ -37,6 +37,8 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 ├── ai/
 │   ├── ARCHITECTURE.md           # Master system & subsystem build specification (this file)
 │   ├── CONTEXT.md                # Decision log, physics/RL formulas, IPC & threading design
+│   ├── SAFETY.md                 # Limits and safeguards, and which of them are built
+│   ├── TESTPAD.md                # Tests done by clicking through the real app, before bigger features
 │   └── UI_UX_SPEC.md             # Screen-by-screen UI spec & `studio/ui/` component catalog mapped to docs/design/
 ├── core/                         # Pure C++20 + libmujoco (ZERO graphics/UI dependencies)
 │   ├── scene_data.h              # Authoritative 1-scene structs (terrain, props, triggers, parts, aero, engines, sensors, blueprint, sim/train settings)
@@ -62,12 +64,15 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── python_env.h              # Finds the Pythons on the computer and says which can train
 │   ├── own_python.h              # Boron's own Python with PyTorch: set up, find, remove
 │   ├── process.h, device.h       # The only per-system code: running and detaching programs, file locks, priority; cores, memory, disk, battery
+│   ├── disk_check.h              # Free disk space: is there room before writing, and the note when little is left
 │   ├── project_files.h           # project.json + terrain.bin on disk (file_io.h: safe replacing)
 │   └── py_bridge.cpp             # (planned) pybind11 module exposing zero-copy batched step(actions_batch) + state dict to Python
 ├── trainer/main.cpp              # `boron_trainer`: the background training program
 ├── trainer/learner.py            # The learning (PPO), built into the program and written into the training's folder
 ├── studio/                       # Native C++ Editor (SDL3 + SDL_GPU [Metal / Vulkan] + Dear ImGui)
 │   ├── main.cpp                  # App shell (#menu-bar, mode pills, #workspace frames, #status-bar)
+│   ├── play.h                    # `--play`: uses the app step by step with a hidden window, for ai/TESTPAD.md
+│   ├── model_check.h             # Limits and warnings for imported 3D models
 │   ├── watch.h                   # Plays the recordings of a training, several at once
 │   ├── preview.h                 # Preview Mode's running copy: real-time clock, pause, slow motion, recorded values
 │   ├── app_config.h              # Per-user persistent state (recent_projects.json, default projects dir, chosen Python)
@@ -113,6 +118,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── brain.py                  # Lets a trained network decide, without learning (core/brain.h)
 │   ├── export_brain.py           # Writes and checks an exported brain, with its own ONNX writer (core/brain_export.h)
 │   └── run_brain.py              # Goes with every exported brain: runs it without Boron
+├── tools/make_test_models.py     # Makes the 3D models for ai/TESTPAD.md: one for each import limit
 └── assets/                       # Built-in starter RC plane (.glb) and procedural obstacle templates
     ├── brand/                    # The logo pack, and the app icons made from it (`tools/make_app_icons.py`)
     └── icons/                    # Tabler Icons in use (.svg) and their MIT licence

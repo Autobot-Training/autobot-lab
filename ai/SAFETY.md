@@ -12,11 +12,11 @@ Numbers for planned rules are starting points for low-end machines, not measurem
 ## 1. Imported 3D files
 | Rule | Limit | Status |
 | :--- | :--- | :--- |
-| File size | Warn above 100 MB, block above 500 MB | Change (blocks above 1 GB) |
-| Triangles per model | Warn above 1 million, block above 5 million | Change (STL and OBJ block above about 16 million) |
-| Texture size | Shrink to 4096 px and tell the user | Change (skipped above 8192 px) |
-| Separate pieces per model | Warn above 200, offer to join them | Planned |
-| Real-world size | Warn below 1 cm or above 1 km (usually wrong units) | Planned |
+| File size | Warn above 100 MB, block above 500 MB, or when it would not fit in the free memory (about 4 times the file) | Done |
+| Triangles per model | Warn above 1 million, block above 5 million | Done |
+| Texture size | Shown at 4096 px at most, and the user is told. The file stays as it is. Left out above 16384 px | Done |
+| Separate pieces per model | Warn above 200 when they are kept separate, and offer to join them | Done |
+| Real-world size | Warn below 1 cm or above 1 km (usually wrong units) | Done |
 | Damaged geometry | Reject invalid numbers and out-of-range data | Done |
 
 ## 2. Projects and packages
@@ -27,7 +27,7 @@ Numbers for planned rules are starting points for low-end machines, not measurem
 | Newer project versions | Refuse with a clear message | Done |
 | Older project versions | Keep a backup before converting | Planned |
 | Total project size | Warn above 2 GB | Planned |
-| Disk space | Check before importing, saving or exporting | Planned |
+| Disk space | Work out the need before importing, saving or exporting, and stop before writing when it does not fit. Warn below 2 GB. Heavy models in a `.brn` only warn, so old projects still open | Done |
 | Autosave | Safety copy of unsaved changes every minute (30 s, 5 min or off in Settings), offered after a crash | Done |
 
 ## 3. Scene and robot
@@ -46,7 +46,7 @@ Numbers for planned rules are starting points for low-end machines, not measurem
 | Trainings of one project | One at a time | Done |
 | Training priority | Below the studio and other programs | Done |
 | Memory | Estimate before training; warn above the free memory, refuse above all memory (robots only; `Compile to PyTorch` checks the network by itself) | Done |
-| Disk space for training | Warn below 2 GB, refuse below 200 MB | Done |
+| Disk space for training | Warn below 2 GB, refuse below 200 MB, on the project's disk and the one with Boron's own folder | Done |
 | Invalid values (NaN, infinity) | Reset that run or pause training, and say why | Done in Preview; training restarts that robot and counts it |
 | Checkpoints | Keep the best and the latest 10; pause if less than 200 MB of disk space is free | Done |
 | Broken network | Stop and say so when learning only gives endless values; earlier checkpoints stay | Done |
@@ -75,5 +75,6 @@ Rules to keep; not yet audited.
 * Other exports leave out personal folder paths and user names.
 
 ## Build first
-1. Import limits (section 1)
-2. Disk space check
+1. Total project size and objects in a scene (sections 2 and 3)
+
+To see these rules work in the app, run sections 8 and 9 of `ai/TESTPAD.md`.

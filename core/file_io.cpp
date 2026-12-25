@@ -1,5 +1,9 @@
 #include "core/file_io.h"
 
+#include "core/disk_check.h"
+#include "core/text.h"
+#include "core/training_check.h"
+
 #include <chrono>
 #include <ctime>
 #include <fstream>
@@ -18,8 +22,14 @@ bool WriteNew(const std::filesystem::path& file, std::string_view bytes, std::st
     std::ofstream out(NewName(file), std::ios::binary | std::ios::trunc);
     out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     out.flush();
-    if (!out.good()) out_error = "Could not write " + file.string();
-    return out.good();
+    if (out.good()) return true;
+    // Systems keep some space for themselves, so a write can fail although a few megabytes are said to be free.
+    const uint64_t free = FreeDisk(file);
+    out_error = free && free < kSpareDisk ? Say("disk.full", {{"free", DiskText(free)}}) : "Could not write " + file.string();
+    out.close();
+    std::error_code ec;
+    std::filesystem::remove(NewName(file), ec);  // it would fill a full disk even more
+    return false;
 }
 
 bool PutInPlace(const std::filesystem::path& file, std::string& out_error) {

@@ -1,6 +1,7 @@
 #include "core/scene_data.h"
 #include "studio/app_config.h"
 #include "studio/panels/welcome_panel.h"
+#include "studio/play.h"
 #include "studio/serializer.h"
 #include "studio/ui/icons.h"
 #include "studio/ui/theme.h"
@@ -108,16 +109,49 @@ bool SaveTextureAsBmp(SDL_GPUDevice* dev, SDL_GPUTexture* tex, SDL_GPUTextureFor
     return ok;
 }
 
+// Draws the frame once more, into a picture.
+void SaveFrame(SDL_GPUDevice* gpu_device, ImDrawData* draw_data, SDL_GPUTextureFormat format, const std::string& path) {
+    const int w = static_cast<int>(draw_data->DisplaySize.x * draw_data->FramebufferScale.x);
+    const int h = static_cast<int>(draw_data->DisplaySize.y * draw_data->FramebufferScale.y);
+    SDL_GPUTextureCreateInfo ti{};
+    ti.type = SDL_GPU_TEXTURETYPE_2D;
+    ti.format = format;
+    ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+    ti.width = static_cast<Uint32>(w);
+    ti.height = static_cast<Uint32>(h);
+    ti.layer_count_or_depth = 1;
+    ti.num_levels = 1;
+    SDL_GPUTexture* target = SDL_CreateGPUTexture(gpu_device, &ti);
+    SDL_GPUCommandBuffer* cap = SDL_AcquireGPUCommandBuffer(gpu_device);
+    Imgui_ImplSDLGPU3_PrepareDrawData(draw_data, cap);
+    SDL_GPUColorTargetInfo ct{};
+    ct.texture = target;
+    ct.load_op = SDL_GPU_LOADOP_CLEAR;
+    ct.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cap, &ct, 1, nullptr);
+    ImGui_ImplSDLGPU3_RenderDrawData(draw_data, cap, pass);
+    SDL_EndGPURenderPass(pass);
+    SDL_SubmitGPUCommandBuffer(cap);
+    if (!SaveTextureAsBmp(gpu_device, target, ti.format, w, h, path)) {
+        std::cerr << "Capture failed: " << SDL_GetError() << "\n";
+    }
+    SDL_ReleaseGPUTexture(gpu_device, target);
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
     bool smoke_test = false;
+    bool play = false;  // --play: does the steps it reads, with a hidden window. See studio/play.h
     std::string cli_project_path;
     std::string capture_path;  // --capture out.bmp: render a few hidden frames, save the last one, exit
     std::string capture_view;  // --view edit|list|settings|help|model|preview|brain|connect|exportbrain|safepower|train|blueprint|export, or a folder such as Content/Sensors
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--smoke-test") == 0) {
+            smoke_test = true;
+        } else if (std::strcmp(argv[i], "--play") == 0) {
+            play = true;
             smoke_test = true;
         } else if (std::strcmp(argv[i], "--capture") == 0 && i + 1 < argc) {
             capture_path = argv[++i];
@@ -127,6 +161,11 @@ int main(int argc, char* argv[]) {
         } else if (argv[i][0] != '-') {
             cli_project_path = argv[i];
         }
+    }
+
+    if (play && !std::getenv("BORON_CONFIG_DIR")) {
+        std::cerr << "Set BORON_CONFIG_DIR to an empty folder first, so that --play cannot change your own settings.\n";
+        return 1;
     }
 
     const auto info = boron::core::GetBuildInfo();
@@ -204,7 +243,9 @@ int main(int argc, char* argv[]) {
     ImGui_ImplSDLGPU3_Init(&imgui_gpu_info);
 
     boron::studio::AppConfigManager app_config;
+    const bool first_play = play && !std::filesystem::exists(app_config.ConfigFilePath());
     app_config.Load();
+    if (first_play) app_config.SetDefaultProjectsDir((app_config.ConfigFilePath().parent_path() / "projects").string());  // not among the user's own
     app_config.Python().Find();
     if (!capture_path.empty()) app_config.Python().Wait();
 
@@ -214,6 +255,7 @@ int main(int argc, char* argv[]) {
     const auto open_workspace = [&](boron::core::ProjectData project) {
         TransitionToStudioWindow(window, project, smoke_test);
         workspace.emplace(std::move(project), app_config, info, gpu_device);
+        if (welcome_panel.TakeImported()) workspace->GreetImported();
     };
     const auto close_workspace = [&] {
         workspace->RememberView();
@@ -333,6 +375,18 @@ int main(int argc, char* argv[]) {
               << " | Recommended Instances: " << info.recommended_instances << "\n"
               << "Config File: " << app_config.ConfigFilePath().string() << "\n";
 
+    const auto drop_file = [&](const std::filesystem::path& file) {
+        if (workspace) {
+            workspace->ImportModel(file);
+        } else {
+            std::optional<boron::core::ProjectData> opened;
+            if (welcome_panel.ImportPackage(file.string(), opened) && opened) open_workspace(std::move(*opened));
+        }
+    };
+    boron::studio::Player player;
+    player.on_drop = drop_file;
+    if (play) player.ReadStandardInput();
+
     bool running = true;
     int rendered_frames = 0;
 
@@ -341,13 +395,7 @@ int main(int argc, char* argv[]) {
         while (SDL_PollEvent(&event)) {
             ImGui_ImplSDL3_ProcessEvent(&event);
             if (event.type == SDL_EVENT_DROP_FILE && event.drop.data) {
-                const std::filesystem::path file(event.drop.data);
-                if (workspace) {
-                    workspace->ImportModel(file);
-                } else {
-                    std::optional<boron::core::ProjectData> opened;
-                    if (welcome_panel.ImportPackage(file.string(), opened) && opened) open_workspace(std::move(*opened));
-                }
+                drop_file(event.drop.data);
             }
             if (event.type == SDL_EVENT_QUIT ||
                 (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
@@ -392,6 +440,8 @@ int main(int argc, char* argv[]) {
                 close_workspace();
             }
         }
+
+        if (play && !player.BeforeFrame()) break;
 
         ImGui_ImplSDLGPU3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
@@ -477,33 +527,10 @@ int main(int argc, char* argv[]) {
         const int target_frames = !capture_path.empty() ? kCaptureFrames
             : (smoke_proj_env && smoke_proj_env[0] != '\0') ? 5 : 3;
         if (!capture_path.empty() && rendered_frames == kCaptureFrames) {
-            const int w = static_cast<int>(draw_data->DisplaySize.x * draw_data->FramebufferScale.x);
-            const int h = static_cast<int>(draw_data->DisplaySize.y * draw_data->FramebufferScale.y);
-            SDL_GPUTextureCreateInfo ti{};
-            ti.type = SDL_GPU_TEXTURETYPE_2D;
-            ti.format = imgui_gpu_info.ColorTargetFormat;
-            ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
-            ti.width = static_cast<Uint32>(w);
-            ti.height = static_cast<Uint32>(h);
-            ti.layer_count_or_depth = 1;
-            ti.num_levels = 1;
-            SDL_GPUTexture* target = SDL_CreateGPUTexture(gpu_device, &ti);
-            SDL_GPUCommandBuffer* cap = SDL_AcquireGPUCommandBuffer(gpu_device);
-            Imgui_ImplSDLGPU3_PrepareDrawData(draw_data, cap);
-            SDL_GPUColorTargetInfo ct{};
-            ct.texture = target;
-            ct.load_op = SDL_GPU_LOADOP_CLEAR;
-            ct.store_op = SDL_GPU_STOREOP_STORE;
-            SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cap, &ct, 1, nullptr);
-            ImGui_ImplSDLGPU3_RenderDrawData(draw_data, cap, pass);
-            SDL_EndGPURenderPass(pass);
-            SDL_SubmitGPUCommandBuffer(cap);
-            if (!SaveTextureAsBmp(gpu_device, target, ti.format, w, h, capture_path)) {
-                std::cerr << "Capture failed: " << SDL_GetError() << "\n";
-            }
-            SDL_ReleaseGPUTexture(gpu_device, target);
+            SaveFrame(gpu_device, draw_data, imgui_gpu_info.ColorTargetFormat, capture_path);
         }
-        if (smoke_test && rendered_frames >= target_frames) {
+        if (const auto shot = player.TakeShot()) SaveFrame(gpu_device, draw_data, imgui_gpu_info.ColorTargetFormat, *shot);
+        if (smoke_test && !play && rendered_frames >= target_frames) {
             running = false;
         }
 

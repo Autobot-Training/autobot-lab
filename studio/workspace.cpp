@@ -1,10 +1,12 @@
 #include "studio/workspace.h"
 
-#include "studio/model_import.h"
-#include "studio/package.h"
+#include "core/disk_check.h"
 #include "core/scene_compiler.h"
 #include "core/scene_ops.h"
 #include "core/text.h"
+#include "core/training_changes.h"
+#include "studio/model_import.h"
+#include "studio/package.h"
 #include "studio/panels/about_panel.h"
 #include "studio/panels/export_panel.h"
 #include "studio/panels/preview_panel.h"
@@ -19,6 +21,7 @@
 #include <cmath>
 #include <filesystem>
 #include <functional>
+#include <set>
 
 namespace boron::studio {
 
@@ -572,7 +575,23 @@ void StudioWorkspace::ImportModel(const std::filesystem::path& file) {
         editor_.project.pending_glb_import = false;
         editor_.Changed();
     }
-    editor_.toast.Show(Say("workspace.model_imported", {{"file", std::filesystem::path(rel).filename().string()}}), 6.0f);
+    editor_.toast.Show(core::WithDiskNote(Say("workspace.model_imported", {{"file", std::filesystem::path(rel).filename().string()}}), editor_.project.project_dir), 6.0f);
+}
+
+void StudioWorkspace::GreetImported() {
+    const auto& p = editor_.project;
+    std::set<std::string> heavy;
+    const auto look = [&](const auto& items) {
+        for (const auto& item : items) {
+            const auto model = item.glb_relpath.empty() ? nullptr : viewport_.Models().Get(p.project_dir, item.glb_relpath);
+            if (model && IsHeavy(*model)) heavy.insert(std::filesystem::path(item.glb_relpath).filename().string());
+        }
+    };
+    look(p.parts);
+    look(p.obstacles);
+    std::string text = core::WithDiskNote(Say("workspace.package_imported", {{"project", p.name}}), p.project_dir);
+    if (!heavy.empty()) text = Say("workspace.heavy_models", {{"done", text}, {"files", core::ListText(std::vector(heavy.begin(), heavy.end()), 3)}});
+    editor_.toast.Show(text, 10.0f);
 }
 
 void StudioWorkspace::OpenPendingModel() {
@@ -665,12 +684,12 @@ void StudioWorkspace::HandleDialogs() {
             case kExportBrn:
                 if (path.extension() != ".brn") path += ".brn";
                 editor_.toast.Show(ExportBrnPackage(editor_.project.project_dir, path, err)
-                                       ? Say("workspace.exported", {{"file", path.filename().string()}})
-                                       : Say("workspace.export_failed", {{"error", err}}), 4.0f);
+                                       ? core::WithDiskNote(Say("workspace.exported", {{"file", path.filename().string()}}), path)
+                                       : Say("workspace.export_failed", {{"error", err}}), 6.0f);
                 break;
             case kExportMjz:
                 if (path.extension() != ".mjz") path += ".mjz";
-                editor_.toast.Show(core::ExportMjz(editor_.project, path, err) ? Say("workspace.exported", {{"file", path.filename().string()}})
+                editor_.toast.Show(core::ExportMjz(editor_.project, path, err) ? core::WithDiskNote(Say("workspace.exported", {{"file", path.filename().string()}}), path)
                                                                                : Say("workspace.export_failed", {{"error", err}}), 6.0f);
                 break;
             case kImportEnvironment:
@@ -681,7 +700,8 @@ void StudioWorkspace::HandleDialogs() {
                     editor_.Changed();
                     browser_.Refresh(editor_.project);
                     editor_.selected = env ? kSelectEnvironment : kSelectRobot;
-                    editor_.toast.Show(Say(env ? "workspace.environment_imported" : "workspace.robot_imported", {{"project", path.filename().string()}}));
+                    editor_.toast.Show(core::WithDiskNote(Say(env ? "workspace.environment_imported" : "workspace.robot_imported", {{"project", path.filename().string()}}),
+                                                          editor_.project.project_dir), 6.0f);
                 } else {
                     editor_.toast.Show(Say("workspace.import_failed", {{"error", err}}), 6.0f);
                 }

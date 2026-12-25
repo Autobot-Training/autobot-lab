@@ -1,6 +1,7 @@
 #include "core/scene_compiler.h"
 
 #include "core/air.h"
+#include "core/disk_check.h"
 #include "core/graph.h"
 #include "core/scene_ops.h"
 #include "core/text.h"
@@ -574,6 +575,7 @@ bool CompileScene(const ProjectData& p, Driver driver, CompiledScene& out, std::
 bool ExportMjz(const ProjectData& p, const std::filesystem::path& file, std::string& out_error) {
     CompiledScene scene;
     if (!CompileScene(*ActiveScene(p), Driver::Network, scene, out_error)) return false;
+    if (!HasRoom(file, static_cast<uint64_t>(mj_sizeModel(scene.model.get())) + kSpareDisk, out_error)) return false;
     std::array<char, 1024> error{};
     // Written beside it first, so that a failure never damages an existing file.
     std::filesystem::path partial = file;

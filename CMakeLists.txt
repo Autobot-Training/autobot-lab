@@ -360,6 +360,7 @@ add_library(boron_core STATIC
     core/device.cpp
     core/speed_test.cpp
     core/training_check.cpp
+    core/disk_check.cpp
     core/python_env.cpp
     core/torch_code.cpp
     core/own_python.cpp
@@ -458,6 +459,7 @@ add_executable(boron_studio
     studio/watch.cpp
     studio/python_setup.cpp
     studio/file_dialogs.cpp
+    studio/play.cpp
     studio/editor.cpp
     studio/autosave.cpp
     studio/preview.cpp
@@ -466,6 +468,7 @@ add_executable(boron_studio
     studio/stl_model.cpp
     studio/model_convert.cpp
     studio/model_import.cpp
+    studio/model_check.cpp
     studio/panels/model_panel.cpp
     studio/view/mesh.cpp
     studio/view/mounts.cpp
@@ -585,6 +588,8 @@ if(BUILD_TESTING)
         tests/test_observation.cpp
         tests/test_view.cpp
         tests/test_models.cpp
+        tests/test_limits.cpp
+        tests/test_play.cpp
         tests/test_content_browser.cpp
         tests/test_settings_help.cpp
         studio/app_config.cpp
@@ -613,6 +618,7 @@ if(BUILD_TESTING)
         studio/watch.cpp
         studio/python_setup.cpp
         studio/file_dialogs.cpp
+    studio/play.cpp
         studio/editor.cpp
         studio/autosave.cpp
         studio/preview.cpp
@@ -621,6 +627,7 @@ if(BUILD_TESTING)
         studio/stl_model.cpp
         studio/model_convert.cpp
         studio/model_import.cpp
+    studio/model_check.cpp
         studio/panels/model_panel.cpp
         studio/view/mesh.cpp
         studio/view/mounts.cpp

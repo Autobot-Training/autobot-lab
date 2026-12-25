@@ -1,5 +1,6 @@
 #include "studio/model_import.h"
 
+#include "core/disk_check.h"
 #include "core/scene_ops.h"
 #include "studio/model_convert.h"
 #include "studio/package.h"
@@ -36,20 +37,30 @@ float Volume(const GlbNode& n) {
 
 }  // namespace
 
-bool ImportModelFile(const fs::path& source, const std::string& project_dir, std::string& out_relpath, std::string& out_error) {
+bool ImportModelFile(const fs::path& source, const std::string& project_dir, std::string& out_relpath, std::string& out_error,
+                     const ImportLimits& limits) {
+    const std::string name = source.filename().string();
+    std::error_code size_error;
+    const uint64_t bytes_of_file = fs::file_size(source, size_error);
+    if (!size_error) {
+        out_error = TooLargeFile(name, bytes_of_file, limits);
+        if (!out_error.empty() || !FitsInMemory(MemoryToRead(bytes_of_file), limits.memory, out_error)) return false;
+    }
     std::string ext = source.extension().string();
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     if (ext == ".gltf" || ext == ".obj") {
         std::string bytes;
         if (!(ext == ".obj" ? ConvertObj : ConvertGltf)(source, bytes, out_error)) return false;
+        out_error = TooLargeFile(name, bytes.size(), limits);
         std::error_code ec;
+        if (!out_error.empty() || !core::HasRoom(fs::temp_directory_path(ec), bytes.size() + core::kSpareDisk, out_error)) return false;
         const fs::path dir = fs::temp_directory_path(ec) / ("boron_import_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         fs::create_directories(dir, ec);
         const fs::path glb = dir / (source.stem().string() + ".glb");
         std::ofstream file(glb, std::ios::binary);
         file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
         file.close();
-        const bool ok = file && ImportModelFile(glb, project_dir, out_relpath, out_error);
+        const bool ok = file && ImportModelFile(glb, project_dir, out_relpath, out_error, limits);
         if (!file) out_error = "Could not write the converted model. Is the disk full?";
         fs::remove_all(dir, ec);
         return ok;
@@ -59,7 +70,9 @@ bool ImportModelFile(const fs::path& source, const std::string& project_dir, std
         return false;
     }
     GlbModel check;
-    return LoadModel(source, check, out_error) && CopyIntoAssets(source, project_dir, out_relpath, out_error);
+    if (!LoadModel(source, check, out_error, limits.memory)) return false;
+    out_error = TooManyTriangles(name, check.triangles, limits);
+    return out_error.empty() && CopyIntoAssets(source, project_dir, out_relpath, out_error);
 }
 
 std::vector<std::string> ListModels(const std::string& project_dir) {

@@ -1,5 +1,6 @@
 #include "studio/panels/device_panel.h"
 
+#include "core/disk_check.h"
 #include "core/graph.h"
 #include "core/scene_ops.h"
 #include "core/scoring.h"
@@ -29,6 +30,8 @@ void DevicePanel::Refresh(const Editor& ed) {
     if (Clock::now() >= next_refresh_) {
         next_refresh_ = Clock::now() + std::chrono::seconds(3);
         device_ = core::ReadDevice(trainings_);
+        // The checkpoints go into the project, which may be on another disk.
+        if (const uint64_t free = core::FreeDisk(ed.project.project_dir); free && (!device_.disk_free || free < device_.disk_free)) device_.disk_free = free;
         if (crash_revision_ != ed.Revision()) {
             crash_revision_ = ed.Revision();
             early_crash_ = core::CrashWithoutDriving(ed.project);

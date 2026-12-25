@@ -3,6 +3,7 @@
 #include "core/scene_ops.h"
 #include "core/text.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <filesystem>
@@ -42,10 +43,17 @@ void AddModelDialog::Confirm(Editor& ed) {
     open_ = false;
 }
 
+ModelPlan AddModelDialog::Plan() const {
+    if (!model_) return {};
+    const glm::vec3 size = (model_->hi - model_->lo) * kUnits[static_cast<size_t>(unit)];
+    return {model_->file_bytes, model_->triangles, split ? model_->nodes.size() : 1, model_->smaller_images, std::max({size.x, size.y, size.z})};
+}
+
 void AddModelDialog::Render(Editor& ed) {
     if (!open_) return;
     ModalCard("##add_model", Word("model.title"), &open_, 460,
         [&] {
+            const ModelPlan plan = Plan();
             const glm::vec3 size = (model_->hi - model_->lo) * kUnits[static_cast<size_t>(unit)];
             char buf[96];
             std::snprintf(buf, sizeof(buf), "%.3g x %.3g x %.3g m", size.x, size.y, size.z);
@@ -63,6 +71,12 @@ void AddModelDialog::Render(Editor& ed) {
             }
             if (model_->missing_textures) {
                 Text(TextVariant::Label, TextTone::Warning, Word("model.colors_missing"));
+            }
+            for (const auto& warning : CheckModel(plan)) {
+                Gap(tokens::SpaceSm);
+                if (warning.about == ModelNote::Images) Paragraph(TextVariant::Label, TextTone::Secondary, warning.text);
+                else if (warning.about != ModelNote::Pieces) Notice(NoticeTone::Warning, warning.text);
+                else if (NoticeButton("##join", NoticeTone::Warning, warning.text, Word("model.join"))) split = false;
             }
         },
         [&] {

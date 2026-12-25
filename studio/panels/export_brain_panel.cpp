@@ -1,5 +1,7 @@
 #include "studio/panels/export_brain_panel.h"
 
+#include "core/disk_check.h"
+#include "core/training_check.h"
 #include "core/graph.h"
 #include "core/text.h"
 #include "studio/file_dialogs.h"
@@ -81,6 +83,10 @@ void ExportBrainPanel::Outcome(Editor& ed) {
         Gap(tokens::SpaceXs);
     } else if (made->onnx == Onnx::Missing) {
         Paragraph(TextVariant::Label, TextTone::Secondary, Word("export_brain.onnx_differs"));
+        Gap(tokens::SpaceXs);
+    }
+    if (made->disk_free && made->disk_free < core::kGoodDisk) {
+        Notice(NoticeTone::Warning, Say("training.check.little_disk", {{"free", core::DiskText(made->disk_free)}}));
         Gap(tokens::SpaceXs);
     }
     if (Button(Word("common.open_folder"), {.size = ButtonSize::Sm})) {

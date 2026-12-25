@@ -1,5 +1,6 @@
 #include "core/project_files.h"
 
+#include "core/disk_check.h"
 #include "core/file_io.h"
 #include "core/scene_json.h"
 
@@ -26,6 +27,7 @@ bool WriteProjectFiles(const ProjectData& p, const std::filesystem::path& folder
     const std::string_view heights(reinterpret_cast<const char*>(p.terrain_heights.data()), p.terrain_heights.size() * sizeof(float));
     // Both are written before either is replaced, so a full disk never leaves half a project.
     const auto json_file = folder / "project.json", terrain_file = folder / "terrain.bin";
+    if (!HasRoom(folder, json.size() + heights.size(), out_error)) return false;
     return WriteNew(terrain_file, heights, out_error) && WriteNew(json_file, json, out_error) &&
            PutInPlace(terrain_file, out_error) && PutInPlace(json_file, out_error);
 }

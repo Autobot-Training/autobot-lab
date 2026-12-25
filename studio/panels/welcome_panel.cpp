@@ -107,6 +107,14 @@ void WelcomePanel::TriggerNativeFolderDialog(
         toast_.Show(Word("hub.no_folder_picker"));
         return;
     }
+    if (const auto path = FileDialogs::TakeAnswer()) {
+        const std::lock_guard<std::mutex> lock(dialog_mutex_);
+        PendingDialogResult answer;
+        answer.kind = kind;
+        answer.chosen_path = *path;
+        pending_dialogs_.push_back(std::move(answer));
+        return;
+    }
     auto& ctx = dialog_contexts_[static_cast<size_t>(kind)];
     const char* default_loc = start_dir.empty() ? nullptr : start_dir.c_str();
     SDL_ShowOpenFolderDialog(&WelcomePanel::OnNativeDialogFinished, &ctx, window, default_loc, false);
@@ -124,6 +132,14 @@ void WelcomePanel::TriggerNativeFileDialog(
         {Word("hub.file.brn"), "brn;zip"},
         {Word("hub.file.all"), "*"},
     };
+    if (const auto path = FileDialogs::TakeAnswer()) {
+        const std::lock_guard<std::mutex> lock(dialog_mutex_);
+        PendingDialogResult answer;
+        answer.kind = kind;
+        answer.chosen_path = *path;
+        pending_dialogs_.push_back(std::move(answer));
+        return;
+    }
     auto& ctx = dialog_contexts_[static_cast<size_t>(kind)];
     if (brn_filter) {
         const char* start = config_.DefaultProjectsDir().empty() ? nullptr : config_.DefaultProjectsDir().c_str();
@@ -222,6 +238,7 @@ bool WelcomePanel::ImportPackage(
         banner_error_ = err;
         return false;
     }
+    imported_ = true;
     return TryOpenProjectDirectory(unpacked.project_dir, true, out_opened);
 }
 

@@ -1,5 +1,6 @@
 #include "studio/editor.h"
 
+#include "core/disk_check.h"
 #include "core/text.h"
 #include "studio/serializer.h"
 
@@ -23,7 +24,9 @@ bool Editor::Save() {
         return false;
     }
     saved_revision_ = revision_;
-    toast.Show(Say("workspace.saved", {{"project", project.name}}));
+    const std::string saved = Say("workspace.saved", {{"project", project.name}}), message = core::WithDiskNote(saved, project.project_dir);
+    if (message == saved) toast.Show(message);
+    else toast.Show(message, 6.0f);  // longer to read
     return true;
 }
 

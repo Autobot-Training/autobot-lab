@@ -1,5 +1,7 @@
 #include "studio/glb_model.h"
 
+#include "core/text.h"
+#include "core/training_check.h"
 #include "studio/package.h"
 
 #include <nlohmann/json.hpp>
@@ -24,7 +26,7 @@ namespace {
 
 constexpr size_t kMaxFileBytes = 1024ull * 1024 * 1024;
 constexpr size_t kMaxElements = 50'000'000;
-constexpr int kMaxImageSide = 8192;
+constexpr int kMaxImageSide = 16384;
 
 // Columns: where glTF X, Y and Z go. X is left, Y is up, Z is forward.
 const glm::mat4 kFromGltf(glm::vec4(0, 1, 0, 0), glm::vec4(0, 0, 1, 0), glm::vec4(1, 0, 0, 0), glm::vec4(0, 0, 0, 1));
@@ -362,32 +364,70 @@ private:
     bool any_ = false;
 };
 
-// An unreadable texture leaves the image empty instead of failing the whole model.
-void DecodePixels(tinygltf::Image* image, const unsigned char* bytes, int size) {
-    int w = 0, h = 0, comps = 0;
-    if (!stbi_info_from_memory(bytes, size, &w, &h, &comps) || w <= 0 || h <= 0 || w > kMaxImageSide || h > kMaxImageSide) return;
-    if (stbi_uc* px = stbi_load_from_memory(bytes, size, &w, &h, &comps, 4)) {
-        image->width = w;
-        image->height = h;
-        image->image.assign(px, px + static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
-        stbi_image_free(px);
+// Each new pixel is the average of those it covers.
+std::vector<uint8_t> Smaller(const stbi_uc* px, int w, int h, int nw, int nh) {
+    const auto at = [](int i, int from, int to) { return static_cast<size_t>(static_cast<int64_t>(i) * from / to); };
+    std::vector<uint8_t> out(static_cast<size_t>(nw) * static_cast<size_t>(nh) * 4);
+    uint8_t* to = out.data();
+    for (int y = 0; y < nh; ++y) {
+        const size_t y0 = at(y, h, nh), y1 = std::max(y0 + 1, at(y + 1, h, nh));
+        for (int x = 0; x < nw; ++x) {
+            const size_t x0 = at(x, w, nw), x1 = std::max(x0 + 1, at(x + 1, w, nw));
+            uint32_t sum[4] = {};
+            for (size_t sy = y0; sy < y1; ++sy) {
+                for (size_t sx = x0; sx < x1; ++sx) for (size_t c = 0; c < 4; ++c) sum[c] += px[(sy * static_cast<size_t>(w) + sx) * 4 + c];
+            }
+            for (const uint32_t v : sum) *to++ = static_cast<uint8_t>(v / ((y1 - y0) * (x1 - x0)));
+        }
     }
+    return out;
 }
 
-bool OnImage(tinygltf::Image* image, const int, std::string*, std::string*, int, int, const unsigned char* bytes, int size, void*) {
+// Reads the pictures of one model.
+struct Images {
+    uint64_t memory = 0, used = 0;  // of all pictures so far; 0 = no limit
+    size_t smaller = 0;
+    std::string error;  // only when the memory is not enough
+
+    // An unreadable texture leaves the image empty instead of failing the whole model.
+    void Decode(tinygltf::Image* image, const unsigned char* bytes, int size) {
+        int w = 0, h = 0, comps = 0;
+        if (!error.empty() || !stbi_info_from_memory(bytes, size, &w, &h, &comps) || w <= 0 || h <= 0 || w > kMaxImageSide || h > kMaxImageSide) return;
+        const uint64_t whole = static_cast<uint64_t>(w) * static_cast<uint64_t>(h) * 4;
+        if (!FitsInMemory(used + whole, memory, error)) return;
+        stbi_uc* px = stbi_load_from_memory(bytes, size, &w, &h, &comps, 4);
+        if (!px) return;
+        const int side = std::max(w, h);
+        image->width = w;
+        image->height = h;
+        if (side > kMaxShownImage) {
+            const auto fit = [&](int n) { return std::max(1, static_cast<int>(static_cast<int64_t>(n) * kMaxShownImage / side)); };
+            image->width = fit(w);
+            image->height = fit(h);
+            image->image = Smaller(px, w, h, image->width, image->height);
+            ++smaller;
+        } else {
+            image->image.assign(px, px + whole);
+        }
+        used += image->image.size();
+        stbi_image_free(px);
+    }
+};
+
+bool OnImage(tinygltf::Image* image, const int, std::string*, std::string*, int, int, const unsigned char* bytes, int size, void* images) {
     // tinygltf does not check that an embedded image lies inside its buffer, so those wait for DecodeEmbedded.
-    if (image->bufferView < 0) DecodePixels(image, bytes, size);
+    if (image->bufferView < 0) static_cast<Images*>(images)->Decode(image, bytes, size);
     return true;
 }
 
-void DecodeEmbedded(const tinygltf::Model& m, tinygltf::Image& image) {
+void DecodeEmbedded(const tinygltf::Model& m, tinygltf::Image& image, Images& images) {
     if (image.bufferView < 0 || static_cast<size_t>(image.bufferView) >= m.bufferViews.size()) return;
     const auto& view = m.bufferViews[static_cast<size_t>(image.bufferView)];
     if (view.buffer < 0 || static_cast<size_t>(view.buffer) >= m.buffers.size()) return;
     const auto& data = m.buffers[static_cast<size_t>(view.buffer)].data;
     if (view.byteOffset >= data.size() || view.byteLength > data.size() - view.byteOffset ||
         view.byteLength > static_cast<size_t>(std::numeric_limits<int>::max())) return;
-    DecodePixels(&image, data.data() + view.byteOffset, static_cast<int>(view.byteLength));
+    images.Decode(&image, data.data() + view.byteOffset, static_cast<int>(view.byteLength));
 }
 
 }  // namespace
@@ -406,7 +446,13 @@ static bool HasExtension(const std::filesystem::path& file, const char* want) {
 bool IsGlbFile(const std::filesystem::path& file) { return HasExtension(file, ".glb"); }
 bool IsStlFile(const std::filesystem::path& file) { return HasExtension(file, ".stl"); }
 
-static bool ReadModelFile(const std::filesystem::path& file, std::vector<unsigned char>& bytes, std::string& out_error) {
+bool FitsInMemory(uint64_t needed, uint64_t memory, std::string& out_error) {
+    if (!memory || needed <= memory) return true;
+    out_error = core::Say("model.refused.memory", {{"needed", core::MemoryText(needed)}, {"free", core::MemoryText(memory)}});
+    return false;
+}
+
+static bool ReadModelFile(const std::filesystem::path& file, std::vector<unsigned char>& bytes, uint64_t memory, std::string& out_error) {
     std::error_code ec;
     const auto size = std::filesystem::file_size(file, ec);
     if (ec || size == 0) {
@@ -417,6 +463,7 @@ static bool ReadModelFile(const std::filesystem::path& file, std::vector<unsigne
         out_error = "Model is larger than 1 GB";
         return false;
     }
+    if (!FitsInMemory(MemoryToRead(size), memory, out_error)) return false;
     bytes.resize(static_cast<size_t>(size));
     std::ifstream in(file, std::ios::binary);
     if (!in.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()))) {
@@ -426,23 +473,26 @@ static bool ReadModelFile(const std::filesystem::path& file, std::vector<unsigne
     return true;
 }
 
-bool LoadModel(const std::filesystem::path& file, GlbModel& out, std::string& out_error) {
-    if (!IsStlFile(file)) return LoadGlb(file, out, out_error);
+bool LoadModel(const std::filesystem::path& file, GlbModel& out, std::string& out_error, uint64_t memory) {
+    if (!IsStlFile(file)) return LoadGlb(file, out, out_error, memory);
     std::vector<unsigned char> bytes;
-    return ReadModelFile(file, bytes, out_error) &&
-        ParseStl({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, file.stem().string(), out, out_error);
+    if (!ReadModelFile(file, bytes, memory, out_error) ||
+        !ParseStl({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, file.stem().string(), out, out_error)) return false;
+    out.file_bytes = bytes.size();
+    return true;
 }
 
-bool LoadGlb(const std::filesystem::path& file, GlbModel& out, std::string& out_error) {
+bool LoadGlb(const std::filesystem::path& file, GlbModel& out, std::string& out_error, uint64_t memory) {
     std::vector<unsigned char> bytes;
-    if (!ReadModelFile(file, bytes, out_error)) return false;
+    if (!ReadModelFile(file, bytes, memory, out_error)) return false;
     if (bytes.size() < 12 || std::memcmp(bytes.data(), "glTF", 4) != 0) {
         out_error = "Not a .glb file. Export your model as binary glTF (.glb)";
         return false;
     }
 
     tinygltf::TinyGLTF loader;
-    loader.SetImageLoader(OnImage, nullptr);
+    Images images{.memory = memory, .used = MemoryToRead(bytes.size())};
+    loader.SetImageLoader(OnImage, &images);
     tinygltf::FsCallbacks no_files{};
     no_files.FileExists = [](const std::string&, void*) { return false; };
     no_files.ExpandFilePath = [](const std::string& p, void*) { return p; };
@@ -466,12 +516,18 @@ bool LoadGlb(const std::filesystem::path& file, GlbModel& out, std::string& out_
             }
         }
         for (auto& image : src.images) {
-            DecodeEmbedded(src, image);
+            DecodeEmbedded(src, image, images);
             model.images.push_back({image.width, image.height, std::move(image.image)});
             if (model.images.back().rgba.size() != static_cast<size_t>(std::max(image.width, 0)) * static_cast<size_t>(std::max(image.height, 0)) * 4) {
                 model.images.back() = {};
             }
         }
+        if (!images.error.empty()) {
+            out_error = images.error;
+            return false;
+        }
+        model.smaller_images = images.smaller;
+        model.file_bytes = bytes.size();
         if (!Loader(src, model).Run(out_error)) return false;
     } catch (const std::exception& ex) {
         out_error = std::string("Could not read model: ") + ex.what();

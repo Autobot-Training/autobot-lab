@@ -31,6 +31,8 @@ public:
         std::string_view gpu_driver = "headless");
 
     // Whether the project that was just opened should show its training. Once.
+    // Whether the project that was just opened came from a package.
+    bool TakeImported() { return std::exchange(imported_, false); }
     bool TakeWatchRequest() { return std::exchange(watch_, false); }
     RunningTrainings& Trainings() noexcept { return trainings_; }
 
@@ -103,6 +105,7 @@ private:
 
     std::array<char, 128> search_buf_{};
     std::string banner_error_;
+    bool imported_ = false;
     ui::ToastManager toast_;
 
     // "+ New Project" modal state

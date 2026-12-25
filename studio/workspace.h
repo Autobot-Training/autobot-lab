@@ -44,6 +44,8 @@ public:
     bool AskingToSave() const noexcept { return confirm_open_; }
 
     // Copies a 3D model into the project and shows it in the Content Browser. Nothing is added to the scene.
+    // Says that the project was unpacked, and what to know about it.
+    void GreetImported();
     void ImportModel(const std::filesystem::path& file);
     AddModelDialog& ModelDialog() noexcept { return model_dialog_; }
 

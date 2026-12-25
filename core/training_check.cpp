@@ -1,5 +1,6 @@
 #include "core/training_check.h"
 
+#include "core/disk_check.h"
 #include "core/text.h"
 
 #include <algorithm>
@@ -8,9 +9,8 @@
 namespace boron::core {
 namespace {
 
-constexpr uint64_t kMB = 1000 * 1000, kGB = 1000 * kMB;
+constexpr uint64_t kMB = 1000 * 1000;
 constexpr uint64_t kProgramMemory = 200 * kMB;  // of a training, before its robots
-constexpr uint64_t kLeastDisk = 200 * kMB, kGoodDisk = 2 * kGB;
 
 std::string Amount(double mega, double per_giga) {
     char text[32];

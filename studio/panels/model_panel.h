@@ -17,6 +17,9 @@ public:
     // Adds the model with the current choices.
     void Confirm(Editor& ed);
 
+    // What the choices so far would add.
+    ModelPlan Plan() const;
+
     int unit = 0;  // 0 = metres, 1 = centimetres, 2 = millimetres
     bool split = false;
 

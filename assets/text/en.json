@@ -55,6 +55,11 @@
     "could_not_open_folder": "Could not open folder: {error}",
     "dialog": "Dialog error: {error}"
   },
+  "disk": {
+    "too_little": "It needs {needed} of disk space, but only {free} is free. Free some space and try again",
+    "full": "The disk is full, with only {free} left. Free some space and try again",
+    "little": "{done} Only {free} of disk space is free."
+  },
   "list": {"between": ", ", "more": "{items} and {count} more"},
   "mode": {"edit": "EDIT", "preview": "PREVIEW", "train": "TRAIN"},
   "menu": {
@@ -836,7 +841,21 @@
     "keep_pieces": "Keep pieces separate",
     "goes_into": "Goes into",
     "robot_hint": "To make it part of the robot, drag it onto Robot in the Hierarchy.",
-    "colors_missing": "Some colors or textures could not be found and will not show."
+    "colors_missing": "Some colors or textures could not be found and will not show.",
+    "join": "Join Into One",
+    "check": {
+      "file": "The file is {size}. Above {limit}, a project gets slow to open and share. Export the model with less detail or smaller pictures.",
+      "triangles": "The model has {triangles} triangles. Above {limit}, the 3D view can get slow. Simplify the model in your 3D program.",
+      "pieces": "This adds {pieces} separate objects. Above {limit}, the project gets slow and hard to work with.",
+      "small": "Its longest side is only {size}. Check the model units.",
+      "large": "Its longest side is {size}. Check the model units.",
+      "images": {"one": "{count} picture on the model is shown smaller, at most {side} pixels wide or high. Your file stays as it is.", "other": "{count} pictures on the model are shown smaller, at most {side} pixels wide or high. Your file stays as it is."}
+    },
+    "refused": {
+      "file": "{file} is {size}, but the most is {most}. Export it with less detail or smaller pictures",
+      "triangles": "{file} has {triangles} triangles, but the most is {most}. Simplify it in your 3D program",
+      "memory": "This model needs about {needed} of memory, but only {free} is free. Close other programs or simplify the model"
+    }
   },
   "package": {
     "files": {"one": "{count} file, {size}", "other": "{count} files, {size}"},
@@ -978,15 +997,17 @@
     "model_imported": "Imported {file}. Drag it into the 3D view, or onto Robot in the Hierarchy.",
     "could_not_read": "Could not read {file}",
     "save_question": "Save your changes to {project}?",
-    "exported": "Exported {file}",
+    "exported": "Exported {file}.",
     "export_failed": "Export failed: {error}",
-    "environment_imported": "Imported environment from {project}",
-    "robot_imported": "Imported robot from {project}",
+    "environment_imported": "Imported environment from {project}.",
+    "robot_imported": "Imported robot from {project}.",
     "file": {"brn": "Boron Package", "mjz": "MuJoCo model", "model": "3D model (.glb, .gltf, .obj, .stl)"},
     "save": "Save",
     "dont_save": "Don't Save",
     "save_failed": "Save failed: {error}",
-    "saved": "Saved {project}"
+    "saved": "Saved {project}.",
+    "package_imported": "Imported {project}.",
+    "heavy_models": "{done} It may be slow, because these 3D models are heavy: {files}."
   },
   "recovery": {
     "not_written": "No safety copy could be written: {error}. Save your project.",

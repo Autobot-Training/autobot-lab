@@ -41,18 +41,36 @@ void SDLCALL FileDialogs::OnFinished(void* userdata, const char* const* files, i
     r->queue->results.push_back(std::move(result));
 }
 
+namespace {
+std::optional<std::string> next_answer;  // only used by the UI thread
+}
+
+void FileDialogs::AnswerNext(std::string path) { next_answer = std::move(path); }
+std::optional<std::string> FileDialogs::TakeAnswer() { return std::exchange(next_answer, std::nullopt); }
+
+bool FileDialogs::Answered(int tag) {
+    auto path = TakeAnswer();
+    if (!path) return false;
+    const std::lock_guard lock(queue_->mutex);
+    queue_->results.push_back({tag, std::move(*path), {}});
+    return true;
+}
+
 void FileDialogs::OpenFile(SDL_Window* window, int tag, Filters filters, std::string start_dir) {
+    if (Answered(tag)) return;
     auto* r = MakeRequest(tag, std::move(filters), std::move(start_dir));
     SDL_ShowOpenFileDialog(OnFinished, r, window, r->sdl_filters.data(),
                            static_cast<int>(r->sdl_filters.size()), r->Location(), false);
 }
 
 void FileDialogs::OpenFolder(SDL_Window* window, int tag, std::string start_dir) {
+    if (Answered(tag)) return;
     auto* r = MakeRequest(tag, {}, std::move(start_dir));
     SDL_ShowOpenFolderDialog(OnFinished, r, window, r->Location(), false);
 }
 
 void FileDialogs::SaveFile(SDL_Window* window, int tag, Filters filters, std::string default_path) {
+    if (Answered(tag)) return;
     auto* r = MakeRequest(tag, std::move(filters), std::move(default_path));
     SDL_ShowSaveFileDialog(OnFinished, r, window, r->sdl_filters.data(),
                            static_cast<int>(r->sdl_filters.size()), r->Location());

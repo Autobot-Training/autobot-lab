@@ -1,5 +1,7 @@
 #include "core/device.h"
 
+#include "core/disk_check.h"
+
 #include <algorithm>
 #include <string>
 #include <thread>
@@ -113,12 +115,7 @@ DeviceInfo ReadDevice(const std::filesystem::path& trainings) {
     DeviceInfo d;
     d.threads = std::max(1u, std::thread::hardware_concurrency());
     ReadSystem(d);
-    // The folder may not exist before the first training.
-    std::error_code ec;
-    std::filesystem::path at = std::filesystem::absolute(trainings, ec);
-    while (!std::filesystem::exists(at, ec) && at.has_relative_path()) at = at.parent_path();
-    const auto space = std::filesystem::space(at, ec);
-    if (!ec) d.disk_free = space.available;
+    d.disk_free = FreeDisk(trainings);
     return d;
 }
 

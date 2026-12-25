@@ -1,5 +1,6 @@
 #include "studio/package.h"
 
+#include "core/disk_check.h"
 #include "core/graph.h"
 #include "core/scene_ops.h"
 #include "studio/serializer.h"
@@ -9,6 +10,7 @@
 #include <algorithm>
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <string_view>
 #include <vector>
 
@@ -60,6 +62,8 @@ bool Unpack(const fs::path& archive, const fs::path& dest, std::string& out_erro
             return false;
         }
     }
+
+    if (!core::HasRoom(dest, total + core::kSpareDisk, out_error)) return false;
 
     for (mz_uint i = 0; i < count; ++i) {
         const fs::path target = dest / fs::path(stats[i].m_filename);
@@ -120,6 +124,7 @@ bool ExportBrnPackage(const fs::path& project_dir, const fs::path& out_file, std
 
     // Collect first, so an archive written inside the project folder is never added to itself.
     std::vector<fs::path> files;
+    uint64_t bytes = 0;
     fs::recursive_directory_iterator it(project_dir, ec), end;
     for (; !ec && it != end; it.increment(ec)) {
         if (it->is_symlink()) {
@@ -133,12 +138,16 @@ bool ExportBrnPackage(const fs::path& project_dir, const fs::path& out_file, std
         const auto ext = rel.extension();
         if (it->is_regular_file() && ext != ".tmp" && ext != ".brn") {
             files.push_back(rel);
+            bytes += it->file_size();
         }
     }
     if (ec) {
         out_error = "Could not read project folder: " + ec.message();
         return false;
     }
+
+    // At most this much: packed files are smaller.
+    if (!core::HasRoom(out_file, bytes + core::kSpareDisk, out_error)) return false;
 
     const fs::path tmp = out_file.string() + ".tmp";
     fs::create_directories(out_file.parent_path(), ec);
@@ -220,6 +229,21 @@ bool CopyAsset(const fs::path& source_dir, const fs::path& dest_dir, std::string
     return CopyIntoAssets(source_dir / relpath, dest_dir, relpath, out_error);
 }
 
+// Asked once for all of them, so that no import stops halfway.
+template <typename T>
+bool RoomForModels(const core::ProjectData& src, const std::vector<T>& items, const core::ProjectData& project, std::string& out_error) {
+    std::set<std::string> models;
+    for (const T& item : items) if (IsSafeRelativePath(item.glb_relpath)) models.insert(item.glb_relpath);
+    uint64_t bytes = 0;
+    for (const auto& rel : models) {
+        std::error_code ec;
+        const fs::path from = fs::path(src.project_dir) / rel;
+        const auto size = fs::file_size(from, ec);
+        if (!ec && !SameContent(from, fs::path(project.project_dir) / "assets" / from.filename())) bytes += size;
+    }
+    return bytes == 0 || core::HasRoom(project.project_dir, bytes + core::kSpareDisk, out_error);
+}
+
 bool LoadOther(const fs::path& source_dir, const core::ProjectData& project, core::ProjectData& src, std::string& out_error) {
     if (!LoadProjectFromDisk(source_dir, src, out_error)) return false;
     std::error_code ec;
@@ -262,6 +286,7 @@ bool CopyIntoAssets(const fs::path& file, const fs::path& project_dir, std::stri
     for (int n = 2; fs::exists(to, ec) && !SameContent(file, to); ++n) {
         to = project_dir / "assets" / (file.stem().string() + "_" + std::to_string(n) + file.extension().string());
     }
+    if (!fs::exists(to, ec) && !core::HasRoom(to, fs::file_size(file, ec) + core::kSpareDisk, out_error)) return false;
     if (!fs::exists(to, ec) && !fs::copy_file(file, to, ec)) {
         out_error = "Could not copy " + file.filename().string() + ": " + ec.message();
         fs::remove(to, ec);  // a partial copy, e.g. when the disk is full
@@ -286,6 +311,7 @@ std::vector<std::string> MissingModels(const core::ProjectData& project) {
 bool ImportEnvironmentFrom(const fs::path& source_dir, core::ProjectData& project, std::string& out_error) {
     core::ProjectData src;
     if (!LoadOther(source_dir, project, src, out_error)) return false;
+    if (!RoomForModels(src, src.obstacles, project, out_error)) return false;
     for (auto& o : src.obstacles) {
         if (!CopyAsset(src.project_dir, project.project_dir, o.glb_relpath, out_error)) return false;
     }
@@ -312,6 +338,7 @@ bool ImportRobotRigFrom(const fs::path& source_dir, core::ProjectData& project, 
         out_error = "That project has no robot";
         return false;
     }
+    if (!RoomForModels(src, src.parts, project, out_error)) return false;
     for (auto& part : src.parts) {
         if (!CopyAsset(src.project_dir, project.project_dir, part.glb_relpath, out_error)) return false;
     }

@@ -1,6 +1,7 @@
 #include "core/brain_export.h"
 
 #include "brain_data.h"
+#include "core/disk_check.h"
 #include "core/file_io.h"
 #include "core/graph.h"
 #include "core/process.h"
@@ -181,6 +182,9 @@ std::optional<BrainExport> ExportBrain(const ProjectData& robot, const fs::path&
     const auto manifest = WriteManifest(p, out_error);
     if (!manifest) return std::nullopt;
     const fs::path project = p.project_dir, all = project / "exports";
+    std::error_code size_error;
+    const auto weights = fs::file_size(file, size_error);  // they are copied, written once for PyTorch and once for ONNX
+    if (!HasRoom(all, (size_error ? 0 : 3 * weights) + kSpareDisk, out_error)) return std::nullopt;
     const auto work = ScratchFolder::Make(all, out_error);  // on the same disk, so that it can be moved at once
     if (!work) return std::nullopt;
     const fs::path &at = work->Path(), made = at / "brain";
@@ -212,6 +216,7 @@ std::optional<BrainExport> ExportBrain(const ProjectData& robot, const fs::path&
         if (fs::exists(out.folder, ec)) continue;
         fs::rename(made, out.folder, ec);
         if (ec) break;
+        out.disk_free = FreeDisk(all);
         return out;
     }
     return Failed(out_error, "Could not create " + out.folder.string() + ": " + ec.message());

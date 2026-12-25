@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -36,6 +37,10 @@ public:
     // Completed dialogs since the last call. Cancelled ones are not reported.
     std::vector<Result> Poll();
 
+    // The next dialog, of any kind, does not open but gives this path. For --play.
+    static void AnswerNext(std::string path);
+    static std::optional<std::string> TakeAnswer();
+
 private:
     struct Queue {
         std::mutex mutex;
@@ -44,6 +49,7 @@ private:
     struct Request;
 
     Request* MakeRequest(int tag, Filters filters, std::string location);
+    bool Answered(int tag);
     static void SDLCALL OnFinished(void* userdata, const char* const* files, int filter);
 
     std::shared_ptr<Queue> queue_ = std::make_shared<Queue>();

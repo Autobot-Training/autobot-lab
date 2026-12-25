@@ -1329,7 +1329,12 @@
       <div class="row"><span class="lbl">Contents</span><span class="val">3 meshes, 12480 triangles</span></div>
       <div class="row"><span class="lbl">Model units</span><select id="imp-unit" style="width:170px;" onchange="showModelSize()"><option value="1">Metres</option><option value="0.01">Centimetres</option><option value="0.001">Millimetres</option></select></div>
       <div class="row"><span class="lbl">Size (L x W x H)</span><span class="val" id="imp-size"></span></div>
-      <label class="row"><span class="lbl">Keep pieces separate</span><input type="checkbox"></label>
+      <label class="row"><span class="lbl">Keep pieces separate</span><input type="checkbox" id="imp-pieces" onchange="document.getElementById('imp-many').style.display = this.checked ? '' : 'none'"></label>
+      <!-- Shown for a model with more than 200 pieces (ai/SAFETY.md) -->
+      <div id="imp-many" style="display:none;margin:6px 0;">
+        <div class="notice-warn">This adds 250 separate objects. Above 200, the project gets slow and hard to work with.</div>
+        <button class="btn btn-sm" onclick="const box = document.getElementById('imp-pieces'); box.checked = false; box.onchange()">Join Into One</button>
+      </div>
       <div class="row" id="imp-into-row"><span class="lbl">Goes into</span><span class="val" id="imp-into"></span></div>
       <div class="lbl" id="imp-hint" style="white-space:normal;">To make it part of the robot, drag it onto Robot in the Hierarchy.</div>
     </div>

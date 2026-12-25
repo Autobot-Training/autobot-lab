@@ -20,6 +20,7 @@ namespace boron::core {
 //   test_values.json         some decisions, to check it anywhere
 //   README.md
 struct BrainExport {
+    uint64_t disk_free = 0;  // after it, 0 = not known
     std::filesystem::path folder;
     enum class Onnx : uint8_t {
         Checked,               // it decides like the original
