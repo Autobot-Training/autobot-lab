@@ -91,17 +91,53 @@ SurfaceHit RaycastPart(const core::ProjectData& p, size_t i, const core::Rigid& 
     return out;
 }
 
-void StartOnSurface(core::ProjectData& p, const std::string& sensor_id) {
-    const auto* part = core::OwningPart(p, sensor_id);
-    const auto frame = core::EntityFrame(p, sensor_id);
-    if (!part || !frame) return;
-    const size_t i = static_cast<size_t>(part - p.parts.data());
+namespace {
+
+struct OnPart {
+    size_t index;
+    core::Rigid pose;
+    glm::vec3 middle;
+};
+std::optional<OnPart> PartOf(const core::ProjectData& p, const std::string& id) {
+    const auto* part = core::OwningPart(p, id);
+    if (!part) return std::nullopt;
     const core::Rigid pose = *core::EntityFrame(p, part->id);
-    const glm::vec3 middle(ShapeModel(*part, pose)[3]), out = ToGlm(frame->rot * core::Vec3{1, 0, 0});
-    const float far = 2 * core::Length(ScaledExtents(part->half_extents, part->transform.scale)) + 1e-3f;
-    const Ray back{middle + out * far, -out};  // from outside, towards the middle
-    const SurfaceHit hit = RaycastPart(p, i, pose, back, nullptr);
-    if (hit.distance >= 0) core::SetEntityFrame(p, sensor_id, {frame->rot, FromGlm(back.origin + back.dir * hit.distance)});
+    return OnPart{static_cast<size_t>(part - p.parts.data()), pose, glm::vec3(ShapeModel(*part, pose)[3])};
+}
+
+}  // namespace
+
+bool PutOnSurface(core::ProjectData& p, const std::string& id, ModelCache* models) {
+    const auto on = PartOf(p, id);
+    const auto frame = core::EntityFrame(p, id);
+    const auto ref = core::FindEntity(p, id);
+    if (!on || !frame) return false;
+    const auto& part = p.parts[on->index];
+    const glm::vec3 now = ToGlm(frame->pos), out = ToGlm(frame->rot * core::Vec3{1, 0, 0});
+    const float far = glm::length(now - on->middle) + 2 * core::Length(ScaledExtents(part.half_extents, part.transform.scale)) + 1e-3f;
+    std::optional<glm::vec3> best;
+    for (const glm::vec3& through : {now, on->middle}) {
+        for (const float side : {1.0f, -1.0f}) {
+            if (side < 0 && ref->kind == core::EntityKind::Sensor) continue;
+            const Ray back{through + out * (far * side), -out * side};  // from outside, towards the part
+            const SurfaceHit hit = RaycastPart(p, on->index, on->pose, back, models);
+            if (hit.distance < 0) continue;
+            const glm::vec3 at = back.origin + back.dir * hit.distance;
+            if (!best || glm::length(at - now) < glm::length(*best - now)) best = at;
+        }
+        if (best) break;
+    }
+    if (!best || glm::length(*best - now) < 1e-4f) return false;
+    core::SetEntityFrame(p, id, {frame->rot, FromGlm(*best)});
+    return true;
+}
+
+void StartOnSurface(core::ProjectData& p, const std::string& sensor_id) {
+    const auto on = PartOf(p, sensor_id);
+    const auto frame = core::EntityFrame(p, sensor_id);
+    if (!on || !frame) return;
+    core::SetEntityFrame(p, sensor_id, {frame->rot, FromGlm(on->middle)});
+    PutOnSurface(p, sensor_id, nullptr);
 }
 
 core::SensorReading LookAround(const core::ProjectData& p, std::span<const core::Rigid> parts, std::span<const core::Rigid> obstacles,

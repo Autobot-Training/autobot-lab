@@ -127,7 +127,15 @@ private:
         ImVec2 at, foot;  // its middle, and what it belongs to
     };
     std::vector<MountIcon> icons_;
+    struct PartHit {
+        std::string id;  // empty = none
+        SurfaceHit surface;
+    };
+    // The part a ray hits first, of those that are shown and `allowed`.
+    PartHit PartUnder(const core::ProjectData& p, const Ray& ray, const std::function<bool(const std::string&)>& allowed = nullptr);
+    void StartMountDrag(const core::ProjectData& p, const std::string& id);
     std::string dragged_mount_;
+    struct { std::string part, parent, before; } mount_home_;  // where it was in the Hierarchy when the drag began
     uint64_t problems_revision_ = 0;
 
     struct GroupStart {

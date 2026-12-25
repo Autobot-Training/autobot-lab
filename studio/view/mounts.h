@@ -33,7 +33,10 @@ struct SurfaceHit {
 // What a ray hits of part `i`: its model, or its shape when it has none or `models` is null.
 SurfaceHit RaycastPart(const core::ProjectData& p, size_t i, const core::Rigid& pose, const Ray& ray, ModelCache* models);
 
-// Moves a new sensor from the middle of its part to the surface it looks out of.
+// Moves an engine or sensor along the line it points, to the outside of its part: a sensor to where it looks out, an
+// engine to the nearer end. When the line misses the part, it takes the one through its middle. False when it was there.
+bool PutOnSurface(core::ProjectData& p, const std::string& id, ModelCache* models);
+// The same for a new sensor, which begins in the middle.
 void StartOnSurface(core::ProjectData& p, const std::string& sensor_id);
 
 // What a sensor sees while nothing runs, against the same shapes as in the physics. At most kEditRays rays.

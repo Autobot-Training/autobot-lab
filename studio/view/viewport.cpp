@@ -420,10 +420,41 @@ void Viewport::DragMount(Editor& ed) {
     if (!part) return;
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     const Ray ray = camera.RayAt({2 * (mouse.x - origin_.x) / size_.x - 1, 1 - 2 * (mouse.y - origin_.y) / size_.y}, size_.x / std::max(1.0f, size_.y));
-    const SurfaceHit hit = RaycastPart(p, static_cast<size_t>(part - p.parts.data()), *core::EntityFrame(p, part->id), ray, &models_);
-    if (hit.distance < 0) return;  // beside the part it stays where it was
-    core::PlaceOnSurface(p, dragged_mount_, FromGlm(ray.origin + ray.dir * hit.distance), FromGlm(hit.normal), !ImGui::GetIO().KeyShift);
+    // A hinge or piston moves the part it is on, so it does not change to another one by accident.
+    const auto ref = core::FindEntity(p, dragged_mount_);
+    const bool stays = ref->kind == core::EntityKind::Engine && p.engines[ref->index].kind != core::EngineKind::Thruster;
+    const PartHit hit = PartUnder(p, ray, [&](const std::string& id) { return stays ? id == part->id : !ed.IsLocked(id); });
+    if (hit.id.empty()) return;  // beside the robot it stays where it was
+    if (hit.id != part->id) {
+        // Back on the part it came from, it takes its old place in the Hierarchy again.
+        if (hit.id == mount_home_.part) core::MoveEntity(p, dragged_mount_, mount_home_.parent, mount_home_.before);
+        else core::MoveEntity(p, dragged_mount_, hit.id);
+        ed.revealed.clear();  // its row is somewhere else now
+    }
+    core::PlaceOnSurface(p, dragged_mount_, FromGlm(ray.origin + ray.dir * hit.surface.distance), FromGlm(hit.surface.normal), !ImGui::GetIO().KeyShift);
     EntityEdited(ed);
+}
+
+void Viewport::StartMountDrag(const core::ProjectData& p, const std::string& id) {
+    dragged_mount_ = id;
+    const auto* part = core::OwningPart(p, id);
+    const std::string parent = core::ParentOf(p, id);
+    const auto siblings = core::ChildrenOf(p, parent);
+    const auto at = std::find(siblings.begin(), siblings.end(), id);
+    mount_home_ = {part ? part->id : std::string(), parent, at == siblings.end() || at + 1 == siblings.end() ? std::string() : *(at + 1)};
+}
+
+Viewport::PartHit Viewport::PartUnder(const core::ProjectData& p, const Ray& ray, const std::function<bool(const std::string&)>& allowed) {
+    const core::ActiveScene shown(p);
+    const auto poses = EditPoses(*shown);
+    PartHit best;
+    for (size_t i = 0; i < (*shown).parts.size(); ++i) {
+        const std::string& id = (*shown).parts[i].id;
+        if (allowed && !allowed(id)) continue;
+        const SurfaceHit hit = RaycastPart(*shown, i, poses.parts[i], ray, &models_);
+        if (hit.distance >= 0 && (best.id.empty() || hit.distance < best.surface.distance)) best = {id, hit};
+    }
+    return best;
 }
 
 bool Viewport::Hides(const core::Obstacle& o, const core::Rigid& pose, const glm::vec3& robot, const glm::vec3& eye) {
@@ -712,21 +743,12 @@ void Viewport::HandleDrop(Editor& ed, const std::optional<Ray>& ray) {
         if (IsMount(AssetKind(asset))) {
             // On the part under the mouse, where it was dropped.
             auto& p = ed.project;
-            const core::ActiveScene shown(p);
-            const auto poses = EditPoses(*shown);
-            SurfaceHit best;
-            std::string on;
-            for (size_t i = 0; i < (*shown).parts.size(); ++i) {
-                const SurfaceHit hit = RaycastPart(*shown, i, poses.parts[i], *ray, &models_);
-                if (hit.distance < 0 || (best.distance >= 0 && hit.distance >= best.distance)) continue;
-                best = hit;
-                on = (*shown).parts[i].id;
-            }
-            if (!on.empty()) {
+            const PartHit on = PartUnder(p, *ray);
+            if (!on.id.empty()) {
                 const size_t before = p.engines.size() + p.sensors.size();
-                PlaceAsset(ed, asset, {on, {}, {}});
+                PlaceAsset(ed, asset, {on.id, {}, {}});
                 if (p.engines.size() + p.sensors.size() > before) {
-                    core::PlaceOnSurface(p, ed.selected, FromGlm(ray->origin + ray->dir * best.distance), FromGlm(best.normal), true);
+                    core::PlaceOnSurface(p, ed.selected, FromGlm(ray->origin + ray->dir * on.surface.distance), FromGlm(on.surface.normal), true);
                     ed.Changed();
                 }
                 ImGui::EndDragDropTarget();
@@ -894,7 +916,7 @@ void Viewport::EditFrame(Editor& ed) {
                 ClickInView(ed, *shown, now, *ray, models_);
             }
             const auto hit = core::FindEntity(p, ed.selected);
-            if (!add && hit && IsMount(hit->kind) && ed.CanUseHandles()) dragged_mount_ = ed.selected;
+            if (!add && hit && IsMount(hit->kind) && ed.CanUseHandles()) StartMountDrag(p, ed.selected);
         }
     }
     poses = EditPoses(p);  // an edit above may have added or moved entities

@@ -97,6 +97,8 @@ bool ToggleButton(const char* label, bool* active, ButtonSize size = ButtonSize:
 bool ToolButton(const char* id, const char* short_glyph, bool active, const char* tooltip = nullptr);
 // Small buttons of the same width in rows. `active` is highlighted, -1 = none. Returns which one was clicked, or -1.
 int ButtonGrid(const char* id, std::span<const char* const> labels, int columns, int active = -1);
+// A title with an arrow that opens and closes what is below it. Closed at first; returns whether it is open.
+bool Foldout(const char* id, std::string_view label);
 
 // ============================================================================
 // 2. Mode Pills, Segmented Filter Bars & GeomGroup Masks (lines 272-295, 480-483, 621-631)

@@ -101,6 +101,23 @@ TEST_CASE("UE4 Slate Buttons handle variants, bevel toggle, clicks, and disabled
         CHECK(clicked == 1);
     }
 
+    SUBCASE("Foldout is closed at first, and a click opens and closes it") {
+        bool open = true;
+        ImVec2 title{};
+        const auto render = [&] {
+            open = Foldout("fold", "Seen from the part");
+            title = ImVec2(ImGui::GetItemRectMin().x + 20, ImGui::GetItemRectMin().y + 5);
+        };
+        ui.RunFrame(render);
+        CHECK_FALSE(open);
+        ui.ClickAt(title, render);
+        CHECK(open);
+        ui.RunFrame(render);
+        CHECK(open);
+        ui.ClickAt(title, render);
+        CHECK_FALSE(open);
+    }
+
     SUBCASE("ToggleButton flips state and ToolButton enforces exact 28x26 pixel geometry") {
         bool bevel_toggle = true;
         ImVec2 toggle_center{};

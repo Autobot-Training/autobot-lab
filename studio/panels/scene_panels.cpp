@@ -8,6 +8,7 @@
 #include "studio/panels/hierarchy_panel.h"
 #include "studio/panels/settings_help.h"
 #include "studio/panels/touch_rules_panel.h"
+#include "studio/view/mounts.h"
 
 #include <algorithm>
 #include <array>
@@ -210,10 +211,12 @@ bool PartDetails(const core::ProjectData& p, core::RobotPart& part, std::string*
 }
 
 // Where an engine or sensor points: buttons for the usual directions, and angles for any other.
-bool PointingRows(Editor& ed, const std::string& id) {
+// `exact` draws the direction as the project stores it, which is seen from the part.
+bool PointingRows(Editor& ed, const std::string& id, const std::function<bool()>& exact) {
     auto& p = ed.project;
     bool c = false;
-    Gap(2);
+    Gap(4);
+    Text(TextVariant::Control, TextTone::Primary, Word("mount.from_robot"));
     Text(TextVariant::Label, TextTone::Secondary, Word("field.point_along"));
     const std::array kNames = {Word("mount.forward"), Word("mount.left"), Word("mount.up"), Word("mount.back"), Word("mount.right"), Word("mount.down")};
     const auto now = core::DirectionOf(p, id);
@@ -229,16 +232,21 @@ bool PointingRows(Editor& ed, const std::string& id) {
     bool turned = PropertyNumber("turn", Word("field.turn"), &angles.turn, {.min = -180, .max = 180, .slider_min = -180, .slider_max = 180, .unit = "deg"});
     turned |= PropertyNumber("tilt", Word("field.tilt"), &angles.tilt, {.min = -90, .max = 90, .slider_min = -90, .slider_max = 90, .unit = "deg"});
     if (turned) core::SetAngles(p, id, angles);
-    return c || turned;
+    c |= turned;
+    if (Foldout("exact", Word("mount.from_part"))) c |= exact();
+    return c;
 }
 
-// Below the place of an engine or sensor.
-void PlacingNotes(const Editor& ed, const std::string& id) {
+// Below the place of an engine or sensor. A hinge or piston belongs where its part turns or slides, not on the surface.
+bool PlacingNotes(Editor& ed, const std::string& id, bool surface, ModelCache* models) {
+    bool c = false;
     if (const auto it = ed.mount_problems.find(id); it != ed.mount_problems.end()) Paragraph(TextVariant::Label, TextTone::Warning, it->second);
     Paragraph(TextVariant::Label, TextTone::Disabled, Word("mount.drag_hint"));
+    if (surface && Button(Word("mount.put_on_surface"), {.size = ButtonSize::Sm, .width = -1, .tooltip = Word("mount.put_on_surface_tip")})) c = PutOnSurface(ed.project, id, models);
+    return c;
 }
 
-bool EngineDetails(Editor& ed, core::EngineMount& e, std::string* new_parent) {
+bool EngineDetails(Editor& ed, core::EngineMount& e, std::string* new_parent, ModelCache* models) {
     const auto& p = ed.project;
     bool c = false;
     CardBox("##eng", Word("entity.engine"), [&] {
@@ -276,14 +284,13 @@ bool EngineDetails(Editor& ed, core::EngineMount& e, std::string* new_parent) {
             Paragraph(TextVariant::Label, TextTone::Disabled, Word("mount.try_hint"));
         }
         c |= PropertyVec3("pos", Word("field.mount_position_m"), e.pos.data());
-        PlacingNotes(ed, e.id);
-        c |= PointingRows(ed, e.id);
-        c |= PropertyVec3("axis", Word("field.axis"), e.axis.data());
+        c |= PlacingNotes(ed, e.id, e.kind == EngineKind::Thruster, models);
+        c |= PointingRows(ed, e.id, [&] { return PropertyVec3("axis", Word("field.axis"), e.axis.data()); });
     });
     return c;
 }
 
-bool SensorDetails(Editor& ed, core::SensorMount& s, std::string* new_parent) {
+bool SensorDetails(Editor& ed, core::SensorMount& s, std::string* new_parent, ModelCache* models) {
     const auto& p = ed.project;
     bool c = false;
     CardBox("##sens", Word("entity.sensor"), [&] {
@@ -297,6 +304,7 @@ bool SensorDetails(Editor& ed, core::SensorMount& s, std::string* new_parent) {
         c |= PropertyNumber("hz", Word("field.update_rate"), &s.update_hz, {.min = 1, .max = 1000, .unit = "Hz"});
         if (s.kind != SensorKind::Altimeter) {
             c |= PropertyNumber("rays", Word("field.rays"), &s.num_rays, {.min = 1, .max = 1024});
+            if (s.num_rays > kEditRays && ed.mode == StudioMode::Edit) Paragraph(TextVariant::Label, TextTone::Disabled, Say("mount.fewer_rays", {{"shown", kEditRays}, {"count", s.num_rays}}));
             c |= PropertyNumber("fov", Word("field.field_of_view"), &s.fov_deg, {.min = 1, .max = 360, .slider_min = 1, .slider_max = 360, .unit = "deg"});
         }
         Gap(2);
@@ -304,9 +312,8 @@ bool SensorDetails(Editor& ed, core::SensorMount& s, std::string* new_parent) {
         c |= GeomGroupMaskRow("mask", &s.geomgroup_mask);
         Text(TextVariant::Label, TextTone::Disabled, Word("inspector.group_mask"));
         c |= PropertyVec3("pos", Word("field.mount_position_m"), s.pos.data());
-        PlacingNotes(ed, s.id);
-        c |= PointingRows(ed, s.id);
-        c |= PropertyVec3("rot", Word("field.rotation_deg"), s.rot_deg.data(), 0.5f, "%.1f");
+        c |= PlacingNotes(ed, s.id, true, models);
+        c |= PointingRows(ed, s.id, [&] { return PropertyVec3("rot", Word("field.rotation_deg"), s.rot_deg.data(), 0.5f, "%.1f"); });
     });
     return c;
 }
@@ -384,7 +391,7 @@ void SeveralDetails(Editor& ed, const std::vector<std::string>& ids) {
 
 }  // namespace
 
-void RenderDetailsPanel(Editor& ed) {
+void RenderDetailsPanel(Editor& ed, ModelCache* models) {
     auto& p = ed.project;
     if (const auto ids = ed.Selection(); ids.size() > 1) {
         SeveralDetails(ed, ids);
@@ -406,8 +413,8 @@ void RenderDetailsPanel(Editor& ed) {
         case EntityKind::Obstacle: changed = ObstacleDetails(p, p.obstacles[ref->index]); break;
         case EntityKind::Robot: changed = RobotDetails(p); break;
         case EntityKind::Part: changed = PartDetails(p, p.parts[ref->index], &new_parent); break;
-        case EntityKind::Engine: changed = EngineDetails(ed, p.engines[ref->index], &new_parent); break;
-        case EntityKind::Sensor: changed = SensorDetails(ed, p.sensors[ref->index], &new_parent); break;
+        case EntityKind::Engine: changed = EngineDetails(ed, p.engines[ref->index], &new_parent, models); break;
+        case EntityKind::Sensor: changed = SensorDetails(ed, p.sensors[ref->index], &new_parent, models); break;
     }
     if (!new_parent.empty()) changed = core::MoveEntity(p, ed.selected, new_parent) || changed;
     if (changed) EntityEdited(ed);

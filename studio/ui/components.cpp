@@ -1944,6 +1944,18 @@ void DrawTreeArrow(ImDrawList* dl, FolderArrow arrow, ImVec2 left_middle) {
 
 }  // namespace
 
+bool Foldout(const char* id, std::string_view label) {
+    bool* open = ImGui::GetStateStorage()->GetBoolRef(ImGui::GetID(id));
+    const float height = MeasureText(TextVariant::Control, label).y + 8;
+    if (ImGui::InvisibleButton(id, ImVec2(std::max(1.0f, ImGui::GetContentRegionAvail().x), height))) *open = !*open;
+    if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    const ImVec2 a = ImGui::GetItemRectMin();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    DrawTreeArrow(dl, *open ? FolderArrow::Open : FolderArrow::Closed, ImVec2(a.x, std::floor(a.y + height * 0.5f)));
+    DrawTextShadowed(dl, TextVariant::Control, ImVec2(a.x + 13, a.y + 4), ImGui::IsItemHovered() ? tokens::TextPrimary : tokens::TextSecondary, label, false);
+    return *open;
+}
+
 bool InlineRename(const char* id, std::string* value, bool* focus, float width) {
     char buf[256];
     std::snprintf(buf, sizeof(buf), "%s", value->c_str());

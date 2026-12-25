@@ -481,6 +481,9 @@
   .tool-btn.active { background: linear-gradient(180deg, #4B9BF2 0%, #2F7BD3 100%); border-color: #205B9E; color: #fff; }
   .hud-pill { display: inline-flex; align-items: center; gap: 6px; background: rgba(19, 22, 27, 0.90); border: 1px solid var(--border); border-radius: 3px; padding: 4px 9px; font-size: 11px; color: var(--text-secondary); }
 
+  .foldout > summary { cursor: pointer; font-size: 11px; font-weight: 500; color: var(--text-secondary); padding: 4px 0; }
+  .foldout > summary:hover, .group-title { color: var(--text-primary); }
+  .group-title { font-size: 11px; font-weight: 500; margin: 8px 0 4px; }
   .btn-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 4px 0; }
   .btn-grid .btn { justify-content: center; text-align: center; }
   .btn-grid .wide { grid-column: 1 / -1; }
@@ -717,10 +720,11 @@
     </div>
 
     <div class="nav-group">
-      <div class="nav-group-title"><span>4. Inputs &amp; Controls</span><span class="nav-count">5</span></div>
+      <div class="nav-group-title"><span>4. Inputs &amp; Controls</span><span class="nav-count">6</span></div>
       <div class="nav-item" data-target="sec-inputs" onclick="selectGroup('sec-inputs', 'st-text-inputs')"><span class="nav-dot" style="background:#2EC486;"></span>Text, Search, Select &amp; Vec3</div>
       <div class="nav-item" data-target="sec-inputs" onclick="selectGroup('sec-inputs', 'st-sliders')"><span class="nav-dot" style="background:#2EC486;"></span>Number Settings &amp; Bitmask</div>
       <div class="nav-item" data-target="sec-inputs" onclick="selectGroup('sec-inputs', 'st-button-grid')"><span class="nav-dot" style="background:#2EC486;"></span>Button Grid</div>
+      <div class="nav-item" data-target="sec-inputs" onclick="selectGroup('sec-inputs', 'st-foldout')"><span class="nav-dot" style="background:#2EC486;"></span>Foldout</div>
       <div class="nav-item" data-target="sec-inputs" onclick="selectGroup('sec-inputs', 'st-toggles')"><span class="nav-dot" style="background:#2EC486;"></span>Checkboxes &amp; Segmented</div>
       <div class="nav-item" data-target="sec-inputs" onclick="selectGroup('sec-inputs', 'st-inspector-cards')"><span class="nav-dot" style="background:#2EC486;"></span>Inspector Cards</div>
     </div>
@@ -1087,6 +1091,11 @@
         <article class="story-card" id="st-button-grid" data-keywords="button grid point along direction forward left up engine sensor placing">
           <div class="story-hdr"><span class="story-title">Button Grid</span><span class="story-spec">Small buttons of one width, one highlighted &middot; used for Point Along</span></div>
           <div class="story-stage"><div class="card-box" style="max-width:270px;"><div class="lbl">Point Along</div><div id="story-button-grid"></div></div></div>
+        </article>
+
+        <article class="story-card" id="st-foldout" data-keywords="foldout collapse open close section title arrow">
+          <div class="story-hdr"><span class="story-title">Foldout</span><span class="story-spec">Title that opens and closes what is below it &middot; closed at first</span></div>
+          <div class="story-stage"><div class="card-box" style="max-width:270px;"><details class="foldout"><summary>Seen from the part</summary><div class="hint">Exact values, for those who need them.</div></details></div></div>
         </article>
 
         <article class="story-card" id="st-toggles" data-keywords="checkbox toggle switch segmented filter bar brush">

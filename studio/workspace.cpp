@@ -54,6 +54,7 @@ void StudioWorkspace::RememberView() {
         .collapsed = {editor_.collapsed.begin(), editor_.collapsed.end()},
         .locked = {editor_.locked.begin(), editor_.locked.end()},
         .blueprint = editor_.view == WorkspaceView::Blueprint,
+        .icons = viewport_.show_icons,
         .settings = right_tab_ == 1});
 }
 
@@ -75,6 +76,7 @@ void StudioWorkspace::RestoreView() {
     for (const auto& id : view->collapsed) if (exists(id)) editor_.collapsed.insert(id);
     for (const auto& id : view->locked) if (exists(id)) editor_.locked.insert(id);
     editor_.view = view->blueprint ? WorkspaceView::Blueprint : WorkspaceView::Scene;
+    viewport_.show_icons = view->icons;
     right_tab_ = view->settings ? 1 : 0;
 }
 
@@ -468,7 +470,7 @@ void StudioWorkspace::RenderInspector() {
         FilterPills("##tabs", std::array<std::string_view, 2>{details, Word("inspector.project_settings")}, &right_tab_, {.max_length = 26, .keep_end = end});
         if (right_tab_ != 0) help_.Marks([&] { RenderSettingsPanel(editor_, device_); });
         else if (editor_.graph_focus) RenderNodeDetails(editor_);
-        else RenderDetailsPanel(editor_);
+        else RenderDetailsPanel(editor_, &viewport_.Models());
     });
 }
 

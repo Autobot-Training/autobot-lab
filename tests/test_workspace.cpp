@@ -903,6 +903,7 @@ TEST_CASE("A project reopens the way it was left, without counting as changed") 
         ed.locked = {part, "gone"};
         ed.view = studio::WorkspaceView::Blueprint;
         ws.ShowSettings();
+        ws.View().show_icons = false;
         ws.View().camera.yaw = 1.25f;
         ws.View().camera.distance = 7;
         // Leaving from Preview keeps the camera of Edit Mode.
@@ -927,6 +928,7 @@ TEST_CASE("A project reopens the way it was left, without counting as changed") 
         CHECK(ed.view == studio::WorkspaceView::Blueprint);
         CHECK(ed.mode == studio::ui::StudioMode::Edit);
         CHECK(ws.View().camera.yaw == 1.25f);
+        CHECK_FALSE(ws.View().show_icons);
         CHECK(ws.View().camera.distance == 7);
         CHECK(!ed.Dirty());
         // Saving the project remembers the view as well.

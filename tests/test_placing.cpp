@@ -236,6 +236,29 @@ TEST_CASE("Likely mistakes in placing are found, and right places are not") {
     CHECK(problems().contains(r.thruster));
 }
 
+TEST_CASE("Put on Surface moves a sensor out where it looks, and a thruster to the nearer end") {
+    Rig r;
+    auto& s = r.p.sensors[0];
+    s.pos = {0.1f, 0.2f, 0.3f};
+    CHECK(PutOnSurface(r.p, r.sensor, nullptr));
+    CheckNear(s.pos, {0.5f, 0.2f, 0.3f});  // along its own line, not through the middle
+    CHECK_FALSE(PutOnSurface(r.p, r.sensor, nullptr));
+    s.pos = {4, 0.2f, 0.3f};  // far in front
+    CHECK(PutOnSurface(r.p, r.sensor, nullptr));
+    CheckNear(s.pos, {0.5f, 0.2f, 0.3f});
+    s.pos = {0, 9, 0};  // its line misses the part
+    CHECK(PutOnSurface(r.p, r.sensor, nullptr));
+    CheckNear(s.pos, {0.5f, 0, 0});
+    CHECK(core::DirectionOf(r.p, r.sensor) == Direction::Forward);
+    CHECK_FALSE(MountProblems(r.p, EditPoses(r.p).parts, nullptr).contains(r.sensor));
+
+    r.p.engines[0].axis = {1, 0, 0};
+    r.p.engines[0].pos = {-5, 0.1f, 0};  // pushes forward from behind
+    CHECK(PutOnSurface(r.p, r.thruster, nullptr));
+    CheckNear(r.p.engines[0].pos, {-0.5f, 0.1f, 0});
+    CHECK_FALSE(PutOnSurface(r.p, "gone", nullptr));
+}
+
 TEST_CASE("Engines and sensors can be clicked, focused and dragged over their part") {
     tests::HeadlessUiHarness ui(ImVec2(900, 600));
     Rig r;
@@ -330,6 +353,109 @@ TEST_CASE("Engines and sensors can be clicked, focused and dragged over their pa
         const uint64_t locked = ed.Revision();
         drag({470, 320});
         CHECK(ed.Revision() == locked);
+    }
+    SUBCASE("a sensor or thruster can be dragged onto another part") {
+        ImGuiIO& io = ImGui::GetIO();
+        // Straight from above, so that every part can be reached.
+        view.camera.pitch = 1.5f;
+        view.camera.yaw = 0;
+        view.camera.distance = 9;
+        core::AddSensor(ed.project, core::SensorKind::Altimeter, r.body);
+        ed.Changed();
+        ui.RunFrame(draw);
+        ui.RunFrame(draw);
+        const auto on_screen = [&](const Vec3& at) {
+            const glm::vec4 clip = view.camera.Projection(1.5f) * view.camera.View() * glm::vec4(ToGlm(at), 1);
+            return ImVec2((clip.x / clip.w * 0.5f + 0.5f) * 900, (0.5f - clip.y / clip.w * 0.5f) * 600);
+        };
+        const auto press = [&](const std::string& id) {
+            const ImVec2 from = *view.IconAt(id);
+            io.AddMousePosEvent(from.x, from.y);
+            ui.RunFrame(draw);
+            io.AddMouseButtonEvent(0, true);
+            ui.RunFrame(draw);
+            REQUIRE(ed.selected == id);
+        };
+        const auto to = [&](const std::string& part) {
+            const Vec3 middle = core::EntityFrame(ed.project, part)->Apply(core::FindPart(ed.project, part)->proxy_center);
+            const ImVec2 at = on_screen(middle);
+            for (int i = 0; i < 2; ++i) {
+                io.AddMousePosEvent(at.x + static_cast<float>(i), at.y);
+                ui.RunFrame(draw);
+            }
+        };
+        const auto release = [&] {
+            io.AddMouseButtonEvent(0, false);
+            ui.RunFrame(draw);
+            ui.RunFrame(draw);
+        };
+        const auto order = core::ChildrenOf(ed.project, r.body);
+        for (const auto& id : {r.sensor, r.thruster}) {
+            const std::string name = id == r.sensor ? ed.project.sensors[0].name : ed.project.engines[0].name;
+            press(id);
+            to(r.arm);
+            CHECK(core::ParentOf(ed.project, id) == r.arm);
+            CHECK(core::DirectionOf(ed.project, id) == Direction::Up);
+            CHECK(core::EntityFrame(ed.project, id)->pos[2] == doctest::Approx(1.6f).epsilon(0.01));  // on top of the arm
+            to(r.body);  // on its way back it takes its old place again
+            CHECK(core::ChildrenOf(ed.project, r.body) == order);
+            to(r.arm);
+            release();
+            CHECK(core::ParentOf(ed.project, id) == r.arm);
+            CHECK((id == r.sensor ? ed.project.sensors[0].name : ed.project.engines[0].name) == name);
+            press(id);
+            to(r.body);
+            release();
+            CHECK(core::ParentOf(ed.project, id) == r.body);
+            // As it was, for the next one.
+            ed.project = r.p;
+            core::AddSensor(ed.project, core::SensorKind::Altimeter, r.body);
+            ed.Changed();
+            ui.RunFrame(draw);
+            ui.RunFrame(draw);
+        }
+        // A hinge moves the part it is on, so it stays there.
+        press(r.hinge);
+        to(r.body);
+        release();
+        CHECK(core::ParentOf(ed.project, r.hinge) == r.arm);
+        // Nothing goes onto a locked part.
+        ed.locked.insert(r.arm);
+        press(r.sensor);
+        to(r.arm);
+        release();
+        CHECK(core::ParentOf(ed.project, r.sensor) == r.body);
+    }
+    SUBCASE("its mirrored partner goes to the other side") {
+        ImGuiIO& io = ImGui::GetIO();
+        view.camera.pitch = 1.5f;
+        view.camera.yaw = 0;
+        view.camera.distance = 12;
+        const std::string left = r.arm, right = core::MirrorEntity(ed.project, r.arm, 1);
+        ed.project.sensors[0].pos = {0, 0.2f, 0};
+        const std::string twin = core::MirrorEntity(ed.project, r.sensor, 1);
+        REQUIRE(!right.empty());
+        REQUIRE(!twin.empty());
+        REQUIRE(core::ParentOf(ed.project, twin) == r.body);
+        ed.Changed();
+        ui.RunFrame(draw);
+        ui.RunFrame(draw);
+        const ImVec2 from = *view.IconAt(r.sensor);
+        const glm::vec4 clip = view.camera.Projection(1.5f) * view.camera.View() * glm::vec4(ToGlm(core::EntityFrame(ed.project, left)->Apply({0.4f, 0, 0})), 1);
+        const ImVec2 at((clip.x / clip.w * 0.5f + 0.5f) * 900, (0.5f - clip.y / clip.w * 0.5f) * 600);
+        io.AddMousePosEvent(from.x, from.y);
+        ui.RunFrame(draw);
+        io.AddMouseButtonEvent(0, true);
+        ui.RunFrame(draw);
+        io.AddMousePosEvent(at.x, at.y);
+        ui.RunFrame(draw);
+        ui.RunFrame(draw);
+        io.AddMouseButtonEvent(0, false);
+        ui.RunFrame(draw);
+        CHECK(core::ParentOf(ed.project, r.sensor) == left);
+        CHECK(core::ParentOf(ed.project, twin) == right);
+        const Vec3 a = core::EntityFrame(ed.project, r.sensor)->pos, b = core::EntityFrame(ed.project, twin)->pos;
+        CheckNear(b, {a[0], -a[1], a[2]});
     }
     SUBCASE("trying an engine changes nothing in the project") {
         ed.Select(r.hinge);

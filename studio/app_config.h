@@ -20,6 +20,7 @@ struct ProjectView {
     std::vector<std::string> collapsed;  // Hierarchy rows
     std::vector<std::string> locked;     // likewise
     bool blueprint = false;              // the open tab: NN Blueprint or 3D Viewport
+    bool icons = true;                   // of engines and sensors, in the 3D view
     bool settings = false;               // the Inspector's tab: Settings or Details
 
     bool operator==(const ProjectView&) const = default;

@@ -135,6 +135,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * `ui::Button(label, ButtonProps)` — Variants: `Secondary` (default dark), `Primary` (blue), `Success` (green), `Warning` (amber), `Danger` (red), `ToggleOn` (translucent accent), `Ghost`; sizes: `Md` (`5px 10px`), `Sm` (`3px 8px`), `FullWidth`; respects `disabled` (`0.45` opacity) and `ue4_bevel`. `limit = {.max_length, .keep_end}` shortens labels with names in them (`DriveWheel_... Details`); the tooltip then has the full text. `FilterPills` takes the same limit.
    * `ui::ToolButton(id, glyph, active, tooltip)` — `28x26` floating viewport tool button. `glyph` is a letter or the name of an icon.
    * `ui::ButtonGrid(id, labels, columns, active)` — `.btn-grid`: small buttons of one width in rows, with one highlighted. Returns the one that was clicked. Used for `Point Along`.
+   * `ui::Foldout(id, label)` — `.foldout`: a title with an arrow that opens and closes what is below it. Closed at first; returns whether it is open.
 2. **Mode Switchers, Filter Bars & Bitmasks:**
    * `ui::ModePills(&active_mode)` — Segmented, centered in the menu bar: `EDIT` / `PREVIEW` / `TRAIN` pill.
    * `ui::DockTabs(id, labels, &active_index)` — `.dock-tab-bar`, the `3D Viewport` / `NN Blueprint` tabs.
@@ -213,8 +214,8 @@ All Studio views assemble exclusively from these tested building blocks:
      * Each has a small shape (nozzle, axle, rod, housing with a lens), about 5 % of the robot's size, and a line in its direction. Shapes are only drawn: no weight, no collisions, and sensors do not see them.
      * In Edit Mode an icon floats above each one, the same as in the Hierarchy. It keeps its size, shows through the robot, and stands beside its neighbor when both are in the same place. The eye button below the tools turns the icons off.
      * Click the icon or the shape to select it. `F` moves close to it, from the 3D view and from the Hierarchy.
-     * **Drag the icon** to place it: it sticks to the surface of its own part and points outward. With Shift it keeps its direction. Dropping an engine or sensor from the Content Browser on a part does the same. To put it on another part, drag its row in the Hierarchy.
-     * **When selected** it shows what it does. Thruster: an arrow in the direction it pushes. Hinge: its axis and an arc from `Min` to `Max`, limits in red. Piston: how far it slides. Sensor: its rays, where they hit, the edge of what it sees, and the blind zone in red. The rays are tested against the same shapes as in the physics, at most 128 of them.
+     * **Drag the icon** to place it: it sticks to the surface and points outward. A sensor or thruster goes onto whichever part of the robot is under the mouse, and its mirrored partner onto the other side. A hinge or piston stays on its own part, because that is the part it moves; drag its row in the Hierarchy to change that. Locked parts are left out. With Shift it keeps its direction. Dropping an engine or sensor from the Content Browser on a part does the same.
+     * **When selected** it shows what it does. Thruster: an arrow in the direction it pushes. Hinge: its axis and an arc from `Min` to `Max`, limits in red. Piston: how far it slides. Sensor: its rays, where they hit, the edge of what it sees, and the blind zone in red. The rays are tested against the same shapes as in the physics, at most 128 of them; with more, the Inspector says so. Training uses all.
      * A new sensor starts on the surface it looks out of.
    * **Content Browser**, docked under the 3D Viewport:
      * Folder tree with item counts: `Imported`, `Engines`, `Sensors`, `Triggers`, `Environment`, `Blueprints`, `Checkpoints`. `Container` and `Robot` sit at the top level. Folders inside the project's `assets/` appear under `Imported`.
@@ -245,8 +246,9 @@ All Studio views assemble exclusively from these tested building blocks:
      * On a selected row, the eye and the lock work on everything selected. On rows inside a hidden or locked one they are greyed out. Preview shows them but changes nothing.
      * **Warning icon:** a missing model file, or a problem that Preview would report, such as a part without weight. Hovering says what it is. A closed row also shows it for what is inside.
    * **Placing in the Inspector** (engines and sensors):
-     * `Point Along`: `Forward`, `Left`, `Up`, `Back`, `Right`, `Down` and `Turn Around`. `Turn` (left) and `Tilt` (up) give any other angle in degrees. All of them are the robot's directions: +X is forward, +Y left, +Z up. A sensor stays level.
-     * `Axis` and `Rotation (deg)` below are exact values in the frame of the part.
+     * `Put on Surface` (sensors and thrusters) moves it to the outside of its part, along the line it points.
+     * **Seen from the robot**: `Point Along`: `Forward`, `Left`, `Up`, `Back`, `Right`, `Down` and `Turn Around`. `Turn` (left) and `Tilt` (up) give any other angle in degrees. All of them are the robot's directions: +X is forward, +Y left, +Z up. A sensor stays level.
+     * **Seen from the part** (closed at first): `Axis` or `Rotation (deg)`, the exact values in the frame of the part.
      * `Try It` moves a hinge or piston in the 3D view only. It goes back after any edit or when something else is selected.
      * **Warnings**, also in the Hierarchy and on the icon: a sensor that looks into the robot, and a thruster or sensor further from its part than a quarter of the robot.
    * **Inspector:** with several selected, how many of each kind, and `Duplicate`, `Group in Container` and `Delete`. Otherwise context cards for the selection: Sensor (with `GeomGroup Mask`), Engine, Robot, Part, 3D Object, `Terrain Brush`, `Environment Fields` or Transform.
@@ -287,7 +289,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * Clicking `State & Sensors` lists everything the robot offers in the Inspector, grouped by source, with a checkbox each.
    * Right-drag pans, scroll zooms (50–180%), left-drag on empty space selects several nodes. Dragged nodes snap in 16 px steps; hold Alt to move freely.
    * Text looks slightly soft above 100% until Dear ImGui is updated to 1.92.
-   * **Reopening a project** brings back its camera, selection, collapsed and locked Hierarchy rows and open tabs. They are kept per project on this computer (`recent_projects.json`), not in the project, so they never count as a change. It always opens in Edit Mode.
+   * **Reopening a project** brings back its camera, selection, collapsed and locked Hierarchy rows, open tabs and whether the icons of engines and sensors show. They are kept per project on this computer (`recent_projects.json`), not in the project, so they never count as a change. It always opens in Edit Mode.
 5. **Preview Mode (`#screen-preview`):** One copy of the scene runs with MuJoCo in real time, starting at the spawn point. The project is not changed.
    * **Top right:** `Pause` / `Play` (`P`), `Reset`, speed (`0.1x` to `1x`), `Follow` (the view moves with the robot), `Rays` (sensor rays in the 3D view) and `Forces` (lift, drag and wind). A computer that cannot keep up shows slow motion.
    * The Hierarchy only selects. Undo, delete, rename and drag wait until Edit Mode, and the camera returns to where it was there.

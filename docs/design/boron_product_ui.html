@@ -483,6 +483,9 @@
   .tool-btn:hover { background-color: var(--bg-hover); color: var(--text-primary); }
   .tool-btn.active { background: linear-gradient(180deg, #4B9BF2 0%, #2F7BD3 100%); border-color: #205B9E; color: #fff; }
 
+  .foldout > summary { cursor: pointer; font-size: 11px; font-weight: 500; color: var(--text-secondary); padding: 4px 0; }
+  .foldout > summary:hover, .group-title { color: var(--text-primary); }
+  .group-title { font-size: 11px; font-weight: 500; margin: 8px 0 4px; }
   .btn-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 4px 0; }
   .btn-grid .btn { justify-content: center; text-align: center; }
   .btn-grid .wide { grid-column: 1 / -1; }
@@ -1556,15 +1559,17 @@ const N = {
   friction: (v) => numRow('Friction', v, { min: 0, max: 10000, unit: 'Nm' })
 };
 const DIRECTIONS = ['Forward', 'Left', 'Up', 'Back', 'Right', 'Down'];
-function pointingRows(active, turn, tilt) {
-  return '<div class="hint">Or drag its icon over the part in the 3D view. It sticks to the surface and faces outward; hold Shift to keep its direction.</div><div class="lbl" style="margin-top:6px;">Point Along</div>' + buttonGrid(DIRECTIONS, active, 'Turn Around') +
-    numRow('Turn', turn, { min: -180, max: 180, smin: -180, smax: 180, unit: 'deg' }) + numRow('Tilt', tilt, { min: -90, max: 90, smin: -90, smax: 90, unit: 'deg' });
+function pointingRows(active, turn, tilt, exact, surface) {
+  return '<div class="hint">Or drag its icon over the robot in the 3D view. It sticks to the surface and faces outward; hold Shift to keep its direction.</div>' + (surface ? '<div class="btn-grid"><button class="btn btn-sm wide">Put on Surface</button></div>' : '') +
+    '<div class="group-title">Seen from the robot</div><div class="lbl">Point Along</div>' + buttonGrid(DIRECTIONS, active, 'Turn Around') +
+    numRow('Turn', turn, { min: -180, max: 180, smin: -180, smax: 180, unit: 'deg' }) + numRow('Tilt', tilt, { min: -90, max: 90, smin: -90, smax: 90, unit: 'deg' }) +
+    '<details class="foldout"><summary>Seen from the part</summary>' + exact + '</details>';
 }
 function sensorCard(name) {
   const s = { RayFan_LiDAR: ['RayFan', 50, 0, 16, 120], Doppler_Radar: ['DopplerRadar', 35, 0.6, 8, 90], Altimeter: ['Altimeter', 40, 0] }[name];
   return card('Sensor', textRow('Name', name) + selRow('Kind', ['RayFan', 'ConeSonar', 'DopplerRadar', 'Altimeter'], s[0]) + selRow('Mounted On', ['Fuselage', 'Wing_L', 'Wing_R'], 'Fuselage') +
     N.range(s[1]) + N.blind(s[2]) + N.noise(0.03) + N.dropout(0) + N.update(40) + (s[3] ? N.rays(s[3]) + N.fov(s[4]) : '') + maskRow() +
-    vecRow('Mount Position (m)', ['0.560', '0.000', '0.000']) + (name === 'Altimeter' ? pointingRows('Down', 0, -90) : pointingRows('Forward', 0, 0)) + vecRow('Rotation (deg)', ['0.0', '0.0', '0.0']));
+    vecRow('Mount Position (m)', ['0.560', '0.000', '0.000']) + (name === 'Altimeter' ? pointingRows('Down', 0, -90, vecRow('Rotation (deg)', ['0.0', '90.0', '0.0']), true) : pointingRows('Forward', 0, 0, vecRow('Rotation (deg)', ['0.0', '0.0', '0.0']), true)));
 }
 function engineCard(name) {
   const hinge = name !== 'Thruster', kinds = ['Thruster', 'Hinge', 'Piston'];
@@ -1572,7 +1577,7 @@ function engineCard(name) {
     ? selRow('Moves', [name + '_Flap', 'Fuselage']) + N.torque(4.5) + N.lag(0.03) + N.lo(-25) + N.hi(25) + N.damping(0.05) + N.friction(0.09)
     : selRow('Pushes', ['Fuselage', 'Wing_L', 'Wing_R']) + N.force(45) + N.lag(0.05)) +
     (hinge ? numRow('Try It', 0, { min: -25, max: 25, smin: -25, smax: 25, unit: 'deg' }) + '<div class="hint">Only shows the movement. The project does not change.</div>' : '') +
-    vecRow('Mount Position (m)', ['0.030', '0.000', '0.000']) + (hinge ? pointingRows('Left', 90, 0) : pointingRows('Forward', 0, 0)) + vecRow('Axis', hinge ? ['0.000', '1.000', '0.000'] : ['1.000', '0.000', '0.000']));
+    vecRow('Mount Position (m)', ['0.030', '0.000', '0.000']) + (hinge ? pointingRows('Left', 90, 0, vecRow('Axis', ['0.000', '1.000', '0.000'])) : pointingRows('Forward', 0, 0, vecRow('Axis', ['1.000', '0.000', '0.000']), true)));
 }
 function envCard() {
   return card('Environment Fields', numRow('Gravity', -9.81, { min: -100, max: 0, smin: -25, smax: 0, unit: 'm/s2' }) + vecRow('Wind (m/s)', ['3.5', '0.0', '0.0']) +
