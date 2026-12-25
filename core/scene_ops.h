@@ -122,6 +122,12 @@ bool IsHidden(const ProjectData& p, std::string_view id);  // itself, or somethi
 // Hides or shows each of `ids` itself. Returns whether that changed anything.
 bool SetHidden(ProjectData& p, std::span<const std::string> ids, bool hidden);
 bool AnyHidden(const ProjectData& p);
+// What the robot is made of, without what is hidden.
+struct RobotTotals {
+    size_t parts = 0, engines = 0, sensors = 0;
+    float mass = 0;
+};
+RobotTotals TotalsOf(const ProjectData& p);
 // The project as if everything hidden was deleted. The functions that check, run, train or export a project apply
 // it themselves; indices they return or take then count without the hidden things.
 ProjectData WithoutHidden(const ProjectData& p);

@@ -289,14 +289,13 @@ bool RobotDetails(core::ProjectData& p) {
     CardBox("##robot", "Robot", [&] {
         c |= PropertyString("name", "Name", &p.robot_name);
         c |= TransformRows(p.robot_pose, false);
-        float mass = 0;
-        for (const auto& part : p.parts) mass += part.mass;
+        const core::RobotTotals totals = core::TotalsOf(p);
         char buf[32];
-        std::snprintf(buf, sizeof(buf), "%.3f kg", mass);
+        std::snprintf(buf, sizeof(buf), "%.3f kg", totals.mass);
         PropertyValue("Total Mass", buf);
-        PropertyValue("Parts", std::to_string(p.parts.size()));
-        PropertyValue("Engines", std::to_string(p.engines.size()));
-        PropertyValue("Sensors", std::to_string(p.sensors.size()));
+        PropertyValue("Parts", std::to_string(totals.parts));
+        PropertyValue("Engines", std::to_string(totals.engines));
+        PropertyValue("Sensors", std::to_string(totals.sensors));
         if (p.parts.empty()) Text(TextVariant::Label, TextTone::Warning, "Drag 3D objects onto it in the Hierarchy");
         else Text(TextVariant::Label, TextTone::Disabled, "Training starts at the spawn point");
     });

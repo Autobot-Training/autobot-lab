@@ -518,8 +518,8 @@ void StudioWorkspace::RenderStatusBar() {
         {"Project", editor_.project.name}, {"Physics", "C++ libmujoco"}, {"Trainer", trainer}}};
     const std::string rates = std::to_string(editor_.project.sim.physics_hz) + "/" +
                               std::to_string(editor_.project.sim.brain_hz) + " Hz";
-    const std::string rig = std::to_string(editor_.project.engines.size()) + " eng, " +
-                            std::to_string(editor_.project.sensors.size()) + " sens";
+    const core::RobotTotals robot = core::TotalsOf(editor_.project);
+    const std::string rig = std::to_string(robot.engines) + " eng, " + std::to_string(robot.sensors) + " sens";
     const std::string copied = autosave_.CopyTime(), unsaved = copied.empty() ? "Unsaved changes" : "Unsaved, copy from " + copied;
     const std::array<StatusBarRightItem, 3> right = {{
         {"Rig", rig, tokens::TextPrimary},

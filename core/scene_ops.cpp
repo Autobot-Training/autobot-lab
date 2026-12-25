@@ -942,6 +942,20 @@ bool AnyHidden(const ProjectData& p) {
     return any;
 }
 
+RobotTotals TotalsOf(const ProjectData& p) {
+    const bool any = AnyHidden(p);
+    const auto counts = [&](const auto& e) { return !any || !IsHidden(p, e.id); };
+    RobotTotals out;
+    for (const auto& part : p.parts) {
+        if (!counts(part)) continue;
+        ++out.parts;
+        out.mass += part.mass;
+    }
+    out.engines = static_cast<size_t>(std::count_if(p.engines.begin(), p.engines.end(), counts));
+    out.sensors = static_cast<size_t>(std::count_if(p.sensors.begin(), p.sensors.end(), counts));
+    return out;
+}
+
 ProjectData WithoutHidden(const ProjectData& p) {
     std::vector<std::string> gone;
     ForEachList(p, [&](EntityKind, const auto& items) {

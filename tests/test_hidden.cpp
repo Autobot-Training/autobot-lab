@@ -71,6 +71,26 @@ TEST_CASE("Hiding something hides what is inside it, and is saved") {
     CHECK_FALSE(AnyHidden(read));
 }
 
+TEST_CASE("The robot's totals leave out hidden things") {
+    Scene s;
+    const std::string wheel = AddObstacle(s.p, ProxyShape::Sphere, {1, 0, 0});
+    REQUIRE(MoveEntity(s.p, wheel, s.body));  // now a part of the robot
+    REQUIRE(FindPart(s.p, wheel));
+    FindPart(s.p, wheel)->mass = 0.5f;
+    AddSensor(s.p, SensorKind::Altimeter, wheel);
+    const RobotTotals all = TotalsOf(s.p);
+    CHECK(all.parts == s.p.parts.size());
+    CHECK(all.engines == s.p.engines.size());
+    CHECK(all.sensors == s.p.sensors.size());
+
+    SetHidden(s.p, Ids{wheel, s.spare}, true);  // the sensor on the wheel goes with it
+    const RobotTotals shown = TotalsOf(s.p);
+    CHECK(shown.parts == all.parts - 1);
+    CHECK(shown.engines == all.engines - 1);
+    CHECK(shown.sensors == all.sensors - 1);
+    CHECK(shown.mass == doctest::Approx(all.mass - 0.5f));
+}
+
 TEST_CASE("Every kind can be hidden and comes back as it was") {
     Scene s;
     const auto before = ProjectToJson(s.p);
