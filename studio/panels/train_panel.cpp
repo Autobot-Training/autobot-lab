@@ -1,5 +1,6 @@
 #include "studio/panels/train_panel.h"
 
+#include "core/text.h"
 #include "studio/app_config.h"
 #include "studio/editor.h"
 #include "studio/panels/training_look.h"
@@ -17,28 +18,22 @@ namespace {
 
 // One line for each kind. The robot and the rewards also say what to expect.
 void ShowChanges(const std::vector<core::ProjectChange>& changes) {
-    struct Group {
-        core::ChangeKind kind;
-        const char* title;
-        const char* effect;
-    };
-    static constexpr Group kGroups[] = {
-        {core::ChangeKind::Robot, "Robot: ", " The brain learned with the old one and may drive worse at first."},
-        {core::ChangeKind::Rewards, "Rewards: ", " The score may drop at first."},
-        {core::ChangeKind::Scene, "Scene: ", nullptr},
-        {core::ChangeKind::Learning, "Learning: ", nullptr},
-    };
-    for (const Group& g : kGroups) {
+    using core::ChangeKind;
+    for (const ChangeKind kind : {ChangeKind::Robot, ChangeKind::Rewards, ChangeKind::Scene, ChangeKind::Learning}) {
         std::vector<std::string> texts;
-        for (const auto& c : changes) if (c.kind == g.kind) texts.push_back(c.text);
+        for (const auto& c : changes) if (c.kind == kind) texts.push_back(c.text);
         if (texts.empty()) continue;
-        const std::string text = g.title + core::ListText(texts, 4) + ".";
-        if (g.effect) Notice(NoticeTone::Warning, text + g.effect);
+        const std::string text = core::Say(kind == ChangeKind::Robot     ? "change.group.robot"
+                                           : kind == ChangeKind::Rewards ? "change.group.rewards"
+                                           : kind == ChangeKind::Scene   ? "change.group.scene"
+                                                                         : "change.group.learning",
+                                           {{"changes", core::ListText(texts, 4)}});
+        if (kind == ChangeKind::Robot || kind == ChangeKind::Rewards) Notice(NoticeTone::Warning, text);
         else Paragraph(TextVariant::Label, TextTone::Secondary, text);
         Gap(tokens::SpaceSm);
     }
     if (!core::SameRules(changes)) {
-        Paragraph(TextVariant::Label, TextTone::Secondary, "The best score starts anew with these changes. The best brain so far is kept.");
+        Paragraph(TextVariant::Label, TextTone::Secondary, core::Say("change.new_best_score"));
         Gap(tokens::SpaceXs);
     }
 }
@@ -74,7 +69,7 @@ void TrainPanel::Refresh(const Editor& ed, bool shown) {
 bool TrainPanel::Start(const Editor& ed, AppConfigManager& config, TrainStart how) {
     error_.clear();
     if (how == TrainStart::AsBefore && (!training_ || !trained_)) {
-        error_ = "There is no training to go on with.";
+        error_ = core::Say("training.nothing_to_go_on");
         return false;
     }
     const auto* python = config.Python().Active();

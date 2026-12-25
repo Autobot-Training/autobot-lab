@@ -21,7 +21,7 @@ std::set<std::string> Placeholders(const std::string& text) {
     return out;
 }
 
-// Every Say(...) in the sources: what stands between its parentheses.
+// Every Say(...) in the sources: what stands between its parentheses. One inside another is a call of its own.
 std::vector<std::string> Calls(const std::string& code) {
     std::vector<std::string> out;
     static const std::regex kSay(R"(\bSay\()");
@@ -34,7 +34,12 @@ std::vector<std::string> Calls(const std::string& code) {
             if (code[at] == '"' && code[at - 1] != '\\') quoted = !quoted;
             else if (!quoted) depth += code[at] == '(' ? 1 : code[at] == ')' ? -1 : 0;
         }
-        out.push_back(code.substr(from, at - 1 - from));
+        std::string call = code.substr(from, at - 1 - from);
+        for (const std::string& inner : Calls(call)) {
+            const std::string whole = "Say(" + inner;
+            if (const size_t found = call.find(whole); found != std::string::npos) call.erase(found, whole.size());
+        }
+        out.push_back(std::move(call));
     }
     return out;
 }
@@ -50,6 +55,10 @@ TEST_CASE("Texts get their values, and mistakes stay harmless") {
     // A name the user chose is never taken for a placeholder.
     CHECK(Say("connect_brain.blocked.wrong_kind", {{"now", "{trained}"}, {"trained", "x"}}) == "This is {trained}, the brain expects x");
     CHECK(Say("connect_brain.different.position") == "sits {distance} m from where it was");
+    CHECK(Say("training.check.little_memory_free", {{"count", 1}, {"needed", "8 GB"}, {"free", "2 GB"}}) ==
+          "1 instance needs about 8 GB of memory. Only 2 GB is free, so the computer may freeze. Close other programs.");
+    CHECK(Say("brain.misfit.wrong_size", {{"count", 1}, {"signal", "Belly"}, {"now", 3}}) == "it reads 1 value from Belly, not 3");
+    CHECK(Say("change.group.rewards", {{"changes", "Alive from 0 to 1"}}) == "Rewards: Alive from 0 to 1. The score may drop at first.");
     CHECK(Say("no.such.text", {{"now", 1}}) == "no.such.text");
     CHECK(Say("connect_brain") == "connect_brain");
 }

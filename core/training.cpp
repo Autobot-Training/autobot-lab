@@ -7,6 +7,7 @@
 #include "core/process.h"
 #include "core/project_files.h"
 #include "core/robot_pool.h"
+#include "core/text.h"
 #include "core/torch_code.h"
 
 #include <nlohmann/json.hpp>
@@ -182,7 +183,7 @@ bool StartTraining(const fs::path& root, const fs::path& program, const ProjectD
         if (options.go_on) {
             const auto old = ReadTraining(folder);
             if (!old) {
-                out_error = "There is no training to go on with.";
+                out_error = Say("training.nothing_to_go_on");
                 return false;
             }
             const auto trained = TrainedProject(*old, out_error);
@@ -211,7 +212,7 @@ bool StartTraining(const fs::path& root, const fs::path& program, const ProjectD
     std::error_code ec;
     fs::create_directories(folder, ec);
     if (ec) {
-        out_error = "Could not create " + folder.string() + ": " + ec.message();
+        out_error = Say("error.could_not_create", {{"what", folder.string()}, {"error", ec.message()}});
         return false;
     }
     {
@@ -223,7 +224,7 @@ bool StartTraining(const fs::path& root, const fs::path& program, const ProjectD
             lock = FileLock::Take(folder / "lock");
         }
         if (!lock || (old && old->Active())) {
-            out_error = "This project is already training.";
+            out_error = Say("training.already_running");
             return false;
         }
         for (const auto& entry : fs::directory_iterator(folder, ec)) {
@@ -234,7 +235,7 @@ bool StartTraining(const fs::path& root, const fs::path& program, const ProjectD
         if (net) {
             fs::create_directories(chosen.run, ec);
             if (ec) {
-                out_error = "Could not create " + chosen.run + ": " + ec.message();
+                out_error = Say("error.could_not_create", {{"what", chosen.run}, {"error", ec.message()}});
                 return false;
             }
             if (!ReplaceFile(folder / "policy.py", net->code, out_error) || !KeepTrainedProject(p, chosen.run, out_error)) return false;
@@ -255,9 +256,9 @@ bool StartTraining(const fs::path& root, const fs::path& program, const ProjectD
 GoOnCheck CheckGoOn(const Training& last, const ProjectData& trained, const ProjectData& p) {
     GoOnCheck out;
     if (last.options.run.empty() || NewestCheckpoint(last.options.run).empty()) {
-        out.problem = "There is no checkpoint to go on from.";
+        out.problem = Say("training.no_checkpoint");
     } else if (last.Active()) {
-        out.problem = "This project is already training.";
+        out.problem = Say("training.already_running");
     } else {
         out.as_before = true;
         out.problem = NetworkMisfit(trained, p);

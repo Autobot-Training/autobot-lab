@@ -1,5 +1,7 @@
 #include "core/training_check.h"
 
+#include "core/text.h"
+
 #include <algorithm>
 #include <cstdio>
 
@@ -24,81 +26,79 @@ Note Warning(std::string text) { return CheckNote{CheckLevel::Warning, std::move
 
 Note InstanceLimit(const TrainingPlan& p) {
     if (p.robots >= 1 && p.robots <= kMaxRobots) return {};
-    return Error("Choose between 1 and " + std::to_string(kMaxRobots) + " instances.");
+    return Error(Say("training.check.instance_limit", {{"most", kMaxRobots}}));
 }
 
 Note NeedsEngine(const TrainingPlan& p) {
     if (p.has_engines) return {};
-    return Error("The robot needs at least one engine that the network controls.");
+    return Error(Say("training.check.no_engine"));
 }
 
 Note NeedsNetwork(const TrainingPlan& p) {
     if (p.network_problem.empty() || !p.has_engines) return {};
-    return Error("The blueprint is not finished. " + p.network_problem + ".");
+    return Error(Say("training.check.blueprint", {{"problem", p.network_problem}}));
 }
 
 Note KnownAlgorithm(const TrainingPlan& p) {
     if (p.algorithm == "PPO") return {};
-    return Error(p.algorithm + " does not work yet. Choose PPO under Trainer.");
+    return Error(Say("training.check.algorithm", {{"algorithm", p.algorithm}}));
 }
 
 Note Dropout(const TrainingPlan& p) {
     if (!p.has_dropout) return {};
-    return Warning("Dropout keeps PPO from learning, so it is switched off while training. You can remove it from the blueprint.");
+    return Warning(Say("training.check.dropout"));
 }
 
 Note NeedsGoal(const TrainingPlan& p) {
     if (p.has_goal) return {};
-    return Warning("Nothing gives points yet. Add a Goal Zone, or set Alive above 0 in the Reward Tuner.");
+    return Warning(Say("training.check.no_goal"));
 }
 
 Note EarlyCrash(const TrainingPlan& p) {
     if (p.early_crash.empty()) return {};
-    return Warning("Without driving, the robot crashes: " + p.early_crash + ". Most episodes may end there.");
+    return Warning(Say("training.check.early_crash", {{"crash", p.early_crash}}));
 }
 
 Note OnceAtATime(const TrainingPlan& p) {
     if (!p.already_training) return {};
-    return Error("This project is already training.");
+    return Error(Say("training.already_running"));
 }
 
 Note Memory(const TrainingPlan& p) {
     if (!p.memory_per_robot || !p.device.memory) return {};
     const uint64_t need = kProgramMemory + p.memory_per_robot * p.robots;
-    const std::string about = std::to_string(p.robots) + " instances need about " + MemoryText(need) + " of memory. ";
-    if (need > p.device.memory) return Error(about + "This computer has " + MemoryText(p.device.memory) + ".");
+    if (need > p.device.memory) return Error(Say("training.check.too_little_memory", {{"count", p.robots}, {"needed", MemoryText(need)}, {"memory", MemoryText(p.device.memory)}}));
     if (p.device.memory_free && need > p.device.memory_free) {
-        return Warning(about + "Only " + MemoryText(p.device.memory_free) + " is free, so the computer may freeze. Close other programs or use fewer.");
+        return Warning(Say("training.check.little_memory_free", {{"count", p.robots}, {"needed", MemoryText(need)}, {"free", MemoryText(p.device.memory_free)}}));
     }
     return {};
 }
 
 Note Disk(const TrainingPlan& p) {
     if (!p.device.disk_free || p.device.disk_free >= kGoodDisk) return {};
-    const std::string left = "Only " + DiskText(p.device.disk_free) + " of disk space is free.";
-    return p.device.disk_free < kLeastDisk ? Error(left + " Free some before training.") : Warning(left);
+    const std::string free = DiskText(p.device.disk_free);
+    if (p.device.disk_free < kLeastDisk) return Error(Say("training.check.too_little_disk", {{"free", free}}));
+    return Warning(Say("training.check.little_disk", {{"free", free}}));
 }
 
 Note MoreThanUseful(const TrainingPlan& p) {
-    const std::string count = std::to_string(p.robots) + " instances";
     if (p.speed) {
         const uint32_t best = p.speed->BestRobots();
         if (p.robots <= best) return {};
-        return Warning("More than " + std::to_string(best) + (best == 1 ? " instance adds" : " instances add") + " little speed on this computer.");
+        return Warning(Say("training.check.little_gain", {{"count", best}}));
     }
     if (p.robots <= p.device.threads) return {};
-    return Warning(count + " are more than this computer can run at the same moment (" + std::to_string(p.device.threads) + "). Test the speed to see if they help.");
+    return Warning(Say("training.check.more_than_threads", {{"robots", p.robots}, {"threads", p.device.threads}}));
 }
 
 Note OtherTrainings(const TrainingPlan& p) {
     if (p.other_trainings == 0) return {};
-    return Warning((p.other_trainings == 1 ? "1 other training is" : std::to_string(p.other_trainings) + " other trainings are") +
-                   " running. They share this computer, so each one can get slower.");
+    return Warning(Say("training.check.other_trainings", {{"count", p.other_trainings}}));
 }
 
 Note Battery(const TrainingPlan& p) {
     if (!p.device.on_battery) return {};
-    return Warning("This computer runs on battery. Training empties it quickly.");
+    return Warning(Say("training.check.battery"));
 }
 
 constexpr Note (*kRules[])(const TrainingPlan&) = {

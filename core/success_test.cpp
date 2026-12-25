@@ -3,6 +3,7 @@
 #include "core/device.h"
 #include "core/robot_pool.h"
 #include "core/scene_ops.h"
+#include "core/text.h"
 
 #include <algorithm>
 
@@ -29,7 +30,7 @@ std::optional<SuccessResult> Test(const ProjectData& p, const std::filesystem::p
     const auto pool = RobotPool::Create(p, robots, GetBuildInfo().recommended_instances, out_error);
     if (!pool) return std::nullopt;
     if (brain->Inputs() != pool->Inputs() || brain->Actions().size() != robots * pool->Actions()) {
-        out_error = "The brain does not fit the robot.";
+        out_error = Say("brain.does_not_fit");
         return std::nullopt;
     }
 

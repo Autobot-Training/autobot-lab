@@ -1,4 +1,84 @@
 {
+  "list": {
+    "between": ", ",
+    "more": "{items} and {count} more"
+  },
+  "error": {
+    "could_not_create": "Could not create {what}: {error}"
+  },
+  "brain": {
+    "does_not_fit": "The brain does not fit the robot.",
+    "old_does_not_fit": "The old brain does not fit: {reasons}.",
+    "misfit": {
+      "cannot_control": "it cannot control {engine}",
+      "still_controls": "it still controls {engine}",
+      "cannot_read": "it cannot read {signal}",
+      "still_reads": "it still reads {signal}",
+      "wrong_size": {
+        "one": "it reads {count} value from {signal}, not {now}",
+        "other": "it reads {count} values from {signal}, not {now}"
+      },
+      "layers": "the layers in the blueprint changed"
+    }
+  },
+  "change": {
+    "added": "Added {name}",
+    "removed": "Removed {name}",
+    "hidden": "Hidden: {name}",
+    "shown_again": "Shown again: {name}",
+    "of": "{name}: {changes}",
+    "from_to": "{setting} from {from} to {to}",
+    "on": "on",
+    "off": "off",
+    "robot_rotation": "Rotation of the robot",
+    "terrain": "Terrain",
+    "touch_ground": "{name}: Touches Ground from {from} to {to}",
+    "touch_objects": "{name}: Touches Objects from {from} to {to}",
+    "touch": {"allowed": "Allowed", "lose_points": "Lose Points", "crash": "Crash"},
+    "group": {
+      "robot": "Robot: {changes}. The brain learned with the old one and may drive worse at first.",
+      "rewards": "Rewards: {changes}. The score may drop at first.",
+      "scene": "Scene: {changes}.",
+      "learning": "Learning: {changes}."
+    },
+    "new_best_score": "The best score starts anew with these changes. The best brain so far is kept."
+  },
+  "training": {
+    "already_running": "This project is already training.",
+    "nothing_to_go_on": "There is no training to go on with.",
+    "no_checkpoint": "There is no checkpoint to go on from.",
+    "check": {
+      "instance_limit": "Choose between 1 and {most} instances.",
+      "no_engine": "The robot needs at least one engine that the network controls.",
+      "blueprint": "The blueprint is not finished. {problem}.",
+      "algorithm": "{algorithm} does not work yet. Choose PPO under Trainer.",
+      "dropout": "Dropout keeps PPO from learning, so it is switched off while training. You can remove it from the blueprint.",
+      "no_goal": "Nothing gives points yet. Add a Goal Zone, or set Alive above 0 in the Reward Tuner.",
+      "early_crash": "Without driving, the robot crashes: {crash}. Most episodes may end there.",
+      "crash_at_start": "{crash} at the start",
+      "crash_after": "{crash} after {seconds} s",
+      "too_little_memory": {
+        "one": "{count} instance needs about {needed} of memory. This computer has {memory}.",
+        "other": "{count} instances need about {needed} of memory. This computer has {memory}."
+      },
+      "little_memory_free": {
+        "one": "{count} instance needs about {needed} of memory. Only {free} is free, so the computer may freeze. Close other programs.",
+        "other": "{count} instances need about {needed} of memory. Only {free} is free, so the computer may freeze. Close other programs or use fewer."
+      },
+      "too_little_disk": "Only {free} of disk space is free. Free some before training.",
+      "little_disk": "Only {free} of disk space is free.",
+      "little_gain": {
+        "one": "More than {count} instance adds little speed on this computer.",
+        "other": "More than {count} instances add little speed on this computer."
+      },
+      "more_than_threads": "{robots} instances are more than this computer can run at the same moment ({threads}). Test the speed to see if they help.",
+      "other_trainings": {
+        "one": "{count} other training is running. They share this computer, so each one can get slower.",
+        "other": "{count} other trainings are running. They share this computer, so each one can get slower."
+      },
+      "battery": "This computer runs on battery. Training empties it quickly."
+    }
+  },
   "kind": {
     "thruster": {"name": "Thruster", "a": "a Thruster"},
     "hinge": {"name": "Hinge", "a": "a Hinge"},

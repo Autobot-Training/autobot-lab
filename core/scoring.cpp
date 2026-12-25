@@ -1,5 +1,7 @@
 #include "core/scoring.h"
 
+#include "core/text.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -95,9 +97,11 @@ std::string CrashWithoutDriving(const ProjectData& p) {
     if (!sim) return {};
     for (auto event = sim->Event(); sim->Time() < 1; event = sim->Event()) {
         if (event && IsCrash(event->end)) {
-            char after[32];
-            std::snprintf(after, sizeof(after), " after %.1f s", sim->Time());
-            return EventText(*event) + (sim->Time() < 0.05 ? " at the start" : after);
+            const std::string crash = EventText(*event);
+            if (sim->Time() < 0.05) return Say("training.check.crash_at_start", {{"crash", crash}});
+            char seconds[32];
+            std::snprintf(seconds, sizeof(seconds), "%.1f", sim->Time());
+            return Say("training.check.crash_after", {{"crash", crash}, {"seconds", seconds}});
         }
         if (event || !sim->Step()) return {};
     }

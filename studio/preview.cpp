@@ -1,6 +1,7 @@
 #include "studio/preview.h"
 
 #include "core/graph.h"
+#include "core/text.h"
 
 #include <algorithm>
 #include <chrono>
@@ -83,7 +84,7 @@ void PreviewSession::Drive(std::unique_ptr<core::Brain> brain, const core::Proje
     if (brain_->Inputs() == perceived_.size() && brain_->Actions().size() == brain_engines_.size()) return;
     brain_.reset();
     ChangeDriver(core::Driver::Hand, project_);
-    brain_error_ = "The brain does not fit the robot.";
+    brain_error_ = core::Say("brain.does_not_fit");
 }
 
 bool PreviewSession::Decide() {
