@@ -297,6 +297,14 @@ TEST_CASE("A brain that does not fit or is damaged says so, and code in its file
     Touch(dir.path / "bad.pt", "not a brain");
     CHECK(why(dir.path / "bad.pt", *net) == "The file of this brain is damaged or missing.");
 
+    // However slowly it writes why it ends, Boron does not read that too early.
+    BrainNet slow = *net;
+    slow.known = true;
+    slow.net.code = "import sys, time\nclass Slow:\n    def __init__(self, real): self.real = real\n"
+                    "    def write(self, text): time.sleep(0.1); return self.real.write(text)\n    def flush(self): self.real.flush()\n"
+                    "sys.stderr = Slow(sys.stderr)\nraise SystemExit('The reason.')\n";
+    CHECK(why(alone.file, slow) == "The reason.");
+
     // Someone else's project may bring anything.
     const fs::path script = dir.path / "evil.py", mark = dir.path / "ran";
     Touch(script, "import torch, sys\ns = torch.load(sys.argv[1], weights_only=True)\ns['code'] = 'open(' + repr(sys.argv[3]) + ', \"w\")\\n' + s['code']\ntorch.save(s, sys.argv[2])\n");

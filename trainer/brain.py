@@ -26,6 +26,7 @@ def same_network(a, b):
 
 def main(folder):
     source = sys.stdin.buffer
+    global target  # so that it stays open until Python has written why it ends: Boron reads that as soon as it closes
     target = os.fdopen(os.dup(1), "wb")
     os.dup2(2, 1)  # whatever else prints must not end up between the numbers
     with open(os.path.join(folder, "brain.json"), encoding="utf-8") as f:
