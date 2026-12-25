@@ -25,8 +25,13 @@ These apply to every screen, panel and dialog in `studio/`:
 9. **Text fields:** `ui::TextField` for names and paths, `ui::SearchInput` only for searching, `ui::PropertyString` in the Inspector.
 10. **Icons are Tabler SVGs** drawn with `ui::DrawIcon`. Never draw an icon in code.
 11. **`tokens.h` wins over the HTML files on size.** The app is deliberately a little larger to suit its fonts.
+12. **Texts live in `assets/text/en.json`**, grouped by screen, and are read with `core::Say("screen.name", {{"now", value}})`. The code decides when a text appears and rounds the numbers, the file decides how it reads.
+    * Write whole sentences with named `{placeholders}`; never join pieces of a sentence in code. A text that depends on a number has `one` and `other`, chosen by the value named `count`.
+    * Write the key out in the call. `tests/test_text.cpp` finds every call and checks that its text exists, that all values are given and that no text is left over.
+    * Not in it: names saved in projects, file formats, generated code, the files of an exported brain, and what is written to logs.
 
 **Older code that does not follow these yet.** Fix it when you work on that screen, and do not copy it:
+* Only the texts of `Connect Brain` are in `en.json` so far. Next: why a brain does not fit, project changes and training checks; then blueprint and physics problems; then export, messages and file errors; buttons and labels last.
 * Some gaps are off the scale (such as 3, 10, 14, 16 and 20), mostly on the Welcome screen.
 * Viewport tools, Content Browser arrows and the blueprint zoom buttons use letters or symbols instead of icons.
 * The Content Browser list, "Unsaved changes", "Unsaved Changes Found" and "Take it out of the robot?" prompts, and centred empty messages are built by hand.

@@ -4,6 +4,7 @@
 #include "core/graph.h"
 #include "core/scene_ops.h"
 #include "core/scoring.h"
+#include "core/text.h"
 #include "core/training_changes.h"
 
 #include <nlohmann/json.hpp>
@@ -37,16 +38,20 @@ size_t ValuesOf(const Signal& s) {
     return n;
 }
 
-std::string Values(size_t n) { return std::to_string(n) + (n == 1 ? " value" : " values"); }
+std::string Values(size_t n) { return Say("connect_brain.detail.values", {{"count", n}}); }
 
 // More than rounding: 1 % of the larger one.
 bool Differs(float a, float b) { return std::abs(a - b) > std::max(1e-4f, 0.01f * std::max(std::abs(a), std::abs(b))); }
 
-const char* KindName(EngineKind kind) { return kind == EngineKind::Thruster ? "Thruster" : kind == EngineKind::Hinge ? "Hinge" : "Piston"; }
-const char* KindName(SensorKind kind) {
-    return kind == SensorKind::RayFan ? "Ray Fan" : kind == SensorKind::ConeSonar ? "Sonar" : kind == SensorKind::DopplerRadar ? "Radar" : "Altimeter";
+std::string KindName(EngineKind kind) { return Say(kind == EngineKind::Thruster ? "kind.thruster.name" : kind == EngineKind::Hinge ? "kind.hinge.name" : "kind.piston.name"); }
+std::string AKind(EngineKind kind) { return Say(kind == EngineKind::Thruster ? "kind.thruster.a" : kind == EngineKind::Hinge ? "kind.hinge.a" : "kind.piston.a"); }
+std::string KindName(SensorKind kind) {
+    return Say(kind == SensorKind::RayFan ? "kind.ray_fan.name" : kind == SensorKind::ConeSonar ? "kind.sonar.name" : kind == SensorKind::DopplerRadar ? "kind.radar.name" : "kind.altimeter.name");
 }
-const char* ForceUnit(EngineKind kind) { return kind == EngineKind::Hinge ? " Nm" : " N"; }
+std::string AKind(SensorKind kind) {
+    return Say(kind == SensorKind::RayFan ? "kind.ray_fan.a" : kind == SensorKind::ConeSonar ? "kind.sonar.a" : kind == SensorKind::DopplerRadar ? "kind.radar.a" : "kind.altimeter.a");
+}
+const char* ForceUnit(EngineKind kind) { return kind == EngineKind::Hinge ? "Nm" : "N"; }
 
 template <typename T>
 const T* ById(const std::vector<T>& all, std::string_view id) {
@@ -80,8 +85,8 @@ void ComparePlaces(const ProjectData& trained, const ProjectData& now, std::stri
     float least = 1;  // cosine of the largest angle
     const Mat3 ta = Transposed(a->rot), tb = Transposed(b->rot);
     for (size_t i = 0; i < (only_ahead ? 1u : 3u); ++i) least = std::min(least, Dot(ta[i], tb[i]));
-    if (least < 0.9986f) out.push_back("points another way");  // 3 degrees
-    if (const float away = Length(a->pos - b->pos); position && away > 0.02f) out.push_back("sits " + Num(away) + " m from where it was");
+    if (least < 0.9986f) out.push_back(Say("connect_brain.different.direction"));  // 3 degrees
+    if (const float away = Length(a->pos - b->pos); position && away > 0.02f) out.push_back(Say("connect_brain.different.position", {{"distance", Num(away)}}));
 }
 
 WireCheck Sentence(std::vector<std::string> parts) {
@@ -93,35 +98,35 @@ WireCheck Sentence(std::vector<std::string> parts) {
 
 // Whether `to` can take the place of the slot at all, and what is not the same about it.
 WireCheck Compare(const ProjectData& trained, const ProjectData& now, const BrainSlot& slot, std::string_view to) {
-    if (to.empty()) return {State::Blocked, "Choose what takes its place"};
+    if (to.empty()) return {State::Blocked, Say("connect_brain.blocked.nothing_chosen")};
     std::vector<std::string> other;
     if (slot.engine) {
         const EngineMount *a = ById(trained.engines, slot.source_id), *b = ById(now.engines, to);
-        if (!a || !b) return {State::Blocked, "It is no longer there"};
-        if (a->kind != b->kind) return {State::Blocked, "This is a " + std::string(KindName(b->kind)) + ", the brain expects a " + KindName(a->kind)};
+        if (!a || !b) return {State::Blocked, Say("connect_brain.blocked.gone")};
+        if (a->kind != b->kind) return {State::Blocked, Say("connect_brain.blocked.wrong_kind", {{"now", AKind(b->kind)}, {"trained", AKind(a->kind)}})};
         const char* unit = ForceUnit(a->kind);
-        if (Differs(a->max_force, b->max_force)) other.push_back("max force is " + Num(b->max_force) + unit + ", trained with " + Num(a->max_force) + unit);
+        if (Differs(a->max_force, b->max_force)) other.push_back(Say("connect_brain.different.max_force", {{"now", Num(b->max_force)}, {"trained", Num(a->max_force)}, {"unit", unit}}));
         if (a->kind != EngineKind::Thruster && (Differs(a->range_min, b->range_min) || Differs(a->range_max, b->range_max))) {
-            const auto range = [&](const EngineMount& e) { return e.range_min < e.range_max ? Num(e.range_min) + " to " + Num(e.range_max) : std::string("unlimited"); };
-            other.push_back("range is " + range(*b) + ", trained with " + range(*a));
+            const auto range = [&](const EngineMount& e) { return e.range_min < e.range_max ? Say("connect_brain.different.range_from_to", {{"from", Num(e.range_min)}, {"to", Num(e.range_max)}}) : Say("connect_brain.different.range_unlimited"); };
+            other.push_back(Say("connect_brain.different.range", {{"now", range(*b)}, {"trained", range(*a)}}));
         }
         ComparePlaces(trained, now, slot.source_id, to, true, true, other);
         return Sentence(other);
     }
     const auto a = FindSignal(trained, slot.source_id, slot.key), b = FindSignal(now, to, slot.key);
-    if (!a || !b) return {State::Blocked, "It is no longer there"};
+    if (!a || !b) return {State::Blocked, Say("connect_brain.blocked.gone")};
     if (const SensorMount *s = ById(trained.sensors, slot.source_id), *t = ById(now.sensors, to); s && t) {
-        if (s->kind != t->kind) return {State::Blocked, "This is a " + std::string(KindName(t->kind)) + ", the brain expects a " + KindName(s->kind)};
+        if (s->kind != t->kind) return {State::Blocked, Say("connect_brain.blocked.wrong_kind", {{"now", AKind(t->kind)}, {"trained", AKind(s->kind)}})};
         if (ValuesOf(*a) == ValuesOf(*b)) {
-            if (Differs(s->max_range, t->max_range)) other.push_back("sees " + Num(t->max_range) + " m far, trained with " + Num(s->max_range) + " m");
-            if (s->kind != SensorKind::Altimeter && Differs(s->fov_deg, t->fov_deg)) other.push_back("sees " + Num(t->fov_deg) + " degrees wide, trained with " + Num(s->fov_deg));
-            if (s->update_hz != t->update_hz) other.push_back("measures " + std::to_string(t->update_hz) + " times a second, trained with " + std::to_string(s->update_hz));
+            if (Differs(s->max_range, t->max_range)) other.push_back(Say("connect_brain.different.sensor_range", {{"now", Num(t->max_range)}, {"trained", Num(s->max_range)}}));
+            if (s->kind != SensorKind::Altimeter && Differs(s->fov_deg, t->fov_deg)) other.push_back(Say("connect_brain.different.sensor_angle", {{"now", Num(t->fov_deg)}, {"trained", Num(s->fov_deg)}}));
+            if (s->update_hz != t->update_hz) other.push_back(Say("connect_brain.different.sensor_rate", {{"now", t->update_hz}, {"trained", s->update_hz}}));
             ComparePlaces(trained, now, slot.source_id, to, false, true, other);
         }
     }
-    if (ValuesOf(*a) != ValuesOf(*b)) return {State::Blocked, "It gives " + Values(ValuesOf(*b)) + ", the brain expects " + std::to_string(ValuesOf(*a))};
+    if (ValuesOf(*a) != ValuesOf(*b)) return {State::Blocked, Say("connect_brain.blocked.wrong_size", {{"now", Values(ValuesOf(*b))}, {"trained", ValuesOf(*a)}})};
     if (ById(trained.engines, slot.source_id) && ById(now.engines, to)) {
-        if (ById(trained.engines, slot.source_id)->kind != ById(now.engines, to)->kind) other.push_back("comes from another kind of engine");
+        if (ById(trained.engines, slot.source_id)->kind != ById(now.engines, to)->kind) other.push_back(Say("connect_brain.different.engine_kind"));
     }
     // What a part feels is measured along its own axes.
     if (ById(trained.parts, slot.source_id) && ById(now.parts, to)) ComparePlaces(trained, now, slot.source_id, to, false, false, other);
@@ -137,11 +142,12 @@ float DecisionsPerSecond(const ProjectData& p) { return static_cast<float>(p.sim
 std::vector<BrainSlot> Slots(const ProjectData& trained) {
     std::vector<BrainSlot> out;
     for (const auto* e : NetworkEngines(trained)) {
-        out.push_back({true, e->id, "", e->name, std::string(KindName(e->kind)) + ", " + Num(e->max_force) + ForceUnit(e->kind)});
+        out.push_back({true, e->id, "", e->name, Say("connect_brain.detail.engine", {{"kind", KindName(e->kind)}, {"force", Num(e->max_force)}, {"unit", ForceUnit(e->kind)}})});
     }
     for (const auto& s : ChosenSignals(trained)) {
         const auto* sensor = ById(trained.sensors, s.source_id);
-        out.push_back({false, s.source_id, s.key, NameOf(trained, s), (sensor ? std::string(KindName(sensor->kind)) + ", " : std::string()) + Values(ValuesOf(s))});
+        const std::string values = Values(ValuesOf(s));
+        out.push_back({false, s.source_id, s.key, NameOf(trained, s), sensor ? Say("connect_brain.detail.sensor", {{"kind", KindName(sensor->kind)}, {"values", values}}) : values});
     }
     return out;
 }
@@ -243,11 +249,11 @@ std::vector<WireCheck> CheckWires(const ProjectData& all_trained, const ProjectD
         if (out[i].state == State::Blocked) continue;
         for (size_t j = 0; j < slots.size() && j < wires.size(); ++j) {
             if (j == i || slots[j].engine != slots[i].engine || slots[j].key != slots[i].key || wires[j].to != wire.to) continue;
-            if (slots[i].engine) out[i] = {State::Blocked, "Already used for " + slots[j].name};
-            else out[i] = {State::Different, "Also used for " + slots[j].name};
+            if (slots[i].engine) out[i] = {State::Blocked, Say("connect_brain.blocked.used_twice", {{"other", slots[j].name}})};
+            else out[i] = {State::Different, Say("connect_brain.different.shared", {{"other", slots[j].name}})};
             break;
         }
-        if (out[i].state == State::Ok && wire.guessed) out[i] = {State::Guessed, "Boron chose this. Is it right?"};
+        if (out[i].state == State::Ok && wire.guessed) out[i] = {State::Guessed, Say("connect_brain.guessed")};
     }
     return out;
 }
@@ -257,16 +263,16 @@ std::vector<std::string> OtherDifferences(const ProjectData& all_trained, const 
     const ProjectData &trained = *scene_trained, &now = *scene_now;
     std::vector<std::string> out;
     const float before = TotalsOf(trained).mass, mass = TotalsOf(now).mass;
-    if (Differs(before, mass)) out.push_back("The robot weighs " + Num(mass) + " kg, trained with " + Num(before) + " kg.");
+    if (Differs(before, mass)) out.push_back(Say("connect_brain.robot_differs.mass", {{"now", Num(mass)}, {"trained", Num(before)}}));
     if (const float a = DecisionsPerSecond(trained), b = DecisionsPerSecond(now); Differs(a, b)) {
-        out.push_back("The brain decides " + Num(b) + " times a second, trained with " + Num(a) + ".");
+        out.push_back(Say("connect_brain.robot_differs.rate", {{"now", Num(b)}, {"trained", Num(a)}}));
     }
     std::vector<std::string> unknown;
     for (const auto& e : now.engines) {
         if (std::none_of(wires.begin(), wires.end(), [&](const BrainWire& w) { return w.to == e.id; })) unknown.push_back(e.name);
     }
     if (!unknown.empty()) {
-        out.push_back("The brain does not control " + ListText(unknown, 3) + (unknown.size() == 1 ? ". It keeps its fixed value." : ". They keep their fixed values."));
+        out.push_back(Say("connect_brain.robot_differs.unknown_engines", {{"count", unknown.size()}, {"engines", ListText(unknown, 3)}}));
     }
     return out;
 }

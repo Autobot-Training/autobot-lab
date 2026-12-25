@@ -1,6 +1,7 @@
 #include "studio/panels/export_brain_panel.h"
 
 #include "core/graph.h"
+#include "core/text.h"
 #include "studio/file_dialogs.h"
 #include "studio/ui/components.h"
 
@@ -100,7 +101,7 @@ void ExportBrainPanel::Render(Editor& ed, AppConfigManager& config) {
         Gap(tokens::SpaceXs);
         if (net) SafePowers(ed, *net);
         else if (!choice_.CanConnect()) Notice(NoticeTone::Error, choice_.Problem());
-        else if (NoticeButton("##problem", NoticeTone::Error, choice_.Problem(), "Connect Brain...")) choice_.Connect(ed, config.TrainingsDir(), connect_);
+        else if (NoticeButton("##problem", NoticeTone::Error, choice_.Problem(), core::Say("connect_brain.open_from_error"))) choice_.Connect(ed, config.TrainingsDir(), connect_);
         ImGui::EndDisabled();
         connect_.Render(ed);
         if (connect_.TakeConnected()) {

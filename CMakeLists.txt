@@ -200,6 +200,8 @@ function(boron_embed header name file)
     file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/${header} CONTENT "${out};\n" @ONLY)
 endfunction()
 
+# What the app says (core/text.h).
+boron_embed(text_data.h kTexts ${CMAKE_CURRENT_SOURCE_DIR}/assets/text/en.json)
 # What learns during a training. Runs in the user's Python (core/learner.h).
 boron_embed(learner_data.h kLearnerCode ${CMAKE_CURRENT_SOURCE_DIR}/trainer/learner.py)
 # What lets a trained network drive (core/brain.h).
@@ -348,6 +350,7 @@ add_library(boron_core STATIC
     core/training.cpp
     core/training_changes.cpp
     core/brain_connections.cpp
+    core/text.cpp
     core/touch_rules.cpp
     core/device.cpp
     core/speed_test.cpp
@@ -565,6 +568,7 @@ if(BUILD_TESTING)
         tests/test_watching.cpp
         tests/test_brain.cpp
         tests/test_brain_connections.cpp
+        tests/test_text.cpp
         tests/test_air.cpp
         tests/test_autosave.cpp
         tests/test_scoring.cpp
@@ -640,7 +644,7 @@ if(BUILD_TESTING)
     endif()
 
     add_dependencies(boron_tests boron_trainer)
-    target_compile_definitions(boron_tests PRIVATE BORON_TRAINER="$<TARGET_FILE:boron_trainer>" BORON_UV="${uv_SOURCE_DIR}/uv${CMAKE_EXECUTABLE_SUFFIX}")
+    target_compile_definitions(boron_tests PRIVATE BORON_TRAINER="$<TARGET_FILE:boron_trainer>" BORON_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}" BORON_UV="${uv_SOURCE_DIR}/uv${CMAKE_EXECUTABLE_SUFFIX}")
 
     add_test(NAME boron_unit_and_ui_tests COMMAND boron_tests)
 endif()

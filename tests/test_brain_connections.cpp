@@ -139,7 +139,7 @@ TEST_CASE("What cannot work is blocked, what is only different is a warning") {
     CHECK(with(0, trained.engines[1].id).text == "Already used for " + slots[1].name);
     CHECK(with(rays, few).text == "It gives 5 values, the brain expects 16");
     CHECK(with(rays, trained.sensors[1].id).state == State::Blocked);
-    CHECK(with(belly, few).state == State::Blocked);
+    CHECK(with(belly, few).text == "This is a Ray Fan, the brain expects an Altimeter");
     CHECK(with(0, strong).state == State::Different);
     CHECK(with(0, strong).text == "Max force is 20 N, trained with 4 N");
 

@@ -1,0 +1,79 @@
+{
+  "kind": {
+    "thruster": {"name": "Thruster", "a": "a Thruster"},
+    "hinge": {"name": "Hinge", "a": "a Hinge"},
+    "piston": {"name": "Piston", "a": "a Piston"},
+    "ray_fan": {"name": "Ray Fan", "a": "a Ray Fan"},
+    "sonar": {"name": "Sonar", "a": "a Sonar"},
+    "radar": {"name": "Radar", "a": "a Radar"},
+    "altimeter": {"name": "Altimeter", "a": "an Altimeter"}
+  },
+  "connect_brain": {
+    "title": "Connect Brain",
+    "open": "Connect...",
+    "open_tip": "Choose what the brain controls and reads on this robot",
+    "open_from_error": "Connect Brain...",
+    "brain": "Brain",
+    "robot": "Robot",
+    "controls": "The brain controls",
+    "reads": "The brain reads",
+    "engine_column": "Engine on your robot",
+    "signal_column": "Signal on your robot",
+    "choose": "Choose...",
+    "connect": "Connect",
+    "match_again": "Match Again",
+    "match_again_tip": "Go back to what Boron suggests",
+    "cancel": "Cancel",
+    "status": {
+      "ok": "OK",
+      "check": "Check This",
+      "different": "Different",
+      "not_connected": "Not Connected",
+      "cannot_connect": "Cannot Connect"
+    },
+    "detail": {
+      "engine": "{kind}, {force} {unit}",
+      "sensor": "{kind}, {values}",
+      "values": {"one": "{count} value", "other": "{count} values"}
+    },
+    "blocked": {
+      "nothing_chosen": "Choose what takes its place",
+      "gone": "It is no longer there",
+      "wrong_kind": "This is {now}, the brain expects {trained}",
+      "wrong_size": "It gives {now}, the brain expects {trained}",
+      "used_twice": "Already used for {other}"
+    },
+    "different": {
+      "direction": "points another way",
+      "position": "sits {distance} m from where it was",
+      "max_force": "max force is {now} {unit}, trained with {trained} {unit}",
+      "range": "range is {now}, trained with {trained}",
+      "range_from_to": "{from} to {to}",
+      "range_unlimited": "unlimited",
+      "sensor_range": "sees {now} m far, trained with {trained} m",
+      "sensor_angle": "sees {now} degrees wide, trained with {trained}",
+      "sensor_rate": "measures {now} times a second, trained with {trained}",
+      "engine_kind": "comes from another kind of engine",
+      "shared": "Also used for {other}"
+    },
+    "guessed": "Boron chose this. Is it right?",
+    "robot_differs": {
+      "mass": "The robot weighs {now} kg, trained with {trained} kg.",
+      "rate": "The brain decides {now} times a second, trained with {trained}.",
+      "unknown_engines": {
+        "one": "The brain does not control {engines}. It keeps its fixed value.",
+        "other": "The brain does not control {engines}. They keep their fixed values."
+      }
+    },
+    "summary": {
+      "not_saved": "Could not keep the connections: {error}",
+      "blocked": {"one": "{count} row needs another choice.", "other": "{count} rows need another choice."},
+      "different": "The brain can run, but may drive differently than in training. Run the success test.",
+      "guessed": {
+        "one": "Everything fits. Boron chose {count} row for you, have a look.",
+        "other": "Everything fits. Boron chose {count} rows for you, have a look."
+      },
+      "ok": "Everything fits."
+    }
+  }
+}

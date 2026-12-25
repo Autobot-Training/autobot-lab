@@ -1,6 +1,7 @@
 #include "studio/panels/brain_panel.h"
 
 #include "core/brain_connections.h"
+#include "core/text.h"
 #include "studio/panels/training_look.h"
 #include "studio/ui/components.h"
 
@@ -132,7 +133,7 @@ void BrainPanel::Render(Editor& ed, PreviewSession& session, AppConfigManager& c
     // An error about the brain, and the window where that can be put right.
     const auto problem = [&](const std::string& text) {
         if (!choice_.CanConnect()) Notice(NoticeTone::Error, text);
-        else if (NoticeButton("##problem", NoticeTone::Error, text, "Connect Brain...")) connect();
+        else if (NoticeButton("##problem", NoticeTone::Error, text, core::Say("connect_brain.open_from_error"))) connect();
     };
     CardBox("##driver", "Who Drives", [&] {
         static constexpr std::array<std::string_view, 2> kDrivers = {"Me", "Brain"};
@@ -167,7 +168,7 @@ void BrainPanel::Render(Editor& ed, PreviewSession& session, AppConfigManager& c
             Text(TextVariant::Label, TextTone::Secondary, session.BrainReady() ? "It does what it learned, without trying things out." : "Waking up the brain...");
             if (choice_.CanConnect()) {
                 Gap(tokens::SpaceXs);
-                if (Button("Connect...", {.size = ButtonSize::Sm, .tooltip = "Choose what the brain controls and reads on this robot"})) connect();
+                if (Button(core::Say("connect_brain.open").c_str(), {.size = ButtonSize::Sm, .tooltip = core::Say("connect_brain.open_tip").c_str()})) connect();
             }
         }
     });
