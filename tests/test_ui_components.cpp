@@ -825,6 +825,20 @@ TEST_CASE("The polar scope fills the width and keeps its height") {
     });
 }
 
+TEST_CASE("The depth image fills the width and is never taller than the scope") {
+    HeadlessUiHarness ui(ImVec2(300, 400));
+    const std::vector<float> values(8 * 32, 0.5f);
+    ui.RunFrame([&] {
+        const float room = ImGui::GetContentRegionAvail().x;
+        DepthImage("##wide", values, 32, "10 m");
+        CHECK(ImGui::GetItemRectSize().x == doctest::Approx(room));
+        CHECK(ImGui::GetItemRectSize().y == doctest::Approx(std::min(room / 4, tokens::ScopeSize)));
+        DepthImage("##tall", values, 8, "10 m");
+        CHECK(ImGui::GetItemRectSize().y == tokens::ScopeSize);
+        DepthImage("##none", {}, 0, "");  // before the first reading
+    });
+}
+
 TEST_CASE("A control row centers controls of different heights") {
     HeadlessUiHarness ui(ImVec2(400, 200));
     ImVec2 small_min, small_max, tall_min, tall_max;

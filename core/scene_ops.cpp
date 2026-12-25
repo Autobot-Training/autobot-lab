@@ -123,12 +123,15 @@ void CopyMirrored(const ProjectData& p, const EngineMount& src, EngineMount& dst
     const std::string id = dst.id, name = dst.name, partner = dst.symmetry_partner_id;
     const int order = dst.order;
     const bool in_network = dst.in_network, hidden = dst.hidden;  // each side has its own, to try the robot with one side only
-    const float hold = dst.hold, safe_power = dst.safe_power;
+    const float hold = dst.hold, safe_power = dst.safe_power, follow_share = dst.follow_share;
+    const std::string follows = dst.follows_id;
     dst = src;
     dst.in_network = in_network;
     dst.hidden = hidden;
     dst.hold = hold;
     dst.safe_power = safe_power;
+    dst.follows_id = follows;
+    dst.follow_share = follow_share;
     dst.id = id;
     dst.name = name;
     dst.symmetry_partner_id = partner;
@@ -200,6 +203,8 @@ void ForgetIds(ProjectData& p, const std::set<std::string, std::less<>>& gone) {
     unlink(p.parts);
     unlink(p.engines);
     unlink(p.sensors);
+    for (auto& e : p.engines) if (gone.contains(e.follows_id)) e.follows_id.clear();
+    for (auto& s : p.sensors) if (gone.contains(s.target_id)) s.target_id.clear();
 
     ForgetSources(p, gone);
 }
@@ -384,6 +389,13 @@ std::vector<std::string> Insert(ProjectData& p, const SceneClip& clip, const std
             if (!added.contains(e.id)) continue;
             ParentRef(e) = renamed(ParentRef(e));
             if constexpr (requires { e.symmetry_partner_id; }) e.symmetry_partner_id = renamed(e.symmetry_partner_id);
+            // The copy of what it follows, else the same thing as before.
+            const auto follow = [&](std::string& id) {
+                if (new_id.contains(id)) id = renamed(id);
+                else if (!FindEntity(p, id)) id.clear();
+            };
+            if constexpr (requires { e.target_id; }) follow(e.target_id);
+            if constexpr (requires { e.follows_id; }) follow(e.follows_id);
         }
     });
 
@@ -703,6 +715,8 @@ void ReplaceId(ProjectData& p, std::string_view from_view, std::string_view to_v
             swap(e.id);
             swap(ParentRef(e));
             if constexpr (requires { e.symmetry_partner_id; }) swap(e.symmetry_partner_id);
+            if constexpr (requires { e.target_id; }) swap(e.target_id);
+            if constexpr (requires { e.follows_id; }) swap(e.follows_id);
         }
     });
     for (auto& pin : p.blueprint.pins) swap(pin.source_id);
@@ -825,8 +839,26 @@ std::string AddEngine(ProjectData& p, EngineKind kind, std::string_view part_id)
     return e.id;
 }
 
+void SetUsualSensor(const ProjectData& p, SensorMount& s) {
+    if (s.kind == SensorKind::DepthGrid) {
+        s.num_rays = s.rows = 8;
+        s.fov_deg = 60;
+        s.fov_up_deg = 45;
+        s.max_range = 10;
+        s.min_range = std::min(s.min_range, s.max_range);
+        s.update_hz = 30;
+    }
+    if (s.kind == SensorKind::ObjectTracker) {
+        s.num_rays = 1;
+        s.fov_deg = 360;
+        // What the robot can move is the most likely thing to follow.
+        const auto moves = std::find_if(p.obstacles.begin(), p.obstacles.end(), [&](const auto& o) { return o.mass > 0 && !IsHidden(p, o.id); });
+        if (moves != p.obstacles.end()) s.target_id = moves->id;
+    }
+}
+
 std::string AddSensor(ProjectData& p, SensorKind kind, std::string_view part_id) {
-    static constexpr const char* kNames[] = {"RayFan", "ConeSonar", "Doppler_Radar", "Altimeter"};
+    static constexpr const char* kNames[] = {"RayFan", "ConeSonar", "Doppler_Radar", "Altimeter", "Depth_Grid", "Object_Tracker"};
     if (!OwningPart(p, part_id)) return {};
     SensorMount s;
     s.part_id = part_id;
@@ -847,6 +879,7 @@ std::string AddSensor(ProjectData& p, SensorKind kind, std::string_view part_id)
         s.num_rays = 1;
         s.rot_deg = {0, 90, 0};  // straight down
     }
+    SetUsualSensor(p, s);
     s.order = NextOrder(p);
     p.sensors.push_back(s);
     AddDefaultSignals(p, s.id);

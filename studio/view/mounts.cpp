@@ -1,5 +1,6 @@
 #include "studio/view/mounts.h"
 
+#include "core/graph.h"
 #include "core/placing.h"
 #include "core/text.h"
 #include "studio/view/shapes.h"
@@ -140,10 +141,24 @@ void StartOnSurface(core::ProjectData& p, const std::string& sensor_id) {
     PutOnSurface(p, sensor_id, nullptr);
 }
 
+std::optional<core::Vec3> TargetPlace(const core::ProjectData& p, const core::SensorMount& s, std::span<const core::Rigid> obstacles, std::span<const core::Vec3> triggers) {
+    const auto target = core::TargetOf(p, s);
+    if (!target) return std::nullopt;
+    const size_t i = target->index;
+    if (target->kind == core::EntityKind::Trigger) return i < triggers.size() ? std::optional(triggers[i]) : std::nullopt;
+    if (i >= obstacles.size()) return std::nullopt;
+    const auto& o = p.obstacles[i];
+    core::Vec3 middle = o.proxy_center;
+    for (size_t k = 0; k < 3; ++k) middle[k] *= o.transform.scale[k];
+    return obstacles[i].Apply(middle);
+}
+
 core::SensorReading LookAround(const core::ProjectData& p, std::span<const core::Rigid> parts, std::span<const core::Rigid> obstacles,
                                std::span<const core::Vec3> triggers, const Mount& sensor) {
     core::SensorMount s = p.sensors[sensor.index];
-    s.num_rays = std::min(s.num_rays, kEditRays);
+    if (s.kind == core::SensorKind::ObjectTracker) return core::TrackerReading(s, sensor.pose, TargetPlace(p, s, obstacles, triggers));
+    s.num_rays = std::min(s.num_rays, s.kind == core::SensorKind::DepthGrid ? kEditGridSide : kEditRays);
+    s.rows = std::min(s.rows, kEditGridSide);
     const core::RobotPart* own = core::OwningPart(p, s.part_id);
     const auto sees = [&](int group) { return (s.geomgroup_mask >> group & 1) != 0; };
 
@@ -202,7 +217,7 @@ std::map<std::string, std::string> MountProblems(const core::ProjectData& p, std
                 continue;
             }
         }
-        if (!sensor) continue;
+        if (!sensor || p.sensors[m.index].kind == core::SensorKind::ObjectTracker) continue;  // nothing blocks that one
         const glm::vec3 dir = ToGlm(m.pose.rot * core::Vec3{1, 0, 0});
         const Ray ray{ToGlm(m.pose.pos) + dir * (1e-3f * robot), dir};
         size_t blocked = parts.size();

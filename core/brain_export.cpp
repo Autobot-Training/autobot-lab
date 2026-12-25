@@ -71,6 +71,18 @@ ordered_json InputOf(const ProjectData& p, const Signal& s) {
         text = !rays ? range : range + ". One value per ray, from the right to the left";
         if (sensor.kind == SensorKind::DopplerRadar) text = "Per ray, from the right to the left: distance divided by max_range (1 = nothing in range), then closing speed in m/s";
         more = {{"max_range", Plain(sensor.max_range)}, {"min_range", Plain(sensor.min_range)}, {"readings_per_second", sensor.update_hz}};
+        if (sensor.kind == SensorKind::DepthGrid) {
+            const auto [columns, rows] = GridOf(sensor);
+            text = "A grid of distances, each divided by max_range (1 = nothing in range). Row by row from the top one down, each from the right to the left";
+            more["columns"] = columns;
+            more["rows"] = rows;
+            more["field_of_view_up_deg"] = Plain(sensor.fov_up_deg);
+        }
+        if (sensor.kind == SensorKind::ObjectTracker) {
+            const auto target = TargetOf(p, sensor);
+            text = "Direction to " + (target ? EntityName(p, *target) : std::string("its target")) + ", length 1, seen from the sensor: x ahead, y left, z up. Then the distance divided by max_range. "
+                   "0, 0, 0, 1 while it is not seen";
+        }
         if (sensor.kind != SensorKind::Altimeter) more["field_of_view_deg"] = Plain(sensor.fov_deg);
     } else if (ref && ref->kind == EntityKind::Engine && s.key != "force") {
         const EngineMount& e = p.engines[ref->index];
@@ -122,7 +134,11 @@ How to use it in your own program is described at the top of `run_brain.py`.
 * Give it every input in the order and unit of `io_manifest.json`, `decisions_per_second` times per second.
 * Its answer has one power per engine. 1 is its `max_force`, and below 0 it pushes the other way. `run_brain.py`
   never leaves the engine's `power_range`, as in the simulation, and stays below `max_power` when you set one.
-* When a reading is missing or not a number, `run_brain.py` returns the `safe_power` of every engine.
+* An engine whose `sets` is `position` is a servo: its number is not a power but a place between its limits.
+  `brain.position(engine, value)` gives it in degrees or metres. `max_power` does not change it.
+* Engines in `other_engines` with `follows` get the `share` of what that engine is told.
+* When a reading is missing or not a number, `run_brain.py` returns the `safe_power` of every engine, and a servo
+  stays where it was told to be last.
 * With `policy.onnx` alone you have to do both yourself: limit `actions` to each `power_range`, and check the readings. Feed
   every `next_memory_...` back as `memory_...`, starting with zeros.
 )";
@@ -150,7 +166,20 @@ std::optional<std::string> WriteManifest(const ProjectData& all, std::string& ou
     out["other_engines"] = ordered_json::array();
     for (const auto& e : p.engines) {
         ordered_json engine = EngineOf(e);
-        if (e.in_network) {
+        if (const auto* leader = LeaderOf(p, e); leader && leader->in_network) {
+            engine["follows"] = leader->name;
+            engine["share"] = Plain(e.follow_share / 100);
+            engine["sets"] = GoesToPosition(e) ? "position" : "power";
+            out["other_engines"].push_back(std::move(engine));
+        } else if (e.in_network && !leader && GoesToPosition(e)) {
+            engine["response_lag_seconds"] = Plain(e.lag_alpha);
+            engine["sets"] = "position";
+            engine["positions"] = {Plain(PositionFor(e, -1)), Plain(PositionFor(e, 0)), Plain(PositionFor(e, 1))};
+            engine["power_range"] = {-1, 1};
+            engine["safe_power"] = 0;
+            out["outputs"].push_back(std::move(engine));
+        } else if (e.in_network && !leader) {
+            engine["sets"] = "power";
             engine["response_lag_seconds"] = Plain(e.lag_alpha);
             const auto [lo, hi] = PowerLimits(e);
             engine["power_range"] = {Plain(lo / 100), Plain(hi / 100)};
@@ -158,7 +187,7 @@ std::optional<std::string> WriteManifest(const ProjectData& all, std::string& ou
             engine["safe_power"] = Plain(std::clamp(e.safe_power, safe_lo, safe_hi) / 100);
             out["outputs"].push_back(std::move(engine));
         } else {  // the brain learned with these at a fixed value
-            engine["fixed_at"] = Plain(HoldValue(e));
+            engine["fixed_at"] = Plain(HoldValue(p, e));
             engine["fixed_unit"] = e.kind == EngineKind::Thruster ? "% of max_force" : e.kind == EngineKind::Hinge ? "deg" : "m";
             out["other_engines"].push_back(std::move(engine));
         }

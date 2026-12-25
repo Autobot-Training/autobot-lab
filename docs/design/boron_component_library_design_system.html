@@ -1394,6 +1394,16 @@
           </div>
         </article>
 
+        <article class="story-card" id="st-depth" data-keywords="depth grid image camera distance near far">
+          <div class="story-hdr">
+            <span class="story-title">Depth Image</span>
+            <span class="story-spec">8 x 8 Depth Grid, near is bright</span>
+          </div>
+          <div class="story-stage">
+            <div style="position:relative;width:210px;height:210px;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);background:#13161B;border:1px solid var(--border);border-radius:3px;overflow:hidden;"><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:rgba(56,182,204,0.74);"></span><span style="background:rgba(56,182,204,0.79);"></span><span style="background:rgba(56,182,204,0.74);"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:rgba(56,182,204,0.74);"></span><span style="background:rgba(56,182,204,0.79);"></span><span style="background:rgba(56,182,204,0.74);"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:rgba(56,182,204,0.74);"></span><span style="background:rgba(56,182,204,0.79);"></span><span style="background:rgba(56,182,204,0.74);"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:transparent;"></span><span style="background:rgba(56,182,204,0.27);"></span><span style="background:rgba(56,182,204,0.27);"></span><span style="background:rgba(56,182,204,0.74);"></span><span style="background:rgba(56,182,204,0.79);"></span><span style="background:rgba(56,182,204,0.74);"></span><span style="background:rgba(56,182,204,0.27);"></span><span style="background:rgba(56,182,204,0.27);"></span><span style="background:rgba(56,182,204,0.27);"></span><span style="background:rgba(56,182,204,0.35);"></span><span style="background:rgba(56,182,204,0.35);"></span><span style="background:rgba(56,182,204,0.74);"></span><span style="background:rgba(56,182,204,0.79);"></span><span style="background:rgba(56,182,204,0.74);"></span><span style="background:rgba(56,182,204,0.35);"></span><span style="background:rgba(56,182,204,0.35);"></span><span style="background:rgba(56,182,204,0.35);"></span><span style="background:rgba(56,182,204,0.42);"></span><span style="background:rgba(56,182,204,0.42);"></span><span style="background:rgba(56,182,204,0.74);"></span><span style="background:rgba(56,182,204,0.79);"></span><span style="background:rgba(56,182,204,0.74);"></span><span style="background:rgba(56,182,204,0.42);"></span><span style="background:rgba(56,182,204,0.42);"></span><span style="background:rgba(56,182,204,0.42);"></span><span style="position:absolute;right:6px;bottom:4px;font:11px var(--font-mono, monospace);color:var(--text-secondary, #9AA3AF);">10 m</span></div>
+          </div>
+        </article>
+
         <article class="story-card" id="st-scrubber" data-keywords="trajectory scrubber best episode worst crash playhead">
           <div class="story-hdr">
             <span class="story-title">Trajectory Scrubber</span>
@@ -1575,14 +1585,14 @@ const N = {
 };
 function sensorCard(name) {
   const s = { RayFan_LiDAR: ['RayFan', 50, 0, 16, 120], Doppler_Radar: ['DopplerRadar', 35, 0.6, 8, 90], Altimeter: ['Altimeter', 40, 0] }[name];
-  return card('Sensor', textRow('Name', name) + selRow('Kind', ['RayFan', 'ConeSonar', 'DopplerRadar', 'Altimeter'], s[0]) + selRow('Mounted On', ['Fuselage', 'Wing_L', 'Wing_R'], 'Fuselage') +
+  return card('Sensor', textRow('Name', name) + selRow('Kind', ['RayFan', 'ConeSonar', 'DopplerRadar', 'Altimeter', 'DepthGrid', 'ObjectTracker'], s[0]) + selRow('Mounted On', ['Fuselage', 'Wing_L', 'Wing_R'], 'Fuselage') +
     N.range(s[1]) + N.blind(s[2]) + N.noise(0.03) + N.dropout(0) + N.update(40) + (s[3] ? N.rays(s[3]) + N.fov(s[4]) : '') + maskRow() +
     vecRow('Mount Position (m)', ['0.560', '0.000', '0.000']) + vecRow('Rotation (deg)', ['0.0', '0.0', '0.0']));
 }
 function engineCard(name) {
   const hinge = name !== 'Thruster', kinds = ['Thruster', 'Hinge', 'Piston'];
   return card('Engine', textRow('Name', name) + selRow('Kind', kinds, hinge ? 'Hinge' : 'Thruster') + (hinge
-    ? selRow('Moves', [name + '_Flap', 'Fuselage']) + N.torque(4.5) + N.pmin(-100) + N.pmax(100) + N.lag(0.03) + N.lo(-25) + N.hi(25) + N.damping(0.05) + N.friction(0.09)
+    ? selRow('Moves', [name + '_Flap', 'Fuselage']) + N.torque(4.5) + selRow('Follows', ['(none)', 'Elevator']) + selRow('Brain Sets', ['Power', 'Angle'], 'Angle') + '<div class="hint">Like a servo: the brain chooses an angle between the limits, and the motor goes there.</div>' + N.lag(0.03) + N.lo(-25) + N.hi(25) + N.damping(0.05) + N.friction(0.09)
     : selRow('Pushes', ['Fuselage', 'Wing_L', 'Wing_R']) + N.force(45) + N.pmin(0) + N.pmax(100) + N.lag(0.05)) +
     vecRow('Mount Position (m)', ['0.030', '0.000', '0.000']) + vecRow('Axis', hinge ? ['0.000', '1.000', '0.000'] : ['1.000', '0.000', '0.000']));
 }
@@ -1913,6 +1923,8 @@ const ICONS = {
   'world': '<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /><path d="M3.6 9h16.8" /><path d="M3.6 15h16.8" /><path d="M11.5 3a17 17 0 0 0 0 18" /><path d="M12.5 3a17 17 0 0 1 0 18" />',
   'angle': '<path d="M21 19h-18l9 -15" /><path d="M20.615 15.171h.015" /><path d="M19.515 11.771h.015" /><path d="M17.715 8.671h.015" /><path d="M15.415 5.971h.015" />',
   'arrow-bar-both': '<path d="M8 12h-6" /><path d="M5 15l-3 -3l3 -3" /><path d="M22 12h-6" /><path d="M19 15l3 -3l-3 -3" /><path d="M12 4v16" />',
+  'grid-dots': '<path d="M4 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M11 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M18 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M4 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M11 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M18 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />',
+  'focus-2': '<path d="M11.5 12a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0" /><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" /><path d="M12 3l0 2" /><path d="M3 12l2 0" /><path d="M12 19l0 2" /><path d="M19 12l2 0" />',
   'arrow-bar-to-down': '<path d="M4 20l16 0" /><path d="M12 14l0 -10" /><path d="M12 14l4 -4" /><path d="M12 14l-4 -4" />',
   'bookmark-check': '<path d="M11.313 17.458l-5.313 3.542v-14c0 -2.209 1.791 -4 4 -4h4c2.209 0 4 1.791 4 4v7.344" /><path d="M15 19l2 2l4 -4" />',
   'box-multiple': '<path d="M7 5a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -10" /><path d="M17 17v2a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2h2" />',
@@ -2244,6 +2256,8 @@ const ASSETS = [
   ['Cone_Sonar', 'Sensor', '#38B6CC', 'volume'],
   ['Doppler_Radar', 'Sensor', '#38B6CC', 'radar'],
   ['Altimeter', 'Sensor', '#38B6CC', 'arrow-bar-to-down'],
+  ['Depth_Grid', 'Sensor', '#38B6CC', 'grid-dots'],
+  ['Object_Tracker', 'Sensor', '#38B6CC', 'focus-2'],
   ['Spawn_Point_A', 'Trigger', '#38B6CC', 'map-pin'],
   ['Goal_Zone_B', 'Trigger', '#2EC486', 'target'],
   ['Kill_Zone', 'Trigger', '#E55353', 'skull'],

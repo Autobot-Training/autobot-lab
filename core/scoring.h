@@ -46,6 +46,7 @@ private:
     Points sum_;
     std::optional<float> goal_distance_;
     std::vector<float> commands_;
+    std::vector<char> driven_;  // by engine: whether the network controls it
     double touch_seconds_ = 0;  // since the last decision, of all parts together
     uint32_t decisions_ = 0;
     bool over_ = false;

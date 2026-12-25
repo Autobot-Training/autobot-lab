@@ -1575,14 +1575,14 @@ function pointingRows(active, turn, tilt, exact, surface) {
 }
 function sensorCard(name) {
   const s = { RayFan_LiDAR: ['RayFan', 50, 0, 16, 120], Doppler_Radar: ['DopplerRadar', 35, 0.6, 8, 90], Altimeter: ['Altimeter', 40, 0] }[name];
-  return card('Sensor', textRow('Name', name) + selRow('Kind', ['RayFan', 'ConeSonar', 'DopplerRadar', 'Altimeter'], s[0]) + selRow('Mounted On', ['Fuselage', 'Wing_L', 'Wing_R'], 'Fuselage') +
+  return card('Sensor', textRow('Name', name) + selRow('Kind', ['RayFan', 'ConeSonar', 'DopplerRadar', 'Altimeter', 'DepthGrid', 'ObjectTracker'], s[0]) + selRow('Mounted On', ['Fuselage', 'Wing_L', 'Wing_R'], 'Fuselage') +
     N.range(s[1]) + N.blind(s[2]) + N.noise(0.03) + N.dropout(0) + N.update(40) + (s[3] ? N.rays(s[3]) + N.fov(s[4]) : '') + maskRow() +
     vecRow('Mount Position (m)', ['0.560', '0.000', '0.000']) + (name === 'Altimeter' ? pointingRows('Down', 0, -90, vecRow('Rotation (deg)', ['0.0', '90.0', '0.0']), true) : pointingRows('Forward', 0, 0, vecRow('Rotation (deg)', ['0.0', '0.0', '0.0']), true)));
 }
 function engineCard(name) {
   const hinge = name !== 'Thruster', kinds = ['Thruster', 'Hinge', 'Piston'];
   return card('Engine', textRow('Name', name) + selRow('Kind', kinds, hinge ? 'Hinge' : 'Thruster') + (hinge
-    ? selRow('Moves', [name + '_Flap', 'Fuselage']) + N.torque(4.5) + N.pmin(-100) + N.pmax(100) + N.lag(0.03) + N.lo(-25) + N.hi(25) + N.damping(0.05) + N.friction(0.09)
+    ? selRow('Moves', [name + '_Flap', 'Fuselage']) + N.torque(4.5) + selRow('Follows', ['(none)', 'Elevator']) + selRow('Brain Sets', ['Power', 'Angle'], 'Angle') + '<div class="hint">Like a servo: the brain chooses an angle between the limits, and the motor goes there.</div>' + N.lag(0.03) + N.lo(-25) + N.hi(25) + N.damping(0.05) + N.friction(0.09)
     : selRow('Pushes', ['Fuselage', 'Wing_L', 'Wing_R']) + N.force(45) + N.pmin(0) + N.pmax(100) + N.lag(0.05)) +
     (hinge ? numRow('Try It', 0, { min: -25, max: 25, smin: -25, smax: 25, unit: 'deg' }) + '<div class="hint">Only shows the movement. The project does not change.</div>' : '') +
     vecRow('Mount Position (m)', ['0.030', '0.000', '0.000']) + (hinge ? pointingRows('Left', 90, 0, vecRow('Axis', ['0.000', '1.000', '0.000'])) : pointingRows('Forward', 0, 0, vecRow('Axis', ['1.000', '0.000', '0.000']), true)));
@@ -1964,6 +1964,8 @@ const ICONS = {
   'world': '<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /><path d="M3.6 9h16.8" /><path d="M3.6 15h16.8" /><path d="M11.5 3a17 17 0 0 0 0 18" /><path d="M12.5 3a17 17 0 0 1 0 18" />',
   'angle': '<path d="M21 19h-18l9 -15" /><path d="M20.615 15.171h.015" /><path d="M19.515 11.771h.015" /><path d="M17.715 8.671h.015" /><path d="M15.415 5.971h.015" />',
   'arrow-bar-both': '<path d="M8 12h-6" /><path d="M5 15l-3 -3l3 -3" /><path d="M22 12h-6" /><path d="M19 15l3 -3l-3 -3" /><path d="M12 4v16" />',
+  'grid-dots': '<path d="M4 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M11 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M18 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M4 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M11 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M18 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />',
+  'focus-2': '<path d="M11.5 12a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0" /><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" /><path d="M12 3l0 2" /><path d="M3 12l2 0" /><path d="M12 19l0 2" /><path d="M19 12l2 0" />',
   'arrow-bar-to-down': '<path d="M4 20l16 0" /><path d="M12 14l0 -10" /><path d="M12 14l4 -4" /><path d="M12 14l-4 -4" />',
   'bookmark-check': '<path d="M11.313 17.458l-5.313 3.542v-14c0 -2.209 1.791 -4 4 -4h4c2.209 0 4 1.791 4 4v7.344" /><path d="M15 19l2 2l4 -4" />',
   'box-multiple': '<path d="M7 5a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -10" /><path d="M17 17v2a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2h2" />',
@@ -2497,6 +2499,8 @@ const CB_ASSETS = [
   { id: 'a9', name: 'Cone_Sonar', type: 'Sensor', folder: 'Content/Sensors', size: '', mod: 'Built-in', stripe: '#38B6CC', icon: 'volume' },
   { id: 'a8', name: 'Doppler_Radar', type: 'Sensor', folder: 'Content/Sensors', size: '', mod: 'Built-in', stripe: '#38B6CC', icon: 'radar' },
   { id: 'a10', name: 'Altimeter', type: 'Sensor', folder: 'Content/Sensors', size: '', mod: 'Built-in', stripe: '#38B6CC', icon: 'arrow-bar-to-down' },
+  { id: 'a30', name: 'Depth_Grid', type: 'Sensor', folder: 'Content/Sensors', size: '', mod: 'Built-in', stripe: '#38B6CC', icon: 'grid-dots' },
+  { id: 'a31', name: 'Object_Tracker', type: 'Sensor', folder: 'Content/Sensors', size: '', mod: 'Built-in', stripe: '#38B6CC', icon: 'focus-2' },
   { id: 'a11', name: 'Spawn_Point_A', type: 'Trigger', folder: 'Content/Triggers', size: '', mod: 'Built-in', stripe: '#38B6CC', icon: 'map-pin' },
   { id: 'a12', name: 'Goal_Zone_B', type: 'Trigger', folder: 'Content/Triggers', size: '', mod: 'Built-in', stripe: '#2EC486', icon: 'target' },
   { id: 'a13', name: 'Kill_Zone', type: 'Trigger', folder: 'Content/Triggers', size: '', mod: 'Built-in', stripe: '#E55353', icon: 'skull' },

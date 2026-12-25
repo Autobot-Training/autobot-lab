@@ -523,7 +523,11 @@ bool SignalPicker(core::ProjectData& p) {
 }
 
 // Whether the network controls an engine, and what the engine does otherwise.
-bool EngineChoice(core::EngineMount& e) {
+bool EngineChoice(const core::ProjectData& p, core::EngineMount& e) {
+    if (const auto* leader = core::LeaderOf(p, e)) {
+        PropertyValue(e.name, Say("blueprint.follows", {{"engine", leader->name}}), tokens::TextSecondary);
+        return false;
+    }
     ImGui::PushID(e.id.c_str());
     bool changed = PropertyToggle("on", e.name, &e.in_network);
     if (!e.in_network) {
@@ -621,7 +625,7 @@ void RenderNodeDetails(Editor& ed) {
         } else if (node.type == NodeType::EngineOutput) {
             CardBox("##outputs", Word("blueprint.controls"), [&] {
                 if (p.engines.empty()) Text(TextVariant::Label, TextTone::Secondary, Word("blueprint.no_engines"));
-                for (auto& e : p.engines) if (!core::IsHidden(p, e.id)) changed |= EngineChoice(e);
+                for (auto& e : p.engines) if (!core::IsHidden(p, e.id)) changed |= EngineChoice(p, e);
             });
         } else {
             changed = LayerDetails(node, report.SizeOf(FirstPin(g, node.id, PinKind::Input)));

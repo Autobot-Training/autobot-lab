@@ -202,6 +202,12 @@ TEST_CASE("The manifest names every input and engine with its unit and limits") 
     robot.engines[2].in_network = false;  // not the brain's
     CHECK(studio::SafePowerText(robot) == "all engines keep running");
 
+    // A servo needs no safe power, and one that follows is not the brain's.
+    robot.engines[0].kind = robot.engines[1].kind = EngineKind::Hinge;
+    robot.engines[0].to_position = robot.engines[1].to_position = true;
+    robot.engines[1].safe_power = robot.engines[0].safe_power = 0;
+    CHECK(studio::SafePowerText(robot) == "everything stays where it is");
+
     CHECK(studio::FolderUrl("/a b/\xC3\xA4%#") == "file:///a%20b/%C3%A4%25%23");
 }
 
@@ -707,6 +713,12 @@ assert b.outputs[1]["name"] == 'New "name"' and b.rate == 20
 b.ranges = [(0.0, 1.0), (-0.1, 0.5)]
 b._run = lambda values, memory: ([-7.0, -7.0], memory)
 assert b.decide(far) == [0.0, -0.1]
+# A servo is not weakened by max_power, and stays where it is when a sensor fails.
+b.servo, b.ranges = [False, True], [(-1, 1), (-1, 1)]
+b._run = lambda values, memory: ([0.9, -0.5], memory)
+assert b.decide(far) == [0.2, -0.5]
+assert b.decide([]) == [-0.3, -0.5]
+assert Brain.position({"positions": [-10, 0, 30]}, 0.5) == 15 and Brain.position({"positions": [-10, 0, 30]}, -0.5) == -5
 )");
     CHECK_MESSAGE(used.exit_code == 0, used.output);
     // A changed file is noticed.

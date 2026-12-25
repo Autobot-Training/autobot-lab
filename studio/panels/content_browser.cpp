@@ -49,7 +49,7 @@ struct BuiltinAsset {
 template <typename E>
 constexpr int Sub(E e) { return static_cast<int>(e); }
 
-const std::array<BuiltinAsset, 15> kAssets = {{
+const std::array<BuiltinAsset, 17> kAssets = {{
     {"Cylinder_Proxy", "entity.environment", "Content/Environment", AssetIcon::Cylinder, tokens::Success, EntityKind::Obstacle, Sub(ProxyShape::Cylinder), "shape.cylinder"},
     {"Box_Proxy", "entity.environment", "Content/Environment", AssetIcon::Box, tokens::Success, EntityKind::Obstacle, Sub(ProxyShape::Box), "shape.box"},
     {"Rock_Proxy", "entity.environment", "Content/Environment", AssetIcon::Sphere, tokens::Success, EntityKind::Obstacle, Sub(ProxyShape::Sphere), "asset.rock"},
@@ -65,6 +65,8 @@ const std::array<BuiltinAsset, 15> kAssets = {{
     {"Doppler_Radar", "entity.sensor", "Content/Sensors", AssetIcon::Radar, tokens::NodeInputsPin, EntityKind::Sensor, Sub(SensorKind::DopplerRadar), "asset.radar"},
     {"Altimeter", "entity.sensor", "Content/Sensors", AssetIcon::Altimeter, tokens::NodeInputsPin, EntityKind::Sensor, Sub(SensorKind::Altimeter), "kind.altimeter.name"},
     {"Robot", "entity.robot", kRoot, AssetIcon::Robot, tokens::AccentHover, EntityKind::Robot, 0, "entity.robot"},
+    {"Depth_Grid", "entity.sensor", "Content/Sensors", AssetIcon::DepthGrid, tokens::NodeInputsPin, EntityKind::Sensor, Sub(SensorKind::DepthGrid), "kind.depth_grid.name"},
+    {"Object_Tracker", "entity.sensor", "Content/Sensors", AssetIcon::Tracker, tokens::NodeInputsPin, EntityKind::Sensor, Sub(SensorKind::ObjectTracker), "kind.tracker.name"},
 }};
 
 const std::array<const char*, 10>& Types() {

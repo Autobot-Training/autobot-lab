@@ -55,7 +55,18 @@ std::vector<Vec3> SensorRays(const SensorMount& s) {
     const uint32_t n = std::clamp(s.num_rays, 1u, kMaxRays);
     const float fov = std::clamp(s.fov_deg, 0.0f, 360.0f) * kDegToRad;
     std::vector<Vec3> out;
-    if (s.kind == SensorKind::Altimeter || n == 1) {
+    if (s.kind == SensorKind::DepthGrid) {
+        const auto [columns, rows] = GridOf(s);
+        const float up = std::clamp(s.fov_up_deg, 0.0f, 180.0f) * kDegToRad;
+        const auto at = [](uint32_t i, uint32_t count, float angle) { return count == 1 ? 0.0f : angle * (static_cast<float>(i) / static_cast<float>(count - 1) - 0.5f); };
+        for (uint32_t r = 0; r < rows; ++r) {
+            const float pitch = -at(r, rows, up);
+            for (uint32_t c = 0; c < columns; ++c) {
+                const float yaw = at(c, columns, fov);
+                out.push_back({std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw), std::sin(pitch)});
+            }
+        }
+    } else if (s.kind == SensorKind::Altimeter || s.kind == SensorKind::ObjectTracker || n == 1) {
         out.push_back({1, 0, 0});
     } else if (s.kind == SensorKind::ConeSonar) {
         // Evenly spread over the cone, starting at its middle.
@@ -76,6 +87,26 @@ std::vector<Vec3> SensorRays(const SensorMount& s) {
     return out;
 }
 
+SensorReading TrackerReading(const SensorMount& s, const Rigid& at, const std::optional<Vec3>& target) {
+    SensorReading out;
+    out.origin = at.pos;
+    out.nearest = s.max_range;
+    auto& ray = out.rays.emplace_back();
+    ray.dir = at.rot * Vec3{1, 0, 0};
+    ray.distance = s.max_range;
+    if (!target) return out;
+    const Vec3 way = *target - at.pos;
+    const float distance = Length(way);
+    const Vec3 dir = distance > 1e-6f ? way * (1 / distance) : ray.dir;
+    const float angle = std::acos(std::clamp(Dot(dir, ray.dir), -1.0f, 1.0f));
+    ray.dir = dir;
+    if (distance < s.min_range || distance > s.max_range || angle > 0.5f * std::clamp(s.fov_deg, 0.0f, 360.0f) * kDegToRad + 1e-3f) return out;
+    ray.hit = true;
+    ray.distance = out.nearest = distance;
+    out.toward = Transposed(at.rot) * dir;
+    return out;
+}
+
 struct Simulation::State {
     struct FreeData { void operator()(mjData* d) const { mj_deleteData(d); } };
     struct Mount {
@@ -83,6 +114,7 @@ struct Simulation::State {
         Rigid local;
         std::vector<Vec3> dirs;      // in that body
         double next_update = 0;
+        std::optional<EntityRef> target;  // of an ObjectTracker
     };
 
     std::shared_ptr<const PreparedScene> scene;
@@ -109,6 +141,28 @@ struct Simulation::State {
     };
     std::vector<InAir> in_air;
     Gusts gusts;
+
+    struct Follower { size_t engine; float share; };
+    std::vector<std::vector<Follower>> followers;  // by engine
+
+    // Between what MuJoCo is told and a command of -1 to 1.
+    double ControlFor(size_t i, float command) const {
+        const EngineMount& e = scene->project.engines[i];
+        if (scene->compiled.engines[i].control == EngineControl::Power) return static_cast<double>(command);
+        return static_cast<double>(PositionFor(e, command)) / (e.kind == EngineKind::Hinge ? kRadToDeg : 1);
+    }
+    float CommandOf(size_t i) const {
+        const EngineMount& e = scene->project.engines[i];
+        const double now = data->ctrl[scene->compiled.engines[i].actuator];
+        if (scene->compiled.engines[i].control == EngineControl::Power) return static_cast<float>(now);
+        return CommandFor(e, static_cast<float>(now * (e.kind == EngineKind::Hinge ? kRadToDeg : 1)));
+    }
+    void SetControl(size_t i, double value) {
+        const int a = scene->compiled.engines[i].actuator;
+        if (a < 0 || !std::isfinite(value)) return;
+        const mjtNum* range = scene->compiled.model->actuator_ctrlrange + 2 * a;
+        data->ctrl[a] = std::clamp(value, range[0], range[1]);
+    }
 
     Vec3 Wind() const {
         const auto& steady = scene->project.sim.base_wind;
@@ -198,6 +252,7 @@ std::unique_ptr<Simulation> Simulation::Create(std::shared_ptr<const PreparedSce
         if (const auto* part = OwningPart(p, sensor.id, &offset)) {
             mount.body = s.scene->compiled.parts[static_cast<size_t>(part - p.parts.data())];
             mount.local = offset * Rigid{MatFromEulerDeg(sensor.rot_deg), sensor.pos};
+            mount.target = TargetOf(p, sensor);
             for (const Vec3& dir : SensorRays(sensor)) mount.dirs.push_back(mount.local.rot * dir);
         }
         sim->readings_.emplace_back();
@@ -234,6 +289,10 @@ std::unique_ptr<Simulation> Simulation::Create(std::shared_ptr<const PreparedSce
     for (size_t i = 0; i < p.obstacles.size(); ++i) {
         const auto& at = s.scene->compiled.obstacles[i];
         if (at.body != 0) s.in_air.push_back(shaped(p.obstacles[i], at.body, at.local));
+    }
+    s.followers.resize(p.engines.size());
+    for (size_t i = 0; i < p.engines.size(); ++i) {
+        if (const auto* leader = LeaderOf(p, p.engines[i])) s.followers[static_cast<size_t>(leader - p.engines.data())].push_back({i, p.engines[i].follow_share / 100});
     }
     s.touch = TouchRulesOf(p);
     s.touches_cost = UsesTouchPenalty(p);
@@ -398,8 +457,16 @@ void Simulation::SetCommand(size_t i, float value) {
     if (engine.actuator < 0 || !std::isfinite(value)) return;
     const bool hinge = s_->scene->project.engines[i].kind == EngineKind::Hinge;
     const double unit = engine.control == EngineControl::Power ? 100 : hinge ? kRadToDeg : 1;
-    const mjtNum* range = s_->scene->compiled.model->actuator_ctrlrange + 2 * engine.actuator;
-    s_->data->ctrl[engine.actuator] = std::clamp(static_cast<double>(value) / unit, range[0], range[1]);
+    s_->SetControl(i, static_cast<double>(value) / unit);
+    const float command = s_->CommandOf(i);
+    for (const auto& f : s_->followers[i]) s_->SetControl(f.engine, s_->ControlFor(f.engine, command * f.share));
+}
+
+void Simulation::SetAction(size_t i, float value) {
+    if (!std::isfinite(value)) return;
+    const float command = std::clamp(value, -1.0f, 1.0f);
+    s_->SetControl(i, s_->ControlFor(i, command));
+    for (const auto& f : s_->followers[i]) s_->SetControl(f.engine, s_->ControlFor(f.engine, command * f.share));
 }
 
 void Simulation::ReleaseEngines() {
@@ -433,9 +500,8 @@ EngineState Simulation::Engine(size_t i) const {
 Simulation::Share Simulation::PowerShare(size_t i) const {
     const EngineState now = Engine(i);
     if (!now.works) return {};
-    const float most = s_->scene->project.engines[i].max_force, half = 0.5f * (now.highest - now.lowest);
-    const float command = now.control == EngineControl::Power ? now.command / 100 : half > 0 ? (now.command - now.lowest) / half - 1 : 0.0f;
-    return {command, most > 0 ? now.force / most : 0.0f};
+    const float most = s_->scene->project.engines[i].max_force;
+    return {s_->CommandOf(i), most > 0 ? now.force / most : 0.0f};
 }
 
 std::optional<RobotEvent> Simulation::Event() const {
@@ -606,6 +672,10 @@ void Simulation::Observe(std::span<float> out) const {
                         out[at + r * each] = known ? reading.rays[r].distance / range : 1.0f;
                         if (each == 2) out[at + r * each + 1] = known ? reading.rays[r].closing : 0.0f;
                     }
+                } else if (spec.kind == SensorKind::DepthGrid) {
+                    for (size_t r = 0; r < input.size; ++r) out[at + r] = r < reading.rays.size() ? reading.rays[r].distance / range : 1.0f;
+                } else if (spec.kind == SensorKind::ObjectTracker) {
+                    write({reading.toward[0], reading.toward[1], reading.toward[2], reading.rays.empty() ? 1.0f : reading.nearest / range});
                 } else {
                     write({reading.nearest / range});
                 }
@@ -663,6 +733,26 @@ void Simulation::Read(size_t i) {
     SensorReading& out = readings_[i];
 
     const Rigid body = BodyPose(d, mount.body);
+    std::normal_distribution<float> noise(0, 1);
+    std::uniform_real_distribution<float> chance(0, 1);
+    if (spec.kind == SensorKind::ObjectTracker) {
+        const ProjectData& p = s_->scene->project;
+        std::optional<Vec3> target;
+        if (mount.target && mount.target->kind == EntityKind::Trigger) {
+            target = ToVec(d->geom_xpos + 3 * (s_->terrain_geom + 1 + static_cast<int>(mount.target->index)));
+        } else if (mount.target) {
+            const Obstacle& o = p.obstacles[mount.target->index];
+            Vec3 middle = o.proxy_center;
+            for (size_t k = 0; k < 3; ++k) middle[k] *= o.transform.scale[k];
+            target = ObstaclePose(mount.target->index).Apply(middle);
+        }
+        if (target && spec.dropout > 0 && chance(s_->random) < spec.dropout) target.reset();
+        out = TrackerReading(spec, body * mount.local, target);
+        if (out.rays[0].hit && spec.noise_std > 0) {
+            out.nearest = out.rays[0].distance = std::clamp(out.nearest + spec.noise_std * noise(s_->random), spec.min_range, spec.max_range);
+        }
+        return;
+    }
     out.origin = body.Apply(mount.local.pos);
     out.rays.resize(mount.dirs.size());
     s_->dirs.resize(3 * mount.dirs.size());
@@ -679,8 +769,6 @@ void Simulation::Read(size_t i) {
                 static_cast<int>(out.rays.size()), spec.max_range);
 
     const Vec3 own_velocity = PointVelocity(m, d, mount.body, out.origin);
-    std::normal_distribution<float> noise(0, 1);
-    std::uniform_real_distribution<float> chance(0, 1);
     out.nearest = spec.max_range;
     for (size_t r = 0; r < out.rays.size(); ++r) {
         auto& ray = out.rays[r];

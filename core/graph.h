@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/scene_data.h"
+#include "core/scene_ops.h"
 
 #include <map>
 #include <optional>
@@ -24,6 +24,11 @@ struct Signal {
 // Everything the user can choose from. Empty without a robot.
 std::vector<Signal> RobotSignals(const ProjectData& p);
 std::vector<Signal> SignalsOf(const ProjectData& p, std::string_view source_id);
+// Columns and rows of a DepthGrid, within what it can have.
+std::array<uint32_t, 2> GridOf(const SensorMount& s);
+inline constexpr uint32_t kMaxGridSide = 32;
+// What an ObjectTracker follows: an object or trigger that is there. Nothing while none is chosen.
+std::optional<EntityRef> TargetOf(const ProjectData& p, const SensorMount& s);
 // The ones the network reads, in the order of their pins. That is also their order in its input.
 std::vector<Signal> ChosenSignals(const ProjectData& p);
 std::optional<Signal> FindSignal(const ProjectData& p, std::string_view source_id, std::string_view key);
@@ -39,8 +44,17 @@ int AllSignalsPin(const BlueprintGraph& g);
 
 // ---- Engines ----
 
-// The engines the network controls, in the order of its output values.
+// The engines the network controls, in the order of its output values. Those that follow another one are not in it.
 std::vector<const EngineMount*> NetworkEngines(const ProjectData& p);
+// The engine whose command another one copies. It has to be there and must not follow one itself.
+const EngineMount* LeaderOf(const ProjectData& p, const EngineMount& e);
+// Whether the network controls it, by itself or through the engine it follows.
+bool InNetwork(const ProjectData& p, const EngineMount& e);
+// Whether the network tells it a place between its limits. Only hinges and pistons with limits can do that.
+bool GoesToPosition(const EngineMount& e);
+// The place, in degrees or metres, that a command of -1 to 1 stands for. 0 is as built, or the limit nearest to that.
+float PositionFor(const EngineMount& e, float command);
+float CommandFor(const EngineMount& e, float position);
 // The least and most power an engine may be told to give, in % of its max force. Always at least 1 apart. They do not
 // count while a hinge or piston is told a position instead.
 std::array<float, 2> PowerLimits(const EngineMount& e);
@@ -56,6 +70,8 @@ std::array<float, 2> SafePowerLimits(const EngineMount& e);
 // pushes with a fixed share of its force; a hinge or piston stays at a position.
 std::array<float, 2> HoldLimits(const EngineMount& e);
 float HoldValue(const EngineMount& e);
+// The same, but one that follows another takes its share of what that one does.
+float HoldValue(const ProjectData& p, const EngineMount& e);
 
 // ---- Node types ----
 

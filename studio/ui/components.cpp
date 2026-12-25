@@ -2077,6 +2077,8 @@ std::string_view AssetIconName(AssetIcon icon) noexcept {
         case AssetIcon::Sonar:      return "volume";
         case AssetIcon::Radar:      return "radar";
         case AssetIcon::Altimeter:  return "arrow-bar-to-down";
+        case AssetIcon::DepthGrid:  return "grid-dots";
+        case AssetIcon::Tracker:    return "focus-2";
         case AssetIcon::Spawn:      return "map-pin";
         case AssetIcon::Goal:       return "target";
         case AssetIcon::Kill:       return "skull";
@@ -2310,6 +2312,30 @@ void PolarScope(const char* id, std::span<const ScopePoint> points, std::string_
     dl->AddCircleFilled(c, 3, ToImU32(tokens::TextPrimary));
     const ImVec2 text = MeasureText(TextVariant::MonoValue, range_label);
     DrawTextShadowed(dl, TextVariant::MonoValue, ImVec2(at.x + std::max(room, size) - text.x, at.y + size - text.y), tokens::TextSecondary, range_label, false);
+}
+
+void DepthImage(const char* id, std::span<const float> values, size_t columns, std::string_view range_label) {
+    columns = std::max<size_t>(columns, 1);
+    const size_t rows = std::max<size_t>(1, values.size() / columns);
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float room = ImGui::GetContentRegionAvail().x;
+    // Square cells, unless the picture would become taller than the scope.
+    const float h = std::min(room / static_cast<float>(columns) * static_cast<float>(rows), tokens::ScopeSize), w = h / static_cast<float>(rows) * static_cast<float>(columns);
+    ImGui::PushID(id);
+    ImGui::Dummy(ImVec2(room, h));
+    ImGui::PopID();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 a(std::floor(at.x + (room - std::min(w, room)) * 0.5f), at.y), b(a.x + std::min(w, room), at.y + h);
+    dl->AddRectFilled(a, b, ToImU32(tokens::BgInset), tokens::RadiusSm);
+    const float cw = (b.x - a.x) / static_cast<float>(columns), ch = h / static_cast<float>(rows);
+    for (size_t i = 0; i < std::min(values.size(), rows * columns); ++i) {
+        if (values[i] >= 1) continue;
+        const float x = b.x - cw * static_cast<float>(i % columns + 1), y = a.y + ch * static_cast<float>(i / columns);
+        dl->AddRectFilled(ImVec2(x, y), ImVec2(x + cw, y + ch), ToImU32(tokens::NodeInputsPin, 1 - 0.85f * std::clamp(values[i], 0.0f, 1.0f)));
+    }
+    dl->AddRect(a, b, ToImU32(tokens::Border), tokens::RadiusSm);
+    const ImVec2 text = MeasureText(TextVariant::MonoValue, range_label);
+    DrawTextShadowed(dl, TextVariant::MonoValue, ImVec2(b.x - text.x - 6, b.y - text.y - 4), tokens::TextSecondary, range_label, false);
 }
 
 void BlueprintPinDot(const ImVec4& pin_color, bool is_error) {

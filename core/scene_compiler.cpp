@@ -26,9 +26,9 @@ constexpr float kTerrainThickness = 1.0f;   // below its lowest point
 bool Moves(const EngineMount& e) { return e.kind != EngineKind::Thruster; }
 bool Limited(const EngineMount& e) { return e.range_min < e.range_max; }
 
-EngineControl ControlOf(const EngineMount& e, Driver driver) {
+EngineControl ControlOf(const ProjectData& p, const EngineMount& e, Driver driver) {
     if (!Moves(e)) return EngineControl::Power;
-    return !e.in_network || (driver == Driver::Hand && Limited(e)) ? EngineControl::Position : EngineControl::Power;
+    return !InNetwork(p, e) || GoesToPosition(e) || (driver == Driver::Hand && Limited(e)) ? EngineControl::Position : EngineControl::Power;
 }
 
 // Degrees in the project, radians here.
@@ -36,8 +36,8 @@ double ToPhysics(const EngineMount& e, float value) {
     return e.kind == EngineKind::Hinge ? static_cast<double>(value) * mjPI / 180 : static_cast<double>(value);
 }
 
-double StartPosition(const EngineMount& e) {
-    return ToPhysics(e, e.in_network ? (Limited(e) ? std::clamp(0.0f, e.range_min, e.range_max) : 0.0f) : HoldValue(e));
+double StartPosition(const ProjectData& p, const EngineMount& e) {
+    return ToPhysics(e, InNetwork(p, e) ? (Limited(e) ? std::clamp(0.0f, e.range_min, e.range_max) : 0.0f) : HoldValue(p, e));
 }
 
 void SetVec(double out[3], const Vec3& v) { for (size_t i = 0; i < 3; ++i) out[i] = v[i]; }
@@ -318,7 +318,7 @@ private:
     void AddEngines() {
         for (size_t i = 0; i < p_.engines.size(); ++i) {
             const EngineMount& e = p_.engines[i];
-            const EngineControl control = ControlOf(e, driver_);
+            const EngineControl control = ControlOf(p_, e, driver_);
             out_.engines.emplace_back().control = control;
             actuators_.push_back(nullptr);
             Rigid offset;
@@ -424,9 +424,9 @@ private:
             const auto& engine = out_.engines[i];
             if (engine.actuator < 0) continue;
             const auto [lo, hi] = PowerLimits(e);  // off, unless it may not be
-            double command = static_cast<double>(e.in_network ? std::clamp(0.0f, lo, hi) : HoldValue(e)) / 100;
+            double command = static_cast<double>(InNetwork(p_, e) ? std::clamp(0.0f, lo, hi) : HoldValue(p_, e)) / 100;
             if (engine.joint >= 0) {
-                const double start = StartPosition(e);
+                const double start = StartPosition(p_, e);
                 d->qpos[m->jnt_qposadr[engine.joint]] = start;
                 if (engine.control == EngineControl::Position) {
                     command = start;

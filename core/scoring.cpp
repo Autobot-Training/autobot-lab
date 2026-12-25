@@ -1,5 +1,6 @@
 #include "core/scoring.h"
 
+#include "core/graph.h"
 #include "core/text.h"
 
 #include <algorithm>
@@ -33,7 +34,11 @@ Points& Points::operator+=(const Points& b) {
 void Judge::Start(const Simulation& sim) {
     *this = {};
     goal_distance_ = sim.GoalDistance();
-    for (size_t i = 0; i < sim.Scene().project.engines.size(); ++i) commands_.push_back(sim.PowerShare(i).command);
+    const ProjectData& p = sim.Scene().project;
+    for (size_t i = 0; i < p.engines.size(); ++i) {
+        commands_.push_back(sim.PowerShare(i).command);
+        driven_.push_back(InNetwork(p, p.engines[i]));
+    }
 }
 
 void Judge::Look(const Simulation& sim) {
@@ -57,7 +62,7 @@ Points Judge::Decide(const Simulation& sim, bool stable) {
         const RobotMotion motion = sim.Motion();
         now.attitude = -r.attitude_penalty * (motion.lean + std::min(1.0f, motion.spin / 10));
         for (size_t i = 0; i < p.engines.size(); ++i) {
-            if (!p.engines[i].in_network) continue;
+            if (!driven_[i]) continue;
             const auto share = sim.PowerShare(i);
             const float change = share.command - std::exchange(commands_[i], share.command);
             now.effort -= r.effort_penalty * share.force * share.force;

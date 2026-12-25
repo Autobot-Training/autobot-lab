@@ -50,7 +50,8 @@ struct Transform {
 enum class ProxyShape : uint8_t { Box, Sphere, Capsule, Cylinder };
 enum class TriggerKind : uint8_t { SpawnPoint, GoalZone, KillZone };
 enum class EngineKind : uint8_t { Thruster, Hinge, Piston };
-enum class SensorKind : uint8_t { RayFan, ConeSonar, DopplerRadar, Altimeter };
+// DepthGrid: like a small depth camera, a distance for every cell of a grid. ObjectTracker: where one chosen thing is.
+enum class SensorKind : uint8_t { RayFan, ConeSonar, DopplerRadar, Altimeter, DepthGrid, ObjectTracker };
 
 // Geom groups. Sensors choose which groups they see through SensorMount::geomgroup_mask.
 inline constexpr int kGeomGroupTerrain = 0;
@@ -178,6 +179,10 @@ struct EngineMount {
     bool in_network = true;        // whether the network controls it
     float hold = 0.0f;             // what it does otherwise. Thruster: % of max_force. Hinge: degrees.
                                    // Piston: metres. Read it with HoldValue()
+    bool to_position = false;      // the network's -1 to 1 is a place between its limits instead of power, like a servo.
+                                   // Read it with GoesToPosition()
+    std::string follows_id;        // another engine whose command it copies, see LeaderOf()
+    float follow_share = 100.0f;   // % of that command, below 0 = the other way
     float safe_power = 0.0f;       // % of max_force that an exported brain gives when a sensor fails
     std::string symmetry_partner_id;
     int order = 0;
@@ -191,8 +196,11 @@ struct SensorMount {
     std::string part_id;
     Vec3 pos = {0.0f, 0.0f, 0.0f};
     Vec3 rot_deg = {0.0f, 0.0f, 0.0f};  // looks along local +X
-    uint32_t num_rays = 16;
+    uint32_t num_rays = 16;        // DepthGrid: its columns, see GridOf()
+    uint32_t rows = 8;             // DepthGrid only
     float fov_deg = 120.0f;
+    float fov_up_deg = 45.0f;      // DepthGrid only: how far it sees from its lowest to its highest row
+    std::string target_id;         // ObjectTracker only: an object or trigger, see TargetOf()
     float min_range = 0.0f;
     float max_range = 40.0f;
     float noise_std = 0.0f;

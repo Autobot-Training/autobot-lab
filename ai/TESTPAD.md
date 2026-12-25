@@ -78,6 +78,10 @@ quit
 | 3.6 | C | `Min Power` 0 and `Max Power` 50, drive it in Preview | Pushes only forward, half as strong |
 | 3.7 | C | `Max Speed` on a wheel, full power in Preview | The robot stops getting faster at that speed |
 | 3.8 | U | Orbit, pan, zoom and place parts by hand | Smooth, and nothing jumps |
+| 3.9 Q | C | Add an `Object_Tracker` to the robot, choose a tree in `Follows`, open Preview and drive | A line goes to the tree; the Live panel shows its distance and direction, and both change |
+| 3.10 | C | Add a `Depth_Grid`, `Columns` 16, `Rows` 12, open Preview in front of a wall or tree | Its frame shows in the 3D view; the Live panel shows a picture with the near things bright |
+| 3.11 | C | A hinge with limits: `Brain Sets` `Angle` | `Min Power` and `Max Power` disappear, and a line explains it |
+| 3.12 | C | Two engines: `Follows` the first, `Follows With` -100 %, open Preview, move the first | The second moves the other way, its own slider is grey, and the Blueprint counts one output |
 
 ## 4. Blueprint
 | # | Who | Do | Must happen |

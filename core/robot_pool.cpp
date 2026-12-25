@@ -71,7 +71,7 @@ void RobotPool::Record(Slot& slot) {
 
 void RobotPool::StepOne(size_t index, std::span<const float> actions) {
     Slot& slot = robots_[index];
-    for (size_t i = 0; i < engines_.size(); ++i) slot.sim->SetCommand(engines_[i], 100 * actions[index * engines_.size() + i]);
+    for (size_t i = 0; i < engines_.size(); ++i) slot.sim->SetAction(engines_[i], actions[index * engines_.size() + i]);
     bool stable = true;
     for (uint32_t i = 0; i < physics_steps_ && stable && !slot.judge.Event(); ++i) {
         stable = slot.sim->Step();

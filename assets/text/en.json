@@ -133,13 +133,22 @@
     "ray_fan": {"name": "Ray Fan", "a": "a Ray Fan"},
     "sonar": {"name": "Sonar", "a": "a Sonar"},
     "radar": {"name": "Radar", "a": "a Radar"},
-    "altimeter": {"name": "Altimeter", "a": "an Altimeter"}
+    "altimeter": {"name": "Altimeter", "a": "an Altimeter"},
+    "depth_grid": {"name": "Depth Grid", "a": "a Depth Grid"},
+    "tracker": {"name": "Object Tracker", "a": "an Object Tracker"}
+  },
+  "engine_sets": {
+    "power": "Power",
+    "angle": "Angle",
+    "position": "Position"
   },
   "sensor_kind": {
     "ray_fan": "RayFan",
     "sonar": "ConeSonar",
     "radar": "DopplerRadar",
-    "altimeter": "Altimeter"
+    "altimeter": "Altimeter",
+    "depth_grid": "DepthGrid",
+    "tracker": "ObjectTracker"
   },
   "trigger": {"spawn": "Spawn Point", "goal": "Goal Zone", "kill": "Kill Zone"},
   "shape": {
@@ -240,6 +249,12 @@
     "dropout": "Dropout",
     "update_rate": "Update Rate",
     "rays": "Rays",
+    "rows": "Rows",
+    "columns": "Columns",
+    "field_of_view_up": "Field of View, Up",
+    "follows": "Follows",
+    "follow_share": "Follows With",
+    "brain_sets": "Brain Sets",
     "field_of_view": "Field of View",
     "group_mask": "GeomGroup Mask",
     "grid": "Grid",
@@ -370,6 +385,7 @@
       "reads_nothing": "Choose at least one thing for the network to read",
       "signal_gone": "{signal} is no longer available",
       "needs_goal": "{signal} needs a Goal Zone in the scene",
+      "needs_target": "{signal} needs something to follow. Choose it in the sensor's settings.",
       "too_many_values": "Too many values: {values} (at most {most})",
       "not_connected": "Nothing is connected",
       "different_sizes": "All inputs must have the same size (now {sizes})",
@@ -410,6 +426,7 @@
     "goal": "Goal",
     "fixed_power": "Fixed Power",
     "stays_at": "Stays At",
+    "follows": "follows {engine}",
     "wire_title": "Wire",
     "nothing_selected": "Click a node to see its settings.",
     "reads": "What the network reads",
@@ -568,6 +585,10 @@
       "range_unlimited": "unlimited",
       "sensor_range": "sees {now} m far, trained with {trained} m",
       "sensor_angle": "sees {now} degrees wide, trained with {trained}",
+      "now_position": "is told where to go, trained with power",
+      "now_power": "is told its power, trained with where to go",
+      "sensor_angle_up": "sees {now} degrees from bottom to top, trained with {trained}",
+      "sensor_grid": "its rows and columns are not the same",
       "sensor_rate": "measures {now} times a second, trained with {trained}",
       "kind": "{now} instead of {trained}",
       "shared": "Also used for {other}"
@@ -604,6 +625,11 @@
     "wing_directions": "The two directions must differ",
     "friction_wins": "Friction is stronger than the engine",
     "no_limit": "Both the same: no limit",
+    "tracker": "Gives the direction and distance of what it follows, like a marker tracker. Nothing blocks its view.",
+    "goes_to_angle": "Like a servo: the brain chooses an angle between the limits, and the motor goes there.",
+    "goes_to_position": "Like a servo: the brain chooses a position between the limits, and the motor goes there.",
+    "follows": "Does the same as that engine. Below 0 % it does the opposite.",
+    "no_target": "Choose what it follows",
     "speed_none": "0 = no limit",
     "speed_on_ground": "About {speed} m/s on the ground",
     "one_way": "It can push only one way, so it may get stuck at one end. Fine if a spring or weight brings it back.",
@@ -893,6 +919,7 @@
     "power": {
       "one_off": "the engine is off",
       "all_off": "all engines off",
+      "servos": "everything stays where it is",
       "one_on": "the engine keeps running",
       "all_on": "all engines keep running",
       "some_on": {"one": "{count} of {all} engines keeps running", "other": "{count} of {all} engines keep running"},

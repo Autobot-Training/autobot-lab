@@ -1,5 +1,6 @@
 #include "studio/view/viewport.h"
 
+#include "core/graph.h"
 #include "core/placing.h"
 #include "core/text.h"
 #include "studio/panels/content_browser.h"
@@ -299,6 +300,17 @@ void Viewport::DrawGuide(const core::ProjectData& p, const ScenePoses& still, co
                     edge(on(i), on(i + 1), range == s.max_range ? rim : blind);
                 }
             }
+            return;
+        }
+        if (s.kind == core::SensorKind::ObjectTracker) return;
+        if (s.kind == core::SensorKind::DepthGrid) {  // the frame of its picture
+            const size_t columns = std::min(core::GridOf(s)[0], kEditGridSide), rows = seen.rays.size() / columns;
+            const auto side = [&](size_t from, size_t to) {
+                edge(at + ToGlm(seen.rays[from].dir) * s.max_range, at + ToGlm(seen.rays[to].dir) * s.max_range, rim);
+                if (s.min_range > 0) edge(at + ToGlm(seen.rays[from].dir) * s.min_range, at + ToGlm(seen.rays[to].dir) * s.min_range, blind);
+            };
+            for (const size_t r : {size_t{0}, rows - 1}) for (size_t c = 0; c + 1 < columns; ++c) side(r * columns + c, r * columns + c + 1);
+            for (const size_t c : {size_t{0}, columns - 1}) for (size_t r = 0; r + 1 < rows; ++r) side(r * columns + c, (r + 1) * columns + c);
             return;
         }
         for (size_t i = 0; i + 1 < seen.rays.size(); ++i) {

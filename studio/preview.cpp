@@ -115,7 +115,7 @@ bool PreviewSession::Decide() {
     }
     if (!wait(brain_->Answer(kPatience))) return false;
     asked_ = false;
-    for (size_t i = 0; i < brain_engines_.size(); ++i) sim_->SetCommand(brain_engines_[i], 100 * brain_->Actions()[i]);
+    for (size_t i = 0; i < brain_engines_.size(); ++i) sim_->SetAction(brain_engines_[i], brain_->Actions()[i]);
     return true;
 }
 

@@ -98,6 +98,8 @@ std::string AddObstacle(ProjectData& p, ProxyShape shape, const Vec3& ground_pos
 // What the gears of a typical motor of this strength lose.
 inline float UsualFriction(float max_force) { return 0.02f * max_force; }
 std::string AddEngine(ProjectData& p, EngineKind kind, std::string_view part_id);
+// Settings a new DepthGrid or ObjectTracker starts with, also when a sensor becomes one. The other kinds keep theirs.
+void SetUsualSensor(const ProjectData& p, SensorMount& s);
 std::string AddSensor(ProjectData& p, SensorKind kind, std::string_view part_id);
 
 // Removes the entity plus everything below it in the hierarchy, and clears

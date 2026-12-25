@@ -46,10 +46,12 @@ bool Differs(float a, float b) { return std::abs(a - b) > std::max(1e-4f, 0.01f 
 std::string KindName(EngineKind kind) { return Say(kind == EngineKind::Thruster ? "kind.thruster.name" : kind == EngineKind::Hinge ? "kind.hinge.name" : "kind.piston.name"); }
 std::string AKind(EngineKind kind) { return Say(kind == EngineKind::Thruster ? "kind.thruster.a" : kind == EngineKind::Hinge ? "kind.hinge.a" : "kind.piston.a"); }
 std::string KindName(SensorKind kind) {
-    return Say(kind == SensorKind::RayFan ? "kind.ray_fan.name" : kind == SensorKind::ConeSonar ? "kind.sonar.name" : kind == SensorKind::DopplerRadar ? "kind.radar.name" : "kind.altimeter.name");
+    return Say(kind == SensorKind::RayFan ? "kind.ray_fan.name" : kind == SensorKind::ConeSonar ? "kind.sonar.name" : kind == SensorKind::DopplerRadar ? "kind.radar.name"
+               : kind == SensorKind::DepthGrid ? "kind.depth_grid.name" : kind == SensorKind::ObjectTracker ? "kind.tracker.name" : "kind.altimeter.name");
 }
 std::string AKind(SensorKind kind) {
-    return Say(kind == SensorKind::RayFan ? "kind.ray_fan.a" : kind == SensorKind::ConeSonar ? "kind.sonar.a" : kind == SensorKind::DopplerRadar ? "kind.radar.a" : "kind.altimeter.a");
+    return Say(kind == SensorKind::RayFan ? "kind.ray_fan.a" : kind == SensorKind::ConeSonar ? "kind.sonar.a" : kind == SensorKind::DopplerRadar ? "kind.radar.a"
+               : kind == SensorKind::DepthGrid ? "kind.depth_grid.a" : kind == SensorKind::ObjectTracker ? "kind.tracker.a" : "kind.altimeter.a");
 }
 const char* ForceUnit(EngineKind kind) { return kind == EngineKind::Hinge ? "Nm" : "N"; }
 
@@ -134,7 +136,8 @@ WireCheck Compare(const ProjectData& trained, const ProjectData& now, const Brai
             const auto speed = [](const EngineMount& e) { return TopSpeed(e) > 0 ? Num(TopSpeed(e)) + " rpm" : Say("connect_brain.different.range_unlimited"); };
             other.big.push_back(Say("connect_brain.different.top_speed", {{"now", speed(*b)}, {"trained", speed(*a)}}));
         }
-        if (const auto was = PowerLimits(*a), is = PowerLimits(*b); Differs(was[0], is[0]) || Differs(was[1], is[1])) {
+        if (GoesToPosition(*a) != GoesToPosition(*b)) other.big.push_back(Say(GoesToPosition(*b) ? "connect_brain.different.now_position" : "connect_brain.different.now_power"));
+        else if (const auto was = PowerLimits(*a), is = PowerLimits(*b); !GoesToPosition(*a) && (Differs(was[0], is[0]) || Differs(was[1], is[1]))) {
             other.big.push_back(Say("connect_brain.different.power", {{"now_from", Num(is[0])}, {"now_to", Num(is[1])}, {"from", Num(was[0])}, {"to", Num(was[1])}}));
         }
         ComparePlaces(trained, now, slot.source_id, to, true, true, other);
@@ -147,6 +150,8 @@ WireCheck Compare(const ProjectData& trained, const ProjectData& now, const Brai
         if (s->kind != t->kind) return OtherKind(t->kind, s->kind);
         if (Differs(s->max_range, t->max_range)) other.big.push_back(Say("connect_brain.different.sensor_range", {{"now", Num(t->max_range)}, {"trained", Num(s->max_range)}}));
         if (s->kind != SensorKind::Altimeter && Differs(s->fov_deg, t->fov_deg)) other.big.push_back(Say("connect_brain.different.sensor_angle", {{"now", Num(t->fov_deg)}, {"trained", Num(s->fov_deg)}}));
+        if (s->kind == SensorKind::DepthGrid && Differs(s->fov_up_deg, t->fov_up_deg)) other.big.push_back(Say("connect_brain.different.sensor_angle_up", {{"now", Num(t->fov_up_deg)}, {"trained", Num(s->fov_up_deg)}}));
+        if (s->kind == SensorKind::DepthGrid && GridOf(*s) != GridOf(*t)) other.big.push_back(Say("connect_brain.different.sensor_grid"));
         if (s->update_hz != t->update_hz) other.small.push_back(Say("connect_brain.different.sensor_rate", {{"now", t->update_hz}, {"trained", s->update_hz}}));
         ComparePlaces(trained, now, slot.source_id, to, false, true, other);
     }
@@ -301,7 +306,9 @@ std::vector<std::string> OtherDifferences(const ProjectData& all_trained, const 
     }
     std::vector<std::string> unknown;
     for (const auto& e : now.engines) {
-        if (std::none_of(wires.begin(), wires.end(), [&](const BrainWire& w) { return w.to == e.id; })) unknown.push_back(e.name);
+        const auto wired = [&](const EngineMount& any) { return std::any_of(wires.begin(), wires.end(), [&](const BrainWire& w) { return w.to == any.id; }); };
+        const auto* leader = LeaderOf(now, e);
+        if (!wired(e) && !(leader && wired(*leader))) unknown.push_back(e.name);
     }
     if (!unknown.empty()) {
         out.push_back(Say("connect_brain.robot_differs.unknown_engines", {{"count", unknown.size()}, {"engines", ListText(unknown, 3)}}));
@@ -322,7 +329,11 @@ std::optional<ConnectedRobot> ConnectRobot(const ProjectData& all_trained, const
     for (size_t i = 0; i < slots.size(); ++i) {
         if (!slots[i].engine) continue;
         engines.push_back(wires[i].to);
-        for (auto& e : p.engines) if (e.id == wires[i].to) e.in_network = true;
+        for (auto& e : p.engines) {
+            if (e.id != wires[i].to) continue;
+            e.in_network = true;
+            e.follows_id.clear();  // the brain itself controls it now
+        }
     }
     // Signals that were chosen but did not exist in training must not appear now.
     auto& g = p.blueprint;

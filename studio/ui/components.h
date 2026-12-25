@@ -368,7 +368,7 @@ float HierarchyLabelOffset(int indent_level);  // from the left edge of the row
 
 // Line icons for the Content Browser and the Hierarchy (cbIconSvg in boron_product_ui.html).
 enum class AssetIcon : uint8_t {
-    Folder, Mesh, Thruster, Hinge, Piston, RayFan, Sonar, Radar, Altimeter,
+    Folder, Mesh, Thruster, Hinge, Piston, RayFan, Sonar, Radar, Altimeter, DepthGrid, Tracker,
     Spawn, Goal, Kill, Terrain, Cylinder, Sphere, Box, Blueprint, Checkpoint, Container, World, Robot,
 };
 // The file in assets/icons that stands for an asset type.
@@ -424,6 +424,10 @@ struct ScopePoint {
     bool hit = true;      // false draws only a faint ray
 };
 void PolarScope(const char* id, std::span<const ScopePoint> points, std::string_view range_label, float size = tokens::ScopeSize);
+
+// What a DepthGrid sees, as a picture over the available width: near is bright, far is dark, nothing in range is empty.
+// `values` are shares of the range, row by row from the top, each from the right to the left.
+void DepthImage(const char* id, std::span<const float> values, size_t columns, std::string_view range_label);
 
 void BlueprintPinDot(const ImVec4& pin_color, bool is_error = false);
 

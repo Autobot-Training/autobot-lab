@@ -55,7 +55,7 @@ TEST_CASE("Content Browser groups built-in assets and project files into folders
     b.Refresh(t.data);
 
     b.Open("Content/Sensors");
-    CHECK(Names(b) == Strings{"Altimeter", "Cone_Sonar", "Doppler_Radar", "RayFan_LiDAR"});
+    CHECK(Names(b) == Strings{"Altimeter", "Cone_Sonar", "Depth_Grid", "Doppler_Radar", "Object_Tracker", "RayFan_LiDAR"});
     b.Open("Content/Engines");
     CHECK(Names(b) == Strings{"Hinge_Engine", "Piston_Engine", "Thruster_Engine"});
     b.Open("Content/Triggers");

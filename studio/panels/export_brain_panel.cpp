@@ -35,9 +35,11 @@ void ExportBrainPanel::Start(const Editor& ed, AppConfigManager& config) {
 std::string SafePowerText(const core::ProjectData& p) {
     int all = 0, on = 0;
     for (const auto* e : core::NetworkEngines(p)) {
+        if (core::GoesToPosition(*e)) continue;  // it stays where it is
         ++all;
         on += e->safe_power != 0;
     }
+    if (all == 0) return Word("export_brain.power.servos");
     if (on == 0) return Word(all == 1 ? "export_brain.power.one_off" : "export_brain.power.all_off");
     if (on == all) return Word(all == 1 ? "export_brain.power.one_on" : "export_brain.power.all_on");
     return Say("export_brain.power.some_on", {{"count", on}, {"all", all}});
@@ -55,7 +57,7 @@ void ExportBrainPanel::SafePowers(Editor& ed, const core::BrainNet& net) {
         Gap(tokens::SpaceXs);
         const auto controlled = core::NetworkEngines(net.robot);
         for (auto& e : ed.project.engines) {
-            if (std::none_of(controlled.begin(), controlled.end(), [&](const auto* c) { return c->id == e.id; })) continue;
+            if (std::none_of(controlled.begin(), controlled.end(), [&](const auto* c) { return c->id == e.id && !core::GoesToPosition(*c); })) continue;
             ImGui::PushID(e.id.c_str());
             const auto [lo, hi] = core::SafePowerLimits(e);
             if (PropertyNumber("##power", e.name, &e.safe_power, {.min = lo, .max = hi, .slider_min = lo, .slider_max = hi, .unit = "%"})) ed.Changed();

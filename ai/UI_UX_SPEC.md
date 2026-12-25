@@ -190,6 +190,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * `ui::BlueprintNode(props, on_pin)` — `.bp-node` with coloured header and pin rows, and a red mark when it has a problem. It knows nothing about the canvas library, so the Preview mini-blueprint can use it too.
    * `ui::LinePlot(id, values, props)` — values over time, newest on the right. The scale grows to fit.
    * `ui::PolarScope(id, points, range_label)` — a sensor's surroundings from above, ahead is up.
+   * `ui::DepthImage(id, values, columns, range_label)` — what a depth grid sees, as a picture: near is bright, nothing in range is empty.
    * `ui::PlaybackBar(id, &seconds, total)` — `.playback`: how far a recording has played, as a thin line to click or drag.
    * `ui::GridFor(count, area)` — columns and rows for equal views, so each is as large as possible.
    * `ui::BlueprintPinDot(pin_color, is_error)` — `9x9` `.pin-dot`.
@@ -282,7 +283,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * **Adding nodes:** `+ Add Node` or a right-click on the canvas opens a searchable list. Enter adds the highlighted node, and the new node is selected.
    * **Wires** are dragged from pin to pin, in either direction. A wire that is not allowed turns red and a tooltip says why. Dropping a wire on empty space opens the list and connects the picked node.
    * **Everything at once:** the dot at the right end of the `State & Sensors` header is one output with every chosen signal. Signals chosen later join its wires by themselves. Connecting it replaces single signal wires into the same input.
-   * Clicking `Engine Outputs` lists the engines with a checkbox each. An unticked engine leaves the node and gets a fixed value instead (`Fixed Power` or `Stays At`). Mirrored engines are chosen separately.
+   * Clicking `Engine Outputs` lists the engines with a checkbox each. An unticked engine leaves the node and gets a fixed value instead (`Fixed Power` or `Stays At`). Mirrored engines are chosen separately. An engine that follows another one is listed without a checkbox.
    * Node sizes such as `Outputs` are fields without a slider. Dropout's `Probability`, `Fixed Power` and a hinge's `Stays At` also have one.
    * **Problems:** the node gets a red border and a `!` mark, wires into it turn red, and the Inspector explains it. The bar shows how many there are. Clicking that count or `Validate Graph` goes to the first one.
    * **Auto-Layout** lines the nodes up in columns along the wires; nodes without wires go in a row below.
@@ -302,7 +303,7 @@ All Studio views assemble exclusively from these tested building blocks:
      * A notice says why when there is no brain, no Python, or the brain does not fit the robot any more (the same check as `Go On`). When it stops by itself, the user is driving again and gets `Try Again`.
      * An error about the brain can be clicked anywhere and opens `Connect Brain`. While the brain drives, `Connect...` does the same.
    * **`Success Test`:** 100 episodes from different starts, always the same ones, so brains can be compared. It runs in the background and shows how often the goal was reached and how the other episodes ended. A changed scene or another brain clears the result.
-   * **Live panel:** `Motors` has one slider per engine. Hinges and pistons with limits go to a position; wheels and thrusters get a share of their force; `Release All` sets them back. `Sensors` lists the nearest distance of each sensor. Below is the selected engine, sensor or part (otherwise the whole robot) with a plot of the last 5 s, and a polar scope for `RayFan` and `DopplerRadar`.
+   * **Live panel:** `Motors` has one slider per engine. Hinges and pistons with limits go to a position; wheels and thrusters get a share of their force; `Release All` sets them back. `Sensors` lists the nearest distance of each sensor. Below is the selected engine, sensor or part (otherwise the whole robot) with a plot of the last 5 s, a polar scope for `RayFan` and `DopplerRadar`, and a picture for `DepthGrid`. An engine that follows another one has a greyed-out slider.
    * A thruster shows an arrow, 1 m long at full power. A yellow cross marks where a ray hit.
    * **Problems:** a part without weight stops the preview and says so, with `Show in Edit Mode`. An engine with nothing to move and extreme weight differences are only warnings. When the physics becomes unstable, it pauses at the start and says why.
    * **Wind and lift:** `Forces` shows them as arrows on every part: amber for lift, red while the wing stalls, teal for drag. 1 m is the weight of the whole robot. A pale blue arrow above the robot shows the wind, 1 m at 5 m/s.
@@ -354,5 +355,5 @@ Dragging a part or sensor onto the Blueprint canvas exposes body-frame physical 
 * **Kinematics & IMU:** `Local Linear Vel [3]`, `Angular Vel (Gyro) [3]`, `Local Accel (IMU) [3]`, `Gravity Dir (Local) [3]`, `Altitude [2]`.
 * **Aerodynamics:** `Local Airflow [3]`, `Angle of Attack (α) [1]`, `Sideslip (β) [1]`, `Dynamic Pressure (q) [1]`.
 * **Joints, Actuators & Contacts:** `Joint Pos [1]`, `Joint Vel [1]`, `Actuator Current Force [1]`, `In Contact [1]`, `Contact Normal Force [1]`.
-* **Navigation & Sensors:** `Goal Dir (Local) [3]`, `Goal Dist [1]`, `RayFan [nray]`, `Sonar [1]`, `Doppler Radar [nray, 2]`, `Altimeter [1]`.
+* **Navigation & Sensors:** `Goal Dir (Local) [3]`, `Goal Dist [1]`, `RayFan [nray]`, `Sonar [1]`, `Doppler Radar [nray, 2]`, `Altimeter [1]`, `Depth Grid [rows, columns]`, `Object Tracker [4]`.
 * **Built-In Robotics Layers:** `RunningNorm` (online observation normalizer), `HistoryStack(k)` (frame-stack memory), `Linear`, `LayerNorm`, `Dropout`, `GRU/LSTM`, `Tanh`, `SiLU`, `ReLU`, `GELU`, `Sigmoid`, `Concat`, `Split`, `Add`, `Multiply`, and `Custom` one-way Python modules.

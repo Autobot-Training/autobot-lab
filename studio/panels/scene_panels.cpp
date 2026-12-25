@@ -248,6 +248,29 @@ bool PlacingNotes(Editor& ed, const std::string& id, bool surface, ModelCache* m
     return c;
 }
 
+// Lets an engine copy the command of another one, like the two fingers of a gripper.
+void FollowRows(const core::ProjectData& p, core::EngineMount& e, bool& changed) {
+    // One that others follow cannot follow itself.
+    if (std::any_of(p.engines.begin(), p.engines.end(), [&](const auto& o) { return o.follows_id == e.id && o.id != e.id; })) return;
+    std::vector<const char*> names = {Word("field.none")};
+    std::vector<std::string> ids = {""};
+    for (const auto& o : p.engines) {
+        if (o.id == e.id || !o.follows_id.empty()) continue;
+        names.push_back(o.name.c_str());
+        ids.push_back(o.id);
+    }
+    if (ids.size() == 1 && e.follows_id.empty()) return;
+    const auto at = std::find(ids.begin(), ids.end(), e.follows_id);
+    int idx = at == ids.end() ? 0 : static_cast<int>(at - ids.begin());
+    if (PropertySelect("follows", Word("field.follows"), &idx, names, 150)) {
+        e.follows_id = ids[static_cast<size_t>(idx)];
+        changed = true;
+    }
+    if (e.follows_id.empty()) return;
+    changed |= PropertyNumber("share", Word("field.follow_share"), &e.follow_share, {.min = -100, .max = 100, .slider_min = -100, .slider_max = 100, .unit = "%"});
+    Paragraph(TextVariant::Label, TextTone::Disabled, Word("inspector.follows"));
+}
+
 bool EngineDetails(Editor& ed, core::EngineMount& e, std::string* new_parent, ModelCache* models) {
     const auto& p = ed.project;
     bool c = false;
@@ -261,10 +284,20 @@ bool EngineDetails(Editor& ed, core::EngineMount& e, std::string* new_parent, Mo
         ParentSelect(e.kind == EngineKind::Thruster ? Word("field.pushes") : Word("field.moves"), p, e.id, new_parent);
         const bool hinge = e.kind == EngineKind::Hinge;
         c |= PropertyNumber("fmax", hinge ? Word("field.max_torque") : Word("field.max_force"), &e.max_force, {.min = 0.001, .max = hinge ? 10000.0 : 100000.0, .unit = hinge ? "Nm" : "N"});
+        FollowRows(p, e, c);
+        if (e.kind != EngineKind::Thruster && e.range_min < e.range_max) {
+            int sets = e.to_position;
+            if (PropertySelect("sets", Word("field.brain_sets"), &sets, std::array{Word("engine_sets.power"), hinge ? Word("engine_sets.angle") : Word("engine_sets.position")}, 130)) {
+                e.to_position = sets != 0;
+                c = true;
+            }
+            if (e.to_position) Paragraph(TextVariant::Label, TextTone::Disabled, hinge ? Word("inspector.goes_to_angle") : Word("inspector.goes_to_position"));
+        }
+        const bool power = !core::GoesToPosition(e);
         const auto [low_power, high_power] = core::PowerLimits(e);
-        c |= PropertyNumber("pmin", Word("field.min_power"), &e.power_min, {.min = -100, .max = high_power - 1, .slider_min = -100, .slider_max = 100, .unit = "%"});
-        c |= PropertyNumber("pmax", Word("field.max_power"), &e.power_max, {.min = low_power + 1, .max = 100, .slider_min = -100, .slider_max = 100, .unit = "%"});
-        if (e.kind != EngineKind::Thruster && (e.kind == EngineKind::Piston || e.range_min < e.range_max) && (low_power >= 0 || high_power <= 0)) {
+        if (power) c |= PropertyNumber("pmin", Word("field.min_power"), &e.power_min, {.min = -100, .max = high_power - 1, .slider_min = -100, .slider_max = 100, .unit = "%"});
+        if (power) c |= PropertyNumber("pmax", Word("field.max_power"), &e.power_max, {.min = low_power + 1, .max = 100, .slider_min = -100, .slider_max = 100, .unit = "%"});
+        if (power && e.kind != EngineKind::Thruster && (e.kind == EngineKind::Piston || e.range_min < e.range_max) && (low_power >= 0 || high_power <= 0)) {
             Paragraph(TextVariant::Label, TextTone::Warning, Word("inspector.one_way"));
         }
         if (core::IsWheel(e)) {
@@ -310,27 +343,68 @@ bool EngineDetails(Editor& ed, core::EngineMount& e, std::string* new_parent, Mo
     return c;
 }
 
+// What an ObjectTracker follows: any object or trigger of the scene.
+void TargetRows(const core::ProjectData& p, core::SensorMount& s, bool& changed) {
+    std::vector<const char*> names = {Word("field.none")};
+    std::vector<std::string> ids = {""};
+    const auto add = [&](const auto& items) {
+        for (const auto& e : items) {
+            names.push_back(e.name.c_str());
+            ids.push_back(e.id);
+        }
+    };
+    add(p.obstacles);
+    add(p.triggers);
+    const auto at = std::find(ids.begin(), ids.end(), s.target_id);
+    int idx = at == ids.end() ? 0 : static_cast<int>(at - ids.begin());
+    if (PropertySelect("target", Word("field.follows"), &idx, names, 150)) {
+        s.target_id = ids[static_cast<size_t>(idx)];
+        changed = true;
+    }
+    if (!core::TargetOf(p, s)) Text(TextVariant::Label, TextTone::Warning, Word("inspector.no_target"));
+}
+
 bool SensorDetails(Editor& ed, core::SensorMount& s, std::string* new_parent, ModelCache* models) {
     const auto& p = ed.project;
     bool c = false;
     CardBox("##sens", Word("entity.sensor"), [&] {
         c |= PropertyString("name", Word("field.name"), &s.name);
-        c |= EnumSelect("kind", Word("field.kind"), &s.kind, std::array{Word("sensor_kind.ray_fan"), Word("sensor_kind.sonar"), Word("sensor_kind.radar"), Word("sensor_kind.altimeter")});
+        if (EnumSelect("kind", Word("field.kind"), &s.kind, std::array{Word("sensor_kind.ray_fan"), Word("sensor_kind.sonar"), Word("sensor_kind.radar"), Word("sensor_kind.altimeter"),
+                                                                         Word("sensor_kind.depth_grid"), Word("sensor_kind.tracker")})) {
+            core::SetUsualSensor(p, s);
+            c = true;
+        }
+        if (s.kind == SensorKind::ObjectTracker) TargetRows(p, s, c);
         ParentSelect(Word("field.mounted_on"), p, s.id, new_parent);
         c |= PropertyNumber("rng", Word("field.max_range"), &s.max_range, {.min = std::max(0.01, static_cast<double>(s.min_range)), .max = 2000, .unit = "m"});
         c |= PropertyNumber("bz", Word("field.blind_zone"), &s.min_range, {.max = s.max_range, .unit = "m"});
         c |= PropertyNumber("ns", Word("field.noise_std"), &s.noise_std, {.max = 10, .slider_max = 0.5});
         c |= PropertyNumber("dr", Word("field.dropout"), &s.dropout, {.slider_max = 1});
         c |= PropertyNumber("hz", Word("field.update_rate"), &s.update_hz, {.min = 1, .max = 1000, .unit = "Hz"});
-        if (s.kind != SensorKind::Altimeter) {
+        if (s.kind == SensorKind::DepthGrid) {
+            const auto [columns, rows] = core::GridOf(s);
+            uint32_t across = columns, down = rows;
+            if (PropertyNumber("cols", Word("field.columns"), &across, {.min = 1, .max = core::kMaxGridSide})) s.num_rays = across, c = true;
+            if (PropertyNumber("rows", Word("field.rows"), &down, {.min = 1, .max = core::kMaxGridSide})) s.rows = down, c = true;
+            if (std::max(columns, rows) > kEditGridSide && ed.mode == StudioMode::Edit) {
+                Paragraph(TextVariant::Label, TextTone::Disabled, Say("mount.fewer_rays", {{"shown", std::min(columns, kEditGridSide) * std::min(rows, kEditGridSide)}, {"count", columns * rows}}));
+            }
+            c |= PropertyNumber("fov", Word("field.field_of_view"), &s.fov_deg, {.min = 1, .max = 360, .slider_min = 1, .slider_max = 180, .unit = "deg"});
+            c |= PropertyNumber("fovup", Word("field.field_of_view_up"), &s.fov_up_deg, {.min = 1, .max = 180, .slider_min = 1, .slider_max = 180, .unit = "deg"});
+        } else if (s.kind == SensorKind::ObjectTracker) {
+            c |= PropertyNumber("fov", Word("field.field_of_view"), &s.fov_deg, {.min = 1, .max = 360, .slider_min = 1, .slider_max = 360, .unit = "deg"});
+            Paragraph(TextVariant::Label, TextTone::Disabled, Word("inspector.tracker"));
+        } else if (s.kind != SensorKind::Altimeter) {
             c |= PropertyNumber("rays", Word("field.rays"), &s.num_rays, {.min = 1, .max = 1024});
             if (s.num_rays > kEditRays && ed.mode == StudioMode::Edit) Paragraph(TextVariant::Label, TextTone::Disabled, Say("mount.fewer_rays", {{"shown", kEditRays}, {"count", s.num_rays}}));
             c |= PropertyNumber("fov", Word("field.field_of_view"), &s.fov_deg, {.min = 1, .max = 360, .slider_min = 1, .slider_max = 360, .unit = "deg"});
         }
-        Gap(2);
-        Text(TextVariant::Label, TextTone::Secondary, Word("field.group_mask"));
-        c |= GeomGroupMaskRow("mask", &s.geomgroup_mask);
-        Text(TextVariant::Label, TextTone::Disabled, Word("inspector.group_mask"));
+        if (s.kind != SensorKind::ObjectTracker) {
+            Gap(2);
+            Text(TextVariant::Label, TextTone::Secondary, Word("field.group_mask"));
+            c |= GeomGroupMaskRow("mask", &s.geomgroup_mask);
+            Text(TextVariant::Label, TextTone::Disabled, Word("inspector.group_mask"));
+        }
         c |= PropertyVec3("pos", Word("field.mount_position_m"), s.pos.data());
         c |= PlacingNotes(ed, s.id, true, models);
         c |= PointingRows(ed, s.id, [&] { return PropertyVec3("rot", Word("field.rotation_deg"), s.rot_deg.data(), 0.5f, "%.1f"); });

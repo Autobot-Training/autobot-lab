@@ -351,6 +351,7 @@ bool ImportRobotRigFrom(const fs::path& source_dir, core::ProjectData& project, 
     project.parts = std::move(src.parts);
     project.engines = std::move(src.engines);
     project.sensors = std::move(src.sensors);
+    for (auto& s : project.sensors) s.target_id.clear();  // it stayed in the other project
     core::SetUpRobotNodes(project);
     return true;
 }

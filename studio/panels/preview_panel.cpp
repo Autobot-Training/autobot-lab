@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <numbers>
 #include <optional>
 #include <vector>
 
@@ -142,7 +143,10 @@ void MotorsCard(const core::ProjectData& p, core::Simulation& sim, bool brain) {
             float command = brain ? std::round(now.command * 10) / 10 : now.command;
             const NumberProps range{.min = now.lowest, .max = now.highest, .slider_min = now.lowest, .slider_max = now.highest,
                                     .unit = now.control == core::EngineControl::Power ? "%" : MotionUnit(e)};
+            const bool follows = core::LeaderOf(p, e) != nullptr;
+            if (follows) ImGui::BeginDisabled();
             if (PropertyNumber(e.id.c_str(), e.name, &command, range)) sim.SetCommand(i, command);
+            if (follows) ImGui::EndDisabled();
         }
         ImGui::EndDisabled();
         if (brain) return;
@@ -183,12 +187,27 @@ void SensorCard(const core::SensorMount& s, const core::SensorReading& now) {
     CardBox("##sensor", s.name, [&] {
         PropertyValue(s.kind == SensorKind::Altimeter ? Word("field.height") : Word("live.nearest"), hits ? Amount(now.nearest, "m") : Word("live.nothing_in_range"));
         if (s.kind == SensorKind::Altimeter || s.kind == SensorKind::ConeSonar) return;
+        if (s.kind == SensorKind::ObjectTracker) {
+            if (!hits) return;
+            const auto degrees = [](float radians) { return radians * 180 / std::numbers::pi_v<float>; };
+            const float side = degrees(std::atan2(now.toward[1], now.toward[0])), up = degrees(std::asin(std::clamp(now.toward[2], -1.0f, 1.0f)));
+            PropertyValue(side < 0 ? Word("mount.right") : Word("mount.left"), Amount(std::abs(side), "deg", 1));
+            PropertyValue(up < 0 ? Word("mount.down") : Word("mount.up"), Amount(std::abs(up), "deg", 1));
+            return;
+        }
         PropertyValue(Word("live.rays_hit"), Say("common.of", {{"now", hits}, {"all", now.rays.size()}}));
         const bool radar = s.kind == SensorKind::DopplerRadar;
         if (radar) {
             float fastest = 0;
             for (const auto& ray : now.rays) if (std::abs(ray.closing) > std::abs(fastest)) fastest = ray.closing;
             PropertyValue(fastest < 0 ? Word("live.fastest_away") : Word("live.fastest_closer"), Amount(std::abs(fastest), "m/s"));
+        }
+        if (s.kind == SensorKind::DepthGrid) {
+            std::vector<float> values;
+            for (const auto& ray : now.rays) values.push_back(ray.hit ? ray.distance / s.max_range : 1.0f);
+            Gap(tokens::SpaceXs);
+            DepthImage("##depth", values, core::GridOf(s)[0], Amount(s.max_range, "m", 0));
+            return;
         }
         std::vector<ScopePoint> points;
         const auto dirs = core::SensorRays(s);

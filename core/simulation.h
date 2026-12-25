@@ -51,10 +51,14 @@ struct SensorReading {
     };
     Vec3 origin;
     std::vector<Ray> rays;    // RayFan and DopplerRadar: right to left. The others may use several for one value
+                              // DepthGrid: every row right to left, from the top row down. ObjectTracker: one, to its target
     float nearest = 0;        // the single value of a ConeSonar or Altimeter
+    Vec3 toward = {0, 0, 0};  // ObjectTracker: direction of its target seen from the sensor, 0 while it does not see it
 };
 // Directions of a sensor's rays in its own frame, where it looks along +X.
 std::vector<Vec3> SensorRays(const SensorMount& s);
+// What an ObjectTracker at `at` reads when its target is at `target`, without noise. Nothing blocks its view.
+SensorReading TrackerReading(const SensorMount& s, const Rigid& at, const std::optional<Vec3>& target);
 
 // A project's scene, ready to run. Any number of simulations can share one, also across threads.
 struct PreparedScene {
@@ -101,7 +105,9 @@ public:
     Rigid PartPose(size_t i) const;
     Rigid ObstaclePose(size_t i) const;
 
+    // Both also reach the engines that follow this one, with their share.
     void SetCommand(size_t engine, float value);  // clamped to its limits
+    void SetAction(size_t engine, float value);   // -1 to 1, as the network says it
     void ReleaseEngines();                        // every command back to where it started
     EngineState Engine(size_t i) const;
     PartState Part(size_t i) const;

@@ -11,7 +11,10 @@ In your own program:
     while running:                            # brain.rate times per second
         powers = brain.decide(readings)       # one number per input, see brain.inputs
         for engine, power in zip(brain.outputs, powers):
-            send(engine["name"], power * engine["max_force"])     # never outside of engine["power_range"]
+            if engine["sets"] == "position":      # a servo: degrees or metres
+                move(engine["name"], brain.position(engine, power))
+            else:                                 # never outside of engine["power_range"]
+                send(engine["name"], power * engine["max_force"])
 
 BEFORE USING IT ON A REAL ROBOT: test with low power, with the robot held or lifted, and with an emergency stop
 that works without this program. The brain has only ever driven a simulation.
@@ -36,6 +39,7 @@ class Brain:
         self.max_power = min(1.0, max(0.0, max_power))
         self.ranges = [e["power_range"] for e in self.outputs]
         self.safe = [e["safe_power"] for e in self.outputs]
+        self.servo = [e["sets"] == "position" for e in self.outputs]
         self.problem = ""                          # why the last answer was the safe one, or empty
         self._run = self._torch(folder) if use == "torch" else self._onnx(folder)
         self.reset()
@@ -43,6 +47,13 @@ class Brain:
     def reset(self):
         """Forgets everything that happened. Call it before the robot starts."""
         self.memory = [[0.0] * n for n in self.manifest["memory"]]
+        self.last = [0.0] * len(self.outputs)
+
+    @staticmethod
+    def position(engine, value):
+        """Where a servo should go, in its range_unit, for its number from decide()."""
+        low, rest, high = engine["positions"]
+        return rest + value * ((rest - low) if value < 0 else (high - rest))
 
     def decide(self, readings):
         """The power of every engine, 1 = its max_force, -1 = the same backward. With a missing or impossible reading: the safe powers."""
@@ -58,11 +69,14 @@ class Brain:
             return self._be_safe("the brain gave a value that is not a number")
         self.memory, self.problem = memory, ""
         allowed = [min(high, max(low, v)) for v, (low, high) in zip(powers, self.ranges)]
-        return [min(self.max_power, max(-self.max_power, v)) for v in allowed]
+        self.last = [v if servo else min(self.max_power, max(-self.max_power, v)) for v, servo in zip(allowed, self.servo)]
+        return list(self.last)
 
     def _be_safe(self, why):
         self.problem = why
-        return list(self.safe)  # not limited by max_power: they were chosen to be safe as they are
+        # Not limited by max_power: they were chosen to be safe as they are. A servo stays where it is.
+        self.last = [last if servo else safe for last, safe, servo in zip(self.last, self.safe, self.servo)]
+        return list(self.last)
 
     def _torch(self, folder):
         import torch
@@ -119,4 +133,7 @@ if __name__ == "__main__":
         print("  %-36s %4d x %-8s %s" % (i["name"], i["count"], i["unit"], i["meaning"]))
     print("It controls:")
     for e in brain.outputs:
+        if e["sets"] == "position":
+            print("  %-36s goes to %g to %g %s" % (e["name"], e["positions"][0], e["positions"][2], e["range_unit"]))
+            continue
         print("  %-36s power %g to %g of %g %s, safe power %g" % (e["name"], *e["power_range"], e["max_force"], e["unit"], e["safe_power"]))

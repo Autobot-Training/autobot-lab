@@ -162,10 +162,20 @@ std::vector<Signal> SignalsOf(const ProjectData& p, std::string_view source_view
             std::vector<int> shape = {1};
             if (s.kind == SensorKind::RayFan) shape = {rays};
             if (s.kind == SensorKind::DopplerRadar) shape = {rays, 2};  // distance and closing speed
+            if (s.kind == SensorKind::DepthGrid) shape = {static_cast<int>(GridOf(s)[1]), static_cast<int>(GridOf(s)[0])};
+            if (s.kind == SensorKind::ObjectTracker) shape = {4};  // direction and distance
             return {{id, "reading", Word("signal.reading"), shape}};
         }
         default: return {};
     }
+}
+
+std::array<uint32_t, 2> GridOf(const SensorMount& s) { return {std::clamp(s.num_rays, 1u, kMaxGridSide), std::clamp(s.rows, 1u, kMaxGridSide)}; }
+
+std::optional<EntityRef> TargetOf(const ProjectData& p, const SensorMount& s) {
+    if (s.kind != SensorKind::ObjectTracker || s.target_id.empty() || IsHidden(p, s.target_id)) return std::nullopt;
+    const auto ref = FindEntity(p, s.target_id);
+    return ref && (ref->kind == EntityKind::Obstacle || ref->kind == EntityKind::Trigger) ? ref : std::nullopt;
 }
 
 std::vector<Signal> RobotSignals(const ProjectData& p) {
@@ -228,8 +238,33 @@ bool RemoveSignal(ProjectData& p, std::string_view source_id, std::string_view k
 
 std::vector<const EngineMount*> NetworkEngines(const ProjectData& p) {
     std::vector<const EngineMount*> out;
-    for (const auto& e : p.engines) if (e.in_network && !IsHidden(p, e.id)) out.push_back(&e);
+    for (const auto& e : p.engines) if (e.in_network && !IsHidden(p, e.id) && !LeaderOf(p, e)) out.push_back(&e);
     return out;
+}
+
+const EngineMount* LeaderOf(const ProjectData& p, const EngineMount& e) {
+    if (e.follows_id.empty() || e.follows_id == e.id) return nullptr;
+    const auto it = std::find_if(p.engines.begin(), p.engines.end(), [&](const auto& o) { return o.id == e.follows_id; });
+    return it == p.engines.end() || !it->follows_id.empty() || IsHidden(p, it->id) ? nullptr : &*it;
+}
+
+bool InNetwork(const ProjectData& p, const EngineMount& e) {
+    const auto* leader = LeaderOf(p, e);
+    return leader ? leader->in_network : e.in_network;
+}
+
+bool GoesToPosition(const EngineMount& e) { return e.to_position && e.kind != EngineKind::Thruster && e.range_min < e.range_max; }
+
+float PositionFor(const EngineMount& e, float command) {
+    const auto [lo, hi] = HoldLimits(e);
+    const float rest = std::clamp(0.0f, lo, hi), c = std::clamp(command, -1.0f, 1.0f);
+    return rest + c * (c < 0 ? rest - lo : hi - rest);
+}
+
+float CommandFor(const EngineMount& e, float position) {
+    const auto [lo, hi] = HoldLimits(e);
+    const float rest = std::clamp(0.0f, lo, hi), away = position - rest, room = away < 0 ? rest - lo : hi - rest;
+    return room > 0 ? std::clamp(away / room, -1.0f, 1.0f) : 0.0f;
 }
 
 std::array<float, 2> PowerLimits(const EngineMount& e) {
@@ -260,6 +295,16 @@ std::array<float, 2> HoldLimits(const EngineMount& e) {
 float HoldValue(const EngineMount& e) {
     const auto [lo, hi] = HoldLimits(e);
     return std::clamp(e.hold, lo, hi);
+}
+
+float HoldValue(const ProjectData& p, const EngineMount& e) {
+    const auto* leader = LeaderOf(p, e);
+    if (!leader) return HoldValue(e);
+    const float hold = HoldValue(*leader), share = e.follow_share / 100;
+    const float command = share * (leader->kind == EngineKind::Thruster ? hold / 100 : CommandFor(*leader, hold));
+    if (e.kind != EngineKind::Thruster) return PositionFor(e, command);
+    const auto [lo, hi] = HoldLimits(e);
+    return std::clamp(100 * command, lo, hi);
 }
 
 const NodeSpec& SpecOf(NodeType type) { return kSpecs[static_cast<size_t>(type)]; }
@@ -566,6 +611,10 @@ GraphReport CheckGraph(const ProjectData& all) {
                 if (const auto s = FindSignal(p, pin->source_id, pin->feature)) report.shapes[pin->id] = s->shape;
                 else issue(Say("blueprint.problem.signal_gone", {{"signal", PinLabel(p, *pin)}}), pin->id);
                 if (pin->source_id == kRobotId && !goal) issue(Say("blueprint.problem.needs_goal", {{"signal", PinLabel(p, *pin)}}), pin->id);
+                if (const auto ref = FindEntity(p, pin->source_id); ref && ref->kind == EntityKind::Sensor) {
+                    const auto& s = p.sensors[ref->index];
+                    if (s.kind == SensorKind::ObjectTracker && !TargetOf(p, s)) issue(Say("blueprint.problem.needs_target", {{"signal", PinLabel(p, *pin)}}), pin->id);
+                }
                 total += report.SizeOf(pin->id);
                 known = known && report.SizeOf(pin->id) > 0;
             }
