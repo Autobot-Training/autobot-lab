@@ -168,7 +168,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * `ui::CodeView(id, text, height)` — text to read and copy, such as code.
 6. **Navigation, Hierarchy, Assets, Blueprint & Scrubber Primitives:**
    * `ui::HubNavItem(label, active)` — `.hub-nav` with `3px` left accent bar.
-   * `ui::HierarchyTreeRow(id, label, indent_level, dot_color, selected, arrow, &arrow_clicked, faded)` — `.tree-row` with `8x8` colored `.t-dot` and `2px` active left bar. Several rows can be selected. Faded: it was cut, or only leads to what a search found.
+   * `ui::HierarchyTreeRow(id, props)` — `.tree-row` with a `14px` type icon, tree lines (`tokens::TreeLine`), a warning icon and the eye and lock buttons, which show while the mouse is over the row or when they are on. It returns what was clicked: row, arrow, eye or lock. Several rows can be selected. Faded: it is hidden, was cut, or only leads to what a search found.
    * `ui::AssetTile(id, icon, color, name, type, selected)`, `ui::FolderTreeRow(...)`, `ui::Breadcrumbs(...)` — `.cb-tile`, `.cb-tree-item`, `.cb-crumbs` (product UI), with icons from `ui::DrawIcon`.
    * **Icons:** all icons are **Tabler Icons** (outline style, MIT, v3.61.0). Do not draw icons in code or make our own; pick one from tabler.io/icons.
      * The SVG files in use are in `assets/icons/` with Tabler's licence. They are built into the program and need no files at run time.
@@ -219,10 +219,15 @@ All Studio views assemble exclusively from these tested building blocks:
      * Copied sensors offer the same signals but are not wired to anything. Both sides of a mirrored pair copied together are a new pair; a copy of one side has no partner.
      * `Group in Container` puts the selection into a new container where the first one was; `Ungroup` takes it apart. Things in the robot can only be grouped when they sit on the same object, so nothing changes what it is fixed to.
      * `Robot`, `Environment` and `Terrain` cannot be duplicated, cut or dragged.
-     * Right-click opens `Add`, `Focus`, `Rename`, `Mirror` and the entries of the `Edit` menu; on the empty space `Add`, `Paste`, `Expand All` and `Collapse All`.
+     * Right-click opens `Add`, `Focus`, `Rename`, `Mirror`, `Hide`, `Lock` and the entries of the `Edit` menu; on the empty space `Add`, `Paste`, `Expand All` and `Collapse All`.
      * Up and Down select the next row (with Shift, a range), Left and Right close and open rows, `F2` renames.
      * The search field lists what matches, also in closed rows, with the rows above it faded.
      * Each action is one undo step.
+     * Each type has its own icon. Lines connect a row to what it is in.
+     * **Eye:** hides a row and everything inside it. Hidden things are not in the 3D view, physics, Preview, training, `.mjz` or the exported brain, as if deleted. It is a change to the project: saved, and Undo takes it back. Their wires stay in the blueprint, marked `[hidden]`. The network then has fewer inputs or outputs, so a brain trained before may not fit. `Robot`, `Environment` and `Terrain` cannot be hidden.
+     * **Lock:** cannot be clicked or moved in the 3D view; clicks go through to what is behind. It can still be selected in the Hierarchy and changed in the Inspector. Kept per project on this computer like the closed rows, so Undo does not touch it.
+     * On a selected row, the eye and the lock work on everything selected. On rows inside a hidden or locked one they are greyed out. Preview shows them but changes nothing.
+     * **Warning icon:** a missing model file, or a problem that Preview would report, such as a part without weight. Hovering says what it is. A closed row also shows it for what is inside.
    * **Inspector:** with several selected, how many of each kind, and `Duplicate`, `Group in Container` and `Delete`. Otherwise context cards for the selection: Sensor (with `GeomGroup Mask`), Engine, Robot, Part, 3D Object, `Terrain Brush`, `Environment Fields` or Transform.
    * **Building a robot** (app rules; the design files show the result, not every rule):
      * `Robot` is an item added from the Content Browser. A scene holds at most one; its tile is greyed out while one exists. Blank projects start without it.
@@ -261,7 +266,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * Clicking `State & Sensors` lists everything the robot offers in the Inspector, grouped by source, with a checkbox each.
    * Right-drag pans, scroll zooms (50–180%), left-drag on empty space selects several nodes. Dragged nodes snap in 16 px steps; hold Alt to move freely.
    * Text looks slightly soft above 100% until Dear ImGui is updated to 1.92.
-   * **Reopening a project** brings back its camera, selection, collapsed Hierarchy rows and open tabs. They are kept per project on this computer (`recent_projects.json`), not in the project, so they never count as a change. It always opens in Edit Mode.
+   * **Reopening a project** brings back its camera, selection, collapsed and locked Hierarchy rows and open tabs. They are kept per project on this computer (`recent_projects.json`), not in the project, so they never count as a change. It always opens in Edit Mode.
 5. **Preview Mode (`#screen-preview`):** One copy of the scene runs with MuJoCo in real time, starting at the spawn point. The project is not changed.
    * **Top right:** `Pause` / `Play` (`P`), `Reset`, speed (`0.1x` to `1x`), `Follow` (the view moves with the robot), `Rays` (sensor rays in the 3D view) and `Forces` (lift, drag and wind). A computer that cannot keep up shows slow motion.
    * The Hierarchy only selects. Undo, delete, rename and drag wait until Edit Mode, and the camera returns to where it was there.

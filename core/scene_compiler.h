@@ -66,6 +66,7 @@ struct CompiledScene {
     std::vector<Placement> obstacles;
     std::vector<Engine> engines;
 };
+// `p` must be without hidden things, see WithoutHidden().
 bool CompileScene(const ProjectData& p, Driver driver, CompiledScene& out, std::string& out_error);
 
 // The robot raised just enough that no part starts in the ground.

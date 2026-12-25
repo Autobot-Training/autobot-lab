@@ -72,6 +72,7 @@ struct Container {
     std::string parent_id;         // empty, kRobotId, or anything that can have children
     Transform transform;           // scale is unused
     int order = 0;
+    bool hidden = false;            // see WithoutHidden() in core/scene_ops.h
 };
 
 struct TriggerVolume {
@@ -84,6 +85,7 @@ struct TriggerVolume {
     float initial_speed = 0.0f;    // SpawnPoint only: forward speed at reset (m/s)
     std::string parent_id = {};    // a container, or empty
     int order = 0;
+    bool hidden = false;            // see WithoutHidden() in core/scene_ops.h
 };
 
 // How well a surface holds another without sliding: the sideways force it can take, as a share of the force
@@ -107,6 +109,7 @@ struct Obstacle {
     int geomgroup = kGeomGroupObstacle;
     std::string parent_id;         // a container, another object, or empty
     int order = 0;
+    bool hidden = false;            // see WithoutHidden() in core/scene_ops.h
 };
 
 struct AeroSurface {
@@ -151,6 +154,7 @@ struct RobotPart {
     AeroSurface aero;
     std::string symmetry_partner_id;
     int order = 0;
+    bool hidden = false;            // see WithoutHidden() in core/scene_ops.h
 };
 
 struct EngineMount {
@@ -174,6 +178,7 @@ struct EngineMount {
     float safe_power = 0.0f;       // % of max_force that an exported brain gives when a sensor fails
     std::string symmetry_partner_id;
     int order = 0;
+    bool hidden = false;            // see WithoutHidden() in core/scene_ops.h
 };
 
 struct SensorMount {
@@ -193,6 +198,7 @@ struct SensorMount {
     uint32_t geomgroup_mask = (1u << kGeomGroupTerrain) | (1u << kGeomGroupObstacle);
     std::string symmetry_partner_id;
     int order = 0;
+    bool hidden = false;            // see WithoutHidden() in core/scene_ops.h
 };
 
 // ---- Blueprint graph (independent of any editor library; see core/graph.h) ----

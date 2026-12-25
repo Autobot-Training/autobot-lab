@@ -187,7 +187,7 @@ std::optional<Signal> FindSignal(const ProjectData& p, std::string_view source_i
 std::vector<Signal> ChosenSignals(const ProjectData& p) {
     std::vector<Signal> out;
     for (const auto& pin : p.blueprint.pins) {
-        if (pin.feature.empty()) continue;
+        if (pin.feature.empty() || IsHidden(p, pin.source_id)) continue;
         if (auto s = FindSignal(p, pin.source_id, pin.feature)) out.push_back(std::move(*s));
     }
     return out;
@@ -227,7 +227,7 @@ bool RemoveSignal(ProjectData& p, std::string_view source_id, std::string_view k
 
 std::vector<const EngineMount*> NetworkEngines(const ProjectData& p) {
     std::vector<const EngineMount*> out;
-    for (const auto& e : p.engines) if (e.in_network) out.push_back(&e);
+    for (const auto& e : p.engines) if (e.in_network && !IsHidden(p, e.id)) out.push_back(&e);
     return out;
 }
 
@@ -511,7 +511,9 @@ bool ArrangeNodes(BlueprintGraph& g, const std::map<int, std::array<float, 2>>& 
     return moved;
 }
 
-GraphReport CheckGraph(const ProjectData& p) {
+GraphReport CheckGraph(const ProjectData& all) {
+    const ActiveScene scene(all);
+    const ProjectData& p = *scene;
     const auto& g = p.blueprint;
     GraphReport report;
     std::map<int, std::vector<const GraphPin*>> pins_of;

@@ -162,9 +162,10 @@ struct Simulation::State {
 Simulation::Simulation() : s_(std::make_unique<State>()) {}
 Simulation::~Simulation() = default;
 
-std::shared_ptr<const PreparedScene> PrepareScene(const ProjectData& p, Driver driver, std::string& out_error) {
+std::shared_ptr<const PreparedScene> PrepareScene(const ProjectData& all, Driver driver, std::string& out_error) {
     auto scene = std::make_shared<PreparedScene>();
-    scene->project = p;
+    scene->project = WithoutHidden(all);
+    const ProjectData& p = scene->project;
     if (!CompileScene(p, driver, scene->compiled, out_error)) return nullptr;
     for (const Signal& s : ChosenSignals(p)) {
         const auto ref = FindEntity(p, s.source_id);

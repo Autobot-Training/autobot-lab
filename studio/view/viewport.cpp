@@ -56,7 +56,8 @@ core::Rigid RigidFromGlm(const glm::mat4& m) {
 }
 
 // What a click selects. With Shift or Cmd/Ctrl it is added to the selection, or taken out.
-void ClickInView(Editor& ed, const std::string& hit) {
+void ClickInView(Editor& ed, const core::ProjectData& shown, const ScenePoses& poses, const Ray& ray, ModelCache& models) {
+    const std::string hit = Viewport::Pick(shown, poses, ray, &models, [&](const std::string& id) { return ed.IsLocked(id); });
     if (!ImGui::GetIO().KeyShift && !ImGui::GetIO().KeyCtrl) ed.Select(hit.empty() ? kSelectTerrain : hit);
     else if (!hit.empty()) ed.ToggleSelected(hit);
 }
@@ -316,12 +317,13 @@ void Viewport::DrawRays(const core::SensorReading& reading, float strength) {
     }
 }
 
-std::string Viewport::Pick(const core::ProjectData& p, const ScenePoses& poses, const Ray& ray, ModelCache* models) {
+std::string Viewport::Pick(const core::ProjectData& p, const ScenePoses& poses, const Ray& ray, ModelCache* models,
+                           const std::function<bool(const std::string&)>& passes) {
     std::string best;
     float best_t = RaycastTerrain(p, ray);
     if (best_t < 0) best_t = 1e9f;
     const auto keep = [&](const std::string& id, float t) {
-        if (t >= 0 && t < best_t) {
+        if (t >= 0 && t < best_t && !(passes && passes(id))) {
             best_t = t;
             best = id;
         }
@@ -470,7 +472,7 @@ bool Viewport::HandleGroupGizmo(Editor& ed) {
 }
 
 bool Viewport::HandleGizmo(Editor& ed) {
-    if (ed.tool > EditTool::Scale) return false;
+    if (ed.tool > EditTool::Scale || !ed.CanUseHandles()) return false;
     if (ImGui::GetIO().KeyAlt && !ImGuizmo::IsUsing()) return false;  // Alt + drag orbits
     if (ed.Selection().size() > 1) return HandleGroupGizmo(ed) && (ImGuizmo::IsOver() || ImGuizmo::IsUsing());
     auto& p = ed.project;
@@ -556,8 +558,7 @@ void Viewport::ShowRobot(const core::ProjectData& p, const ScenePoses& poses) {
     if (!poses.parts.empty()) glide_.Start(camera, FocusOn(p, poses, {kSelectRobot}));
 }
 
-void Viewport::PreviewFrame(Editor& ed, const ScenePoses& poses) {
-    const auto& p = ed.project;
+void Viewport::PreviewFrame(Editor& ed, const core::ProjectData& p, const ScenePoses& poses) {
     glide_.Step(camera, std::min(ImGui::GetIO().DeltaTime, 0.05f));
     if (!poses.parts.empty()) {
         const core::Vec3 at = poses.parts.front().pos;
@@ -575,12 +576,16 @@ void Viewport::PreviewFrame(Editor& ed, const ScenePoses& poses) {
     HandleCamera(ray.has_value());
     if (drag_button_ >= 0 || (ray && ImGui::GetIO().MouseWheel != 0)) glide_.Stop();
     if (ray && clicked && !ImGui::GetIO().KeyAlt) {
-        const std::string hit = Pick(p, poses, *ray, &models_);
-        ClickInView(ed, hit);
+        ClickInView(ed, p, poses, *ray, models_);
     }
     if (ray && !ImGui::GetIO().WantTextInput && ImGui::GetIO().KeyMods == ImGuiMod_None && ImGui::IsKeyPressed(ImGuiKey_F, false)) {
-        follow = core::InRobot(p, ed.selected);  // looking at something else, it should not move away
-        glide_.Start(camera, FocusOn(p, poses, ed.Selection()));
+        auto ids = ed.Selection();
+        const bool any = !ids.empty();
+        std::erase_if(ids, [&](const auto& id) { return !core::FindEntity(p, id); });  // hidden, so there is nothing to see
+        if (!any || !ids.empty()) {
+            follow = core::InRobot(p, ed.selected);  // looking at something else, it should not move away
+            glide_.Start(camera, FocusOn(p, poses, ids));
+        }
     }
     DrawScene(p, poses, ed.Selection());
 }
@@ -667,8 +672,8 @@ void Viewport::EditFrame(Editor& ed) {
                 ed.Changed();
             }
         } else if (ed.tool == EditTool::Move || ed.tool == EditTool::Rotate || ed.tool == EditTool::Scale) {
-            const std::string hit = Pick(p, poses, *ray, &models_);
-            ClickInView(ed, hit);
+            const core::ActiveScene shown(p);
+            ClickInView(ed, *shown, EditPoses(*shown), *ray, models_);
         }
     }
     poses = EditPoses(p);  // an edit above may have added or moved entities
@@ -683,7 +688,8 @@ void Viewport::EditFrame(Editor& ed) {
     const float ground = RaycastTerrain(p, center);
     ed.view_ground = FromGlm(ground >= 0 ? center.origin + center.dir * ground
                                          : glm::vec3(camera.target.x, camera.target.y, TerrainHeightAt(p, camera.target.x, camera.target.y)));
-    DrawScene(p, poses, ed.Selection());
+    const core::ActiveScene shown(p);
+    DrawScene(*shown, &*shown == &p ? poses : EditPoses(*shown), ed.Selection());
 }
 
 }  // namespace boron::studio

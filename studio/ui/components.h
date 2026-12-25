@@ -323,22 +323,34 @@ bool InlineRename(const char* id, std::string* value, bool* focus, float width);
 
 enum class FolderArrow : uint8_t { None, Closed, Open };
 
-// A click on the arrow sets `*arrow_clicked` instead of returning true.
-bool HierarchyTreeRow(
-    const char* id,
-    std::string_view label,
-    int indent_level,
-    const ImVec4& dot_color,
-    bool selected,
-    FolderArrow arrow = FolderArrow::None,
-    bool* arrow_clicked = nullptr,
-    bool faded = false);
+// One of the buttons at the right end of a hierarchy row. Off shows while the mouse is over the row, On always.
+// Fixed looks on but cannot be clicked, for example because it comes from the row above.
+enum class RowSwitch : uint8_t { None, Off, On, Fixed };
+
+struct TreeRowProps {
+    std::string_view label;
+    int depth = 0;
+    std::string_view icon;                // a name from assets/icons
+    ImVec4 color = tokens::TextPrimary;   // of the icon
+    bool selected = false;
+    bool faded = false;
+    FolderArrow arrow = FolderArrow::None;
+    // Lines to the rows above. Bit n: the line below the icon of level n goes on past this row.
+    uint64_t lines = 0;
+    std::string_view warning;             // shows a warning icon, and this when the mouse is on it
+    RowSwitch hidden = RowSwitch::None;   // the eye
+    RowSwitch locked = RowSwitch::None;
+    std::string_view hidden_tip, locked_tip;
+};
+enum class TreeRowClick : uint8_t { None, Row, Arrow, Hidden, Locked };
+
+TreeRowClick HierarchyTreeRow(const char* id, const TreeRowProps& props);
 float HierarchyLabelOffset(int indent_level);  // from the left edge of the row
 
-// Line icons for the Content Browser (cbIconSvg in boron_product_ui.html).
+// Line icons for the Content Browser and the Hierarchy (cbIconSvg in boron_product_ui.html).
 enum class AssetIcon : uint8_t {
     Folder, Mesh, Thruster, Hinge, Piston, RayFan, Sonar, Radar, Altimeter,
-    Spawn, Goal, Kill, Terrain, Cylinder, Sphere, Box, Blueprint, Checkpoint, Container, Robot,
+    Spawn, Goal, Kill, Terrain, Cylinder, Sphere, Box, Blueprint, Checkpoint, Container, World, Robot,
 };
 // The file in assets/icons that stands for an asset type.
 std::string_view AssetIconName(AssetIcon icon) noexcept;

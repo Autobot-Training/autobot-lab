@@ -210,26 +210,26 @@ void RenderPreviewPanel(Editor& ed, PreviewSession& session, const std::function
     if (!session.Sim()) return;
     if (driver) driver();
     core::Simulation* sim = session.Sim();  // after `driver`, which may replace it
-    const auto& p = ed.project;
-    const auto ref = core::FindEntity(p, ed.selected);
+    const auto& p = session.Project();
+    const auto ref = core::FindEntity(p, ed.selected);  // nothing for hidden ones
     ScoreCard(p, session.Score(), session.BrainDrives());
     MotorsCard(p, *sim, session.BrainDrives());
     SensorsCard(p.sensors, *sim);
     if (ref && ref->kind == EntityKind::Engine) {
         const auto& e = p.engines[ref->index];
-        session.Watch(p, e.id);
+        session.Watch(e.id);
         EngineCard(e, sim->Engine(ref->index));
         HistoryCard(session, e.kind == core::EngineKind::Hinge ? "Torque, Last 5 s" : "Force, Last 5 s",
                     {.lowest = -e.max_force, .highest = e.max_force, .unit = ForceUnit(e), .color = tokens::NodeEnginePin});
     } else if (ref && ref->kind == EntityKind::Sensor) {
         const auto& s = p.sensors[ref->index];
-        session.Watch(p, s.id);
+        session.Watch(s.id);
         SensorCard(s, sim->Sensor(ref->index));
         HistoryCard(session, s.kind == core::SensorKind::Altimeter ? "Height, Last 5 s" : "Nearest, Last 5 s",
                     {.unit = "m", .color = tokens::NodeInputsPin});
     } else if (!p.parts.empty()) {
         const bool part = ref && ref->kind == EntityKind::Part;
-        session.Watch(p, p.parts[part ? ref->index : 0].id);
+        session.Watch(p.parts[part ? ref->index : 0].id);
         BodyCard(p, *sim, part ? std::optional(ref->index) : std::nullopt, part ? core::EntityName(p, *ref) : p.robot_name);
         HistoryCard(session, "Speed, Last 5 s", {.unit = "m/s"});
     } else {

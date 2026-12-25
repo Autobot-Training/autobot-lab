@@ -2,6 +2,7 @@
 
 #include "core/device.h"
 #include "core/robot_pool.h"
+#include "core/scene_ops.h"
 
 #include <algorithm>
 
@@ -72,7 +73,7 @@ std::optional<SuccessResult> Test(const ProjectData& p, const std::filesystem::p
 void SuccessTester::Start(const ProjectData& p, const std::filesystem::path& python, const std::filesystem::path& file, const BrainNet& net, const std::filesystem::path& folder) {
     Cancel();
     job_ = std::make_unique<Job>();
-    job_->thread = std::thread([job = job_.get(), p, python, file, net, folder] {
+    job_->thread = std::thread([job = job_.get(), p = WithoutHidden(p), python, file, net, folder] {
         try {
             job->result = Test(p, python, file, net, folder, job->cancel, job->finished, job->error);
         } catch (const std::exception& ex) {

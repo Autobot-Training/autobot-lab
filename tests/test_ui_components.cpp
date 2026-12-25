@@ -195,9 +195,9 @@ TEST_CASE("Cards, Panels, Inspector Sliders, Scrubber, Modals, and Toasts work e
             ImGui::NewLine();
 
             HubNavItem("nav_recent", "Recent Projects", true);
-            HierarchyTreeRow("tree_0", "Environment", 0, tokens::GroupFrozenBorder, false);
-            HierarchyTreeRow("tree_2", "Doppler_Radar", 2, tokens::NodeInputsPin, true);
-            HierarchyTreeRow("tree_3", "Fuselage", 1, tokens::TextPrimary, false, FolderArrow::Open, nullptr, true);
+            HierarchyTreeRow("tree_0", {.label = "Environment", .icon = "world", .color = tokens::GroupFrozenBorder});
+            HierarchyTreeRow("tree_2", {.label = "Doppler_Radar", .depth = 2, .icon = "radar", .color = tokens::NodeInputsPin, .selected = true});
+            HierarchyTreeRow("tree_3", {.label = "Fuselage", .depth = 1, .icon = "cube", .faded = true, .arrow = FolderArrow::Open});
 
             AssetTile("tile_plane", AssetIcon::Mesh, tokens::Accent, "RC_Plane_With_A_Very_Long_Name.glb", "Mesh", true);
             tile_sz = ImGui::GetItemRectSize();
@@ -310,6 +310,7 @@ TEST_CASE("Every asset type has an icon that draws something") {
         CHECK(inked > 40);
         CHECK(inked < 500);
     }
+    for (const char* name : {"eye", "eye-off", "lock", "lock-open", "alert-triangle"}) CHECK(HasIcon(name));  // of hierarchy rows
     CHECK(!HasIcon("no-such-icon"));
 }
 
@@ -809,4 +810,33 @@ TEST_CASE("A progress bar stays inside its row, whatever it is told") {
             CHECK(ImGui::GetItemRectSize().x == doctest::Approx(room));
         });
     }
+}
+
+TEST_CASE("A click on a hierarchy row says what was clicked") {
+    HeadlessUiHarness ui(ImVec2(300, 100));
+    TreeRowProps row{.label = "A name that is much too long to fit into one row of the tree", .depth = 1, .icon = "cube", .arrow = FolderArrow::Closed,
+                     .lines = 1, .warning = "Something is wrong", .hidden = RowSwitch::Off, .locked = RowSwitch::On};
+    TreeRowClick got = TreeRowClick::None;
+    ImVec2 a, b;
+    const auto draw = [&] {
+        if (const auto c = HierarchyTreeRow("row", row); c != TreeRowClick::None) got = c;
+        a = ImGui::GetItemRectMin();
+        b = ImGui::GetItemRectMax();
+    };
+    ui.RunFrame(draw);
+    const auto click = [&](float x) {
+        got = TreeRowClick::None;
+        ui.ClickAt({x, (a.y + b.y) * 0.5f}, draw);
+        return got;
+    };
+    CHECK(click(a.x + 24) == TreeRowClick::Arrow);
+    CHECK(click(a.x + 80) == TreeRowClick::Row);
+    CHECK(click(b.x - 12) == TreeRowClick::Locked);
+    CHECK(click(b.x - 32) == TreeRowClick::Hidden);
+    CHECK(click(b.x - 52) == TreeRowClick::Row);  // the warning is no button
+    row.hidden = row.locked = RowSwitch::Fixed;
+    CHECK(click(b.x - 12) == TreeRowClick::None);
+    CHECK(click(b.x - 32) == TreeRowClick::None);
+    row.hidden = row.locked = RowSwitch::None;
+    CHECK(click(b.x - 32) == TreeRowClick::Row);
 }

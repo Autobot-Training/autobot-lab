@@ -556,6 +556,7 @@ if(BUILD_TESTING)
         tests/test_scene_ops.cpp
         tests/test_scene_groups.cpp
         tests/test_hierarchy.cpp
+        tests/test_hidden.cpp
         tests/test_graph.cpp
         tests/test_physics.cpp
         tests/test_training.cpp

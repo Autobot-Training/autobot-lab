@@ -14,9 +14,10 @@ constexpr double kNextEpisode = 1.5;      // seconds to see how the last one end
 }
 
 void PreviewSession::Start(const core::ProjectData& p, uint64_t revision) {
-    problems_ = core::CheckPhysics(p);
+    project_ = core::WithoutHidden(p);
+    problems_ = core::CheckPhysics(project_);
     std::string err;
-    sim_ = core::Simulation::Create(p, core::Driver::Hand, err);
+    sim_ = core::Simulation::Create(project_, core::Driver::Hand, err);
     const bool explained = std::any_of(problems_.begin(), problems_.end(), [](const auto& problem) { return problem.blocks; });
     if (!sim_ && !explained) problems_.push_back({true, "", "The physics could not start: " + err});
     revision_ = revision;
@@ -118,10 +119,10 @@ bool PreviewSession::Decide() {
     return true;
 }
 
-void PreviewSession::Watch(const core::ProjectData& p, const std::string& id) {
+void PreviewSession::Watch(const std::string& id) {
     if (id == watched_) return;
     watched_ = id;
-    watched_ref_ = core::FindEntity(p, id);
+    watched_ref_ = core::FindEntity(project_, id);
     history_.clear();
     next_sample_ = 0;
 }
@@ -181,7 +182,8 @@ void PreviewSession::Advance(double real_seconds) {
     }
 }
 
-ScenePoses PreviewSession::Poses(const core::ProjectData& p) const {
+ScenePoses PreviewSession::Poses() const {
+    const auto& p = project_;
     ScenePoses out = EditPoses(p);
     if (!sim_) return out;
     for (size_t i = 0; i < out.parts.size(); ++i) out.parts[i] = sim_->PartPose(i);

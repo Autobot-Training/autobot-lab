@@ -167,6 +167,7 @@ inline constexpr ImVec4 HeadlessCoverBg    = ColorFromRGBA(19, 22, 27, 0.93f);
 inline constexpr ImVec4 ModalBackdropBg    = ColorFromRGBA(10, 12, 16, 0.72f);
 inline constexpr ImVec4 TrainBannerBg      = ColorFromRGBA(240, 168, 48, 0.14f);
 inline constexpr ImVec4 TrainBannerBorder  = ColorFromRGBA(240, 168, 48, 0.45f);
+inline constexpr ImVec4 TreeLine           = BorderHover;
 inline constexpr ImVec4 TreeSelectedBg     = ColorFromRGBA(59, 142, 234, 0.22f);
 inline constexpr ImVec4 MaskBtnOnBg        = ColorFromRGBA(56, 182, 204, 0.22f);
 
@@ -231,7 +232,7 @@ inline constexpr float ToolBtnHeight       = 26.0f;
 inline constexpr float AssetTileMinWidth   = 112.0f;
 inline constexpr float AssetTileHeight     = 90.0f;
 inline constexpr float AssetThumbHeight    = 48.0f;
-inline constexpr float TreeDotSize         = 8.0f;
+inline constexpr float TreeIconSize        = 14.0f;
 inline constexpr float PinDotDiameter      = 9.0f;
 inline constexpr float DisabledAlpha       = 0.45f;
 

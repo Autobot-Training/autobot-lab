@@ -454,6 +454,16 @@
   .t-i2 { padding-left: 34px; }
   .t-i3 { padding-left: 46px; }
   .t-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+  .tree-row { position: relative; }
+  .tree-row .t-icon { display: flex; flex-shrink: 0; }
+  .tree-row .t-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tree-row.faded .t-icon { opacity: 0.4; }
+  .tree-row.faded .t-name { color: var(--text-disabled); }
+  .t-line { position: absolute; background: #465062; pointer-events: none; }
+  .t-btn { display: none; width: 14px; height: 14px; flex-shrink: 0; color: var(--text-secondary); }
+  .tree-row:hover .t-btn, .t-btn.on { display: block; }
+  .t-btn:hover { color: var(--text-primary); }
+  .t-btn.fixed { color: var(--text-disabled); pointer-events: none; }
 
   .center-view { flex: 1; display: none; flex-direction: column; min-height: 0; min-width: 0; position: relative; }
   .center-view.active { display: flex; }
@@ -927,16 +937,7 @@
     <section class="screen" id="screen-preview">
       <aside class="panel hierarchy">
         <div class="panel-hdr"><span>Hierarchy</span><span class="sub">1 Live Fork</span></div>
-        <div class="panel-body">
-          <div class="tree-row"><span class="t-dot" style="background:#384150;"></span>Terrain</div>
-          <div class="tree-row"><span class="t-dot" style="background:#38B6CC;"></span>Spawn Point A</div>
-          <div class="tree-row"><span class="t-dot" style="background:#2EC486;"></span>Goal Zone B</div>
-          <div class="tree-row"><span class="t-dot" style="background:#E55353;"></span>Kill Zone</div>
-          <div class="tree-row selected"><span class="t-dot" style="background:#E6EAF0;"></span>RC_Plane_v1</div>
-          <div class="tree-row t-i1"><span class="t-dot" style="background:#EB824B;"></span>Thruster</div>
-          <div class="tree-row t-i1"><span class="t-dot" style="background:#38B6CC;"></span>RayFan_LiDAR</div>
-          <div class="tree-row t-i1"><span class="t-dot" style="background:#38B6CC;"></span>Doppler_Radar</div>
-        </div>
+        <div class="panel-body" id="hier-preview"></div>
       </aside>
       <div class="center-col">
         <div class="vp-wrap">
@@ -1907,6 +1908,12 @@ function addListHtml(query) {
 // ===================== ICONS =====================
 // Tabler Icons (MIT), the same files as assets/icons/.
 const ICONS = {
+  'eye': '<path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" /><path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6" />',
+  'eye-off': '<path d="M10.585 10.587a2 2 0 0 0 2.829 2.828" /><path d="M16.681 16.673a8.717 8.717 0 0 1 -4.681 1.327c-3.6 0 -6.6 -2 -9 -6c1.272 -2.12 2.712 -3.678 4.32 -4.674m2.86 -1.146a9.055 9.055 0 0 1 1.82 -.18c3.6 0 6.6 2 9 6c-.666 1.11 -1.379 2.067 -2.138 2.87" /><path d="M3 3l18 18" />',
+  'lock': '<path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6" /><path d="M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0" /><path d="M8 11v-4a4 4 0 1 1 8 0v4" />',
+  'lock-open': '<path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -6" /><path d="M11 16a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M8 11v-5a4 4 0 0 1 8 0" />',
+  'alert-triangle': '<path d="M12 9v4" /><path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0" /><path d="M12 16h.01" />',
+  'world': '<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /><path d="M3.6 9h16.8" /><path d="M3.6 15h16.8" /><path d="M11.5 3a17 17 0 0 0 0 18" /><path d="M12.5 3a17 17 0 0 1 0 18" />',
   'angle': '<path d="M21 19h-18l9 -15" /><path d="M20.615 15.171h.015" /><path d="M19.515 11.771h.015" /><path d="M17.715 8.671h.015" /><path d="M15.415 5.971h.015" />',
   'arrow-bar-both': '<path d="M8 12h-6" /><path d="M5 15l-3 -3l3 -3" /><path d="M22 12h-6" /><path d="M19 15l3 -3l-3 -3" /><path d="M12 4v16" />',
   'arrow-bar-to-down': '<path d="M4 20l16 0" /><path d="M12 14l0 -10" /><path d="M12 14l4 -4" /><path d="M12 14l-4 -4" />',
@@ -1929,6 +1936,27 @@ const ICONS = {
   'volume': '<path d="M15 8a5 5 0 0 1 0 8" /><path d="M17.7 5a9 9 0 0 1 0 14" /><path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5" />'
 };
 function icon(name, color, size) { return '<svg width="' + (size || 26) + '" height="' + (size || 26) + '" viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ICONS[name] + '</svg>'; }
+// Which lines go on past each row, as one bit per level. `depths` are those of the rows shown.
+function treeLines(depths) {
+  let below = 0;
+  return [...depths].reverse().map(d => { below &= (1 << d) - 1; const lines = below; if (d > 0) below |= 1 << (d - 1); return lines; }).reverse();
+}
+// A row's lines to the rows above, its arrow, icon and name.
+function treeRowHtml(r) {
+  let lines = '';
+  const x = level => 10 + level * 14;
+  for (let level = 0; level < r.depth; level++) {
+    const on = r.lines >> level & 1, own = level === r.depth - 1;
+    if (on || own) lines += '<span class="t-line" style="left:' + x(level) + 'px;top:0;width:1px;height:' + (on ? '100%' : '50%') + ';"></span>';
+    if (own) lines += '<span class="t-line" style="left:' + x(level) + 'px;top:50%;height:1px;width:' + (r.arrow ? 9 : 19) + 'px;"></span>';
+  }
+  return lines + '<span class="t-arrow"' + (r.arrowClick ? ' onclick="' + r.arrowClick + '"' : '') + '>' + (r.arrow || '') + '</span><span class="t-icon">' + icon(r.icon, r.color, 14) + '</span><span class="t-name">' + r.name + '</span>' + (r.right || '');
+}
+// An eye or a lock. `state`: off, on, or fixed when it comes from the row above.
+function treeButton(state, on, off, tip, click) {
+  return '<span class="t-btn' + (state === 'off' ? '' : ' on') + (state === 'fixed' ? ' fixed' : '') + '" title="' + tip + '" onclick="' + click + '">' + icon(state === 'off' ? off : on, 'currentColor', 14) + '</span>';
+}
+function treeWarning(text) { return '<span title="' + text + '" style="display:flex;flex-shrink:0;">' + icon('alert-triangle', '#F0A830', 14) + '</span>'; }
 
 let currentProject = 'Forest_RC_Plane';
 let appMode = 'edit'; // 'edit' | 'preview' | 'train' | 'hub'
@@ -2188,22 +2216,52 @@ function detailsOf(kind, name) {
 }
 
 // ===================== HIERARCHY =====================
-// The real tree: engines and sensors sit on the object they are attached to. [key, name, depth, color, kind]
+// The real tree: engines and sensors sit on the object they are attached to. [key, name, depth, color, kind, icon]
 const TREE = [
-  ['env', 'Environment', 0, '#5C768D', 'env'], ['terrain', 'Terrain', 1, '#384150', 'terrain'], ['spawn', 'Spawn Point A', 1, '#38B6CC', 'trigger'],
-  ['goal', 'Goal Zone B', 1, '#2EC486', 'trigger'], ['kill', 'Kill Zone', 1, '#E55353', 'trigger'], ['trees', 'Trees', 1, '#E6EAF0', 'container'],
-  ['tree1', 'Tree_1', 2, '#586272', 'object'], ['tree2', 'Tree_2', 2, '#586272', 'object'], ['tree3', 'Tree_3', 2, '#586272', 'object'],
-  ['robot', 'Robot RC_Plane_v1', 0, '#55A2F6', 'robot'], ['fuselage', 'Fuselage', 1, '#E6EAF0', 'part'],
-  ['wing_l', 'Wing_L', 2, '#E6EAF0', 'part'], ['flap_l', 'Aileron_L_Flap', 3, '#E6EAF0', 'part'], ['aileron_l', 'Aileron_L', 4, '#EB824B', 'engine'],
-  ['wing_r', 'Wing_R', 2, '#E6EAF0', 'part'], ['flap_r', 'Aileron_R_Flap', 3, '#E6EAF0', 'part'], ['aileron_r', 'Aileron_R', 4, '#EB824B', 'engine'],
-  ['flap_e', 'Elevator_Flap', 2, '#E6EAF0', 'part'], ['elevator', 'Elevator', 3, '#EB824B', 'engine'], ['fin', 'Fin', 2, '#E6EAF0', 'part'],
-  ['thruster', 'Thruster', 2, '#EB824B', 'engine'], ['rayfan', 'RayFan_LiDAR', 2, '#38B6CC', 'sensor'], ['doppler', 'Doppler_Radar', 2, '#38B6CC', 'sensor'], ['altimeter', 'Altimeter', 2, '#38B6CC', 'sensor']
+  ['env', 'Environment', 0, '#5C768D', 'env', 'world'], ['terrain', 'Terrain', 1, '#384150', 'terrain', 'mountain'], ['spawn', 'Spawn Point A', 1, '#38B6CC', 'trigger', 'map-pin'],
+  ['goal', 'Goal Zone B', 1, '#2EC486', 'trigger', 'target'], ['kill', 'Kill Zone', 1, '#E55353', 'trigger', 'skull'], ['trees', 'Trees', 1, '#F0A830', 'container', 'box-multiple'],
+  ['tree1', 'Tree_1', 2, '#586272', 'object', 'cylinder'], ['tree2', 'Tree_2', 2, '#586272', 'object', 'cylinder'], ['tree3', 'Tree_3', 2, '#586272', 'object', 'hexagon-3d'],
+  ['robot', 'Robot RC_Plane_v1', 0, '#55A2F6', 'robot', 'robot'], ['fuselage', 'Fuselage', 1, '#E6EAF0', 'part', 'cube'],
+  ['wing_l', 'Wing_L', 2, '#E6EAF0', 'part', 'cube'], ['flap_l', 'Aileron_L_Flap', 3, '#E6EAF0', 'part', 'cube'], ['aileron_l', 'Aileron_L', 4, '#EB824B', 'engine', 'angle'],
+  ['wing_r', 'Wing_R', 2, '#E6EAF0', 'part', 'cube'], ['flap_r', 'Aileron_R_Flap', 3, '#E6EAF0', 'part', 'cube'], ['aileron_r', 'Aileron_R', 4, '#EB824B', 'engine', 'angle'],
+  ['flap_e', 'Elevator_Flap', 2, '#E6EAF0', 'part', 'cube'], ['elevator', 'Elevator', 3, '#EB824B', 'engine', 'angle'], ['fin', 'Fin', 2, '#E6EAF0', 'part', 'cube'],
+  ['thruster', 'Thruster', 2, '#EB824B', 'engine', 'rocket'], ['rayfan', 'RayFan_LiDAR', 2, '#38B6CC', 'sensor', 'topology-star-3'], ['doppler', 'Doppler_Radar', 2, '#38B6CC', 'sensor', 'radar'], ['altimeter', 'Altimeter', 2, '#38B6CC', 'sensor', 'arrow-bar-to-down']
 ];
+const treeHidden = new Set(['tree2']), treeLocked = new Set(['goal']), treeProblems = { tree3: 'The model file assets/oak.glb is missing.' };
+// Itself and the rows it is in, from the inside out.
+function treeAbove(key) {
+  let i = TREE.findIndex(r => r[0] === key);
+  const keys = [key];
+  for (let depth = TREE[i][2]; depth > 0; i--) if (TREE[i][2] < depth) { depth = TREE[i][2]; keys.push(TREE[i][0]); }
+  return keys;
+}
+// Hides or locks by a click on `key`: everything that is selected when it is part of that.
+function treeSwitch(set, key) {
+  const on = !set.has(key);
+  (treePicked.includes(key) ? treePicked.filter(isEntity) : [key]).forEach(k => on && !(set === treeHidden && k === 'robot') ? set.add(k) : set.delete(k));
+  renderTree();
+}
+function treeButtons(key, live) {
+  if (!isEntity(key)) return '';
+  const button = (set, on, off, name) => {
+    const inside = treeAbove(key).some(k => set.has(k)), state = set.has(key) ? (live ? 'on' : 'fixed') : inside ? 'fixed' : 'off';
+    if (!live && state === 'off') return '';
+    const tip = state === 'fixed' ? (name === 'Hide' ? 'Hidden' : 'Locked') : state === 'on' ? (name === 'Hide' ? 'Show' : 'Unlock') : name === 'Hide' ? 'Hide. It is then left out of Preview and training too' : 'Lock. It then cannot be clicked or moved in the 3D view';
+    return treeButton(state, on, off, tip, 'event.stopPropagation(); treeSwitch(' + (name === 'Hide' ? 'treeHidden' : 'treeLocked') + ', \'' + key + '\')');
+  };
+  return (key === 'robot' ? '' : button(treeHidden, 'eye-off', 'eye', 'Hide')) + button(treeLocked, 'lock', 'lock-open', 'Lock');
+}
+// A closed row also speaks for what is inside it.
+function treeProblem(key, closed) {
+  if (treeProblems[key]) return treeProblems[key];
+  const inside = closed && Object.keys(treeProblems).find(k => treeAbove(k).includes(key));
+  return inside ? treeRow(inside)[1] + ': ' + treeProblems[inside] : '';
+}
 const treeClosed = new Set();
 let treePicked = [], treeStart = 'doppler';  // everything selected, and where a Shift range begins
 const treeRow = key => TREE.find(r => r[0] === key);
 const isEntity = key => !['env', 'terrain'].includes(key);
-// The rows to show: [key, name, depth, color, kind, faded]. A search also keeps the rows above what it finds, faded.
+// The rows to show: [key, name, depth, color, kind, icon, faded]. A search also keeps the rows above what it finds, faded.
 function treeRows() {
   const find = document.getElementById('hier-search').value.trim().toLowerCase();
   let hideBelow = 99, above = -1;
@@ -2217,12 +2275,17 @@ function treeRows() {
 }
 function renderTree() {
   const rows = treeRows();
-  document.getElementById('hier-body').innerHTML = rows.map(([key, name, depth, color, , faded]) => {
-    const i = TREE.findIndex(r => r[0] === key), parent = TREE[i + 1] && TREE[i + 1][2] > depth;
-    return '<div class="tree-row' + (!bpSel && treePicked.includes(key) ? ' selected' : '') + '" style="padding-left:' + (6 + depth * 12) + 'px;' + (faded ? 'opacity:0.5;' : '') + '" onclick="clickTree(event, \'' + key + '\')" oncontextmenu="treeMenu(event, \'' + key + '\')">' +
-      '<span class="t-arrow"' + (parent ? ' onclick="event.stopPropagation(); toggleTree(\'' + key + '\')"' : '') + '>' + (parent ? (treeClosed.has(key) ? '&#9654;' : '&#9660;') : '') + '</span>' +
-      '<span class="t-dot" style="background:' + color + ';"></span>' + name + '</div>';
+  const lines = treeLines(rows.map(r => r[2]));
+  document.getElementById('hier-body').innerHTML = rows.map(([key, name, depth, color, , ic, faded], at) => {
+    const i = TREE.findIndex(r => r[0] === key), parent = TREE[i + 1] && TREE[i + 1][2] > depth, problem = treeProblem(key, treeClosed.has(key));
+    return '<div class="tree-row' + (!bpSel && treePicked.includes(key) ? ' selected' : '') + (faded || treeAbove(key).some(k => treeHidden.has(k)) ? ' faded' : '') + '" style="padding-left:' + (6 + depth * 14) + 'px;" onclick="clickTree(event, \'' + key + '\')" oncontextmenu="treeMenu(event, \'' + key + '\')">' +
+      treeRowHtml({ name, depth, icon: ic, color, lines: lines[at], arrow: parent ? (treeClosed.has(key) ? '&#9654;' : '&#9660;') : '', arrowClick: parent ? 'event.stopPropagation(); toggleTree(\'' + key + '\')' : '',
+        right: (problem ? treeWarning(problem) : '') + treeButtons(key, true) }) + '</div>';
   }).join('') || '<div style="padding:4px 8px;color:var(--text-disabled);">Nothing has this name</div>';
+  // Preview shows the same rows, only to select.
+  const shown = TREE.filter(r => !['wing_l', 'flap_l', 'aileron_l', 'wing_r', 'flap_r', 'aileron_r', 'flap_e', 'elevator', 'fin'].includes(r[0])), below = treeLines(shown.map(r => r[2]));
+  document.getElementById('hier-preview').innerHTML = shown.map(([key, name, depth, color, , ic], at) => '<div class="tree-row' + (key === 'fuselage' ? ' selected' : '') + (treeAbove(key).some(k => treeHidden.has(k)) ? ' faded' : '') + '" style="padding-left:' + (6 + depth * 14) + 'px;">' +
+    treeRowHtml({ name, depth, icon: ic, color, lines: below[at], arrow: shown[at + 1] && shown[at + 1][2] > depth ? '&#9660;' : '', right: (treeProblems[key] ? treeWarning(treeProblems[key]) : '') + treeButtons(key, false) }) + '</div>').join('');
   document.getElementById('edit-menu-scene').innerHTML = menuHtml(editEntries());
 }
 function toggleTree(key) { if (!treeClosed.delete(key)) treeClosed.add(key); renderTree(); }
@@ -2267,7 +2330,7 @@ function menuHtml(entries) {
   return entries.map(e => !e ? '<div class="menu-sep"></div>' :
     '<div class="menu-item"' + (e[2] ? ' style="opacity:0.4;pointer-events:none;"' : '') + ' onclick="' + (e[3] || 'toast(\'' + e[0] + ': \' + selectedName)') + '"><span>' + e[0] + '</span><span class="sc">' + (e[1] || '') + '</span></div>').join('');
 }
-function selectAllRows() { const keys = treeRows().filter(r => isEntity(r[0]) && !r[5]).map(r => r[0]); if (keys.length) pickTree(keys, keys[keys.length - 1]); }
+function selectAllRows() { const keys = treeRows().filter(r => isEntity(r[0]) && !r[6]).map(r => r[0]); if (keys.length) pickTree(keys, keys[keys.length - 1]); }
 function openTreeMenu(e, entries) {
   e.preventDefault();
   closeMenus();
@@ -2282,7 +2345,8 @@ function treeMenu(e, key) {
   if (!isEntity(key)) { selectHierarchy(key); spaceMenu(e); return; }
   if (!treePicked.includes(key)) selectHierarchy(key);
   const one = treePicked.length === 1, kind = treeRow(key)[4];
-  openTreeMenu(e, [['Add', '&#9654;', !one || kind === 'trigger'], ['Focus', 'F'], ['Rename', 'F2', !one]].concat(one && ['part', 'engine', 'sensor'].includes(kind) ? [['Mirror']] : [], [null], editEntries()));
+  openTreeMenu(e, [['Add', '&#9654;', !one || kind === 'trigger'], ['Focus', 'F'], ['Rename', 'F2', !one]].concat(one && ['part', 'engine', 'sensor'].includes(kind) ? [['Mirror']] : [],
+    key === 'robot' ? [] : [[treeHidden.has(key) ? 'Show' : 'Hide', '', false, 'treeSwitch(treeHidden, \'' + key + '\')']], [[treeLocked.has(key) ? 'Unlock' : 'Lock', '', false, 'treeSwitch(treeLocked, \'' + key + '\')']], [null], editEntries()));
 }
 function spaceMenu(e) {
   openTreeMenu(e, [['Add', '&#9654;'], ['Paste', 'Cmd+V'], null, ['Expand All', '', false, 'treeClosed.clear(); renderTree()'],

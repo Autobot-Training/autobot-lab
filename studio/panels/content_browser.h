@@ -26,6 +26,8 @@ void AddMenuItems(Editor& ed);
 void DropAssetInView(Editor& ed, const AssetDrop& asset, const core::Vec3& ground_pos);
 // Adds an asset at an exact place. Models first ask for their units. The place must be able to hold it.
 void PlaceAsset(Editor& ed, const AssetDrop& asset, const AssetPlace& place);
+// The icon of an entity of this kind. `sub` is its shape or its own kind, as a number.
+ui::AssetIcon EntityIcon(core::EntityKind kind, int sub = 0);
 core::EntityKind AssetKind(const AssetDrop& asset);
 
 struct ContentFolder {

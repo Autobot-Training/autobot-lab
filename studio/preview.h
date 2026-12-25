@@ -42,14 +42,16 @@ public:
     std::string TakeBrainError() { return std::exchange(brain_error_, {}); }
 
     core::Simulation* Sim() const noexcept { return sim_.get(); }
+    // What is simulated: the project without its hidden things. Indices of Sim() and Poses() are those of its lists.
+    const core::ProjectData& Project() const noexcept { return project_; }
     const std::vector<core::PhysicsProblem>& Problems() const noexcept { return problems_; }
     // The score of this run. It stays as it was when the episode ended, while the robot can still be driven.
     const core::Judge& Score() const noexcept { return judge_; }
-    ScenePoses Poses(const core::ProjectData& p) const;
+    ScenePoses Poses() const;
 
     // Records one value of an entity over time: a part's speed, an engine's force or a sensor's nearest
     // reading. Watching something else starts a new recording.
-    void Watch(const core::ProjectData& p, const std::string& id);
+    void Watch(const std::string& id);
     static constexpr size_t kHistory = 250;       // samples kept
     static constexpr double kSampleEvery = 0.02;  // simulated seconds
     const std::vector<float>& History() const noexcept { return history_; }  // oldest first
@@ -63,6 +65,7 @@ private:
     bool Decide();                      // false = the brain is not done yet, or has just stopped
     void ChangeDriver(core::Driver driver);
 
+    core::ProjectData project_;
     std::unique_ptr<core::Simulation> sim_;
     std::vector<core::PhysicsProblem> problems_;
     core::Judge judge_;

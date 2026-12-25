@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <functional>
 #include <map>
 #include <set>
 #include <string_view>
@@ -105,7 +106,7 @@ public:
             const auto name = e.at("name").get<std::string>();
             const auto old = before.find(e.at("id").get<std::string>());
             if (old == before.end()) {
-                out.push_back({kind, "Added " + name});
+                out.push_back({kind, (hidden_before(e.at("id").get<std::string>()) ? "Shown again: " : "Added ") + name});
                 continue;
             }
             std::vector<std::string> fields;
@@ -114,11 +115,13 @@ public:
             if (!fields.empty()) out.push_back({kind, name + ": " + ListText(fields, 3)});
         }
         for (const auto& e : a) {
-            if (before.contains(e.at("id").get<std::string>())) out.push_back({kind, "Removed " + e.at("name").get<std::string>()});
+            const auto id = e.at("id").get<std::string>();
+            if (before.contains(id)) out.push_back({kind, (hidden_now(id) ? "Hidden: " : "Removed ") + e.at("name").get<std::string>()});
         }
     }
 
     std::vector<ProjectChange> out;
+    std::function<bool(const std::string&)> hidden_before, hidden_now;  // both sides are without hidden things
 
 private:
     json a_, b_;
@@ -182,8 +185,12 @@ std::string ListText(std::span<const std::string> items, size_t most) {
     return out;
 }
 
-std::vector<ProjectChange> ChangesSince(const ProjectData& trained, const ProjectData& now) {
+std::vector<ProjectChange> ChangesSince(const ProjectData& all_trained, const ProjectData& all_now) {
+    const ActiveScene active_trained(all_trained), active_now(all_now);
+    const ProjectData &trained = *active_trained, &now = *active_now;
     Differences d(AsRead(trained), AsRead(now));
+    d.hidden_before = [&](const std::string& id) { return IsHidden(all_trained, id); };
+    d.hidden_now = [&](const std::string& id) { return IsHidden(all_now, id); };
     for (const char* list : {"parts", "engines", "sensors", "containers"}) d.Entities(ChangeKind::Robot, "robot_rig", list);
     // Where it stands does not matter, episodes start at the spawn point.
     if (trained.robot_pose.rot_deg != now.robot_pose.rot_deg) d.out.push_back({ChangeKind::Robot, "Rotation of the robot"});
@@ -203,7 +210,9 @@ bool SameRules(std::span<const ProjectChange> changes) {
     return std::all_of(changes.begin(), changes.end(), [](const ProjectChange& c) { return c.kind == ChangeKind::Learning; });
 }
 
-std::string NetworkMisfit(const ProjectData& trained, const ProjectData& now) {
+std::string NetworkMisfit(const ProjectData& all_trained, const ProjectData& all_now) {
+    const ActiveScene active_trained(all_trained), active_now(all_now);
+    const ProjectData &trained = *active_trained, &now = *active_now;
     std::vector<std::string> why;
     const auto engines_before = NetworkEngines(trained), engines_now = NetworkEngines(now);
     const auto has_engine = [](const auto& all, const std::string& id) { return std::any_of(all.begin(), all.end(), [&](const auto* e) { return e->id == id; }); };

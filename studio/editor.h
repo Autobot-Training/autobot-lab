@@ -4,6 +4,7 @@
 #include "studio/ui/components.h"
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -44,6 +45,7 @@ public:
     std::string selected = kSelectEnvironment;  // of several, the one clicked last
     ui::ToastManager toast;
     std::set<std::string> collapsed;  // hierarchy rows whose children are hidden
+    std::set<std::string> locked;     // cannot be clicked or moved in the 3D view. Kept with the view, not the project
     std::string revealed;             // the selection the hierarchy last scrolled to
 
     // The NN Blueprint tab has its own selection. Delete and the Inspector follow whichever was clicked last.
@@ -60,6 +62,12 @@ public:
 
     std::string drag_over;            // hierarchy row under a drag, and since when
     double drag_over_since = 0;
+
+    struct {                          // what the hierarchy warns about
+        uint64_t revision = 0;        // of the project it was found in
+        double next_look = 0;
+        std::map<std::string, std::string> by_id;
+    } problems;
 
     std::string renaming;             // hierarchy row whose name is being typed
     std::string rename_text;
@@ -82,6 +90,9 @@ public:
     bool IsSelected(std::string_view id) const;
     // The selected entities that exist. Empty for the environment and the terrain.
     std::vector<std::string> Selection() const;
+    bool IsLocked(std::string_view id) const;  // itself, or something it is in
+    // Whether the 3D view shows handles for the selection. Not when any of it is locked or hidden.
+    bool CanUseHandles() const;
     // Where a range that the user selects with Shift begins.
     const std::string& RangeStart() const { return IsSelected(range_start_) ? range_start_ : selected; }
     // Selects something that was just added under `parent`. The next one goes beside it, not inside it,

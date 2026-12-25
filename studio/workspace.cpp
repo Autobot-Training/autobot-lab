@@ -49,6 +49,7 @@ void StudioWorkspace::RememberView() {
         .camera_yaw = cam.yaw, .camera_pitch = cam.pitch, .camera_distance = cam.distance,
         .selected = editor_.selected,
         .collapsed = {editor_.collapsed.begin(), editor_.collapsed.end()},
+        .locked = {editor_.locked.begin(), editor_.locked.end()},
         .blueprint = editor_.view == WorkspaceView::Blueprint,
         .settings = right_tab_ == 1});
 }
@@ -69,6 +70,7 @@ void StudioWorkspace::RestoreView() {
     if (exists(view->selected)) editor_.Select(view->selected);
     editor_.revealed = editor_.selected;  // leaves the rows above it as they were
     for (const auto& id : view->collapsed) if (exists(id)) editor_.collapsed.insert(id);
+    for (const auto& id : view->locked) if (exists(id)) editor_.locked.insert(id);
     editor_.view = view->blueprint ? WorkspaceView::Blueprint : WorkspaceView::Scene;
     right_tab_ = view->settings ? 1 : 0;
 }
@@ -329,7 +331,7 @@ void StudioWorkspace::UpdatePreview() {
     // Something may still replace the scene, such as an import from another project.
     if (entering || preview_.Revision() != editor_.Revision()) {
         preview_.Start(editor_.project, editor_.Revision());
-        viewport_.ShowRobot(editor_.project, preview_.Poses(editor_.project));
+        viewport_.ShowRobot(preview_.Project(), preview_.Poses());
     }
     brain_.Update(editor_, preview_, config_);
     preview_.Advance(static_cast<double>(ImGui::GetIO().DeltaTime));
@@ -350,7 +352,7 @@ void StudioWorkspace::RenderPreviewMode() {
     ImGui::PopStyleColor();
     const ImVec2 origin = ImGui::GetWindowPos();
     const float width = ImGui::GetWindowSize().x;
-    viewport_.PreviewFrame(editor_, preview_.Poses(editor_.project));
+    viewport_.PreviewFrame(editor_, preview_.Project(), preview_.Poses());
     RenderPreviewHud(origin, width);
     ImGui::EndChild();
     ImGui::SameLine();

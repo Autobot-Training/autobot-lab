@@ -73,6 +73,7 @@ When an engineer attaches a **Thruster** near a wingtip, physics must reflect th
    * **Hinge** and **Piston** engines create articulated MuJoCo joints (`mjJNT_HINGE`, `mjJNT_SLIDE`) between a parent body and a child `.glb` sub-mesh node at the snapped hinge pivot/seam.
 
 4. **How a scene becomes physics (`core/scene_compiler.h`):**
+   * Hidden things (`hidden` on an entity, and everything inside it) do not exist here. `WithoutHidden()` in `core/scene_ops.h` returns the project without them; everything that checks, simulates, trains, compares or exports a project applies it. Indices of a simulation, a recording or a compiled scene are those of that project, so pair them with `Scene().project`, `PreviewSession::Project()` or `WatchSession::Project()`, never with the open project.
    * The robot starts at the spawn point, raised if it would be in the ground. Parts are held together unless a hinge or piston moves one. If every part had its own hinge or piston, the first part stays fixed so the others have something to push against.
    * Robot parts that overlap at the start never collide with each other; all others do.
    * An object with mass moves freely. One without is fixed to the nearest object with mass above it in the hierarchy, or else to the world.

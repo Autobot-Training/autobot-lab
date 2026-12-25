@@ -103,6 +103,7 @@ void CopyMirrored(const ProjectData& p, const RobotPart& src, RobotPart& dst, in
     dst.name = old.name;
     dst.symmetry_partner_id = old.symmetry_partner_id;
     dst.order = old.order;
+    dst.hidden = old.hidden;  // each side has its own, to try the robot without it
     dst.parent_id = PartnerOrSelf(p, src.parent_id);
     if (IsWithin(p, dst.parent_id, old.id)) dst.parent_id = old.parent_id;  // would hang below itself
     const Rigid pose = MirrorPose(p, RigidFrom(src.transform), src.parent_id, dst.parent_id, axis);
@@ -121,10 +122,11 @@ void CopyMirrored(const ProjectData& p, const RobotPart& src, RobotPart& dst, in
 void CopyMirrored(const ProjectData& p, const EngineMount& src, EngineMount& dst, int axis) {
     const std::string id = dst.id, name = dst.name, partner = dst.symmetry_partner_id;
     const int order = dst.order;
-    const bool in_network = dst.in_network;  // each side has its own, to try the robot with one side only
+    const bool in_network = dst.in_network, hidden = dst.hidden;  // each side has its own, to try the robot with one side only
     const float hold = dst.hold, safe_power = dst.safe_power;
     dst = src;
     dst.in_network = in_network;
+    dst.hidden = hidden;
     dst.hold = hold;
     dst.safe_power = safe_power;
     dst.id = id;
@@ -141,7 +143,9 @@ void CopyMirrored(const ProjectData& p, const EngineMount& src, EngineMount& dst
 void CopyMirrored(const ProjectData& p, const SensorMount& src, SensorMount& dst, int axis) {
     const std::string id = dst.id, name = dst.name, partner = dst.symmetry_partner_id;
     const int order = dst.order;
+    const bool hidden = dst.hidden;
     dst = src;
+    dst.hidden = hidden;
     dst.id = id;
     dst.name = name;
     dst.symmetry_partner_id = partner;
@@ -167,6 +171,7 @@ std::string MirrorIn(ProjectData& p, std::vector<T>& items, size_t index, std::s
     twin.name = MakeUniqueName(p, MirroredName(items[index].name));
     twin.symmetry_partner_id = items[index].id;
     twin.order = items[index].order;  // listed right after its source
+    twin.hidden = items[index].hidden;
     CopyMirrored(p, items[index], twin, axis);
     items[index].symmetry_partner_id = twin.id;
     items.push_back(twin);
@@ -215,6 +220,7 @@ RobotPart PartFrom(const Obstacle& o) {
     part.mass = o.mass;
     part.grip = o.grip;
     part.order = o.order;
+    part.hidden = o.hidden;
     return part;
 }
 
@@ -231,6 +237,7 @@ Obstacle ObstacleFrom(const RobotPart& part) {
     o.half_extents = part.half_extents;
     o.proxy_center = part.proxy_center;
     o.order = part.order;
+    o.hidden = part.hidden;
     o.grip = part.grip;
     return o;
 }
@@ -897,6 +904,52 @@ std::string PartnerOf(const ProjectData& p, std::string_view id) {
         }
     });
     return partner;
+}
+
+// ---- Hidden things ----
+
+bool HidesItself(const ProjectData& p, std::string_view id) {
+    bool hidden = false;
+    ForEachList(p, [&](EntityKind, const auto& items) {
+        if (const auto it = FindIn(items, id); it != items.end()) hidden = it->hidden;
+    });
+    return hidden;
+}
+
+bool IsHidden(const ProjectData& p, std::string_view id) {
+    std::string at(id);
+    for (size_t depth = 0; !at.empty() && depth <= NodeCount(p); ++depth, at = ParentOf(p, at)) if (HidesItself(p, at)) return true;
+    return false;
+}
+
+bool SetHidden(ProjectData& p, std::span<const std::string> ids, bool hidden) {
+    bool changed = false;
+    ForEachList(p, [&](EntityKind, auto& items) {
+        for (auto& e : items) {
+            if (e.hidden == hidden || std::find(ids.begin(), ids.end(), e.id) == ids.end()) continue;
+            e.hidden = hidden;
+            changed = true;
+        }
+    });
+    return changed;
+}
+
+bool AnyHidden(const ProjectData& p) {
+    bool any = false;
+    ForEachList(p, [&](EntityKind, const auto& items) {
+        any = any || std::any_of(items.begin(), items.end(), [](const auto& e) { return e.hidden; });
+    });
+    return any;
+}
+
+ProjectData WithoutHidden(const ProjectData& p) {
+    std::vector<std::string> gone;
+    ForEachList(p, [&](EntityKind, const auto& items) {
+        for (const auto& e : items) if (e.hidden) gone.push_back(e.id);
+    });
+    ProjectData out = p;
+    for (const auto& id : gone) RemoveEntity(out, id);
+    return out;
 }
 
 // ---- Several at once ----

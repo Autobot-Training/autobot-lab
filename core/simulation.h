@@ -71,6 +71,7 @@ struct PreparedScene {
     std::vector<Input> inputs;   // of the network, in order
 };
 // Null when the scene cannot run; `out_error` then says why.
+// `project` in it is without the hidden things.
 std::shared_ptr<const PreparedScene> PrepareScene(const ProjectData& p, Driver driver, std::string& out_error);
 
 // One running copy of a project's scene. Later edits to the project do not reach it.

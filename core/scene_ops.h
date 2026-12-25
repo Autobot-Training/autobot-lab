@@ -114,6 +114,32 @@ void SyncPartner(ProjectData& p, std::string_view id, int axis);
 // The other side of a mirrored pair, or empty.
 std::string PartnerOf(const ProjectData& p, std::string_view id);
 
+// ---- Hidden things ----
+// Hiding something leaves it and everything inside it out of the 3D view, the physics, training and exports. It
+// stays in the project with its settings and wires. The robot itself cannot be hidden.
+bool HidesItself(const ProjectData& p, std::string_view id);
+bool IsHidden(const ProjectData& p, std::string_view id);  // itself, or something it is in
+// Hides or shows each of `ids` itself. Returns whether that changed anything.
+bool SetHidden(ProjectData& p, std::span<const std::string> ids, bool hidden);
+bool AnyHidden(const ProjectData& p);
+// The project as if everything hidden was deleted. The functions that check, run, train or export a project apply
+// it themselves; indices they return or take then count without the hidden things.
+ProjectData WithoutHidden(const ProjectData& p);
+// The same for the length of a function. Copies only when something is hidden, so `p` has to stay.
+class ActiveScene {
+public:
+    explicit ActiveScene(const ProjectData& p) : project_(&p) {
+        if (AnyHidden(p)) project_ = &copy_.emplace(WithoutHidden(p));
+    }
+    ActiveScene(const ActiveScene&) = delete;
+    ActiveScene& operator=(const ActiveScene&) = delete;
+    const ProjectData& operator*() const { return *project_; }
+
+private:
+    std::optional<ProjectData> copy_;
+    const ProjectData* project_;
+};
+
 // ---- Several at once ----
 // Each id once, from top to bottom as the hierarchy lists them. Unknown ones are left out.
 std::vector<std::string> InDisplayOrder(const ProjectData& p, std::span<const std::string> ids);

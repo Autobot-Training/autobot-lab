@@ -900,6 +900,7 @@ TEST_CASE("A project reopens the way it was left, without counting as changed") 
         ed.Select(part);
         ui.RunRootFrame(draw);
         ed.collapsed = {studio::kSelectRobot, "gone"};
+        ed.locked = {part, "gone"};
         ed.view = studio::WorkspaceView::Blueprint;
         ws.ShowSettings();
         ws.View().camera.yaw = 1.25f;
@@ -922,6 +923,7 @@ TEST_CASE("A project reopens the way it was left, without counting as changed") 
         const auto& ed = ws.State();
         CHECK(ed.selected == part);
         CHECK(ed.collapsed == std::set<std::string>{studio::kSelectRobot});
+        CHECK(ed.locked == std::set<std::string>{part});
         CHECK(ed.view == studio::WorkspaceView::Blueprint);
         CHECK(ed.mode == studio::ui::StudioMode::Edit);
         CHECK(ws.View().camera.yaw == 1.25f);

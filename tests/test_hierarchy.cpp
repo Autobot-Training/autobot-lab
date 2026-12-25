@@ -50,6 +50,9 @@ struct Fixture {
         Hold(mod, false);
         Settle();
     }
+    // The buttons at the right end of a row.
+    void ClickEye(int row) { Mouse(ImVec2(tests::TreeArea().Max.x - 32, Row(row).y), 0); }
+    void ClickLock(int row) { Mouse(ImVec2(tests::TreeArea().Max.x - 12, Row(row).y), 0); }
     void Click(int row, ImGuiKey mod = ImGuiKey_None) { Mouse(Row(row), 0, mod); }
     void Press(ImGuiKey key, ImGuiKey mod = ImGuiKey_None, ImGuiKey mod2 = ImGuiKey_None) {
         Hold(mod, true);
@@ -343,4 +346,112 @@ TEST_CASE("An edit reaches the other side of a pair, unless both are selected") 
     f.ed.Select(left);
     studio::EntityEdited(f.ed);
     CHECK(y(right) == doctest::Approx(-0.8));
+}
+
+TEST_CASE("The eye hides a row or everything that is selected, and Undo takes it back") {
+    Fixture f(4);
+    f.Click(5);
+    f.ClickEye(2);
+    CHECK(f.p.obstacles[0].hidden);
+    CHECK(f.Selected() == Ids{f.box[3]});  // the selection stays
+    CHECK(f.ed.Dirty());
+    f.ed.Undo();
+    f.Settle();
+    CHECK_FALSE(core::AnyHidden(f.p));
+
+    f.Click(2);
+    f.Click(4, ImGuiMod_Shift);
+    f.ClickEye(3);
+    for (int i = 0; i < 4; ++i) CHECK(core::IsHidden(f.p, f.box[static_cast<size_t>(i)]) == (i < 3));
+    CHECK(f.Selected().size() == 3);
+    f.ClickEye(3);
+    CHECK_FALSE(core::AnyHidden(f.p));
+
+    // Something in a hidden row is shown again with that row, not by itself.
+    const auto shelf = core::AddContainer(f.p, "");
+    REQUIRE(core::MoveEntity(f.p, f.box[0], shelf));
+    f.ed.Changed();
+    f.Settle();  // 2-4 boxes, 5 shelf, 6 the first box
+    f.ClickEye(5);
+    CHECK(core::IsHidden(f.p, f.box[0]));
+    const auto selected = f.ed.selected;
+    f.ClickEye(6);
+    CHECK_FALSE(core::HidesItself(f.p, f.box[0]));
+    CHECK(f.ed.selected == selected);
+
+    // The environment and the terrain have no buttons, and Preview changes nothing.
+    f.ClickEye(1);
+    CHECK(f.ed.selected == studio::kSelectTerrain);
+    f.ed.mode = studio::ui::StudioMode::Preview;
+    f.Settle();
+    f.ClickEye(5);
+    CHECK(core::HidesItself(f.p, shelf));
+    f.ClickEye(2);
+    CHECK_FALSE(core::HidesItself(f.p, f.box[1]));
+}
+
+TEST_CASE("The robot can be locked but not hidden") {
+    Fixture f(1);
+    const auto body = tests::AddPart(f.p);
+    f.ed.Changed();
+    f.Settle();  // 3 Robot, 4 its part
+    f.ClickEye(3);
+    CHECK_FALSE(core::AnyHidden(f.p));
+    f.ClickLock(3);
+    CHECK(f.ed.locked == std::set<std::string>{studio::kSelectRobot});
+    CHECK(f.ed.IsLocked(body));
+    f.ClickEye(4);
+    CHECK(core::HidesItself(f.p, body));
+}
+
+TEST_CASE("The lock is no change to the project, and rows can still be selected") {
+    Fixture f(3);
+    const uint64_t revision = f.ed.Revision();
+    f.Click(2);
+    f.Click(3, ImGuiMod_Shift);
+    f.ClickLock(2);
+    CHECK(f.ed.locked == std::set<std::string>{f.box[0], f.box[1]});
+    CHECK(f.ed.Revision() == revision);
+    f.Click(4);
+    f.Click(2);
+    CHECK(f.Selected() == Ids{f.box[0]});
+    f.ClickLock(2);
+    CHECK(f.ed.locked == std::set<std::string>{f.box[1]});
+    // A new thing may get the id of a deleted one.
+    f.Click(3);
+    studio::DeleteSelected(f.ed);
+    f.Settle();
+    CHECK(f.ed.locked.empty());
+}
+
+TEST_CASE("Rows with a problem say so, also when they are in a closed one") {
+    Fixture f(2);
+    const auto shelf = core::AddContainer(f.p, "");
+    REQUIRE(core::MoveEntity(f.p, f.box[0], shelf));
+    f.p.obstacles[0].glb_relpath = "assets/gone.glb";
+    f.p.project_dir = "/nowhere";
+    f.ed.Changed();
+    f.Settle();
+    REQUIRE(f.ed.problems.by_id.contains(f.box[0]));
+    CHECK(f.ed.problems.by_id[f.box[0]] == "The model file assets/gone.glb is missing.");
+    CHECK(f.ed.problems.by_id.size() == 1);
+    const auto row = [&](const std::string& id, studio::ui::FolderArrow arrow) { return studio::HierarchyWarning(f.ed, id, arrow == studio::ui::FolderArrow::Closed); };
+    using studio::ui::FolderArrow;
+    CHECK(row(f.box[0], FolderArrow::None).find("gone.glb") != std::string::npos);
+    CHECK(row(shelf, FolderArrow::Open).empty());
+    CHECK(row(shelf, FolderArrow::Closed) == f.p.obstacles[0].name + ": The model file assets/gone.glb is missing.");
+    CHECK(row(studio::kSelectEnvironment, FolderArrow::Closed).find("gone.glb") != std::string::npos);
+    CHECK(row(f.box[1], FolderArrow::None).empty());
+
+    // A part without weight stops the simulation. Hidden, it is left out.
+    const auto body = tests::AddPart(f.p);
+    f.p.parts[0].mass = 0;
+    f.ed.Changed();
+    CHECK(row(studio::kSelectRobot, FolderArrow::Closed).find("has no weight") != std::string::npos);
+    core::SetHidden(f.p, Ids{body}, true);
+    f.ed.Changed();
+    CHECK(row(body, FolderArrow::None).empty());
+    f.p.obstacles[0].glb_relpath.clear();
+    f.ed.Changed();
+    CHECK(row(f.box[0], FolderArrow::None).empty());
 }

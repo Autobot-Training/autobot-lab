@@ -2,6 +2,7 @@
 
 #include "core/robot_pool.h"
 #include "core/scene_json.h"
+#include "core/scene_ops.h"
 
 #include <nlohmann/json.hpp>
 
@@ -57,7 +58,7 @@ uint32_t SpeedResult::BestRobots() const {
 }
 
 uint64_t SceneFingerprint(const ProjectData& p) {
-    ProjectData plain = p;
+    ProjectData plain = WithoutHidden(p);
     plain.name.clear();
     plain.template_id.clear();
     plain.blueprint = {};

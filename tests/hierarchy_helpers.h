@@ -7,7 +7,14 @@
 
 namespace boron::tests {
 
-// Where the first row of the Hierarchy begins on the screen, once it was drawn.
+// Where the rows of the Hierarchy are on the screen, once it was drawn.
+inline ImRect TreeArea() {
+    for (const ImGuiWindow* w : ImGui::GetCurrentContext()->Windows) {
+        if (std::strstr(w->Name, "##tree")) return w->WorkRect;
+    }
+    FAIL("The Hierarchy was not drawn");
+    return {};
+}
 inline float TreeTop() {
     for (const ImGuiWindow* w : ImGui::GetCurrentContext()->Windows) {
         if (std::strstr(w->Name, "##tree")) return w->ContentRegionRect.Min.y;

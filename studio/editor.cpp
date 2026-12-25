@@ -72,6 +72,17 @@ std::vector<std::string> Editor::Selection() const {
     return ids;
 }
 
+bool Editor::IsLocked(std::string_view id) const {
+    if (locked.empty()) return false;
+    for (std::string at(id); !at.empty(); at = core::ParentOf(project, at)) if (locked.contains(at)) return true;
+    return false;
+}
+
+bool Editor::CanUseHandles() const {
+    const auto ids = Selection();
+    return std::none_of(ids.begin(), ids.end(), [&](const auto& id) { return IsLocked(id) || core::IsHidden(project, id); });
+}
+
 void Editor::SelectAdded(const std::string& id, const std::string& parent, bool container) {
     selected = added_ = id;
     added_under_ = parent;

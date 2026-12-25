@@ -157,6 +157,12 @@ const char* Blocked(const core::ProjectData& p, int builtin) {
 
 }  // namespace
 
+AssetIcon EntityIcon(EntityKind kind, int sub) {
+    if (kind == EntityKind::Obstacle && sub == Sub(ProxyShape::Capsule)) sub = Sub(ProxyShape::Cylinder);
+    const auto it = std::find_if(kAssets.begin(), kAssets.end(), [&](const auto& a) { return a.entity == kind && a.sub == sub; });
+    return it == kAssets.end() ? AssetIcon::Box : it->icon;
+}
+
 EntityKind AssetKind(const AssetDrop& asset) {
     const bool builtin = asset.kind >= 0 && asset.kind < static_cast<int>(kAssets.size());
     return builtin ? kAssets[static_cast<size_t>(asset.kind)].entity : EntityKind::Obstacle;

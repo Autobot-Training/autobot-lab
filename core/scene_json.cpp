@@ -37,23 +37,23 @@ NLOHMANN_JSON_SERIALIZE_ENUM(PinKind, {{PinKind::Input, "Input"}, {PinKind::Outp
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Transform, pos, rot_deg, scale)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
-    Container, id, name, parent_id, transform, order)
+    Container, id, name, parent_id, transform, order, hidden)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
-    TriggerVolume, id, name, kind, pos, half_extents, yaw_jitter_deg, initial_speed, parent_id, order)
+    TriggerVolume, id, name, kind, pos, half_extents, yaw_jitter_deg, initial_speed, parent_id, order, hidden)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     Obstacle, id, name, glb_relpath, glb_node, mesh_centered, shape, transform, half_extents, proxy_center,
-    mass, grip, geomgroup, parent_id, order)
+    mass, grip, geomgroup, parent_id, order, hidden)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     AeroSurface, enabled, area, center, chord_dir, normal_dir, cl0, cl_alpha, cd0, stall_deg)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     RobotPart, id, name, parent_id, glb_relpath, glb_node, transform, shape, half_extents,
-    proxy_center, mass, grip, roll, roll_friction, touch_ground, touch_objects, air_drag, aero, symmetry_partner_id, order)
+    proxy_center, mass, grip, roll, roll_friction, touch_ground, touch_objects, air_drag, aero, symmetry_partner_id, order, hidden)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     EngineMount, id, name, kind, part_id, pos, axis, max_force, lag_alpha, range_min, range_max,
-    damping, friction, in_network, hold, safe_power, symmetry_partner_id, order)
+    damping, friction, in_network, hold, safe_power, symmetry_partner_id, order, hidden)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     SensorMount, id, name, kind, part_id, pos, rot_deg, num_rays, fov_deg, min_range, max_range,
-    noise_std, dropout, update_hz, geomgroup_mask, symmetry_partner_id, order)
+    noise_std, dropout, update_hz, geomgroup_mask, symmetry_partner_id, order, hidden)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     GraphNode, id, type, title, params, op, editor_pos,
     code_body, is_custom_override)

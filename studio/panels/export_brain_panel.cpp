@@ -1,5 +1,7 @@
 #include "studio/panels/export_brain_panel.h"
 
+#include "core/graph.h"
+#include "core/scene_ops.h"
 #include "studio/file_dialogs.h"
 #include "studio/ui/components.h"
 
@@ -26,10 +28,9 @@ void ExportBrainPanel::Start(const Editor& ed, AppConfigManager& config) {
 
 std::string SafePowerText(const core::ProjectData& p) {
     int all = 0, on = 0;
-    for (const auto& e : p.engines) {
-        if (!e.in_network) continue;
+    for (const auto* e : core::NetworkEngines(p)) {
         ++all;
-        on += e.safe_power != 0;
+        on += e->safe_power != 0;
     }
     if (on == 0) return all == 1 ? "the engine is off" : "all engines off";
     if (on == all) return all == 1 ? "the engine keeps running" : "all engines keep running";
@@ -47,7 +48,7 @@ void ExportBrainPanel::SafePowers(Editor& ed) {
         Paragraph(TextVariant::Label, TextTone::Secondary, "What each engine does when a sensor fails. Zero is not always safe: a drone would fall.");
         Gap(tokens::SpaceXs);
         for (auto& e : ed.project.engines) {
-            if (!e.in_network) continue;
+            if (!e.in_network || core::IsHidden(ed.project, e.id)) continue;
             ImGui::PushID(e.id.c_str());
             if (PropertyNumber("##power", e.name, &e.safe_power, {.min = -100, .max = 100, .slider_min = -100, .slider_max = 100, .unit = "%"})) ed.Changed();
             ImGui::PopID();

@@ -3,6 +3,7 @@
 #include "core/file_io.h"
 #include "core/graph.h"
 #include "core/process.h"
+#include "core/scene_ops.h"
 
 #include <nlohmann/json.hpp>
 
@@ -140,7 +141,9 @@ NetworkTest Test(const std::filesystem::path& python, const TorchCode& net, uint
 
 }  // namespace
 
-std::optional<TorchCode> WriteTorchCode(const ProjectData& p, std::string& out_error) {
+std::optional<TorchCode> WriteTorchCode(const ProjectData& all_things, std::string& out_error) {
+    const ActiveScene scene(all_things);
+    const ProjectData& p = *scene;
     const auto& g = p.blueprint;
     const GraphReport report = CheckGraph(p);
     if (!p.has_robot) {

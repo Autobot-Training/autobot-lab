@@ -7,6 +7,7 @@
 #include "studio/view/camera.h"
 #include "studio/view/renderer.h"
 
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -33,8 +34,8 @@ public:
 
     // Fills the current ImGui window. Overlay widgets drawn afterwards sit on top.
     void EditFrame(Editor& ed);
-    // Preview Mode: shows `poses`. Things can be selected but not changed.
-    void PreviewFrame(Editor& ed, const ScenePoses& poses);
+    // Preview Mode: shows `p`, what is simulated of the project, at `poses`. Things can be selected but not changed.
+    void PreviewFrame(Editor& ed, const core::ProjectData& p, const ScenePoses& poses);
 
     // Train Mode: shows several copies of a scene at once, each in an ImGui window of its own. They share the
     // camera, so turning one turns all. Call StartWatching() first, with the robot where it starts.
@@ -54,8 +55,10 @@ public:
 
     void RenderGpu(SDL_GPUCommandBuffer* cmd) { renderer_.Render(cmd); }
 
-    // Nearest entity under the ray, or empty. Without `models`, imported meshes are tested as boxes.
-    static std::string Pick(const core::ProjectData& p, const ScenePoses& poses, const Ray& ray, ModelCache* models = nullptr);
+    // Nearest entity under the ray, or empty. Without `models`, imported meshes are tested as boxes. The ray goes
+    // through anything in `passes`.
+    static std::string Pick(const core::ProjectData& p, const ScenePoses& poses, const Ray& ray, ModelCache* models = nullptr,
+                            const std::function<bool(const std::string&)>& passes = {});
 
     // Whether an object stands between the camera and `robot`, a point on the robot.
     static bool Hides(const core::Obstacle& o, const core::Rigid& pose, const glm::vec3& robot, const glm::vec3& eye);

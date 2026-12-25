@@ -31,6 +31,7 @@ bool WatchSession::Open(const core::Training& training) {
     error_.clear();
     project_ = {};
     if (core::ReadProjectFiles(training.folder / "project.json", project_, error_)) project_.project_dir = training.options.project_dir;
+    project_ = core::WithoutHidden(project_);  // as in the recordings
     start_ = EditPoses(project_);
     next_ask_ = {};
     const size_t count = views_.size();

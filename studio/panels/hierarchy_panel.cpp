@@ -1,7 +1,9 @@
 #include "studio/panels/hierarchy_panel.h"
 
+#include "core/scene_compiler.h"
 #include "core/scene_ops.h"
 #include "studio/panels/content_browser.h"
+#include "studio/package.h"
 #include "studio/panels/scene_panels.h"
 
 #include <algorithm>
@@ -9,6 +11,7 @@
 #include <cmath>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <utility>
 
@@ -230,13 +233,15 @@ constexpr const char* kEntityPayload = "BORON_ENTITY";
 struct HierarchyRow {
     std::string id;
     std::string label;
-    ImVec4 dot;
+    std::string_view icon;
+    ImVec4 color;
     int depth = 0;
     std::string parent;       // empty at the top of the environment
     std::string next;         // the sibling below, empty if last
     std::string first_child;  // empty unless the children are showing
     FolderArrow arrow = FolderArrow::None;
     bool faded = false;       // only here because of what is inside it
+    uint64_t lines = 0;       // see ui::TreeRowProps
 };
 
 HierarchyRow EntityRow(const core::ProjectData& p, const std::string& id) {
@@ -244,14 +249,20 @@ HierarchyRow EntityRow(const core::ProjectData& p, const std::string& id) {
     row.id = id;
     const auto ref = *core::FindEntity(p, id);
     row.label = core::EntityName(p, ref);
+    const auto look = [&](const ImVec4& color, AssetIcon icon) {
+        row.color = color;
+        row.icon = AssetIconName(icon);
+    };
+    const auto of_kind = [&](const auto& e) { return EntityIcon(ref.kind, static_cast<int>(e.kind)); };
+    const auto of_shape = [](const auto& e) { return e.glb_relpath.empty() ? EntityIcon(EntityKind::Obstacle, static_cast<int>(e.shape)) : AssetIcon::Mesh; };
     switch (ref.kind) {
-        case EntityKind::Container: row.dot = tokens::Warning; break;
-        case EntityKind::Trigger: row.dot = TriggerColor(p.triggers[ref.index].kind); break;
-        case EntityKind::Obstacle: row.dot = tokens::TextDisabled; break;
-        case EntityKind::Robot: row.dot = tokens::AccentHover; break;
-        case EntityKind::Part: row.dot = tokens::TextPrimary; break;
-        case EntityKind::Engine: row.dot = tokens::NodeEnginePin; break;
-        case EntityKind::Sensor: row.dot = tokens::NodeInputsPin; break;
+        case EntityKind::Container: look(tokens::Warning, AssetIcon::Container); break;
+        case EntityKind::Trigger: look(TriggerColor(p.triggers[ref.index].kind), of_kind(p.triggers[ref.index])); break;
+        case EntityKind::Obstacle: look(tokens::TextDisabled, of_shape(p.obstacles[ref.index])); break;
+        case EntityKind::Robot: look(tokens::AccentHover, AssetIcon::Robot); break;
+        case EntityKind::Part: look(tokens::TextPrimary, of_shape(p.parts[ref.index])); break;
+        case EntityKind::Engine: look(tokens::NodeEnginePin, of_kind(p.engines[ref.index])); break;
+        case EntityKind::Sensor: look(tokens::NodeInputsPin, of_kind(p.sensors[ref.index])); break;
     }
     return row;
 }
@@ -298,18 +309,30 @@ void KeepFound(std::vector<HierarchyRow>& rows, const std::string& search) {
     rows.assign(std::make_move_iterator(kept.rbegin()), std::make_move_iterator(kept.rend()));
 }
 
+// Goes up from the last row: a line runs past a row when there is another one on the same level further down.
+void ConnectRows(std::vector<HierarchyRow>& rows) {
+    uint64_t below = 0;
+    for (auto row = rows.rbegin(); row != rows.rend(); ++row) {
+        const int depth = std::min(row->depth, 63);
+        below &= (uint64_t{1} << depth) - 1;
+        row->lines = below;
+        if (depth > 0) below |= uint64_t{1} << (depth - 1);
+    }
+}
+
 std::vector<HierarchyRow> BuildRows(const Editor& ed) {
-    const auto top = [&](const char* id, std::string label, const ImVec4& dot) {
+    const auto top = [&](const char* id, std::string label, const ImVec4& color, AssetIcon icon) {
         HierarchyRow row;
         row.id = id;
         row.label = std::move(label);
-        row.dot = dot;
+        row.color = color;
+        row.icon = AssetIconName(icon);
         row.arrow = Closed(ed, id) ? FolderArrow::Closed : FolderArrow::Open;
         return row;
     };
-    std::vector<HierarchyRow> rows = {top(kSelectEnvironment, "Environment", tokens::GroupFrozenBorder)};
+    std::vector<HierarchyRow> rows = {top(kSelectEnvironment, "Environment", tokens::GroupFrozenBorder, AssetIcon::World)};
     if (rows[0].arrow == FolderArrow::Open) {
-        rows.push_back(top(kSelectTerrain, "Terrain", tokens::GridMajor));
+        rows.push_back(top(kSelectTerrain, "Terrain", tokens::GridMajor, AssetIcon::Terrain));
         rows.back().depth = 1;
         rows.back().arrow = FolderArrow::None;
         AddRows(ed, rows, "", 1);
@@ -317,12 +340,56 @@ std::vector<HierarchyRow> BuildRows(const Editor& ed) {
     if (ed.project.has_robot) {
         const size_t robot = rows.size();
         const std::string& name = ed.project.robot_name;
-        rows.push_back(top(kSelectRobot, name == "Robot" ? name : "Robot " + name, tokens::AccentHover));
+        rows.push_back(top(kSelectRobot, name == "Robot" ? name : "Robot " + name, tokens::AccentHover, AssetIcon::Robot));
         if (core::ChildrenOf(ed.project, kSelectRobot).empty()) rows[robot].arrow = FolderArrow::None;
         else if (rows[robot].arrow == FolderArrow::Open) AddRows(ed, rows, kSelectRobot, 1);
     }
     if (!ed.search.empty()) KeepFound(rows, ed.search);
+    ConnectRows(rows);
     return rows;
+}
+
+// What is wrong with each entity, in words. Looks again after every change, and now and then for files that came or went.
+const std::map<std::string, std::string>& Problems(Editor& ed) {
+    auto& known = ed.problems;
+    const double now = ImGui::GetTime();
+    if (known.revision == ed.Revision() && now < known.next_look) return known.by_id;
+    known = {ed.Revision(), now + 2, {}};
+    const auto add = [&](const std::string& id, const std::string& text) {
+        std::string& all = known.by_id[id];
+        all += (all.empty() ? "" : "\n") + text;
+    };
+    const auto& p = ed.project;
+    const auto missing = MissingModels(p);
+    const auto check_file = [&](const auto& items) {
+        for (const auto& e : items) {
+            if (std::find(missing.begin(), missing.end(), e.glb_relpath) != missing.end()) add(e.id, "The model file " + e.glb_relpath + " is missing.");
+        }
+    };
+    if (!missing.empty()) {
+        check_file(p.obstacles);
+        check_file(p.parts);
+    }
+    for (const auto& problem : core::CheckPhysics(p)) if (!problem.entity_id.empty()) add(problem.entity_id, problem.text);
+    return known.by_id;
+}
+
+// Hides or locks by a click on `id`: everything that is selected when it is part of that.
+void SetSwitch(Editor& ed, const std::string& id, bool lock, bool on) {
+    const auto ids = ed.IsSelected(id) ? ed.Selection() : std::vector{id};
+    if (!lock) {
+        if (core::SetHidden(ed.project, ids, on)) ed.Changed();
+    } else if (on) {
+        ed.locked.insert(ids.begin(), ids.end());
+    } else {
+        for (const auto& e : ids) ed.locked.erase(e);
+    }
+}
+
+// `on` is its own state, `above` whether something it is in is hidden or locked.
+RowSwitch SwitchOf(bool on, bool above, bool can_change) {
+    if (!can_change) return on || above ? RowSwitch::Fixed : RowSwitch::None;
+    return on ? RowSwitch::On : above ? RowSwitch::Fixed : RowSwitch::Off;
 }
 
 struct DropSpot {
@@ -499,6 +566,12 @@ void RowMenu(Editor& ed, const HierarchyRow& row, std::function<void()>& action)
             }
         };
     }
+    if (kind != EntityKind::Robot) {
+        const bool hidden = core::HidesItself(p, row.id);
+        if (MenuItem(hidden ? "Show" : "Hide")) action = [&ed, id = row.id, hidden] { SetSwitch(ed, id, false, !hidden); };
+    }
+    const bool lock = !ed.locked.contains(row.id);
+    if (MenuItem(lock ? "Lock" : "Unlock")) action = [&ed, id = row.id, lock] { SetSwitch(ed, id, true, lock); };
     ImGui::Separator();
     EditMenuItems(ed);
 }
@@ -519,6 +592,29 @@ void SpaceMenu(Editor& ed) {
 }
 
 }  // namespace
+
+std::string HierarchyWarning(Editor& ed, const std::string& row, bool closed) {
+    const auto& p = ed.project;
+    std::string text;
+    int more = 0;
+    for (const auto& [id, problem] : Problems(ed)) {
+        if (!core::FindEntity(p, id)) continue;
+        if (id != row) {
+            const bool inside = row == kSelectEnvironment ? !core::InRobot(p, id) : core::IsWithin(p, id, row);
+            if (!closed || !inside) continue;
+            if (!text.empty()) {
+                ++more;
+                continue;
+            }
+            const auto& name = NameOf(p, id);
+            text = problem.find(name) == std::string::npos ? name + ": " + problem : problem;
+        } else {
+            more += !text.empty();
+            text = problem;
+        }
+    }
+    return more ? text + "\nAnd " + std::to_string(more) + " more inside." : text;
+}
 
 void SelectAll(Editor& ed) {
     std::vector<std::string> ids;
@@ -576,6 +672,8 @@ void RenderHierarchyPanel(Editor& ed) {
         if (ed.selected == kSelectTerrain) ed.collapsed.erase(kSelectEnvironment);
     }
 
+    std::erase_if(ed.locked, [&](const auto& id) { return !core::FindEntity(p, id); });  // a new thing may get its id
+
     // Changes wait until every row is drawn.
     std::function<void()> action;
     bool rename_shown = false;
@@ -584,20 +682,38 @@ void RenderHierarchyPanel(Editor& ed) {
         ImGui::PushID(row.id.c_str());
         const bool renaming = ed.renaming == row.id;
         if (renaming) ImGui::SetNextItemAllowOverlap();
-        bool toggled = false;
+        const auto ref = core::FindEntity(p, row.id);
         const bool cut = std::any_of(ed.cut.begin(), ed.cut.end(), [&](const auto& id) { return core::IsWithin(p, row.id, id); });
         // Letting go of a drag over its own row is not a click.
-        if (HierarchyTreeRow("##row", renaming ? "" : row.label, row.depth, row.dot, !ed.graph_focus && ed.IsSelected(row.id), row.arrow, &toggled,
-                             row.faded || cut) && !ImGui::GetDragDropPayload()) {
+        const bool hidden = ref && core::IsHidden(p, row.id), locked_here = ed.locked.contains(row.id);
+        const std::string warning = renaming ? "" : HierarchyWarning(ed, row.id, row.arrow == FolderArrow::Closed);
+        TreeRowProps look{.label = renaming ? "" : std::string_view(row.label), .depth = row.depth, .icon = row.icon, .color = row.color,
+                          .selected = !ed.graph_focus && ed.IsSelected(row.id), .faded = row.faded || cut || hidden, .arrow = row.arrow,
+                          .lines = row.lines, .warning = warning};
+        if (ref && !renaming) {
+            const bool self = core::HidesItself(p, row.id);
+            if (ref->kind != EntityKind::Robot) look.hidden = SwitchOf(self, hidden, !locked);
+            look.locked = SwitchOf(locked_here, ed.IsLocked(row.id), !locked);
+            look.hidden_tip = look.hidden == RowSwitch::Off ? "Hide. It is then left out of Preview and training too"
+                            : look.hidden == RowSwitch::On ? "Show" : self ? "Hidden" : "Hidden with what it is in";
+            look.locked_tip = look.locked == RowSwitch::Off ? "Lock. It then cannot be clicked or moved in the 3D view"
+                            : look.locked == RowSwitch::On ? "Unlock" : locked_here ? "Locked" : "Locked with what it is in";
+        }
+        const TreeRowClick click = HierarchyTreeRow("##row", look);
+        const bool toggled = click == TreeRowClick::Arrow;
+        if (click == TreeRowClick::Row && !ImGui::GetDragDropPayload()) {
             action = [&ed, &rows, id = row.id] {
                 ClickRow(ed, rows, id);
                 ed.revealed = ed.selected;
             };
         }
+        if ((click == TreeRowClick::Hidden || click == TreeRowClick::Locked) && !ImGui::GetDragDropPayload()) {
+            const bool lock = click == TreeRowClick::Locked;
+            action = [&ed, id = row.id, lock, on = lock ? !locked_here : !core::HidesItself(p, row.id)] { SetSwitch(ed, id, lock, on); };
+        }
         if (toggled && ed.search.empty() && !ed.collapsed.erase(row.id)) ed.collapsed.insert(row.id);
         if (reveal && ed.selected == row.id && !ImGui::IsItemVisible()) ImGui::SetScrollHereY(0.5f);
         const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-        const auto ref = core::FindEntity(p, row.id);
 
         if (ref && ref->kind != EntityKind::Robot && !renaming && !locked && ImGui::BeginDragDropSource()) {
             ImGui::SetDragDropPayload(kEntityPayload, row.id.c_str(), row.id.size() + 1);
@@ -637,7 +753,7 @@ void RenderHierarchyPanel(Editor& ed) {
         if (renaming) {
             rename_shown = true;
             const ImVec2 next = ImGui::GetCursorScreenPos();
-            const float x = a.x + HierarchyLabelOffset(row.depth) - 4;  // clear of the dot
+            const float x = a.x + HierarchyLabelOffset(row.depth) - 4;  // clear of the icon
             ImGui::SetCursorScreenPos(ImVec2(x, std::floor((a.y + b.y - ImGui::GetFrameHeight()) * 0.5f)));
             if (InlineRename("##rename", &ed.rename_text, &ed.rename_focus, std::max(60.0f, b.x - x))) {
                 action = [&ed, id = row.id] {

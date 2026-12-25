@@ -480,14 +480,21 @@ Rigid ClearOfGround(const ProjectData& p, Rigid start) {
 void CompiledScene::Deleter::operator()(mjModel_* m) const { mj_deleteModel(m); }
 void CompiledScene::Deleter::operator()(mjSpec_* s) const { mj_deleteSpec(s); }
 
-std::vector<bool> MovingParts(const ProjectData& p) {
+std::vector<bool> MovingParts(const ProjectData& all) {
+    const ActiveScene scene(all);
+    const ProjectData& p = *scene;
     const Joints joints = FindJoints(p);
     std::vector<bool> out;
-    for (const auto& part : p.parts) out.push_back(joints.Moves(p, part));
+    for (const auto& each : all.parts) {
+        const auto* part = FindPart(p, each.id);
+        out.push_back(part && joints.Moves(p, *part));  // a hidden one does nothing
+    }
     return out;
 }
 
-std::vector<PhysicsProblem> CheckPhysics(const ProjectData& p) {
+std::vector<PhysicsProblem> CheckPhysics(const ProjectData& all) {
+    const ActiveScene active(all);
+    const ProjectData& p = *active;
     std::vector<PhysicsProblem> out;
     if (p.has_robot && p.parts.empty()) out.push_back({false, kRobotId, "The robot has no parts, so it is not in the simulation."});
     const RobotPart *light = nullptr, *heavy = nullptr;
@@ -529,7 +536,7 @@ bool CompileScene(const ProjectData& p, Driver driver, CompiledScene& out, std::
 
 bool ExportMjz(const ProjectData& p, const std::filesystem::path& file, std::string& out_error) {
     CompiledScene scene;
-    if (!CompileScene(p, Driver::Network, scene, out_error)) return false;
+    if (!CompileScene(*ActiveScene(p), Driver::Network, scene, out_error)) return false;
     std::array<char, 1024> error{};
     // Written beside it first, so that a failure never damages an existing file.
     std::filesystem::path partial = file;

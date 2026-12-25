@@ -49,7 +49,7 @@ namespace {
 
 nlohmann::json ViewToJson(const ProjectView& v) {
     return {{"camera", {v.camera_target[0], v.camera_target[1], v.camera_target[2], v.camera_yaw, v.camera_pitch, v.camera_distance}},
-            {"selected", v.selected}, {"collapsed", v.collapsed}, {"blueprint", v.blueprint}, {"settings", v.settings}};
+            {"selected", v.selected}, {"collapsed", v.collapsed}, {"locked", v.locked}, {"blueprint", v.blueprint}, {"settings", v.settings}};
 }
 
 // Nothing when it is damaged. The project then opens as if for the first time.
@@ -65,6 +65,7 @@ std::optional<ProjectView> ViewFromJson(const nlohmann::json& j) {
         v.camera_distance = std::clamp(camera[5], 0.2f, 800.0f);
         v.selected = j.at("selected").get<std::string>();
         v.collapsed = j.at("collapsed").get<std::vector<std::string>>();
+        v.locked = j.value("locked", std::vector<std::string>());  // not in older files
         v.blueprint = j.at("blueprint").get<bool>();
         v.settings = j.at("settings").get<bool>();
         return v;

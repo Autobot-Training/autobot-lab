@@ -132,7 +132,9 @@ std::optional<BrainExport> Failed(std::string& out_error, std::string why) {
 
 }  // namespace
 
-std::optional<std::string> WriteManifest(const ProjectData& p, std::string& out_error) {
+std::optional<std::string> WriteManifest(const ProjectData& all, std::string& out_error) {
+    const ActiveScene scene(all);
+    const ProjectData& p = *scene;
     const auto net = WriteTorchCode(p, out_error);
     if (!net) return std::nullopt;
     ordered_json out;

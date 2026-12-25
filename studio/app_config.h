@@ -18,6 +18,7 @@ struct ProjectView {
     float camera_yaw = 0, camera_pitch = 0, camera_distance = 0;
     std::string selected;
     std::vector<std::string> collapsed;  // Hierarchy rows
+    std::vector<std::string> locked;     // likewise
     bool blueprint = false;              // the open tab: NN Blueprint or 3D Viewport
     bool settings = false;               // the Inspector's tab: Settings or Details
 

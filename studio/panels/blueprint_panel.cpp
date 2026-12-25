@@ -71,7 +71,8 @@ NodeView Describe(const core::ProjectData& p, const core::GraphNode& node, const
         v.header_pin = core::AllSignalsPin(p.blueprint);
         for (const auto* pin : out) {
             if (pin->id == v.header_pin) continue;
-            v.Add(core::PinLabel(p, *pin) + " " + shape(pin), nullptr, pin, PinHasIssue(report, pin->id));
+            const bool hidden = core::IsHidden(p, pin->source_id);  // the network does not read it, but its wires stay
+            v.Add(core::PinLabel(p, *pin) + " " + (hidden ? "[hidden]" : shape(pin)), nullptr, pin, PinHasIssue(report, pin->id));
             total += report.SizeOf(pin->id);
         }
         v.size = "[" + std::to_string(total) + "]";
@@ -481,9 +482,9 @@ namespace {
 bool SignalPicker(core::ProjectData& p) {
     bool changed = false;
     std::vector<std::string> sources = {core::kRobotId};
-    for (const auto& s : p.sensors) sources.push_back(s.id);
-    for (const auto& part : p.parts) sources.push_back(part.id);
-    for (const auto& e : p.engines) sources.push_back(e.id);
+    for (const auto& s : p.sensors) if (!core::IsHidden(p, s.id)) sources.push_back(s.id);
+    for (const auto& part : p.parts) if (!core::IsHidden(p, part.id)) sources.push_back(part.id);
+    for (const auto& e : p.engines) if (!core::IsHidden(p, e.id)) sources.push_back(e.id);
 
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(tokens::SpaceSm, 3));
     for (const auto& id : sources) {
@@ -617,7 +618,7 @@ void RenderNodeDetails(Editor& ed) {
         } else if (node.type == NodeType::EngineOutput) {
             CardBox("##outputs", "What the network controls", [&] {
                 if (p.engines.empty()) Text(TextVariant::Label, TextTone::Secondary, "The robot has no engines yet.");
-                for (auto& e : p.engines) changed |= EngineChoice(e);
+                for (auto& e : p.engines) if (!core::IsHidden(p, e.id)) changed |= EngineChoice(e);
             });
         } else {
             changed = LayerDetails(node, report.SizeOf(FirstPin(g, node.id, PinKind::Input)));

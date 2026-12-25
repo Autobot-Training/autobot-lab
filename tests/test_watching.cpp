@@ -152,6 +152,10 @@ TEST_CASE("Views fill their area in even rows") {
 TEST_CASE("Several robots of a training are watched side by side") {
     const TempFolder dir;
     ProjectData p = Rover(dir.path / "p", 1.0f);
+    // A hidden thing is not in the training. The one after it moves, so recordings say which one it is.
+    p.obstacles.resize(3);
+    p.obstacles[1].mass = 5;
+    SetHidden(p, std::vector<std::string>{p.obstacles[0].id}, true);
     const fs::path folder = StartWandering(dir, p, 3);
     WatchSession watch;
     CHECK(watch.Open(Read(folder)));
@@ -167,6 +171,10 @@ TEST_CASE("Several robots of a training are watched side by side") {
         return true;
     }));
     for (size_t i = 0; i < 3; ++i) CHECK(watch.At(i).episode->robot == i + 1);
+    CHECK(watch.Project().obstacles.size() == 2);
+    REQUIRE(watch.At(0).episode->objects.size() == 1);
+    CHECK(watch.At(0).episode->objects[0] == 0);
+    CHECK(watch.Poses(0).obstacles.size() == 2);
 
     // It plays to its end, waits a moment and goes on with a newer one.
     const uint64_t first = watch.At(1).episode->number;

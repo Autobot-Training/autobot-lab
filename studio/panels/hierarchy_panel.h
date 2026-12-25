@@ -26,6 +26,9 @@ void SelectAll(Editor& ed);
 void EditMenuItems(Editor& ed);
 void HandleSceneKeys(Editor& ed);
 
+// What is wrong with an entity, or empty. For a `closed` row also what is wrong inside it.
+std::string HierarchyWarning(Editor& ed, const std::string& row, bool closed);
+
 // Moves entities in the hierarchy. Asks first when leaving the robot would remove engines or sensors.
 void RequestMove(Editor& ed, const PendingMove& move);
 void RenderMovePrompt(Editor& ed);

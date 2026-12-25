@@ -1884,68 +1884,83 @@ float HierarchyIndent(int level) {
     return level <= 0 ? 8.0f : 20.0f + 14.0f * static_cast<float>(level - 1);
 }
 constexpr float kHierarchyArrowWidth = 11.0f;
-constexpr float kHierarchyDotGap = 6.0f;
+constexpr float kHierarchyIconGap = 5.0f;
+constexpr float kRowSwitchWidth = 20.0f;
 
 }  // namespace
 
 float HierarchyLabelOffset(int indent_level) {
-    return HierarchyIndent(indent_level) + kHierarchyArrowWidth + tokens::TreeDotSize + kHierarchyDotGap;
+    return HierarchyIndent(indent_level) + kHierarchyArrowWidth + tokens::TreeIconSize + kHierarchyIconGap;
 }
 
-bool HierarchyTreeRow(
-    const char* id,
-    std::string_view label,
-    int indent_level,
-    const ImVec4& dot_color,
-    bool selected,
-    FolderArrow arrow,
-    bool* arrow_clicked,
-    bool faded) {
-    const float w = std::max(80.0f, ImGui::GetContentRegionAvail().x);
-    constexpr float kRowH = 27.0f;
-
-    const bool clicked = ImGui::InvisibleButton(id, ImVec2(w, kRowH));
+TreeRowClick HierarchyTreeRow(const char* id, const TreeRowProps& props) {
+    constexpr float kRowH = 27.0f, kSwitchIcon = 14.0f;
+    const bool clicked = ImGui::InvisibleButton(id, ImVec2(std::max(80.0f, ImGui::GetContentRegionAvail().x), kRowH));
     const bool hovered = ImGui::IsItemHovered();
-    if (hovered) {
-        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-    }
+    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 
-    const ImVec2 p_min = ImGui::GetItemRectMin();
-    const ImVec2 p_max = ImGui::GetItemRectMax();
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax(), mouse = ImGui::GetIO().MousePos;
+    const float mid = std::floor((a.y + b.y) * 0.5f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-
-    if (selected) {
-        dl->AddRectFilled(p_min, p_max, ToImU32(tokens::TreeSelectedBg), tokens::RadiusSm);
-        dl->AddRectFilled(p_min, ImVec2(p_min.x + 2.0f, p_max.y), ToImU32(tokens::Accent));
+    if (props.selected) {
+        dl->AddRectFilled(a, b, ToImU32(tokens::TreeSelectedBg), tokens::RadiusSm);
+        dl->AddRectFilled(a, ImVec2(a.x + 2.0f, b.y), ToImU32(tokens::Accent));
     } else if (hovered) {
-        dl->AddRectFilled(p_min, p_max, ToImU32(tokens::BgHover), tokens::RadiusSm);
+        dl->AddRectFilled(a, b, ToImU32(tokens::BgHover), tokens::RadiusSm);
     }
 
-    float pad_left = HierarchyIndent(indent_level);
-
-    const bool on_arrow = arrow != FolderArrow::None && ImGui::GetIO().MousePos.x < p_min.x + pad_left + 12;
-    DrawTreeArrow(dl, arrow, ImVec2(p_min.x + pad_left - 3, std::floor((p_min.y + p_max.y) * 0.5f)));
-    pad_left += kHierarchyArrowWidth;
-
-    const ImVec2 dot_min(p_min.x + pad_left, std::floor(p_min.y + (kRowH - tokens::TreeDotSize) * 0.5f));
-    const ImVec2 dot_max(dot_min.x + tokens::TreeDotSize, dot_min.y + tokens::TreeDotSize);
-    dl->AddRectFilled(dot_min, dot_max, ToImU32(faded ? ImVec4(dot_color.x, dot_color.y, dot_color.z, dot_color.w * 0.4f) : dot_color), tokens::RadiusXs);
-
-    const ImVec2 lbl_sz = MeasureText(TextVariant::TreeItem, label);
-    const ImVec4 lbl_col = faded ? tokens::TextDisabled : (selected || hovered) ? tokens::TextPrimary : tokens::TextSecondary;
-    DrawTextShadowed(
-        dl,
-        TextVariant::TreeItem,
-        ImVec2(p_min.x + HierarchyLabelOffset(indent_level), std::floor(p_min.y + (kRowH - lbl_sz.y) * 0.5f)),
-        lbl_col,
-        label,
-        false);
-
-    if (clicked && on_arrow && arrow_clicked) {
-        *arrow_clicked = true;
-        return false;
+    // From below the arrow of each row above to this one. A row begins one pixel after the one before it.
+    const float left = a.x + HierarchyIndent(props.depth);
+    const ImU32 line = ToImU32(tokens::TreeLine);
+    for (int level = 0; level < std::min(props.depth, 64); ++level) {
+        const float x = std::floor(a.x + HierarchyIndent(level) + 1.0f);
+        const bool on = props.lines >> level & 1, own = level == props.depth - 1;
+        if (on || own) dl->AddRectFilled(ImVec2(x, a.y - 1), ImVec2(x + 1, on ? b.y : mid + 1), line);
+        if (own) dl->AddRectFilled(ImVec2(x, mid), ImVec2(props.arrow == FolderArrow::None ? left + 8 : left - 3, mid + 1), line);
     }
-    return clicked;
+    DrawTreeArrow(dl, props.arrow, ImVec2(left - 3, mid));
+    if (!props.icon.empty()) {
+        ImVec4 color = props.color;
+        if (props.faded) color.w *= 0.4f;
+        DrawIcon(dl, props.icon, ImVec2(left + kHierarchyArrowWidth + tokens::TreeIconSize * 0.5f, mid), tokens::TreeIconSize, color);
+    }
+
+    TreeRowClick on = props.arrow != FolderArrow::None && mouse.x < left + 12 ? TreeRowClick::Arrow : TreeRowClick::Row;
+    float right = b.x - 2;
+    const auto cell = [&](std::string_view icon, const ImVec4& color, std::string_view tip) {
+        const bool over = hovered && mouse.x >= right - kRowSwitchWidth && mouse.x < right;
+        DrawIcon(dl, icon, ImVec2(right - kRowSwitchWidth * 0.5f, mid), kSwitchIcon, color);
+        if (over && !tip.empty()) Tooltip(std::string(tip).c_str());
+        return over;
+    };
+    const auto button = [&](RowSwitch state, std::string_view on_icon, std::string_view off_icon, std::string_view tip, TreeRowClick click) {
+        if (state == RowSwitch::None) return;
+        if (state != RowSwitch::Off || hovered) {
+            const bool over = hovered && mouse.x >= right - kRowSwitchWidth && mouse.x < right;
+            const ImVec4& color = state == RowSwitch::Fixed ? tokens::TextDisabled : over ? tokens::TextPrimary : tokens::TextSecondary;
+            if (cell(state == RowSwitch::Off ? off_icon : on_icon, color, tip)) on = state == RowSwitch::Fixed ? TreeRowClick::None : click;
+        }
+        right -= kRowSwitchWidth;  // the other one stays in its place
+    };
+    button(props.locked, "lock", "lock-open", props.locked_tip, TreeRowClick::Locked);
+    button(props.hidden, "eye-off", "eye", props.hidden_tip, TreeRowClick::Hidden);
+    // The name has the room of buttons that are not showing.
+    if (!hovered) {
+        const auto free = [](RowSwitch s) { return s == RowSwitch::Off; };
+        if (free(props.hidden)) right += kRowSwitchWidth;
+        if (free(props.hidden) && free(props.locked)) right += kRowSwitchWidth;
+    }
+    if (!props.warning.empty()) {
+        cell("alert-triangle", tokens::Warning, props.warning);
+        right -= kRowSwitchWidth;
+    }
+
+    const float text_x = a.x + HierarchyLabelOffset(props.depth);
+    const std::string label = FitText(TextVariant::TreeItem, props.label, std::max(10.0f, right - text_x - 2));
+    const ImVec4& text = props.faded ? tokens::TextDisabled : props.selected || hovered ? tokens::TextPrimary : tokens::TextSecondary;
+    DrawTextShadowed(dl, TextVariant::TreeItem, ImVec2(text_x, std::floor(a.y + (kRowH - MeasureText(TextVariant::TreeItem, label).y) * 0.5f)), text, label, false);
+    if (hovered && label.size() != props.label.size() && on == TreeRowClick::Row && mouse.x < right) Tooltip(std::string(props.label).c_str());
+    return clicked ? on : TreeRowClick::None;
 }
 
 std::string_view AssetIconName(AssetIcon icon) noexcept {
@@ -1969,6 +1984,7 @@ std::string_view AssetIconName(AssetIcon icon) noexcept {
         case AssetIcon::Blueprint:  return "schema";
         case AssetIcon::Checkpoint: return "bookmark-check";
         case AssetIcon::Container:  return "box-multiple";
+        case AssetIcon::World:      return "world";
         case AssetIcon::Robot:      return "robot";
     }
     return "cube";
