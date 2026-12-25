@@ -93,6 +93,7 @@ ordered_json InputOf(const ProjectData& p, const Signal& s) {
 ordered_json EngineOf(const EngineMount& e) {
     static constexpr const char* kKinds[] = {"thruster", "hinge", "piston"};
     ordered_json out = {{"name", e.name}, {"kind", kKinds[static_cast<size_t>(e.kind)]}, {"max_force", Plain(e.max_force)}, {"unit", e.kind == EngineKind::Hinge ? "N*m" : "N"}};
+    if (TopSpeed(e) > 0) out["max_speed_rpm"] = Plain(TopSpeed(e));
     if (e.kind != EngineKind::Thruster && e.range_min < e.range_max) {
         out["range"] = {Plain(e.range_min), Plain(e.range_max)};
         out["range_unit"] = e.kind == EngineKind::Hinge ? "deg" : "m";

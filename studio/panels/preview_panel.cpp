@@ -1,5 +1,6 @@
 #include "studio/panels/preview_panel.h"
 
+#include "core/graph.h"
 #include "core/touch_rules.h"
 #include "core/scene_ops.h"
 #include "core/text.h"
@@ -156,7 +157,8 @@ void EngineCard(const core::EngineMount& e, const core::EngineState& now) {
         if (e.kind == core::EngineKind::Thruster) return;
         const std::string unit = MotionUnit(e);
         PropertyValue(Word("field.position"), Amount(now.position, unit.c_str(), e.kind == core::EngineKind::Hinge ? 1 : 3));
-        PropertyValue(Word("field.speed"), Amount(now.speed, (unit + "/s").c_str(), e.kind == core::EngineKind::Hinge ? 1 : 3));
+        if (core::IsWheel(e)) PropertyValue(Word("field.speed"), Amount(now.speed / 6, "rpm", 1));
+        else PropertyValue(Word("field.speed"), Amount(now.speed, (unit + "/s").c_str(), e.kind == core::EngineKind::Hinge ? 1 : 3));
     });
 }
 

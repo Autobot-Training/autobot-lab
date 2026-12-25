@@ -154,6 +154,7 @@ TEST_CASE("The manifest names every input and engine with its unit and limits") 
     p.engines[0].power_max = 80;
     p.engines[1].power_min = 0;
     p.engines[1].safe_power = -50;  // from before the limit
+    p.engines[1].max_speed = 200;
     SetUpRobotNodes(p);
     const int layer = tests::Add(p, NodeType::Linear);
     FindNode(p.blueprint, layer)->params["out_features"] = static_cast<float>(NetworkEngines(p).size());
@@ -178,6 +179,8 @@ TEST_CASE("The manifest names every input and engine with its unit and limits") 
     CHECK(j["outputs"][0]["power_range"] == nlohmann::json({0.1, 0.8}));
     CHECK(j["outputs"][1]["power_range"] == nlohmann::json({0.0, 1.0}));
     CHECK(j["outputs"][1]["safe_power"] == 0.0);
+    CHECK(j["outputs"][1]["max_speed_rpm"] == 200);
+    CHECK_FALSE(j["outputs"][0].contains("max_speed_rpm"));
     CHECK(text->find("\"response_lag_seconds\": 0.05,") != std::string::npos);
     CHECK(text->find(dir.path.string()) == std::string::npos);
     CHECK(j["decisions_per_second"].get<double>() > 0);

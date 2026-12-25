@@ -318,7 +318,7 @@ private:
         for (size_t i = 0; i < p_.engines.size(); ++i) {
             const EngineMount& e = p_.engines[i];
             const EngineControl control = ControlOf(e, driver_);
-            out_.engines.push_back({-1, -1, control});
+            out_.engines.emplace_back().control = control;
             actuators_.push_back(nullptr);
             Rigid offset;
             const RobotPart* part = OwningPart(p_, e.id, &offset);
@@ -358,6 +358,34 @@ private:
                 a->gear[0] = 1;  // along its +X, which is the engine's axis
             }
         }
+        for (size_t i = 0; i < p_.engines.size(); ++i) if (actuators_[i] && out_.engines[i].control == EngineControl::Power) AddGovernor(i);
+    }
+
+    // A motor turns no faster than its top speed: near it, its force fades, and beyond it holds back with up to its max
+    // force, as a real one does when something else turns it. Two more actuators do that, one for each way. MuJoCo
+    // works out such a speed-dependent force together with the movement, so it cannot make a light wheel shake.
+    void AddGovernor(size_t i) {
+        const EngineMount& e = p_.engines[i];
+        const double top = static_cast<double>(TopSpeed(e)) * 2 * mjPI / 60;
+        if (top <= 0) return;
+        constexpr double kFade = 0.02;  // the share of the top speed over which it takes hold
+        const double strength = static_cast<double>(e.max_force) / (kFade * top);
+        for (size_t way = 0; way < 2; ++way) {
+            const double sign = way == 0 ? 1 : -1;
+            mjsActuator* a = mjs_addActuator(spec_, nullptr);
+            Name(a->element, mjOBJ_ACTUATOR, e.name + " Top Speed");
+            a->trntype = mjTRN_JOINT;
+            mjs_setString(a->target, joint_names_[i].c_str());
+            a->gaintype = mjGAIN_FIXED;
+            a->gainprm[0] = 0;  // nobody tells it anything
+            a->biastype = mjBIAS_AFFINE;
+            a->biasprm[0] = sign * strength * (1 - kFade) * top;
+            a->biasprm[2] = -strength;
+            a->forcelimited = mjLIMITED_TRUE;
+            a->forcerange[way] = -sign * static_cast<double>(e.max_force);  // it only holds back
+            a->forcerange[1 - way] = 0;
+            governors_.push_back({i, way, a});
+        }
     }
 
     bool Compile(std::string& err) {
@@ -380,6 +408,7 @@ private:
             out_.engines[i].actuator = mjs_getId(actuators_[i]->element);
             if (joint_specs_.contains(i)) out_.engines[i].joint = mjs_getId(joint_specs_[i]->element);
         }
+        for (const auto& g : governors_) out_.engines[g.engine].governor[g.way] = mjs_getId(g.actuator->element);
         return true;
     }
 
@@ -458,6 +487,11 @@ private:
     std::map<std::string, mjsJoint*> rollers_; // by part id
     std::map<size_t, mjsJoint*> joint_specs_; // by engine index
     std::map<size_t, std::string> joint_names_;
+    struct Governor {
+        size_t engine, way;
+        mjsActuator* actuator;
+    };
+    std::vector<Governor> governors_;
     std::vector<mjsActuator*> actuators_;
 };
 

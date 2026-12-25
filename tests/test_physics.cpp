@@ -565,3 +565,87 @@ TEST_CASE("Changed limits are named as the Inspector names them") {
     CHECK_MESSAGE(all.find("Min Power from -100 to 0") != std::string::npos, all);
     CHECK_MESSAGE(all.find("Longest from 0.1 to 0.5") != std::string::npos, all);
 }
+
+TEST_CASE("A wheel turns no faster than its top speed") {
+    ProjectData p = Template(ProjectTemplateKind::GroundRoverMaze);
+    p.obstacles.clear();
+    p.triggers.clear();
+    p.sim.base_wind = {0, 0, 0};
+    p.sim.wind_gust_amplitude = 0;
+    const auto rpm = [](const Simulation& sim, size_t i) { return sim.Engine(i).speed / 6; };
+    const auto drive = [&](float power, double seconds) {
+        auto sim = Run(p);
+        for (size_t i = 0; i < 2; ++i) sim->SetCommand(i, power);
+        Go(*sim, seconds);
+        return sim;
+    };
+    const float power = 20;
+    const float freely = rpm(*drive(power, 2), 0);
+    REQUIRE(freely > 120);
+
+    for (auto& e : p.engines) e.max_speed = 60;
+    CHECK(TopSpeed(p.engines[0]) == 60);
+    const auto ahead = drive(power, 2), back = drive(-power, 2);
+    for (size_t i = 0; i < 2; ++i) {
+        CHECK(rpm(*ahead, i) == doctest::Approx(60).epsilon(0.03));
+        CHECK(rpm(*back, i) == doctest::Approx(-60).epsilon(0.03));
+    }
+    // One turn a second takes the robot one wheel around.
+    const float radius = p.parts[1].half_extents[0];
+    CHECK(ahead->Part(0).speed == doctest::Approx(2 * 3.14159f * radius).epsilon(0.08));
+    // At its top speed only what the friction takes is left of the force.
+    CHECK(std::abs(ahead->Engine(0).force) < 0.1f * p.engines[0].max_force);
+    // It never gets there faster than before, or shakes on the way.
+    auto sim = Run(p);
+    for (size_t i = 0; i < 2; ++i) sim->SetCommand(i, 100);
+    float fastest = 0, slowest = 1e9f;
+    while (sim->Time() < 2) {
+        REQUIRE(sim->Step());
+        fastest = std::max(fastest, rpm(*sim, 0));
+        if (sim->Time() > 1.5) slowest = std::min(slowest, rpm(*sim, 0));
+    }
+    CHECK(fastest < 63);
+    CHECK(slowest > 57);
+
+    // Pushed by something else, as down a hill, a motor that is off holds it back.
+    p.sim.gravity = {3, 0, -9.81f};
+    CHECK(rpm(*drive(0, 3), 0) == doctest::Approx(60).epsilon(0.05));
+    for (auto& e : p.engines) e.max_speed = 0;
+    CHECK(rpm(*drive(0, 3), 0) > 120);
+
+    // With limits it is no wheel, and an old project has no top speed.
+    p.engines[0].max_speed = 60;
+    p.engines[0].range_max = 30;
+    CHECK(TopSpeed(p.engines[0]) == 0);
+    p.engines[1].max_speed = 45;
+    ProjectData read;
+    std::string err;
+    auto j = ProjectToJson(p);
+    REQUIRE(ProjectFromJson(j, read, err));
+    CHECK(TopSpeed(read.engines[1]) == 45);
+    for (auto& e : j["robot_rig"]["engines"]) e.erase("max_speed");
+    REQUIRE(ProjectFromJson(j, read, err));
+    CHECK(TopSpeed(read.engines[1]) == 0);
+}
+
+TEST_CASE("A light wheel with a strong motor keeps its top speed without shaking") {
+    ProjectData p = Arena();
+    p.sim.gravity = {0, 0, 0};
+    const std::string body = tests::AddPart(p), wheel = tests::AddPart(p, body);
+    FindPart(p, body)->mass = 1000;
+    FindPart(p, wheel)->mass = 0.001f;
+    FindPart(p, wheel)->transform.pos = {0, 0, 3};
+    AddEngine(p, EngineKind::Hinge, wheel);
+    auto& e = p.engines[0];
+    e.range_min = e.range_max = 0;
+    e.max_force = 500;
+    e.max_speed = 3000;
+    for (auto& part : p.parts) part.air_drag = 0;
+    const auto sim = Run(p, Driver::Network);
+    sim->SetCommand(0, 100);
+    Go(*sim, 1);
+    for (int i = 0; i < 100; ++i) {
+        REQUIRE(sim->Step());
+        CHECK(sim->Engine(0).speed / 6 == doctest::Approx(3000).epsilon(0.03));
+    }
+}

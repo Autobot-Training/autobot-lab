@@ -171,6 +171,7 @@ struct EngineMount {
     float range_max = 30.0f;
     float power_min = -100.0f;     // % of max_force that it may be told to give. Read both with PowerLimits().
     float power_max = 100.0f;      // New thrusters start at 0, because most cannot push backward
+    float max_speed = 0.0f;        // rpm, 0 = no limit. Only for wheels; read it with TopSpeed()
     float damping = 0.05f;         // resistance that grows with speed
     float friction = 0.0f;         // N or N*m that resists any movement, also when the engine is off.
                                    // Unused by thrusters. New engines get UsualFriction()

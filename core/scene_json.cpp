@@ -49,7 +49,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     RobotPart, id, name, parent_id, glb_relpath, glb_node, transform, shape, half_extents,
     proxy_center, mass, grip, roll, roll_friction, touch_ground, touch_objects, air_drag, aero, symmetry_partner_id, order, hidden)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
-    EngineMount, id, name, kind, part_id, pos, axis, max_force, lag_alpha, range_min, range_max, power_min, power_max,
+    EngineMount, id, name, kind, part_id, pos, axis, max_force, lag_alpha, range_min, range_max, power_min, power_max, max_speed,
     damping, friction, in_network, hold, safe_power, symmetry_partner_id, order, hidden)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(
     SensorMount, id, name, kind, part_id, pos, rot_deg, num_rays, fov_deg, min_range, max_range,

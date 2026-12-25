@@ -11,6 +11,7 @@
 #include "studio/panels/touch_rules_panel.h"
 #include "studio/view/mounts.h"
 
+#include <cstdio>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -265,6 +266,17 @@ bool EngineDetails(Editor& ed, core::EngineMount& e, std::string* new_parent, Mo
         c |= PropertyNumber("pmax", Word("field.max_power"), &e.power_max, {.min = low_power + 1, .max = 100, .slider_min = -100, .slider_max = 100, .unit = "%"});
         if (e.kind != EngineKind::Thruster && (e.kind == EngineKind::Piston || e.range_min < e.range_max) && (low_power >= 0 || high_power <= 0)) {
             Paragraph(TextVariant::Label, TextTone::Warning, Word("inspector.one_way"));
+        }
+        if (core::IsWheel(e)) {
+            c |= PropertyNumber("vmax", Word("field.max_speed"), &e.max_speed, {.min = 0, .max = 100000, .unit = "rpm"});
+            const auto* wheel = core::OwningPart(p, e.id);
+            const bool round = wheel && (wheel->shape == core::ProxyShape::Cylinder || wheel->shape == core::ProxyShape::Sphere);
+            if (e.max_speed <= 0) Text(TextVariant::Label, TextTone::Disabled, Word("inspector.speed_none"));
+            else if (round) {
+                char speed[32];
+                std::snprintf(speed, sizeof(speed), "%.3g", static_cast<double>(e.max_speed * wheel->half_extents[0] * std::abs(wheel->transform.scale[0])) * 2 * 3.14159265 / 60);
+                Text(TextVariant::Label, TextTone::Disabled, Say("inspector.speed_on_ground", {{"speed", speed}}));
+            }
         }
         c |= PropertyNumber("lag", Word("field.response_lag"), &e.lag_alpha, {.min = 0.001, .max = 5, .slider_min = 0.001, .slider_max = 0.5, .unit = "s"});
         if (e.kind != EngineKind::Thruster) {

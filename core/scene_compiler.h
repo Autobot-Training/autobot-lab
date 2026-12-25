@@ -53,6 +53,7 @@ struct CompiledScene {
     };
     struct Engine {
         int actuator = -1;    // -1 = it has nothing to move
+        std::array<int, 2> governor = {-1, -1};  // actuators that hold a wheel back at its top speed, forward and backward
         int joint = -1;       // hinges and pistons
         EngineControl control = EngineControl::Power;
     };

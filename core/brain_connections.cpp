@@ -130,6 +130,10 @@ WireCheck Compare(const ProjectData& trained, const ProjectData& now, const Brai
             const auto range = [&](const EngineMount& e) { return e.range_min < e.range_max ? Say("common.from_to", {{"from", Num(e.range_min)}, {"to", Num(e.range_max)}}) : Say("connect_brain.different.range_unlimited"); };
             other.big.push_back(Say("connect_brain.different.range", {{"now", range(*b)}, {"trained", range(*a)}}));
         }
+        if (Differs(TopSpeed(*a), TopSpeed(*b))) {
+            const auto speed = [](const EngineMount& e) { return TopSpeed(e) > 0 ? Num(TopSpeed(e)) + " rpm" : Say("connect_brain.different.range_unlimited"); };
+            other.big.push_back(Say("connect_brain.different.top_speed", {{"now", speed(*b)}, {"trained", speed(*a)}}));
+        }
         if (const auto was = PowerLimits(*a), is = PowerLimits(*b); Differs(was[0], is[0]) || Differs(was[1], is[1])) {
             other.big.push_back(Say("connect_brain.different.power", {{"now_from", Num(is[0])}, {"now_to", Num(is[1])}, {"from", Num(was[0])}, {"to", Num(was[1])}}));
         }

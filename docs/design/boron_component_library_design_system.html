@@ -1567,6 +1567,7 @@ const N = {
   torque: (v) => numRow('Max Torque', v, { min: 0.001, max: 10000, unit: 'Nm' }),
   pmin: (v) => numRow('Min Power', v, { min: -100, max: 100, smin: -100, smax: 100, unit: '%' }),
   pmax: (v) => numRow('Max Power', v, { min: -100, max: 100, smin: -100, smax: 100, unit: '%' }),
+  vmax: (v) => numRow('Max Speed', v, { min: 0, max: 100000, unit: 'rpm' }),
   lo: (v) => numRow('Lowest Angle', v, { min: -360, max: 0, smin: -180, smax: 0, unit: 'deg' }),
   hi: (v) => numRow('Highest Angle', v, { min: 0, max: 360, smin: 0, smax: 180, unit: 'deg' }),
   damping: (v) => numRow('Damping', v, { min: 0, max: 1000, smin: 0, smax: 2 }),
@@ -1962,7 +1963,7 @@ function treeWarning(text) { return '<span title="' + text + '" style="display:f
 const fill = (id, html) => { document.getElementById(id).innerHTML = html; };
 fill('st-vec3', vecRow('Position (m)', ['0.000', '-1.820', '0.150']));
 fill('st-num-both', card('Slider + field', N.lag(0.05) + N.noise(0.03) + N.fov(120) + N.lo(-25) + N.damping(6)));
-fill('st-num-field', card('Field only', N.range(35) + N.blind(0.6) + N.update(40) + N.force(45) + N.rays(16)));
+fill('st-num-field', card('Field only', N.range(35) + N.blind(0.6) + N.update(40) + N.force(45) + N.vmax(120) + N.rays(16)));
 fill('st-num-mask', card('Bitmask', maskRow()));
 fill('st-card-sensor', sensorCard('Doppler_Radar'));
 fill('st-card-engine', engineCard('Elevator'));

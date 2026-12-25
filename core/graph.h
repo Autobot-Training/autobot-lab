@@ -46,6 +46,10 @@ std::vector<const EngineMount*> NetworkEngines(const ProjectData& p);
 std::array<float, 2> PowerLimits(const EngineMount& e);
 // What a new engine of its kind starts with.
 void SetUsualPowerLimits(EngineMount& e);
+// A wheel is a hinge without limits.
+bool IsWheel(const EngineMount& e);
+// The speed above which a wheel's motor no longer drives it but holds it back, in rpm. 0 = none.
+float TopSpeed(const EngineMount& e);
 // The limits of its safe power, which may also be 0: off.
 std::array<float, 2> SafePowerLimits(const EngineMount& e);
 // What an engine does while the network does not control it, and the limits of that value. A thruster

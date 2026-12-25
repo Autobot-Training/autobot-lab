@@ -242,6 +242,10 @@ void SetUsualPowerLimits(EngineMount& e) {
     e.power_max = 100;
 }
 
+bool IsWheel(const EngineMount& e) { return e.kind == EngineKind::Hinge && e.range_min >= e.range_max; }
+
+float TopSpeed(const EngineMount& e) { return IsWheel(e) ? std::max(0.0f, e.max_speed) : 0.0f; }
+
 std::array<float, 2> SafePowerLimits(const EngineMount& e) {
     const auto [lo, hi] = PowerLimits(e);
     return {std::min(lo, 0.0f), std::max(hi, 0.0f)};

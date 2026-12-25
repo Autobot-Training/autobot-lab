@@ -420,7 +420,9 @@ EngineState Simulation::Engine(size_t i) const {
     out.command = static_cast<float>(d->ctrl[engine.actuator] * unit);
     out.lowest = static_cast<float>(m->actuator_ctrlrange[2 * engine.actuator] * unit);
     out.highest = static_cast<float>(m->actuator_ctrlrange[2 * engine.actuator + 1] * unit);
-    out.force = static_cast<float>(d->actuator_force[engine.actuator]);
+    double force = d->actuator_force[engine.actuator];
+    for (const int g : engine.governor) if (g >= 0) force += d->actuator_force[g];  // what is left of it at its top speed
+    out.force = static_cast<float>(force);
     if (engine.joint >= 0) {
         out.position = static_cast<float>(d->qpos[m->jnt_qposadr[engine.joint]] * turn);
         out.speed = static_cast<float>(d->qvel[m->jnt_dofadr[engine.joint]] * turn);

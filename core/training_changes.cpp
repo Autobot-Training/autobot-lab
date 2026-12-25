@@ -32,7 +32,7 @@ const std::map<std::string_view, std::string_view> kLabels = {
     {"pos", "field.position"}, {"rot_deg", "field.rotation"}, {"parent_id", "field.place"}, {"part_id", "field.place"},
     {"proxy_center", "field.shape_center"}, {"roll", "field.rolls"}, {"roll_friction", "field.bearing_friction"}, {"aero", "card.aero"},
     {"air_drag", "field.air_drag"}, {"yaw_jitter_deg", "field.yaw_jitter"}, {"initial_speed", "field.start_speed"},
-    {"lag_alpha", "field.response_lag"}, {"range_min", "field.lowest_angle"}, {"range_max", "field.highest_angle"}, {"power_min", "field.min_power"}, {"power_max", "field.max_power"}, {"in_network", "field.in_network"},
+    {"lag_alpha", "field.response_lag"}, {"range_min", "field.lowest_angle"}, {"range_max", "field.highest_angle"}, {"power_min", "field.min_power"}, {"power_max", "field.max_power"}, {"max_speed", "field.max_speed"}, {"in_network", "field.in_network"},
     {"num_rays", "field.rays"}, {"fov_deg", "field.field_of_view"}, {"min_range", "field.blind_zone"}, {"noise_std", "field.noise_std"},
     {"update_hz", "field.update_rate"}, {"geomgroup", "field.group"}, {"geomgroup_mask", "field.sees"},
     {"parallel_instances", "setting.instances"}, {"physics_hz", "setting.physics_rate"}, {"brain_hz", "setting.brain_rate"},
