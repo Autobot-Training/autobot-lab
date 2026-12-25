@@ -3,6 +3,7 @@
 #include "core/air.h"
 #include "core/graph.h"
 #include "core/scene_ops.h"
+#include "core/text.h"
 
 #include <mujoco/mujoco.h>
 
@@ -362,7 +363,7 @@ private:
         out_.model.reset(mj_compile(spec_, nullptr));
         if (!out_.model) {
             const char* text = mjs_getError(spec_);
-            err = text ? text : "unknown error";
+            err = text ? text : Say("error.unknown");
             return false;
         }
         for (size_t i = 0; i < obstacle_bodies_.size(); ++i) out_.obstacles[i].body = mjs_getId(obstacle_bodies_[i]->element);
@@ -496,27 +497,27 @@ std::vector<PhysicsProblem> CheckPhysics(const ProjectData& all) {
     const ActiveScene active(all);
     const ProjectData& p = *active;
     std::vector<PhysicsProblem> out;
-    if (p.has_robot && p.parts.empty()) out.push_back({false, kRobotId, "The robot has no parts, so it is not in the simulation."});
+    if (p.has_robot && p.parts.empty()) out.push_back({false, kRobotId, Say("physics.problem.no_parts")});
     const RobotPart *light = nullptr, *heavy = nullptr;
     for (const auto& part : p.parts) {
         if (!(part.mass > 0)) {
-            out.push_back({true, part.id, part.name + " has no weight. Give it a mass above 0."});
+            out.push_back({true, part.id, Say("physics.problem.no_weight", {{"part", part.name}})});
             continue;
         }
         if (!light || part.mass < light->mass) light = &part;
         if (!heavy || part.mass > heavy->mass) heavy = &part;
     }
     if (light && heavy->mass > 10000 * light->mass) {
-        out.push_back({false, light->id, light->name + " is over 10,000 times lighter than " + heavy->name + ". The movement may be unstable."});
+        out.push_back({false, light->id, Say("physics.problem.weights_far_apart", {{"light", light->name}, {"heavy", heavy->name}})});
     }
     for (const auto& part : p.parts) {
-        if (part.aero.enabled && !HasWingDirections(part.aero)) out.push_back({false, part.id, part.name + " makes no lift. Its Chord and Lift Direction must point different ways."});
+        if (part.aero.enabled && !HasWingDirections(part.aero)) out.push_back({false, part.id, Say("physics.problem.no_lift", {{"part", part.name}})});
     }
     const Joints joints = FindJoints(p);
-    if (joints.stuck) out.push_back({false, joints.stuck->id, joints.stuck->name + " cannot roll. It needs a second object in the robot to roll against."});
+    if (joints.stuck) out.push_back({false, joints.stuck->id, Say("physics.problem.cannot_roll", {{"part", joints.stuck->name}})});
     for (const size_t i : joints.idle) {
         const EngineMount& e = p.engines[i];
-        out.push_back({false, e.id, e.name + " cannot move anything. It needs a second object in the robot to push against."});
+        out.push_back({false, e.id, Say("physics.problem.cannot_push", {{"engine", e.name}})});
     }
     return out;
 }
@@ -546,7 +547,7 @@ bool ExportMjz(const ProjectData& p, const std::filesystem::path& file, std::str
     std::error_code ec;
     if (written) std::filesystem::rename(partial, file, ec);
     if (written && !ec) return true;
-    out_error = ec ? ec.message() : error[0] ? error.data() : "could not write the file";
+    out_error = ec ? ec.message() : error[0] ? std::string(error.data()) : Say("error.could_not_write");
     std::filesystem::remove(partial, ec);
     return false;
 }

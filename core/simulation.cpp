@@ -2,6 +2,7 @@
 
 #include "core/graph.h"
 #include "core/scene_ops.h"
+#include "core/text.h"
 #include "core/touch_rules.h"
 
 #include <mujoco/mujoco.h>
@@ -188,7 +189,7 @@ std::unique_ptr<Simulation> Simulation::Create(std::shared_ptr<const PreparedSce
     const ProjectData& p = s.scene->project;
     s.data.reset(mj_makeData(s.scene->compiled.model.get()));
     if (!s.data) {
-        out_error = "not enough memory";
+        out_error = Say("error.no_memory");
         return nullptr;
     }
     for (const auto& sensor : p.sensors) {

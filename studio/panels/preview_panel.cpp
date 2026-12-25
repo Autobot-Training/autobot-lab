@@ -2,6 +2,7 @@
 
 #include "core/touch_rules.h"
 #include "core/scene_ops.h"
+#include "core/text.h"
 
 #include <algorithm>
 #include <cmath>
@@ -71,7 +72,7 @@ void ScoreCard(const core::ProjectData& p, const core::Judge& judge, bool goes_o
         }
         const core::EpisodeEnd end = judge.Event()->end;
         Notice(end == core::EpisodeEnd::Goal ? NoticeTone::Ok : core::IsCrash(end) ? NoticeTone::Error : NoticeTone::Warning,
-               core::EventText(*judge.Event()) + (goes_on ? ". The next episode starts in a moment." : ". The episode is over; Reset starts a new one."));
+               core::Say(goes_on ? "episode.next_starts" : "episode.over", {{"event", core::EventText(*judge.Event())}}));
     });
 }
 

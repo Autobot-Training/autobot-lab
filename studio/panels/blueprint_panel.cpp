@@ -2,6 +2,7 @@
 
 #include "core/graph.h"
 #include "core/scene_ops.h"
+#include "core/text.h"
 
 #include <imgui_node_editor.h>
 
@@ -200,7 +201,7 @@ void BlueprintPanel::Toolbar(Editor& ed, const core::GraphReport& report) {
     }
     if (!report.issues.empty()) {
         ImGui::SameLine(0, tokens::SpaceLg);
-        const std::string count = std::to_string(report.issues.size()) + (report.issues.size() == 1 ? " Problem" : " Problems");
+        const std::string count = core::Say("blueprint.problems", {{"count", report.issues.size()}});
         ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, bar.CenterY(MeasureText(TextVariant::MonoChip, count).y + 4)));
         if (Chip(count, ChipTone::Red, true)) Validate(ed, report);
     }
@@ -328,13 +329,13 @@ void BlueprintPanel::AutoLayout(Editor& ed) {
 void BlueprintPanel::Validate(Editor& ed, const core::GraphReport& report) {
     if (report.issues.empty()) {
         const bool robot = std::any_of(ed.project.blueprint.nodes.begin(), ed.project.blueprint.nodes.end(), [](const auto& n) { return core::IsRobotNode(n.type); });
-        ed.toast.Show(robot ? "No problems found" : "Add a Robot in the 3D Viewport first", 3.0f);
+        ed.toast.Show(core::Say(robot ? "blueprint.no_problems" : "blueprint.add_robot"), 3.0f);
         return;
     }
     const auto& first = report.issues.front();
     SelectNode(ed, first.node_id);
     CenterOn(first.node_id);
-    ed.toast.Show(core::NodeTitle(*core::FindNode(ed.project.blueprint, first.node_id)) + ": " + first.text, 4.0f);
+    ed.toast.Show(core::Say("blueprint.at_node", {{"node", core::NodeTitle(*core::FindNode(ed.project.blueprint, first.node_id))}, {"problem", first.text}}), 4.0f);
 }
 
 void BlueprintPanel::SelectNode(Editor& ed, int id) {

@@ -80,13 +80,13 @@ Points Judge::Decide(const Simulation& sim, bool stable) {
 
 std::string EventText(const RobotEvent& e) {
     switch (e.end) {
-        case EpisodeEnd::TimeUp: return "The time is up";
-        case EpisodeEnd::Unstable: return "The physics became unstable";
-        case EpisodeEnd::Goal: return e.part + " reached " + e.other;
-        case EpisodeEnd::HitObject: return e.part + " hit " + e.other;
-        case EpisodeEnd::HitGround: return e.part + " touched the ground";
-        case EpisodeEnd::KillZone: return e.part + " touched " + e.other;
-        case EpisodeEnd::Fell: return "The robot fell off the terrain";
+        case EpisodeEnd::TimeUp: return Say("episode.end.time_up");
+        case EpisodeEnd::Unstable: return Say("episode.end.unstable");
+        case EpisodeEnd::Goal: return Say("episode.end.goal", {{"part", e.part}, {"other", e.other}});
+        case EpisodeEnd::HitObject: return Say("episode.end.hit_object", {{"part", e.part}, {"other", e.other}});
+        case EpisodeEnd::HitGround: return Say("episode.end.hit_ground", {{"part", e.part}});
+        case EpisodeEnd::KillZone: return Say("episode.end.kill_zone", {{"part", e.part}, {"other", e.other}});
+        case EpisodeEnd::Fell: return Say("episode.end.fell");
     }
     return {};
 }

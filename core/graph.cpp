@@ -1,6 +1,7 @@
 #include "core/graph.h"
 
 #include "core/scene_ops.h"
+#include "core/text.h"
 
 #include <algorithm>
 #include <cmath>
@@ -285,21 +286,21 @@ bool RemoveNode(BlueprintGraph& g, int id) {
 // ---- Wires ----
 
 bool CanConnect(const BlueprintGraph& g, int pin_a, int pin_b, std::string* why) {
-    const auto no = [&](const char* text) {
-        if (why) *why = text;
+    const auto no = [&](std::string text) {
+        if (why) *why = std::move(text);
         return false;
     };
     const GraphPin* from = FindPin(g, pin_a);
     const GraphPin* to = FindPin(g, pin_b);
-    if (!from || !to) return no("That pin no longer exists");
-    if (from->kind == to->kind) return no(from->kind == PinKind::Input ? "Both are inputs" : "Both are outputs");
+    if (!from || !to) return no(Say("blueprint.wire.pin_gone"));
+    if (from->kind == to->kind) return no(Say(from->kind == PinKind::Input ? "blueprint.wire.both_inputs" : "blueprint.wire.both_outputs"));
     if (from->kind == PinKind::Input) std::swap(from, to);
     for (const auto& l : g.links) {
         if (l.end_pin_id != to->id) continue;
-        if (l.start_pin_id == from->id) return no("Already connected");
-        if (!from->feature.empty() && l.start_pin_id == AllSignalsPin(g)) return no("Everything the robot offers is already connected here");
+        if (l.start_pin_id == from->id) return no(Say("blueprint.wire.already_connected"));
+        if (!from->feature.empty() && l.start_pin_id == AllSignalsPin(g)) return no(Say("blueprint.wire.all_connected"));
     }
-    if (Reaches(g, to->node_id, from->node_id)) return no("This would make a loop");
+    if (Reaches(g, to->node_id, from->node_id)) return no(Say("blueprint.wire.loop"));
     return true;
 }
 
@@ -535,20 +536,20 @@ GraphReport CheckGraph(const ProjectData& all) {
         const auto issue = [&](std::string text, int pin = 0) { report.issues.push_back({node.id, pin, std::move(text)}); };
         const auto& pins = pins_of[node.id];
         if (node.type == NodeType::RobotInput) {
-            if (pins.size() <= 1) issue("Choose at least one thing for the network to read");
+            if (pins.size() <= 1) issue(Say("blueprint.problem.reads_nothing"));
             const bool goal = std::any_of(p.triggers.begin(), p.triggers.end(), [](const auto& t) { return t.kind == TriggerKind::GoalZone; });
             int64_t total = 0;
             bool known = true;
             for (const auto* pin : pins) {
                 if (pin->feature.empty()) continue;
                 if (const auto s = FindSignal(p, pin->source_id, pin->feature)) report.shapes[pin->id] = s->shape;
-                else issue(PinLabel(p, *pin) + " is no longer available", pin->id);
-                if (pin->source_id == kRobotId && !goal) issue(PinLabel(p, *pin) + " needs a Goal Zone in the scene", pin->id);
+                else issue(Say("blueprint.problem.signal_gone", {{"signal", PinLabel(p, *pin)}}), pin->id);
+                if (pin->source_id == kRobotId && !goal) issue(Say("blueprint.problem.needs_goal", {{"signal", PinLabel(p, *pin)}}), pin->id);
                 total += report.SizeOf(pin->id);
                 known = known && report.SizeOf(pin->id) > 0;
             }
             if (total > kMaxSignalValues) {
-                issue("Too many values: " + std::to_string(total) + " (at most " + std::to_string(kMaxSignalValues) + ")");
+                issue(Say("blueprint.problem.too_many_values", {{"values", total}, {"most", kMaxSignalValues}}));
             } else if (known && total > 0) {
                 report.shapes[AllSignalsPin(g)] = {static_cast<int>(total)};
             }
@@ -566,7 +567,7 @@ GraphReport CheckGraph(const ProjectData& all) {
             sizes.push_back(report.SizeOf(from));
             known = known && sizes.back() > 0;
         }
-        if (sizes.empty()) issue("Nothing is connected", in);
+        if (sizes.empty()) issue(Say("blueprint.problem.not_connected"), in);
         if (sizes.empty() || !known) return;  // the node that caused it says why
 
         int64_t n = sizes.front();
@@ -575,12 +576,12 @@ GraphReport CheckGraph(const ProjectData& all) {
             for (const int size : sizes) n += size;
         } else if (node.type == NodeType::MathOp && std::any_of(sizes.begin(), sizes.end(), [&](int s) { return s != n; })) {
             std::string list;
-            for (const int size : sizes) list += (list.empty() ? "" : ", ") + std::to_string(size);
-            issue("All inputs must have the same size (now " + list + ")", in);
+            for (const int size : sizes) list += (list.empty() ? std::string() : Say("list.between")) + std::to_string(size);
+            issue(Say("blueprint.problem.different_sizes", {{"sizes", list}}), in);
             return;
         }
         const auto set = [&](std::string_view name, int64_t size) {
-            if (size > kMaxSignalValues) issue("Too many values: " + std::to_string(size) + " (at most " + std::to_string(kMaxSignalValues) + ")");
+            if (size > kMaxSignalValues) issue(Say("blueprint.problem.too_many_values", {{"values", size}, {"most", kMaxSignalValues}}));
             else report.shapes[pin_named(name)] = {static_cast<int>(size)};
         };
         if (n > kMaxSignalValues) {
@@ -591,9 +592,9 @@ GraphReport CheckGraph(const ProjectData& all) {
         switch (node.type) {
             case NodeType::EngineOutput: {
                 const auto engines = static_cast<int64_t>(NetworkEngines(p).size());
-                if (p.engines.empty()) issue("The robot has no engines");
-                else if (engines == 0) issue("Choose at least one engine for the network to control");
-                else if (n != engines) issue("Needs one value per engine: " + std::to_string(engines) + ", not " + std::to_string(n), in);
+                if (p.engines.empty()) issue(Say("blueprint.problem.no_engines"));
+                else if (engines == 0) issue(Say("blueprint.problem.controls_nothing"));
+                else if (n != engines) issue(Say("blueprint.problem.one_value_per_engine", {{"engines", engines}, {"values", n}}), in);
                 break;
             }
             case NodeType::Linear:
@@ -604,7 +605,7 @@ GraphReport CheckGraph(const ProjectData& all) {
             case NodeType::Split: {
                 const auto first = static_cast<int64_t>(ParamOf(node, "first"));
                 if (first >= n) {
-                    issue("Cannot take " + std::to_string(first) + " of " + std::to_string(n) + " values and leave some over");
+                    issue(Say("blueprint.problem.split", {{"first", first}, {"values", n}}));
                     break;
                 }
                 set("first", first);

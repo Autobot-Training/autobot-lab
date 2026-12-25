@@ -1,6 +1,7 @@
 #include "studio/panels/compile_panel.h"
 
 #include "core/device.h"
+#include "core/text.h"
 #include "core/training_check.h"
 #include "studio/ui/components.h"
 
@@ -33,7 +34,7 @@ void CompilePanel::Start(const std::filesystem::path& python, const std::filesys
     const auto device = core::ReadDevice(folder);
     job_ = std::make_unique<Job>();
     if (device.memory_free && needed > device.memory_free) {
-        job_->result.error = "The network needs " + core::MemoryText(needed) + " of memory, and " + core::MemoryText(device.memory_free) + " are free";
+        job_->result.error = core::Say("blueprint.test.memory", {{"needed", core::MemoryText(needed)}, {"free", core::MemoryText(device.memory_free)}});
         job_->done = true;
         return;
     }
@@ -65,11 +66,11 @@ void CompilePanel::Render(AppConfigManager& config) {
             pythons_.Render(config, nullptr);
             Gap(tokens::SpaceMd);
         } else if (!result) {
-            Text(TextVariant::Label, TextTone::Secondary, "Trying the network with PyTorch " + active->torch + "...");
+            Text(TextVariant::Label, TextTone::Secondary, core::Say("blueprint.test.running", {{"version", active->torch}}));
         } else if (result->error.empty()) {
-            Notice(NoticeTone::Ok, "The network works with PyTorch " + result->torch + ". It decides, learns, saves and loads.");
+            Notice(NoticeTone::Ok, core::Say("blueprint.test.works", {{"version", result->torch}}));
         } else {
-            Notice(NoticeTone::Error, "The network does not run: " + result->error);
+            Notice(NoticeTone::Error, core::Say("blueprint.test.failed", {{"error", result->error}}));
         }
         Gap(tokens::SpaceSm);
         PropertyValue("Inputs", GroupedNumber(net_->inputs));

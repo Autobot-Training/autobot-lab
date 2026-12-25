@@ -4,6 +4,7 @@
 #include "core/graph.h"
 #include "core/process.h"
 #include "core/scene_ops.h"
+#include "core/text.h"
 
 #include <nlohmann/json.hpp>
 
@@ -128,8 +129,8 @@ NetworkTest Test(const std::filesystem::path& python, const TorchCode& net, uint
     std::filesystem::remove(file, ec);
     const auto j = nlohmann::json::parse(AnswerOf(run), nullptr, false);
     if (run.exit_code != 0 || !j.is_object()) {
-        out.error = run.cancelled ? "Cancelled" : run.timed_out ? "The test took longer than two minutes" : LastLine(run.output);
-        if (out.error.empty()) out.error = "Python stopped without a message (code " + std::to_string(run.exit_code) + ")";
+        out.error = run.cancelled ? Say("blueprint.test.cancelled") : run.timed_out ? Say("blueprint.test.too_long") : LastLine(run.output);
+        if (out.error.empty()) out.error = Say("blueprint.test.no_message", {{"code", run.exit_code}});
         return out;
     }
     out.torch = j.value("torch", "");
@@ -147,13 +148,13 @@ std::optional<TorchCode> WriteTorchCode(const ProjectData& all_things, std::stri
     const auto& g = p.blueprint;
     const GraphReport report = CheckGraph(p);
     if (!p.has_robot) {
-        out_error = "The scene has no robot yet";
+        out_error = Say("blueprint.no_robot");
         return std::nullopt;
     }
     if (!report.issues.empty()) {
         const auto& issue = report.issues.front();
         const auto* node = FindNode(g, issue.node_id);
-        out_error = (node ? NodeTitle(*node) + ": " : std::string()) + issue.text;
+        out_error = node ? Say("blueprint.at_node", {{"node", NodeTitle(*node)}, {"problem", issue.text}}) : issue.text;
         return std::nullopt;
     }
 
@@ -298,7 +299,7 @@ std::optional<TorchCode> WriteTorchCode(const ProjectData& all_things, std::stri
                 break;
             }
             default:
-                out_error = NodeTitle(node) + ": custom code nodes do not work yet";
+                out_error = Say("blueprint.at_node", {{"node", NodeTitle(node)}, {"problem", Say("blueprint.problem.custom_code")}});
                 return std::nullopt;
         }
     }
@@ -317,7 +318,7 @@ std::optional<TorchCode> WriteTorchCode(const ProjectData& all_things, std::stri
 NetworkTest TestNetwork(const std::filesystem::path& python, const TorchCode& net, uint32_t robots, const std::filesystem::path& folder,
                         const std::atomic<bool>* cancel) {
     NetworkTest out = Test(python, net, robots, 20, "1e-3", folder, cancel);
-    if (out.error.empty() && out.weights != net.weights) out.error = "The network came out with a different size";
+    if (out.error.empty() && out.weights != net.weights) out.error = Say("blueprint.test.wrong_size");
     return out;
 }
 
@@ -344,7 +345,7 @@ class Policy(nn.Module):
         return self.net(obs), []
 )";
     NetworkTest out = Test(python, net, 8, 200, "1e-2", folder, cancel);
-    if (out.error.empty() && !out.learned) out.error = "A small network did not learn";
+    if (out.error.empty() && !out.learned) out.error = Say("blueprint.test.did_not_learn");
     return out;
 }
 

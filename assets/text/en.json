@@ -4,7 +4,10 @@
     "more": "{items} and {count} more"
   },
   "error": {
-    "could_not_create": "Could not create {what}: {error}"
+    "could_not_create": "Could not create {what}: {error}",
+    "could_not_write": "could not write the file",
+    "no_memory": "not enough memory",
+    "unknown": "unknown error"
   },
   "brain": {
     "does_not_fit": "The brain does not fit the robot.",
@@ -42,6 +45,70 @@
       "learning": "Learning: {changes}."
     },
     "new_best_score": "The best score starts anew with these changes. The best brain so far is kept."
+  },
+  "blueprint": {
+    "at_node": "{node}: {problem}",
+    "problems": {"one": "{count} Problem", "other": "{count} Problems"},
+    "no_problems": "No problems found",
+    "add_robot": "Add a Robot in the 3D Viewport first",
+    "no_robot": "The scene has no robot yet",
+    "wire": {
+      "pin_gone": "That pin no longer exists",
+      "both_inputs": "Both are inputs",
+      "both_outputs": "Both are outputs",
+      "already_connected": "Already connected",
+      "all_connected": "Everything the robot offers is already connected here",
+      "loop": "This would make a loop"
+    },
+    "problem": {
+      "reads_nothing": "Choose at least one thing for the network to read",
+      "signal_gone": "{signal} is no longer available",
+      "needs_goal": "{signal} needs a Goal Zone in the scene",
+      "too_many_values": "Too many values: {values} (at most {most})",
+      "not_connected": "Nothing is connected",
+      "different_sizes": "All inputs must have the same size (now {sizes})",
+      "no_engines": "The robot has no engines",
+      "controls_nothing": "Choose at least one engine for the network to control",
+      "one_value_per_engine": "Needs one value per engine: {engines}, not {values}",
+      "split": "Cannot take {first} of {values} values and leave some over",
+      "custom_code": "custom code nodes do not work yet"
+    },
+    "test": {
+      "running": "Trying the network with PyTorch {version}...",
+      "works": "The network works with PyTorch {version}. It decides, learns, saves and loads.",
+      "failed": "The network does not run: {error}",
+      "memory": "The network needs {needed} of memory, and {free} are free",
+      "cancelled": "Cancelled",
+      "too_long": "The test took longer than two minutes",
+      "no_message": "Python stopped without a message (code {code})",
+      "wrong_size": "The network came out with a different size",
+      "did_not_learn": "A small network did not learn"
+    }
+  },
+  "physics": {
+    "could_not_start": "The physics could not start: {error}",
+    "started_over": "The physics became unstable and started over. A very light part or a very strong engine can cause this.",
+    "problem": {
+      "no_parts": "The robot has no parts, so it is not in the simulation.",
+      "no_weight": "{part} has no weight. Give it a mass above 0.",
+      "weights_far_apart": "{light} is over 10,000 times lighter than {heavy}. The movement may be unstable.",
+      "no_lift": "{part} makes no lift. Its Chord and Lift Direction must point different ways.",
+      "cannot_roll": "{part} cannot roll. It needs a second object in the robot to roll against.",
+      "cannot_push": "{engine} cannot move anything. It needs a second object in the robot to push against."
+    }
+  },
+  "episode": {
+    "next_starts": "{event}. The next episode starts in a moment.",
+    "over": "{event}. The episode is over; Reset starts a new one.",
+    "end": {
+      "time_up": "The time is up",
+      "unstable": "The physics became unstable",
+      "goal": "{part} reached {other}",
+      "hit_object": "{part} hit {other}",
+      "hit_ground": "{part} touched the ground",
+      "kill_zone": "{part} touched {other}",
+      "fell": "The robot fell off the terrain"
+    }
   },
   "training": {
     "already_running": "This project is already training.",

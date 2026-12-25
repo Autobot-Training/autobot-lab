@@ -4,6 +4,7 @@
 #include "studio/package.h"
 #include "core/scene_compiler.h"
 #include "core/scene_ops.h"
+#include "core/text.h"
 #include "studio/panels/about_panel.h"
 #include "studio/panels/export_panel.h"
 #include "studio/panels/preview_panel.h"
@@ -336,7 +337,7 @@ void StudioWorkspace::UpdatePreview() {
     brain_.Update(editor_, preview_, config_);
     preview_.Advance(static_cast<double>(ImGui::GetIO().DeltaTime));
     if (preview_.TakeBreakdown()) {
-        editor_.toast.Show("The physics became unstable and started over. A very light part or a very strong engine can cause this.", 8.0f);
+        editor_.toast.Show(core::Say("physics.started_over"), 8.0f);
     }
 }
 
