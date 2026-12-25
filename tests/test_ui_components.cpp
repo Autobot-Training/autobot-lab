@@ -197,6 +197,7 @@ TEST_CASE("Cards, Panels, Inspector Sliders, Scrubber, Modals, and Toasts work e
             HubNavItem("nav_recent", "Recent Projects", true);
             HierarchyTreeRow("tree_0", "Environment", 0, tokens::GroupFrozenBorder, false);
             HierarchyTreeRow("tree_2", "Doppler_Radar", 2, tokens::NodeInputsPin, true);
+            HierarchyTreeRow("tree_3", "Fuselage", 1, tokens::TextPrimary, false, FolderArrow::Open, nullptr, true);
 
             AssetTile("tile_plane", AssetIcon::Mesh, tokens::Accent, "RC_Plane_With_A_Very_Long_Name.glb", "Mesh", true);
             tile_sz = ImGui::GetItemRectSize();
@@ -316,7 +317,8 @@ TEST_CASE("Menus open from the menu bar and by right-click") {
     HeadlessUiHarness ui;
     auto& io = ImGui::GetIO();
     ImVec2 file{}, edit{}, target{}, item{};
-    int saved = 0, undone = 0, removed = 0;
+    int saved = 0, undone = 0, removed = 0, inner = 0;
+    ImVec2 more, inside;
     std::string shown;
     const auto centre = [] {
         const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
@@ -348,6 +350,13 @@ TEST_CASE("Menus open from the menu bar and by right-click") {
             shown = "Card";
             if (MenuItem("Remove")) ++removed;
             item = centre();
+            SubMenu("Off", [&] { FAIL("A disabled menu cannot open"); }, true);
+            SubMenu("More", [&] {
+                shown = "More";
+                if (MenuItem("Inner")) ++inner;
+                inside = centre();
+            });
+            more = centre();
         });
     };
     ui.RunFrame(render);
@@ -381,6 +390,21 @@ TEST_CASE("Menus open from the menu bar and by right-click") {
     CHECK(shown == "Card");
     ui.ClickAt(item, render);
     CHECK(removed == 1);
+
+    // A menu inside the menu opens beside it.
+    io.AddMousePosEvent(target.x, target.y);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
+    ui.RunFrame(render);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
+    for (int i = 0; i < 3; ++i) ui.RunFrame(render);
+    ui.ClickAt(more, render);
+    for (int i = 0; i < 3; ++i) ui.RunFrame(render);
+    CHECK(shown == "More");
+    CHECK(inside.x > more.x);
+    ui.ClickAt(inside, render);
+    CHECK(inner == 1);
+    ui.RunFrame(render);
+    CHECK(shown.empty());
 }
 
 TEST_CASE("DrawBar, TextField and BlueprintNode") {

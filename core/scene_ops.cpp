@@ -3,6 +3,7 @@
 #include "core/graph.h"
 
 #include <algorithm>
+#include <map>
 #include <set>
 #include <utility>
 
@@ -50,16 +51,6 @@ Node FindNode(const ProjectData& p, std::string_view id) {
 }
 
 size_t NodeCount(const ProjectData& p) { return p.parts.size() + p.containers.size() + p.obstacles.size() + 1; }
-
-// True when `id` is `ancestor` or below it.
-bool IsWithin(const ProjectData& p, std::string_view id, std::string_view ancestor) {
-    std::string at(id);
-    for (size_t i = 0; !at.empty() && i <= NodeCount(p) + 1; ++i) {
-        if (at == ancestor) return true;
-        at = ParentOf(p, at);
-    }
-    return false;
-}
 
 Vec3 Reflect(Vec3 v, int axis) {
     v[static_cast<size_t>(axis)] *= -1.0f;
@@ -245,7 +236,8 @@ Obstacle ObstacleFrom(const RobotPart& part) {
 }
 
 // Converts every object at or below `id` for its new side of the hierarchy.
-void ConvertObjects(ProjectData& p, const std::string& id, bool to_robot) {
+// `first`: the robot has no part yet, so the first object becomes its body.
+void ConvertObjects(ProjectData& p, const std::string& id, bool to_robot, bool first) {
     std::set<std::string, std::less<>> ids;
     const auto collect = [&](const auto& items) {
         for (const auto& e : items) if (IsWithin(p, e.id, id)) ids.insert(e.id);
@@ -255,7 +247,8 @@ void ConvertObjects(ProjectData& p, const std::string& id, bool to_robot) {
         for (const auto& o : p.obstacles) {
             if (!ids.contains(o.id)) continue;
             p.parts.push_back(PartFrom(o));
-            if (o.mass <= 0) p.parts.back().mass = p.parts.size() == 1 ? kFirstPartMass : kPartMass;
+            if (o.mass <= 0) p.parts.back().mass = first ? kFirstPartMass : kPartMass;
+            first = false;
         }
         std::erase_if(p.obstacles, [&](const auto& o) { return ids.contains(o.id); });
         return;
@@ -267,7 +260,152 @@ void ConvertObjects(ProjectData& p, const std::string& id, bool to_robot) {
     ForgetIds(p, ids);
 }
 
+bool NameTaken(const ProjectData& p, std::string_view name) {
+    bool hit = false;
+    ForEachList(p, [&](EntityKind, const auto& items) {
+        hit = hit || std::any_of(items.begin(), items.end(), [&](const auto& e) { return e.name == name; });
+    });
+    return hit;
+}
+
+// "Wheel" gives "Wheel_2" and "Wheel_2" gives "Wheel_3". A free name stays.
+std::string CopyName(const ProjectData& p, const std::string& name) {
+    if (!NameTaken(p, name)) return name;
+    std::string base = name;
+    int n = 2;
+    const size_t digits = name.find_last_not_of("0123456789") + 1, count = name.size() - digits;
+    if (digits > 1 && name[digits - 1] == '_' && count > 0 && count <= 6) {
+        base = name.substr(0, digits - 1);
+        n = std::max(2, std::stoi(name.substr(digits)) + 1);
+    }
+    std::string out;
+    do out = base + "_" + std::to_string(n++); while (NameTaken(p, out));
+    return out;
+}
+
+// Puts `id` under `parent`, among its children in this order.
+void SetSiblings(ProjectData& p, std::string_view id, const std::string& parent, const std::vector<std::string>& siblings) {
+    ForEachList(p, [&](EntityKind, auto& items) {
+        for (auto& e : items) {
+            if (e.id == id) ParentRef(e) = parent;
+            const auto at = std::find(siblings.begin(), siblings.end(), e.id);
+            if (at != siblings.end()) e.order = static_cast<int>(at - siblings.begin());
+        }
+    });
+}
+
+std::vector<std::string> SiblingsWith(const ProjectData& p, const std::string& id, std::string_view parent, std::string_view before) {
+    auto siblings = ChildrenOf(p, parent);
+    std::erase(siblings, id);
+    siblings.insert(std::find(siblings.begin(), siblings.end(), before), id);
+    return siblings;
+}
+
+// The sibling below `id`, or empty.
+std::string NextSibling(const ProjectData& p, const std::string& id) {
+    const auto siblings = ChildrenOf(p, ParentOf(p, id));
+    const auto at = std::find(siblings.begin(), siblings.end(), id);
+    return at == siblings.end() || at + 1 == siblings.end() ? std::string() : *(at + 1);
+}
+
+// Adds the ids in `wanted` at and below `parent` to `out`.
+void Collect(const ProjectData& p, const std::string& parent, const std::set<std::string, std::less<>>& wanted, bool top_only,
+             std::vector<std::string>& out) {
+    for (const auto& id : ChildrenOf(p, parent)) {
+        const bool hit = wanted.contains(id);
+        if (hit) out.push_back(id);
+        if (!hit || !top_only) Collect(p, id, wanted, top_only, out);
+    }
+}
+
+std::vector<std::string> Ordered(const ProjectData& p, std::span<const std::string> ids, bool top_only) {
+    const std::set<std::string, std::less<>> wanted(ids.begin(), ids.end());
+    std::vector<std::string> out;
+    if (wanted.empty()) return out;
+    Collect(p, "", wanted, top_only, out);
+    if (!p.has_robot) return out;
+    const bool robot = wanted.contains(std::string_view(kRobotId));
+    if (robot) out.emplace_back(kRobotId);
+    if (!robot || !top_only) Collect(p, kRobotId, wanted, top_only, out);
+    return out;
+}
+
+struct PastePlace {
+    std::string parent, before;
+};
+
+// Adds copies of the clip, one place for each of its tops. The places must be able to hold them.
+std::vector<std::string> Insert(ProjectData& p, const SceneClip& clip, const std::vector<PastePlace>& places) {
+    ProjectData items = clip.items;
+    bool empty_robot = p.parts.empty();
+    std::map<std::string, std::string, std::less<>> new_id;
+    for (size_t i = 0; i < clip.tops.size(); ++i) {
+        const auto& top = clip.tops[i];
+        const bool to_robot = InRobot(p, places[i].parent);
+        const bool has_shape = BoundsOf(items, top.id).has_value();
+        ConvertObjects(items, top.id, to_robot, to_robot && empty_robot);
+        // Like MoveEntity: an empty robot comes to its first object.
+        if (to_robot && empty_robot && has_shape) {
+            if (places[i].parent != top.parent) p.robot_pose.pos = top.world.pos;
+            empty_robot = false;
+        }
+    }
+
+    const auto add = [&](auto& from, auto& to, const char* prefix) {
+        for (auto& e : from) {
+            const std::string old = e.id;
+            e.id = new_id[old] = MakeUniqueId(p, prefix);
+            e.name = CopyName(p, e.name);
+            to.push_back(std::move(e));
+        }
+    };
+    add(items.containers, p.containers, "container");
+    add(items.triggers, p.triggers, "trigger");
+    add(items.obstacles, p.obstacles, "obs");
+    add(items.parts, p.parts, "part");
+    add(items.engines, p.engines, "eng");
+    add(items.sensors, p.sensors, "sens");
+
+    std::set<std::string, std::less<>> added;
+    for (const auto& [from, to] : new_id) added.insert(to);
+    const auto renamed = [&](const std::string& id) {
+        const auto it = new_id.find(id);
+        return it == new_id.end() ? std::string() : it->second;
+    };
+    ForEachList(p, [&](EntityKind, auto& list) {
+        for (auto& e : list) {
+            if (!added.contains(e.id)) continue;
+            ParentRef(e) = renamed(ParentRef(e));
+            if constexpr (requires { e.symmetry_partner_id; }) e.symmetry_partner_id = renamed(e.symmetry_partner_id);
+        }
+    });
+
+    std::vector<std::string> out;
+    for (size_t i = 0; i < clip.tops.size(); ++i) {
+        const auto& [parent, before] = places[i];
+        const std::string id = renamed(clip.tops[i].id);
+        SetSiblings(p, id, parent, SiblingsWith(p, id, parent, before));
+        // In the same parent the pose is already right, to the last digit.
+        if (parent != clip.tops[i].parent && FindEntity(p, id)->kind < EntityKind::Engine) SetEntityFrame(p, id, clip.tops[i].world);
+        out.push_back(id);
+    }
+    for (const auto& [sensor, key] : clip.signals) {
+        if (const auto id = renamed(sensor); !id.empty()) AddSignal(p, id, key);
+    }
+    return out;
+}
+
 }  // namespace
+
+// True when `id` is `ancestor` or below it.
+bool IsWithin(const ProjectData& p, std::string_view id, std::string_view ancestor) {
+    std::string at(id);
+    for (size_t i = 0; !at.empty() && i <= NodeCount(p) + 1; ++i) {
+        if (at == ancestor) return true;
+        at = ParentOf(p, at);
+    }
+    return false;
+}
 
 std::optional<EntityRef> FindEntity(const ProjectData& p, std::string_view id) {
     std::optional<EntityRef> found;
@@ -311,15 +449,8 @@ std::string MakeUniqueId(const ProjectData& p, std::string_view prefix) {
 }
 
 std::string MakeUniqueName(const ProjectData& p, std::string_view base) {
-    const auto taken = [&](const std::string& name) {
-        bool hit = false;
-        ForEachList(p, [&](EntityKind, const auto& items) {
-            hit = hit || std::any_of(items.begin(), items.end(), [&](const auto& e) { return e.name == name; });
-        });
-        return hit;
-    };
     std::string name(base);
-    for (int n = 2; taken(name); ++n) name = std::string(base) + "_" + std::to_string(n);
+    for (int n = 2; NameTaken(p, name); ++n) name = std::string(base) + "_" + std::to_string(n);
     return name;
 }
 
@@ -500,23 +631,15 @@ bool MoveEntity(ProjectData& p, std::string_view id_view, std::string_view new_p
     const std::string id(id_view), new_parent(new_parent_view);  // the views may point into `p`
     if (!CanMove(p, id, new_parent) || before == id) return false;
     const auto old_siblings = ChildrenOf(p, new_parent);
-    auto siblings = old_siblings;
-    std::erase(siblings, id);
-    siblings.insert(std::find(siblings.begin(), siblings.end(), before), id);
+    const auto siblings = SiblingsWith(p, id, new_parent, before);
     const bool same_parent = ParentOf(p, id) == new_parent;
     if (same_parent && siblings == old_siblings) return false;
 
     const auto world = EntityFrame(p, id);
     const bool first = p.parts.empty() && InRobot(p, new_parent) && !InRobot(p, id) && BoundsOf(p, id);
     if (first) p.robot_pose.pos = world->pos;
-    if (const bool to_robot = InRobot(p, new_parent); to_robot != InRobot(p, id)) ConvertObjects(p, id, to_robot);
-    ForEachList(p, [&](EntityKind, auto& items) {
-        for (auto& e : items) {
-            if (e.id == id) ParentRef(e) = new_parent;
-            const auto at = std::find(siblings.begin(), siblings.end(), e.id);
-            if (at != siblings.end()) e.order = static_cast<int>(at - siblings.begin());
-        }
-    });
+    if (const bool to_robot = InRobot(p, new_parent); to_robot != InRobot(p, id)) ConvertObjects(p, id, to_robot, p.parts.empty());
+    SetSiblings(p, id, new_parent, siblings);
     if (!same_parent && world) SetEntityFrame(p, id, *world);
     return true;
 }
@@ -764,6 +887,156 @@ void SyncPartner(ProjectData& p, std::string_view id, int axis) {
     if (ref->kind == EntityKind::Part) SyncIn(p, p.parts, ref->index, axis);
     if (ref->kind == EntityKind::Engine) SyncIn(p, p.engines, ref->index, axis);
     if (ref->kind == EntityKind::Sensor) SyncIn(p, p.sensors, ref->index, axis);
+}
+
+std::string PartnerOf(const ProjectData& p, std::string_view id) {
+    std::string partner;
+    ForEachList(p, [&](EntityKind, const auto& items) {
+        if constexpr (requires { items.front().symmetry_partner_id; }) {
+            if (const auto it = FindIn(items, id); it != items.end()) partner = it->symmetry_partner_id;
+        }
+    });
+    return partner;
+}
+
+// ---- Several at once ----
+
+std::vector<std::string> InDisplayOrder(const ProjectData& p, std::span<const std::string> ids) { return Ordered(p, ids, false); }
+std::vector<std::string> TopLevelOf(const ProjectData& p, std::span<const std::string> ids) { return Ordered(p, ids, true); }
+
+bool CanMoveAll(const ProjectData& p, std::span<const std::string> ids, std::string_view new_parent) {
+    const auto tops = TopLevelOf(p, ids);
+    return !tops.empty() && std::all_of(tops.begin(), tops.end(), [&](const auto& id) { return CanMove(p, id, new_parent); });
+}
+
+bool MoveEntities(ProjectData& p, std::span<const std::string> ids, std::string_view parent_view, std::string_view before_view) {
+    const std::string parent(parent_view);
+    std::string before(before_view);
+    const auto tops = TopLevelOf(p, ids);
+    if (!CanMoveAll(p, tops, parent)) return false;
+    // They go above a sibling that stays.
+    while (std::find(tops.begin(), tops.end(), before) != tops.end()) before = NextSibling(p, before);
+
+    const ProjectData old = p;
+    bool changed = false;
+    for (const auto& id : tops) {
+        if (!CanMove(p, id, parent)) {
+            p = old;
+            return false;
+        }
+        changed = MoveEntity(p, id, parent, before) || changed;
+    }
+    // An empty robot came to its first object, and took along what had moved into it before.
+    for (const auto& id : tops) if (ParentOf(old, id) != parent) SetEntityFrame(p, id, *EntityFrame(old, id));
+    return changed;
+}
+
+bool RemoveEntities(ProjectData& p, std::span<const std::string> ids) {
+    bool removed = false;
+    for (const auto& id : TopLevelOf(p, ids)) removed = RemoveEntity(p, id) || removed;
+    return removed;
+}
+
+SceneClip CopyEntities(const ProjectData& p, std::span<const std::string> ids) {
+    SceneClip clip;
+    const auto tops = TopLevelOf(p, ids);
+    if (std::find(tops.begin(), tops.end(), kRobotId) != tops.end()) return clip;
+    for (const auto& id : tops) clip.tops.push_back({id, ParentOf(p, id), *EntityFrame(p, id)});
+    const auto copy = [&](const auto& from, auto& to) {
+        for (const auto& e : from) {
+            const auto top = std::find_if(tops.begin(), tops.end(), [&](const auto& id) { return IsWithin(p, e.id, id); });
+            if (top == tops.end()) continue;
+            to.push_back(e);
+            if (e.id == *top) ParentRef(to.back()).clear();
+        }
+    };
+    copy(p.containers, clip.items.containers);
+    copy(p.triggers, clip.items.triggers);
+    copy(p.obstacles, clip.items.obstacles);
+    copy(p.parts, clip.items.parts);
+    copy(p.engines, clip.items.engines);
+    copy(p.sensors, clip.items.sensors);
+    for (const auto& pin : p.blueprint.pins) {
+        if (FindIn(clip.items.sensors, pin.source_id) != clip.items.sensors.end()) clip.signals.emplace_back(pin.source_id, pin.feature);
+    }
+    return clip;
+}
+
+bool CanPaste(const ProjectData& p, const SceneClip& clip, std::string_view parent) {
+    if (clip.Empty() || (!parent.empty() && !FindNode(p, parent).transform)) return false;
+    const bool to_robot = InRobot(p, parent), on_part = OwningPart(p, parent) != nullptr;
+    return std::all_of(clip.tops.begin(), clip.tops.end(), [&](const auto& top) {
+        const EntityKind kind = FindEntity(clip.items, top.id)->kind;
+        if (!CanHold(p, kind, parent)) return false;
+        if (!to_robot || kind >= EntityKind::Engine) return true;
+        for (const auto& t : clip.items.triggers) if (IsWithin(clip.items, t.id, top.id)) return false;
+        if (on_part) return true;
+        const auto mounts = MountsWithin(clip.items, top.id);
+        return std::all_of(mounts.begin(), mounts.end(), [&](const auto& m) { return OwningPart(clip.items, m) != nullptr; });
+    });
+}
+
+std::vector<std::string> PasteEntities(ProjectData& p, const SceneClip& clip, std::string_view parent, std::string_view before) {
+    if (!CanPaste(p, clip, parent)) return {};
+    return Insert(p, clip, std::vector<PastePlace>(clip.tops.size(), {std::string(parent), std::string(before)}));
+}
+
+std::vector<std::string> DuplicateEntities(ProjectData& p, std::span<const std::string> ids) {
+    const SceneClip clip = CopyEntities(p, ids);
+    std::vector<PastePlace> places;
+    for (const auto& top : clip.tops) places.push_back({top.parent, NextSibling(p, top.id)});
+    return Insert(p, clip, places);
+}
+
+std::string GroupEntities(ProjectData& p, std::span<const std::string> ids) {
+    const auto tops = TopLevelOf(p, ids);
+    if (tops.empty() || std::find(tops.begin(), tops.end(), kRobotId) != tops.end()) return {};
+    const bool in_robot = InRobot(p, tops.front());
+    const auto* part = OwningPart(p, ParentOf(p, tops.front()));
+    std::string parent = ParentOf(p, tops.front());
+    for (const auto& id : tops) {
+        const std::string above = ParentOf(p, id);
+        if (InRobot(p, id) != in_robot || (in_robot && OwningPart(p, above) != part)) return {};
+        while (!parent.empty() && !IsWithin(p, above, parent)) parent = ParentOf(p, parent);
+    }
+    std::string first = tops.front();
+    while (ParentOf(p, first) != parent) first = ParentOf(p, first);
+
+    // It stands in the middle of what it holds, so it also turns around that.
+    std::optional<Box> box;
+    for (const auto& id : tops) {
+        const Vec3 pos = EntityFrame(p, id)->pos;
+        const Box b = BoundsOf(p, id).value_or(Box{pos, pos});
+        if (!box) box = b;
+        for (size_t i = 0; i < 3; ++i) {
+            box->lo[i] = std::min(box->lo[i], b.lo[i]);
+            box->hi[i] = std::max(box->hi[i], b.hi[i]);
+        }
+    }
+    const ProjectData old = p;
+    const std::string group = AddContainer(p, parent);
+    SetSiblings(p, group, parent, SiblingsWith(p, group, parent, first));
+    SetEntityFrame(p, group, {FrameOf(p, parent).rot, (box->lo + box->hi) * 0.5f});
+    if (MoveEntities(p, tops, group)) return group;
+    p = old;
+    return {};
+}
+
+std::optional<std::vector<std::string>> UngroupEntities(ProjectData& p, std::span<const std::string> ids) {
+    const ProjectData old = p;
+    std::optional<std::vector<std::string>> freed;
+    for (const auto& id : TopLevelOf(p, ids)) {
+        if (FindEntity(p, id)->kind != EntityKind::Container) continue;
+        const auto inside = ChildrenOf(p, id);
+        if (!inside.empty() && !MoveEntities(p, inside, ParentOf(p, id), id)) {
+            p = old;
+            return std::nullopt;
+        }
+        RemoveEntity(p, id);
+        if (!freed) freed.emplace();
+        freed->insert(freed->end(), inside.begin(), inside.end());
+    }
+    return freed;
 }
 
 }  // namespace boron::core

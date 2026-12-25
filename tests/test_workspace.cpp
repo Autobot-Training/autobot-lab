@@ -6,8 +6,10 @@
 #include "studio/serializer.h"
 #include "studio/panels/content_browser.h"
 #include "studio/panels/blueprint_panel.h"
+#include "studio/panels/hierarchy_panel.h"
 #include "studio/panels/scene_panels.h"
 #include "studio/workspace.h"
+#include "tests/hierarchy_helpers.h"
 #include "tests/ui_test_harness.h"
 
 #include <SDL3/SDL_timer.h>
@@ -154,11 +156,8 @@ TEST_CASE("Hierarchy rows can be dragged, collapsed and added to") {
     // Rows: 0 Environment, 1 Terrain, then a, b, box.
     ui.RunFrame(draw);
     ui.RunFrame(draw);
-    float top = 0;
-    ui.RunFrame([&] {
-        top = ImGui::GetCursorScreenPos().y + studio::ui::tokens::PanelHeaderHeight + ImGui::GetStyle().ItemSpacing.y + 8;
-        draw();
-    });
+    ui.RunFrame(draw);
+    const float top = tests::TreeTop();
     const auto row = [&](int i, float f = 0.5f) { return ImVec2(150, top + static_cast<float>(i) * 28 + 27 * f); };
     const auto drag = [&](ImVec2 from, ImVec2 to) {
         io.AddMousePosEvent(from.x, from.y);
@@ -260,7 +259,7 @@ TEST_CASE("Right-click > Rename edits a hierarchy name in place") {
     ui.RunFrame(draw);
 
     // Rows: 0 Environment, 1 Terrain, 2 box, 3 other, 4 robot.
-    const float top = 8 + studio::ui::tokens::PanelHeaderHeight + 8;
+    const float top = tests::TreeTop();
     const auto start = [&](int row) {
         io.AddMousePosEvent(150, top + static_cast<float>(row) * 28 + 13);
         ui.RunFrame(draw);
@@ -271,7 +270,8 @@ TEST_CASE("Right-click > Rename edits a hierarchy name in place") {
         REQUIRE(!ImGui::GetCurrentContext()->OpenPopupStack.empty());
         const ImGuiWindow* menu = ImGui::GetCurrentContext()->OpenPopupStack.back().Window;
         const float line = ImGui::GetTextLineHeight();
-        ui.ClickAt({menu->Pos.x + 20, menu->Pos.y + ImGui::GetStyle().WindowPadding.y + line * 0.5f}, draw);
+        // Add and Focus come before Rename.
+        ui.ClickAt({menu->Pos.x + 20, menu->Pos.y + studio::ui::tokens::SpaceSm + line * 0.5f + 2 * (line + studio::ui::tokens::SpaceSm)}, draw);
         for (int i = 0; i < 3; ++i) ui.RunFrame(draw);
         REQUIRE(io.WantTextInput);
     };
@@ -393,7 +393,7 @@ TEST_CASE("Assets are dragged with the mouse from the Content Browser into the h
         REQUIRE(ws.Browser().VisibleItems().size() == 1);
         for (int i = 0; i < 2; ++i) ui.RunRootFrame(draw);
     };
-    const auto row = [&](int i, float f = 0.5f) { return ImVec2(150, 79 + static_cast<float>(i) * 28 + 27 * f); };
+    const auto row = [&](int i, float f = 0.5f) { return ImVec2(150, tests::TreeTop() + static_cast<float>(i) * 28 + 27 * f); };
     const auto drag = [&](ImVec2 to) {
         for (int i = 0; i < 40; ++i) ui.RunRootFrame(draw);  // else it counts as a double-click
         io.AddMousePosEvent(tile.x, tile.y);

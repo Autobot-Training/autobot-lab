@@ -188,6 +188,8 @@ struct MenuItemProps {
     bool disabled = false;
 };
 bool MenuItem(const char* label, const MenuItemProps& props = {});
+// An entry that opens a menu of its own beside it.
+void SubMenu(const char* label, const std::function<void()>& items, bool disabled = false);
 // Contents of a popup opened with ImGui::OpenPopup(id).
 void MenuPopup(const char* id, const std::function<void()>& items);
 // Right-click menu of the item drawn just before.
@@ -329,7 +331,8 @@ bool HierarchyTreeRow(
     const ImVec4& dot_color,
     bool selected,
     FolderArrow arrow = FolderArrow::None,
-    bool* arrow_clicked = nullptr);
+    bool* arrow_clicked = nullptr,
+    bool faded = false);
 float HierarchyLabelOffset(int indent_level);  // from the left edge of the row
 
 // Line icons for the Content Browser (cbIconSvg in boron_product_ui.html).

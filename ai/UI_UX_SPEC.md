@@ -41,7 +41,7 @@ These apply to every screen, panel and dialog in `studio/`:
 | :--- | :--- | :--- |
 | **App shell** (title bar, menus, mode pills, status bar) | `#app-shell`, `.menu-trigger`, `.mode-pills`, `#hw-readout` | `studio/workspace.h`, `studio/main.cpp` |
 | **Project Hub** | `#screen-hub`, `.hub-sidebar`, `.hub-nav`, `.filter-bar`, `.proj-grid`, `.proj-card`, `.proj-dashed` | `studio/panels/welcome_panel.h` |
-| **Edit Mode** | `#screen-edit`, `.hierarchy`, `.dock-tab-bar`, `.vp-hud`, `.float-tools`, `.inspector`, `.mask-row` | `studio/panels/scene_panels.h`, `studio/view/viewport.h` |
+| **Edit Mode** | `#screen-edit`, `.hierarchy`, `.dock-tab-bar`, `.vp-hud`, `.float-tools`, `.inspector`, `.mask-row` | `studio/panels/hierarchy_panel.h`, `studio/panels/scene_panels.h`, `studio/view/viewport.h` |
 | **Content Browser** (in Edit Mode) | `#cb-dock`, `.cb-tree`, `.cb-toolbar`, `.cb-crumbs`, `.cb-grid`, `.cb-tile`, `.cb-table` | `studio/panels/content_browser.h` |
 | **NN Blueprint** (center tab in Edit Mode) | `#view-blueprint`, `.bp-bar`, `.bp-canvas`, `.bp-group`, `.bp-node`, `.pin-row` | `studio/panels/blueprint_panel.h` (groups, custom code and compiling are planned) |
 | **Preview Mode** | `#screen-preview`, `.mini-bp` | `studio/panels/preview_panel.h`, `studio/preview.h` (the mini Blueprint is planned) |
@@ -146,7 +146,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * `ui::FloatingWindow(id, title, &open, pos, size, raise, body_fn)` — `.help-win`: stays open while the user works in the rest of the studio. Dragged by its header, closed with `x` or `Esc`.
    * `ui::DrawBar(height, fill)` — the strip across the top of a panel or window. Returns its area to place the controls in.
    * `ui::AppBrand(bar, version)` — the logo at the left end of a top bar, with the version after it if given. The Project Hub shows the version; the editor does not.
-   * **Menus:** `ui::MenuBarMenu` (menu bar), `ui::ContextMenu` (right-click on the item before it) and `ui::MenuPopup` (opened by hand), all filled with `ui::MenuItem`.
+   * **Menus:** `ui::MenuBarMenu` (menu bar), `ui::ContextMenu` (right-click on the item before it) and `ui::MenuPopup` (opened by hand), all filled with `ui::MenuItem`. `ui::SubMenu(label, items, disabled)` is an entry that opens a menu beside it.
    * **Logo:** `ui::AppLogo(size)` or `ui::DrawLogo(dl, center, size, color)`, always the transparent mark from `assets/brand`. Shown at 24 px in the top bar, 64 px and dimmed on project cards, 72 px in `Help > About Boron`. Never redraw it, and keep it out of the 3D view, panels and other cards. App icons are white on dark; those up to 32 px leave out the small "5".
    * `ui::SearchMenu(placeholder, items, &state)` — searchable list with groups and descriptions, used inside `ui::MenuPopup`. `ui::Tooltip(text)` shows text next to the mouse.
 5. **Inspector Property Rows & Inputs:**
@@ -168,7 +168,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * `ui::CodeView(id, text, height)` — text to read and copy, such as code.
 6. **Navigation, Hierarchy, Assets, Blueprint & Scrubber Primitives:**
    * `ui::HubNavItem(label, active)` — `.hub-nav` with `3px` left accent bar.
-   * `ui::HierarchyTreeRow(id, label, indent_level, dot_color, selected, arrow)` — `.tree-row` with `8x8` colored `.t-dot` and `2px` active left bar.
+   * `ui::HierarchyTreeRow(id, label, indent_level, dot_color, selected, arrow, &arrow_clicked, faded)` — `.tree-row` with `8x8` colored `.t-dot` and `2px` active left bar. Several rows can be selected. Faded: it was cut, or only leads to what a search found.
    * `ui::AssetTile(id, icon, color, name, type, selected)`, `ui::FolderTreeRow(...)`, `ui::Breadcrumbs(...)` — `.cb-tile`, `.cb-tree-item`, `.cb-crumbs` (product UI), with icons from `ui::DrawIcon`.
    * **Icons:** all icons are **Tabler Icons** (outline style, MIT, v3.61.0). Do not draw icons in code or make our own; pick one from tabler.io/icons.
      * The SVG files in use are in `assets/icons/` with Tabler's licence. They are built into the program and need no files at run time.
@@ -209,7 +209,21 @@ All Studio views assemble exclusively from these tested building blocks:
      * **Dragging into the 3D view** keeps the drop point. The asset joins `Robot` or a `Container` only when that is what is selected.
      * Clicking the empty space in the Hierarchy selects nothing.
      * App additions: resizable by its top edge (the height is remembered), List view also shows folders, and search and the type filter always look inside subfolders.
-   * **Inspector:** context cards for the selection: Sensor (with `GeomGroup Mask`), Engine, Robot, Part, 3D Object, `Terrain Brush`, `Environment Fields` or Transform.
+   * **Hierarchy:**
+     * Cmd-click (Ctrl on Windows and Linux) adds or removes a row, Shift-click selects every row in between, `Cmd/Ctrl+A` selects all listed rows and `Esc` selects nothing. In the 3D view, Shift- or Cmd/Ctrl-click does the same with objects. `Environment` and `Terrain` are only selected alone.
+     * Everything selected is outlined in the 3D view, with one set of handles in the middle. It scales by one factor in all directions.
+     * When something and what is inside it are both selected, the inner one goes along and is never moved or copied twice.
+     * Dragging a selected row takes the whole selection, which keeps its order and its place in the world. If one of them cannot go there, none moves and a tooltip says why.
+     * `Duplicate` puts a copy right below the original, in the same place, named `Wheel_2`. `Paste` goes into the selected `Container` or `Robot`, else beside what is selected. Objects keep their place in the world; engines and sensors keep their place on the object.
+     * `Cut` only fades the rows until they are pasted, so moved sensors keep their wires in the brain. `Esc` takes it back.
+     * Copied sensors offer the same signals but are not wired to anything. Both sides of a mirrored pair copied together are a new pair; a copy of one side has no partner.
+     * `Group in Container` puts the selection into a new container where the first one was; `Ungroup` takes it apart. Things in the robot can only be grouped when they sit on the same object, so nothing changes what it is fixed to.
+     * `Robot`, `Environment` and `Terrain` cannot be duplicated, cut or dragged.
+     * Right-click opens `Add`, `Focus`, `Rename`, `Mirror` and the entries of the `Edit` menu; on the empty space `Add`, `Paste`, `Expand All` and `Collapse All`.
+     * Up and Down select the next row (with Shift, a range), Left and Right close and open rows, `F2` renames.
+     * The search field lists what matches, also in closed rows, with the rows above it faded.
+     * Each action is one undo step.
+   * **Inspector:** with several selected, how many of each kind, and `Duplicate`, `Group in Container` and `Delete`. Otherwise context cards for the selection: Sensor (with `GeomGroup Mask`), Engine, Robot, Part, 3D Object, `Terrain Brush`, `Environment Fields` or Transform.
    * **Building a robot** (app rules; the design files show the result, not every rule):
      * `Robot` is an item added from the Content Browser. A scene holds at most one; its tile is greyed out while one exists. Blank projects start without it.
      * Imported models and built-in shapes are always plain 3D objects. Dragging one under `Robot` in the Hierarchy makes it a part with an editable starting mass; dragging it out makes it a plain object again. If it carries engines or sensors, the app asks before removing them.

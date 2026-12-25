@@ -336,6 +336,76 @@ TEST_CASE("Dragging a handle moves the selection as one undo step") {
     }
 }
 
+TEST_CASE("One set of handles moves, turns and scales everything selected") {
+    tests::HeadlessUiHarness ui(ImVec2(900, 600));
+    core::ProjectData p;
+    p.terrain_width = p.terrain_height = 65;
+    p.terrain_heights.assign(65 * 65, 0.0f);
+    const auto a = core::AddObstacle(p, core::ProxyShape::Box, {-3, 0, 0}), b = core::AddObstacle(p, core::ProxyShape::Box, {3, 0, 0});
+    const auto child = core::AddObstacle(p, core::ProxyShape::Box, {-3, 2, 0}), other = core::AddObstacle(p, core::ProxyShape::Box, {0, 9, 0});
+    REQUIRE(core::MoveEntity(p, child, a));
+    Editor ed(p);
+    ed.SelectSeveral({a, child, b}, b);
+    Viewport view(nullptr);
+    const auto draw = [&] {
+        ImGuizmo::BeginFrame();
+        view.EditFrame(ed);
+        ed.TickHistory(ImGui::IsAnyItemActive() || ImGui::IsMouseDown(ImGuiMouseButton_Left));
+    };
+    ui.RunFrame(draw);
+    view.camera.target = {0, 0, 1};
+    view.camera.distance = 15;
+    ImGuiIO& io = ImGui::GetIO();
+    const auto at = [&](const std::string& id) { return ToGlm(core::EntityFrame(ed.project, id)->pos); };
+    const auto scale = [&](size_t i) { return ToGlm(ed.project.obstacles[i].transform.scale); };
+
+    for (const EditTool tool : {EditTool::Move, EditTool::Rotate, EditTool::Scale}) {
+        ed.tool = tool;
+        const glm::vec3 a0 = at(a), b0 = at(b), child0 = at(child), other0 = at(other), middle = (a0 + b0) * 0.5f;
+        ImVec2 mouse(450, 300);
+        bool found = false;
+        for (int d = 24; d < 200 && !found; d += 3) {
+            mouse = ImVec2(450.0f, 300.0f - static_cast<float>(d));
+            io.AddMousePosEvent(mouse.x, mouse.y);
+            ui.RunFrame(draw);
+            found = ImGuizmo::IsOver();
+        }
+        REQUIRE(found);
+        io.AddMouseButtonEvent(0, true);
+        ui.RunFrame(draw);
+        for (int i = 1; i <= 5; ++i) {
+            io.AddMousePosEvent(mouse.x + 6.0f * static_cast<float>(i), mouse.y - 8.0f * static_cast<float>(i));
+            ui.RunFrame(draw);
+        }
+        io.AddMouseButtonEvent(0, false);
+        ui.RunFrame(draw);
+        ui.RunFrame(draw);
+        CHECK(ed.Selection().size() == 3);
+        CHECK(at(other) == other0);
+        if (tool == EditTool::Move) {
+            CHECK(glm::length(at(a) - a0) > 0.1f);
+            CheckVec(at(b) - b0, at(a) - a0);
+            CheckVec(at(child) - child0, at(a) - a0);  // once, not twice
+        } else if (tool == EditTool::Rotate) {
+            CHECK(ed.project.obstacles[0].transform.rot_deg != core::Vec3{0, 0, 0});
+            CheckVec((at(a) + at(b)) * 0.5f, middle);
+            CHECK(glm::length(at(a) - at(b)) == doctest::Approx(glm::length(a0 - b0)));
+            CHECK(glm::length(at(a) - at(child)) == doctest::Approx(glm::length(a0 - child0)));
+        } else {
+            const float f = scale(0).x;
+            CHECK(std::abs(f - 1) > 0.05f);
+            for (const size_t i : {0u, 1u, 2u}) CheckVec(scale(i), {f, f, f});
+            CheckVec(at(a), middle + (a0 - middle) * f);
+            CheckVec(at(child), middle + (child0 - middle) * f);
+            CheckVec(scale(3), {1, 1, 1});
+        }
+        ed.Undo();
+        CHECK(at(a) == a0);
+        CHECK(at(child) == child0);
+        CHECK(!ed.CanUndo());
+    }
+}
+
 TEST_CASE("Create, import a model, save, export, re-import: nothing is lost") {
     TempDir tmp;
     tests::HeadlessUiHarness ui(ImVec2(1440, 880));

@@ -38,27 +38,28 @@ struct BuiltinAsset {
     ImVec4 color;
     EntityKind entity;
     int sub;
+    const char* menu_name;
 };
 
 template <typename E>
 constexpr int Sub(E e) { return static_cast<int>(e); }
 
 const std::array<BuiltinAsset, 15> kAssets = {{
-    {"Cylinder_Proxy", "Environment", "Content/Environment", AssetIcon::Cylinder, tokens::Success, EntityKind::Obstacle, Sub(ProxyShape::Cylinder)},
-    {"Box_Proxy", "Environment", "Content/Environment", AssetIcon::Box, tokens::Success, EntityKind::Obstacle, Sub(ProxyShape::Box)},
-    {"Rock_Proxy", "Environment", "Content/Environment", AssetIcon::Sphere, tokens::Success, EntityKind::Obstacle, Sub(ProxyShape::Sphere)},
-    {"Spawn_Point_A", "Trigger", "Content/Triggers", AssetIcon::Spawn, tokens::NodeInputsPin, EntityKind::Trigger, Sub(TriggerKind::SpawnPoint)},
-    {"Goal_Zone_B", "Trigger", "Content/Triggers", AssetIcon::Goal, tokens::Success, EntityKind::Trigger, Sub(TriggerKind::GoalZone)},
-    {"Kill_Zone", "Trigger", "Content/Triggers", AssetIcon::Kill, tokens::Danger, EntityKind::Trigger, Sub(TriggerKind::KillZone)},
-    {"Container", "Container", kRoot, AssetIcon::Container, tokens::TextPrimary, EntityKind::Container, 0},
-    {"Thruster_Engine", "Engine", "Content/Engines", AssetIcon::Thruster, tokens::NodeEnginePin, EntityKind::Engine, Sub(EngineKind::Thruster)},
-    {"Hinge_Engine", "Engine", "Content/Engines", AssetIcon::Hinge, tokens::NodeEnginePin, EntityKind::Engine, Sub(EngineKind::Hinge)},
-    {"Piston_Engine", "Engine", "Content/Engines", AssetIcon::Piston, tokens::NodeEnginePin, EntityKind::Engine, Sub(EngineKind::Piston)},
-    {"RayFan_LiDAR", "Sensor", "Content/Sensors", AssetIcon::RayFan, tokens::NodeInputsPin, EntityKind::Sensor, Sub(SensorKind::RayFan)},
-    {"Cone_Sonar", "Sensor", "Content/Sensors", AssetIcon::Sonar, tokens::NodeInputsPin, EntityKind::Sensor, Sub(SensorKind::ConeSonar)},
-    {"Doppler_Radar", "Sensor", "Content/Sensors", AssetIcon::Radar, tokens::NodeInputsPin, EntityKind::Sensor, Sub(SensorKind::DopplerRadar)},
-    {"Altimeter", "Sensor", "Content/Sensors", AssetIcon::Altimeter, tokens::NodeInputsPin, EntityKind::Sensor, Sub(SensorKind::Altimeter)},
-    {"Robot", "Robot", kRoot, AssetIcon::Robot, tokens::AccentHover, EntityKind::Robot, 0},
+    {"Cylinder_Proxy", "Environment", "Content/Environment", AssetIcon::Cylinder, tokens::Success, EntityKind::Obstacle, Sub(ProxyShape::Cylinder), "Cylinder"},
+    {"Box_Proxy", "Environment", "Content/Environment", AssetIcon::Box, tokens::Success, EntityKind::Obstacle, Sub(ProxyShape::Box), "Box"},
+    {"Rock_Proxy", "Environment", "Content/Environment", AssetIcon::Sphere, tokens::Success, EntityKind::Obstacle, Sub(ProxyShape::Sphere), "Rock"},
+    {"Spawn_Point_A", "Trigger", "Content/Triggers", AssetIcon::Spawn, tokens::NodeInputsPin, EntityKind::Trigger, Sub(TriggerKind::SpawnPoint), "Spawn Point"},
+    {"Goal_Zone_B", "Trigger", "Content/Triggers", AssetIcon::Goal, tokens::Success, EntityKind::Trigger, Sub(TriggerKind::GoalZone), "Goal Zone"},
+    {"Kill_Zone", "Trigger", "Content/Triggers", AssetIcon::Kill, tokens::Danger, EntityKind::Trigger, Sub(TriggerKind::KillZone), "Kill Zone"},
+    {"Container", "Container", kRoot, AssetIcon::Container, tokens::TextPrimary, EntityKind::Container, 0, "Container"},
+    {"Thruster_Engine", "Engine", "Content/Engines", AssetIcon::Thruster, tokens::NodeEnginePin, EntityKind::Engine, Sub(EngineKind::Thruster), "Thruster"},
+    {"Hinge_Engine", "Engine", "Content/Engines", AssetIcon::Hinge, tokens::NodeEnginePin, EntityKind::Engine, Sub(EngineKind::Hinge), "Hinge"},
+    {"Piston_Engine", "Engine", "Content/Engines", AssetIcon::Piston, tokens::NodeEnginePin, EntityKind::Engine, Sub(EngineKind::Piston), "Piston"},
+    {"RayFan_LiDAR", "Sensor", "Content/Sensors", AssetIcon::RayFan, tokens::NodeInputsPin, EntityKind::Sensor, Sub(SensorKind::RayFan), "RayFan LiDAR"},
+    {"Cone_Sonar", "Sensor", "Content/Sensors", AssetIcon::Sonar, tokens::NodeInputsPin, EntityKind::Sensor, Sub(SensorKind::ConeSonar), "Cone Sonar"},
+    {"Doppler_Radar", "Sensor", "Content/Sensors", AssetIcon::Radar, tokens::NodeInputsPin, EntityKind::Sensor, Sub(SensorKind::DopplerRadar), "Doppler Radar"},
+    {"Altimeter", "Sensor", "Content/Sensors", AssetIcon::Altimeter, tokens::NodeInputsPin, EntityKind::Sensor, Sub(SensorKind::Altimeter), "Altimeter"},
+    {"Robot", "Robot", kRoot, AssetIcon::Robot, tokens::AccentHover, EntityKind::Robot, 0, "Robot"},
 }};
 
 constexpr std::array<const char*, 10> kTypes = {
@@ -170,6 +171,23 @@ static std::string ParentFor(const Editor& ed, EntityKind kind) {
 }
 
 void AddAsset(Editor& ed, const AssetDrop& asset) { PlaceAsset(ed, asset, {ParentFor(ed, AssetKind(asset)), {}, {}}); }
+
+void AddMenuItems(Editor& ed) {
+    const auto all = [&](EntityKind kind) {
+        for (int i = 0; i < static_cast<int>(kAssets.size()); ++i) {
+            const BuiltinAsset& a = kAssets[static_cast<size_t>(i)];
+            if (a.entity == kind && MenuItem(a.menu_name, {.disabled = Blocked(ed.project, i) != nullptr})) AddAsset(ed, {i, {}});
+        }
+    };
+    SubMenu("3D Object", [&] { all(EntityKind::Obstacle); });
+    all(EntityKind::Container);
+    all(EntityKind::Robot);
+    SubMenu("Trigger", [&] { all(EntityKind::Trigger); });
+    // On something outside the robot they would end up elsewhere.
+    const bool no_mounts = ed.project.parts.empty() || (core::FindEntity(ed.project, ed.selected) && !core::InRobot(ed.project, ed.selected));
+    SubMenu("Engine", [&] { all(EntityKind::Engine); }, no_mounts);
+    SubMenu("Sensor", [&] { all(EntityKind::Sensor); }, no_mounts);
+}
 
 void DropAssetInView(Editor& ed, const AssetDrop& asset, const core::Vec3& ground_pos) {
     const EntityKind kind = AssetKind(asset);

@@ -43,6 +43,24 @@ glm::mat4 MeshModel(const auto& e, const core::Rigid& pose) {
 
 const glm::vec4 kMissingModel(0.85f, 0.25f, 0.25f, 1.0f);
 
+constexpr float kFocusDistance = 4.0f;  // in radii of what the view focuses on
+
+core::Rigid RigidFromGlm(const glm::mat4& m) {
+    core::Rigid out;
+    out.pos = FromGlm(glm::vec3(m[3]));
+    for (int c = 0; c < 3; ++c) {
+        const glm::vec3 axis = glm::normalize(glm::vec3(m[c]));
+        for (int r = 0; r < 3; ++r) out.rot[static_cast<size_t>(r)][static_cast<size_t>(c)] = axis[r];
+    }
+    return out;
+}
+
+// What a click selects. With Shift or Cmd/Ctrl it is added to the selection, or taken out.
+void ClickInView(Editor& ed, const std::string& hit) {
+    if (!ImGui::GetIO().KeyShift && !ImGui::GetIO().KeyCtrl) ed.Select(hit.empty() ? kSelectTerrain : hit);
+    else if (!hit.empty()) ed.ToggleSelected(hit);
+}
+
 }  // namespace
 
 ScenePoses EditPoses(const core::ProjectData& p) {
@@ -137,7 +155,8 @@ void Viewport::WireBox(const glm::mat4& model, const core::Vec3& half, const glm
     }
 }
 
-void Viewport::DrawScene(const core::ProjectData& p, const ScenePoses& poses, const std::string& selected) {
+void Viewport::DrawScene(const core::ProjectData& p, const ScenePoses& poses, const std::vector<std::string>& selection) {
+    const auto selected = [&](const std::string& id) { return std::find(selection.begin(), selection.end(), id) != selection.end(); };
     renderer_.Mesh(terrain_, glm::mat4(1.0f), glm::vec4(1.0f));
     renderer_.Lines(grid_);
 
@@ -154,7 +173,7 @@ void Viewport::DrawScene(const core::ProjectData& p, const ScenePoses& poses, co
         } else if (!DrawModel(p, o.glb_relpath, o.glb_node, MeshModel(o, poses.obstacles[i]))) {
             DrawShape(o.shape, half, m, kMissingModel);
         }
-        if (o.id == selected) WireBox(m, half, highlight, true);
+        if (selected(o.id)) WireBox(m, half, highlight, true);
     }
     for (size_t i = 0; i < p.parts.size() && i < poses.parts.size(); ++i) {
         const auto& part = p.parts[i];
@@ -178,14 +197,14 @@ void Viewport::DrawScene(const core::ProjectData& p, const ScenePoses& poses, co
                 renderer_.Line(glm::vec3(m * start), glm::vec3(m * end), Rgba(tk::Success), true);
             }
         }
-        if (part.id == selected) WireBox(m, half, highlight, true);
+        if (selected(part.id)) WireBox(m, half, highlight, true);
     }
     for (size_t i = 0; i < p.triggers.size() && i < poses.triggers.size(); ++i) {
         const auto& t = p.triggers[i];
         const glm::mat4 m = glm::translate(glm::mat4(1.0f), ToGlm(poses.triggers[i]));
         const ImVec4 tint = TriggerTint(t.kind);
         renderer_.Translucent(box_, ScaleBy(m, ToGlm(t.half_extents)), Rgba(tint, 0.14f));
-        WireBox(m, t.half_extents, t.id == selected ? highlight : Rgba(tint, 0.9f), t.id == selected);
+        WireBox(m, t.half_extents, selected(t.id) ? highlight : Rgba(tint, 0.9f), selected(t.id));
     }
 
     // A mount may sit in a container, which moves with the part above it.
@@ -196,12 +215,14 @@ void Viewport::DrawScene(const core::ProjectData& p, const ScenePoses& poses, co
         if (i >= poses.parts.size()) return std::nullopt;
         return poses.parts[i] * offset;
     };
-    if (const auto ref = core::FindEntity(p, selected); ref && (ref->kind == core::EntityKind::Container || ref->kind == core::EntityKind::Robot)) {
-        if (const auto box = core::BoundsOf(p, selected, poses.parts, poses.obstacles)) {
+    for (const auto& id : selection) {
+        const auto ref = core::FindEntity(p, id);
+        if (!ref || (ref->kind != core::EntityKind::Container && ref->kind != core::EntityKind::Robot)) continue;
+        if (const auto box = core::BoundsOf(p, id, poses.parts, poses.obstacles)) {
             const glm::vec3 lo = ToGlm(box->lo), hi = ToGlm(box->hi);
             WireBox(glm::translate(glm::mat4(1.0f), (lo + hi) * 0.5f), FromGlm((hi - lo) * 0.5f), highlight, true);
         } else {
-            WireBox(ToGlm(*core::EntityFrame(p, selected)), {0.15f, 0.15f, 0.15f}, highlight, true);
+            WireBox(ToGlm(*core::EntityFrame(p, id)), {0.15f, 0.15f, 0.15f}, highlight, true);
         }
     }
     for (size_t i = 0; i < p.engines.size(); ++i) {
@@ -210,23 +231,23 @@ void Viewport::DrawScene(const core::ProjectData& p, const ScenePoses& poses, co
         if (!f) continue;
         const glm::vec3 a = ToGlm(f->Apply(e.pos));
         const glm::vec3 d = ToGlm(core::Normalized(f->rot * e.axis));
-        renderer_.Line(a - d * 0.12f, a + d * 0.25f, e.id == selected ? highlight : Rgba(tk::NodeEnginePin), true);
+        renderer_.Line(a - d * 0.12f, a + d * 0.25f, selected(e.id) ? highlight : Rgba(tk::NodeEnginePin), true);
         // An arrow for the push of a thruster, 1 m long at full power.
         if (e.kind != core::EngineKind::Thruster || i >= poses.engine_power.size() || std::abs(poses.engine_power[i]) < 0.01f) continue;
         Arrow(a, a + d * poses.engine_power[i], Rgba(tk::Warning));
     }
     if (show_forces) DrawAir(p, poses);
     if (show_rays) {
-        const auto ref = core::FindEntity(p, selected);
-        const bool one = ref && ref->kind == core::EntityKind::Sensor;  // it stands out from the others
-        for (size_t i = 0; i < poses.readings.size(); ++i) DrawRays(poses.readings[i], !one || ref->index == i ? 1.0f : 0.25f);
+        // The selected ones stand out from the others.
+        const bool some = std::any_of(p.sensors.begin(), p.sensors.end(), [&](const auto& sensor) { return selected(sensor.id); });
+        for (size_t i = 0; i < poses.readings.size(); ++i) DrawRays(poses.readings[i], !some || selected(p.sensors[i].id) ? 1.0f : 0.25f);
     }
     for (const auto& s : p.sensors) {
         const auto f = frame_of(s.part_id);
         if (!f) continue;
         const glm::vec3 a = ToGlm(f->Apply(s.pos));
         const glm::vec3 d = ToGlm(f->rot * (core::MatFromEulerDeg(s.rot_deg) * core::Vec3{1, 0, 0}));
-        renderer_.Line(a, a + d * 0.3f, s.id == selected ? highlight : Rgba(tk::NodeInputsPin), true);
+        renderer_.Line(a, a + d * 0.3f, selected(s.id) ? highlight : Rgba(tk::NodeInputsPin), true);
     }
 }
 
@@ -336,11 +357,27 @@ std::string Viewport::Pick(const core::ProjectData& p, const ScenePoses& poses, 
     return best;
 }
 
-OrbitCamera Viewport::FocusOn(const core::ProjectData& p, const ScenePoses& poses, const std::string& id) const {
+OrbitCamera Viewport::FocusOn(const core::ProjectData& p, const ScenePoses& poses, const std::vector<std::string>& ids) const {
+    if (ids.empty()) return {};
+    if (ids.size() == 1) return FocusOnOne(p, poses, ids.front());
+    // Far enough to see all of them.
+    glm::vec3 lo(1e9f), hi(-1e9f);
+    for (const auto& id : ids) {
+        const OrbitCamera one = FocusOnOne(p, poses, id);
+        lo = glm::min(lo, one.target - one.distance / kFocusDistance);
+        hi = glm::max(hi, one.target + one.distance / kFocusDistance);
+    }
+    OrbitCamera to = camera;
+    to.target = (lo + hi) * 0.5f;
+    to.distance = glm::length(hi - lo) * 0.5f * kFocusDistance;
+    return to;
+}
+
+OrbitCamera Viewport::FocusOnOne(const core::ProjectData& p, const ScenePoses& poses, const std::string& id) const {
     const auto look = [&](const core::Vec3& at, float radius) {
         OrbitCamera to = camera;
         to.target = ToGlm(at);
-        to.distance = std::max(0.5f, radius * 4.0f);
+        to.distance = std::max(0.5f, radius * kFocusDistance);
         return to;
     };
     const auto part_radius = [&](const core::RobotPart& part) { return core::Length(ScaledExtents(part.half_extents, part.transform.scale)); };
@@ -366,13 +403,81 @@ OrbitCamera Viewport::FocusOn(const core::ProjectData& p, const ScenePoses& pose
     return {};
 }
 
+bool Viewport::Manipulate(EditTool tool, glm::mat4& m) {
+    const glm::mat4 view = camera.View(), proj = camera.Projection(size_.x / std::max(1.0f, size_.y));
+    const bool snap = ImGui::GetIO().KeyCtrl;
+    const float step = tool == EditTool::Move ? 0.25f : tool == EditTool::Rotate ? 15.0f : 0.1f;
+    const float steps[3] = {step, step, step};
+
+    ImGuizmo::SetDrawlist(ImGui::GetWindowDrawList());
+    ImGuizmo::SetRect(origin_.x, origin_.y, size_.x, size_.y);
+    ImGuizmo::SetOrthographic(false);
+    ImGuizmo::AllowAxisFlip(false);
+    const auto op = tool == EditTool::Move ? ImGuizmo::TRANSLATE : tool == EditTool::Rotate ? ImGuizmo::ROTATE : ImGuizmo::SCALE;
+    return ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(proj), op, tool == EditTool::Move ? ImGuizmo::WORLD : ImGuizmo::LOCAL,
+                             glm::value_ptr(m), nullptr, snap ? steps : nullptr);
+}
+
+bool Viewport::HandleGroupGizmo(Editor& ed) {
+    auto& p = ed.project;
+    const auto all = ed.Selection(), tops = core::TopLevelOf(p, all);
+    const auto scale_of = [&](const std::string& id) -> core::Vec3* {
+        const auto ref = core::FindEntity(p, id);
+        if (ref->kind == core::EntityKind::Trigger) return &p.triggers[ref->index].half_extents;
+        if (ref->kind == core::EntityKind::Obstacle) return &p.obstacles[ref->index].transform.scale;
+        if (ref->kind == core::EntityKind::Part) return &p.parts[ref->index].transform.scale;
+        return nullptr;
+    };
+    const bool scaling = ed.tool == EditTool::Scale;
+    if (scaling && std::none_of(all.begin(), all.end(), [&](const auto& id) { return scale_of(id) != nullptr; })) return false;
+
+    if (!ImGuizmo::IsUsing()) {
+        // Every edit starts from here, so long drags do not add up rounding errors.
+        group_start_.clear();
+        glm::vec3 middle(0.0f);
+        // Scaling moves what is inside something else too, so everything counts, parents first.
+        for (const auto& id : scaling ? core::InDisplayOrder(p, all) : tops) {
+            const core::Vec3* scale = scale_of(id);
+            group_start_.push_back({id, *core::EntityFrame(p, id), scale ? *scale : core::Vec3{1, 1, 1}});
+        }
+        for (const auto& id : tops) middle += ToGlm(core::EntityFrame(p, id)->pos) / static_cast<float>(tops.size());
+        group_from_ = group_to_ = glm::translate(glm::mat4(1.0f), middle);
+    }
+    if (!Manipulate(ed.tool, group_to_)) return true;
+
+    float factor = 1;  // the same for every direction: a turned object cannot be stretched along the world's axes
+    for (int i = 0; i < 3; ++i) {
+        const float s = glm::length(glm::vec3(group_to_[i]));
+        if (std::abs(s - 1) > std::abs(factor - 1)) factor = std::max(s, 1e-3f);
+    }
+    const glm::vec3 pivot(group_from_[3]);
+    const glm::mat4 change = group_to_ * glm::inverse(group_from_);
+    for (const auto& start : group_start_) {
+        if (!core::FindEntity(p, start.id)) continue;
+        core::Rigid world = start.world;
+        if (scaling) {
+            world.pos = FromGlm(pivot + (ToGlm(world.pos) - pivot) * factor);
+            if (core::Vec3* scale = scale_of(start.id)) *scale = {start.scale[0] * factor, start.scale[1] * factor, start.scale[2] * factor};
+        } else {
+            const core::Rigid moved = RigidFromGlm(change * ToGlm(world));
+            world.pos = moved.pos;
+            if (ed.tool == EditTool::Rotate) world.rot = moved.rot;
+        }
+        core::SetEntityFrame(p, start.id, world);
+    }
+    EntityEdited(ed);
+    return true;
+}
+
 bool Viewport::HandleGizmo(Editor& ed) {
+    if (ed.tool > EditTool::Scale) return false;
+    if (ImGui::GetIO().KeyAlt && !ImGuizmo::IsUsing()) return false;  // Alt + drag orbits
+    if (ed.Selection().size() > 1) return HandleGroupGizmo(ed) && (ImGuizmo::IsOver() || ImGuizmo::IsUsing());
     auto& p = ed.project;
     const std::string& id = ed.selected;
     const auto ref = core::FindEntity(p, id);
     const auto frame = core::EntityFrame(p, id);
-    if (!ref || !frame || ed.tool > EditTool::Scale) return false;
-    if (ImGui::GetIO().KeyAlt && !ImGuizmo::IsUsing()) return false;  // Alt + drag orbits
+    if (!ref || !frame) return false;
 
     core::Vec3* scale = nullptr;
     if (ref->kind == core::EntityKind::Trigger) scale = &p.triggers[ref->index].half_extents;
@@ -384,32 +489,15 @@ bool Viewport::HandleGizmo(Editor& ed) {
     const bool scaling = ed.tool == EditTool::Scale;
     glm::mat4 m = ToGlm(*frame);
     if (scaling) m = ScaleBy(m, glm::abs(ToGlm(*scale)));
-    const glm::mat4 view = camera.View(), proj = camera.Projection(size_.x / std::max(1.0f, size_.y));
-    const bool snap = ImGui::GetIO().KeyCtrl;
-    const float step = ed.tool == EditTool::Move ? 0.25f : ed.tool == EditTool::Rotate ? 15.0f : 0.1f;
-    const float steps[3] = {step, step, step};
-
-    ImGuizmo::SetDrawlist(ImGui::GetWindowDrawList());
-    ImGuizmo::SetRect(origin_.x, origin_.y, size_.x, size_.y);
-    ImGuizmo::SetOrthographic(false);
-    ImGuizmo::AllowAxisFlip(false);
-    const auto op = ed.tool == EditTool::Move ? ImGuizmo::TRANSLATE : ed.tool == EditTool::Rotate ? ImGuizmo::ROTATE : ImGuizmo::SCALE;
-    if (ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(proj), op, ed.tool == EditTool::Move ? ImGuizmo::WORLD : ImGuizmo::LOCAL,
-                             glm::value_ptr(m), nullptr, snap ? steps : nullptr)) {
+    if (Manipulate(ed.tool, m)) {
         if (scaling) {
             for (int i = 0; i < 3; ++i) {
                 float& s = (*scale)[static_cast<size_t>(i)];
                 s = std::copysign(std::max(glm::length(glm::vec3(m[i])), 1e-4f), s);
             }
         } else {
-            core::Rigid world = *frame;
-            world.pos = FromGlm(glm::vec3(m[3]));
-            if (ed.tool == EditTool::Rotate) {
-                for (int c = 0; c < 3; ++c) {
-                    const glm::vec3 axis = glm::normalize(glm::vec3(m[c]));
-                    for (int r = 0; r < 3; ++r) world.rot[static_cast<size_t>(r)][static_cast<size_t>(c)] = axis[r];
-                }
-            }
+            core::Rigid world = RigidFromGlm(m);
+            if (ed.tool == EditTool::Move) world.rot = frame->rot;
             core::SetEntityFrame(p, id, world);
         }
         EntityEdited(ed);
@@ -465,7 +553,7 @@ std::optional<Ray> Viewport::MouseRay(bool* clicked) {
 void Viewport::ShowRobot(const core::ProjectData& p, const ScenePoses& poses) {
     framed_ = true;
     followed_.reset();
-    if (!poses.parts.empty()) glide_.Start(camera, FocusOn(p, poses, kSelectRobot));
+    if (!poses.parts.empty()) glide_.Start(camera, FocusOn(p, poses, {kSelectRobot}));
 }
 
 void Viewport::PreviewFrame(Editor& ed, const ScenePoses& poses) {
@@ -488,17 +576,17 @@ void Viewport::PreviewFrame(Editor& ed, const ScenePoses& poses) {
     if (drag_button_ >= 0 || (ray && ImGui::GetIO().MouseWheel != 0)) glide_.Stop();
     if (ray && clicked && !ImGui::GetIO().KeyAlt) {
         const std::string hit = Pick(p, poses, *ray, &models_);
-        ed.Select(hit.empty() ? kSelectTerrain : hit);
+        ClickInView(ed, hit);
     }
     if (ray && !ImGui::GetIO().WantTextInput && ImGui::GetIO().KeyMods == ImGuiMod_None && ImGui::IsKeyPressed(ImGuiKey_F, false)) {
         follow = core::InRobot(p, ed.selected);  // looking at something else, it should not move away
-        glide_.Start(camera, FocusOn(p, poses, ed.selected));
+        glide_.Start(camera, FocusOn(p, poses, ed.Selection()));
     }
-    DrawScene(p, poses, ed.selected);
+    DrawScene(p, poses, ed.Selection());
 }
 
 OrbitCamera Viewport::WatchCamera(const core::ProjectData& p, const ScenePoses& start) const {
-    OrbitCamera to = start.parts.empty() ? OrbitCamera{} : FocusOn(p, start, kSelectRobot);
+    OrbitCamera to = start.parts.empty() ? OrbitCamera{} : FocusOn(p, start, {kSelectRobot});
     to.distance *= 2.5f;  // what is around the robot matters as much
     to.yaw = camera.yaw;
     to.pitch = std::max(camera.pitch, 0.8f);  // rather from above, where less is in the way
@@ -542,7 +630,7 @@ void Viewport::EditFrame(Editor& ed) {
     ScenePoses poses = EditPoses(p);
     if (!framed_) {
         framed_ = true;
-        if (!poses.parts.empty()) camera = FocusOn(p, poses, kSelectRobot);
+        if (!poses.parts.empty()) camera = FocusOn(p, poses, {kSelectRobot});
     }
     glide_.Step(camera, std::min(ImGui::GetIO().DeltaTime, 0.05f));  // still a glide after a slow frame
     BeginScene(p, ed.Revision());
@@ -580,21 +668,22 @@ void Viewport::EditFrame(Editor& ed) {
             }
         } else if (ed.tool == EditTool::Move || ed.tool == EditTool::Rotate || ed.tool == EditTool::Scale) {
             const std::string hit = Pick(p, poses, *ray, &models_);
-            ed.Select(hit.empty() ? kSelectTerrain : hit);
+            ClickInView(ed, hit);
         }
     }
     poses = EditPoses(p);  // an edit above may have added or moved entities
     if ((hovered || on_gizmo) && !ImGui::GetIO().WantTextInput && ImGui::GetIO().KeyMods == ImGuiMod_None) {
-        if (ImGui::IsKeyPressed(ImGuiKey_F, false)) glide_.Start(camera, FocusOn(p, poses, ed.selected));
+        if (ImGui::IsKeyPressed(ImGuiKey_F, false)) ed.focus_view = true;
         if (ImGui::IsKeyPressed(ImGuiKey_W, false)) ed.tool = EditTool::Move;
         if (ImGui::IsKeyPressed(ImGuiKey_E, false)) ed.tool = EditTool::Rotate;
         if (ImGui::IsKeyPressed(ImGuiKey_R, false)) ed.tool = EditTool::Scale;
     }
+    if (std::exchange(ed.focus_view, false)) glide_.Start(camera, FocusOn(p, poses, ed.Selection()));
     const Ray center = camera.RayAt({0, 0}, aspect);
     const float ground = RaycastTerrain(p, center);
     ed.view_ground = FromGlm(ground >= 0 ? center.origin + center.dir * ground
                                          : glm::vec3(camera.target.x, camera.target.y, TerrainHeightAt(p, camera.target.x, camera.target.y)));
-    DrawScene(p, poses, ed.selected);
+    DrawScene(p, poses, ed.Selection());
 }
 
 }  // namespace boron::studio

@@ -727,8 +727,7 @@
         <div class="menu-item" onclick="toast('Undo')"><span>Undo</span><span class="sc">Cmd+Z</span></div>
         <div class="menu-item" onclick="toast('Redo')"><span>Redo</span><span class="sc">Shift+Cmd+Z</span></div>
         <div class="menu-sep"></div>
-        <div class="menu-item" onclick="toast('Duplicated ' + selectedName)"><span>Duplicate Selected</span><span class="sc">Cmd+D</span></div>
-        <div class="menu-item" onclick="toast('Deleted ' + selectedName)"><span>Delete Selected</span><span class="sc">Del</span></div>
+        <div id="edit-menu-scene"></div>
         <div class="menu-sep"></div>
         <div class="menu-item" onclick="setAppMode('edit'); setInspTab('settings')"><span>Project Settings...</span></div>
       </div>
@@ -803,7 +802,8 @@
     <section class="screen active" id="screen-edit">
       <aside class="panel hierarchy">
         <div class="panel-hdr"><span>Hierarchy</span><span class="sub" id="hier-proj-name">Forest_RC_Plane</span></div>
-        <div class="panel-body" id="hier-body"></div>
+        <div style="padding:8px 8px 0;"><input class="input" id="hier-search" placeholder="Search" style="width:100%;" oninput="renderTree()"></div>
+        <div class="panel-body" id="hier-body" oncontextmenu="if (event.target === this) spaceMenu(event)"></div>
       </aside>
 
       <div class="center-col">
@@ -2162,6 +2162,7 @@ function detailsOf(kind, name) {
   const grip = selRow('Surface', ['Rubber', 'Wood', 'Metal', 'Plastic', 'Ice'], 'Rubber') + numRow('Grip', 1, { min: 0, max: 3, smin: 0, smax: 1.5 });
   switch (kind) {
     case 'env': return envCard();
+    case 'several': return severalCard();
     case 'sensor': return sensorCard(name) + DELETE_BTN;
     case 'engine': return engineCard(name) + DELETE_BTN;
     case 'terrain': return card('Terrain Brush',
@@ -2199,43 +2200,98 @@ const TREE = [
   ['thruster', 'Thruster', 2, '#EB824B', 'engine'], ['rayfan', 'RayFan_LiDAR', 2, '#38B6CC', 'sensor'], ['doppler', 'Doppler_Radar', 2, '#38B6CC', 'sensor'], ['altimeter', 'Altimeter', 2, '#38B6CC', 'sensor']
 ];
 const treeClosed = new Set();
+let treePicked = [], treeStart = 'doppler';  // everything selected, and where a Shift range begins
+const treeRow = key => TREE.find(r => r[0] === key);
+const isEntity = key => !['env', 'terrain'].includes(key);
+// The rows to show: [key, name, depth, color, kind, faded]. A search also keeps the rows above what it finds, faded.
+function treeRows() {
+  const find = document.getElementById('hier-search').value.trim().toLowerCase();
+  let hideBelow = 99, above = -1;
+  if (!find) return TREE.filter(([key, , depth]) => { if (depth > hideBelow) return false; hideBelow = treeClosed.has(key) ? depth : 99; return true; });
+  return [...TREE].reverse().map(r => {
+    const hit = r[1].toLowerCase().includes(find);
+    if (!hit && r[2] >= above) return null;
+    above = r[2];
+    return [...r, !hit];
+  }).filter(Boolean).reverse();
+}
 function renderTree() {
-  let hideBelow = 99;
-  document.getElementById('hier-body').innerHTML = TREE.map(([key, name, depth, color], i) => {
-    if (depth > hideBelow) return '';
-    hideBelow = treeClosed.has(key) ? depth : 99;
-    const parent = TREE[i + 1] && TREE[i + 1][2] > depth;
-    return '<div class="tree-row' + (!bpSel && key === inspKey ? ' selected' : '') + '" style="padding-left:' + (6 + depth * 12) + 'px;" onclick="selectHierarchy(\'' + key + '\')" oncontextmenu="treeMenu(event, \'' + key + '\')">' +
+  const rows = treeRows();
+  document.getElementById('hier-body').innerHTML = rows.map(([key, name, depth, color, , faded]) => {
+    const i = TREE.findIndex(r => r[0] === key), parent = TREE[i + 1] && TREE[i + 1][2] > depth;
+    return '<div class="tree-row' + (!bpSel && treePicked.includes(key) ? ' selected' : '') + '" style="padding-left:' + (6 + depth * 12) + 'px;' + (faded ? 'opacity:0.5;' : '') + '" onclick="clickTree(event, \'' + key + '\')" oncontextmenu="treeMenu(event, \'' + key + '\')">' +
       '<span class="t-arrow"' + (parent ? ' onclick="event.stopPropagation(); toggleTree(\'' + key + '\')"' : '') + '>' + (parent ? (treeClosed.has(key) ? '&#9654;' : '&#9660;') : '') + '</span>' +
       '<span class="t-dot" style="background:' + color + ';"></span>' + name + '</div>';
-  }).join('');
+  }).join('') || '<div style="padding:4px 8px;color:var(--text-disabled);">Nothing has this name</div>';
+  document.getElementById('edit-menu-scene').innerHTML = menuHtml(editEntries());
 }
 function toggleTree(key) { if (!treeClosed.delete(key)) treeClosed.add(key); renderTree(); }
-function selectHierarchy(key) {
-  const row = TREE.find(r => r[0] === key);
+function clickTree(e, key) {
+  const many = e.ctrlKey || e.metaKey;
+  if (!isEntity(key) || (!many && !e.shiftKey)) { selectHierarchy(key); return; }
+  let keys;
+  if (e.shiftKey) {
+    const rows = treeRows().map(r => r[0]), from = Math.max(0, rows.indexOf(treeStart)), to = rows.indexOf(key);
+    keys = rows.slice(Math.min(from, to), Math.max(from, to) + 1).filter(isEntity);
+  } else {
+    keys = treePicked.includes(key) ? treePicked.filter(k => k !== key) : [...treePicked.filter(isEntity), key];
+    treeStart = key;
+  }
+  pickTree(keys, keys.includes(key) ? key : keys[keys.length - 1]);
+}
+function pickTree(keys, last) {
+  if (!keys.length) { selectHierarchy('env'); return; }
+  const row = treeRow(last);
   bpSel = null;
-  inspKey = key; inspKind = row[4]; selectedName = row[1]; inspTab = 'details';
+  treePicked = keys;
+  inspKey = last; inspKind = keys.length > 1 ? 'several' : row[4]; selectedName = keys.length > 1 ? 'Selection' : row[1]; inspTab = 'details';
   renderTree();
   renderInspector();
   renderBp();
 }
-function treeMenu(e, key) {
+function selectHierarchy(key) { treeStart = key; pickTree([key], key); }
+function severalCard() {
+  const names = { container: 'Containers', trigger: 'Triggers', object: '3D Objects', robot: 'Robot', part: 'Robot Parts', engine: 'Engines', sensor: 'Sensors' };
+  const kinds = treePicked.map(k => treeRow(k)[4]);
+  return card(kinds.length + ' Selected', Object.keys(names).filter(k => kinds.includes(k)).map(k => valRow(names[k], kinds.filter(x => x === k).length)).join('') +
+    '<div class="hint">Move, rotate and scale them together in the 3D view. Select one to change its settings.</div>') +
+    '<button class="btn btn-sm" onclick="toast(\'Duplicated \' + treePicked.length)">Duplicate</button> <button class="btn btn-sm" onclick="toast(\'Grouped \' + treePicked.length)">Group in Container</button> ' + DELETE_BTN;
+}
+// Entries of a menu: [name, shortcut, off, action], an array of them for a menu inside the menu, or null for a line.
+function editEntries() {
+  const picked = treePicked.filter(isEntity), copy = picked.length && !picked.includes('robot');
+  return [['Cut', 'Cmd+X', !copy], ['Copy', 'Cmd+C', !copy], ['Paste', 'Cmd+V'], ['Duplicate', 'Cmd+D', !copy], ['Delete', 'Del', !picked.length], null,
+    ['Group in Container', 'Cmd+G', !copy], ['Ungroup', 'Cmd+Shift+G', !picked.some(k => treeRow(k)[4] === 'container')], null, ['Select All', 'Cmd+A', false, 'selectAllRows()']];
+}
+function menuHtml(entries) {
+  return entries.map(e => !e ? '<div class="menu-sep"></div>' :
+    '<div class="menu-item"' + (e[2] ? ' style="opacity:0.4;pointer-events:none;"' : '') + ' onclick="' + (e[3] || 'toast(\'' + e[0] + ': \' + selectedName)') + '"><span>' + e[0] + '</span><span class="sc">' + (e[1] || '') + '</span></div>').join('');
+}
+function selectAllRows() { const keys = treeRows().filter(r => isEntity(r[0]) && !r[5]).map(r => r[0]); if (keys.length) pickTree(keys, keys[keys.length - 1]); }
+function openTreeMenu(e, entries) {
   e.preventDefault();
-  const kind = TREE.find(r => r[0] === key)[4];
-  if (kind === 'env' || kind === 'terrain') return;
   closeMenus();
-  selectHierarchy(key);
   const menu = document.createElement('div');
   menu.className = 'ctx-menu';
-  menu.style.left = e.clientX + 'px';
-  menu.style.top = e.clientY + 'px';
-  menu.innerHTML = ['Rename'].concat(['part', 'engine', 'sensor'].includes(kind) ? ['Mirror'] : [], ['Delete']).map(t => '<div class="menu-item" onclick="toast(\'' + t + ': \' + selectedName)"><span>' + t + '</span></div>').join('');
+  menu.innerHTML = menuHtml(entries);
   document.body.appendChild(menu);
+  menu.style.left = Math.min(e.clientX, innerWidth - menu.offsetWidth - 8) + 'px';
+  menu.style.top = Math.min(e.clientY, innerHeight - menu.offsetHeight - 8) + 'px';
+}
+function treeMenu(e, key) {
+  if (!isEntity(key)) { selectHierarchy(key); spaceMenu(e); return; }
+  if (!treePicked.includes(key)) selectHierarchy(key);
+  const one = treePicked.length === 1, kind = treeRow(key)[4];
+  openTreeMenu(e, [['Add', '&#9654;', !one || kind === 'trigger'], ['Focus', 'F'], ['Rename', 'F2', !one]].concat(one && ['part', 'engine', 'sensor'].includes(kind) ? [['Mirror']] : [], [null], editEntries()));
+}
+function spaceMenu(e) {
+  openTreeMenu(e, [['Add', '&#9654;'], ['Paste', 'Cmd+V'], null, ['Expand All', '', false, 'treeClosed.clear(); renderTree()'],
+    ['Collapse All', '', false, 'TREE.forEach((r, i) => { if (isEntity(r[0]) && TREE[i + 1] && TREE[i + 1][2] > r[2]) treeClosed.add(r[0]); }); renderTree()']]);
 }
 // Where a double-click in the Content Browser adds: under the selected row, or at the top.
 // Engines and sensors hold nothing, so it goes on the object they sit on.
 function addTarget() {
-  if (bpSel || ['env', 'terrain', 'trigger'].includes(inspKind)) return null;
+  if (bpSel || ['env', 'terrain', 'trigger'].includes(treeRow(inspKey)[4])) return null;
   let i = TREE.findIndex(r => r[0] === inspKey);
   while (['engine', 'sensor'].includes(TREE[i][4])) { const depth = TREE[i][2]; while (TREE[i][2] >= depth) i--; }
   return TREE[i][1];
@@ -2809,6 +2865,8 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (e.key === 'Escape') { closeModals(); closeMenus(); }
+  else if ((e.metaKey || e.ctrlKey) && e.key === 'a' && appMode === 'edit') { e.preventDefault(); selectAllRows(); }
+  else if (e.metaKey || e.ctrlKey) return;
   else if (e.key === 'f' || e.key === 'F') { orbitYaw = 0; panX = 0; panY = 0; zoom = 1.0; if (appMode === 'edit') drawEditCanvas(); toast('Viewport focused'); }
   else if (e.key === 'w' || e.key === 'W') setEditTool('Move');
   else if (e.key === 'e' || e.key === 'E') setEditTool('Rotate');

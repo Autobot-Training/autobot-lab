@@ -19,6 +19,8 @@ inline constexpr const char* kAssetPayload = "BORON_ASSET";
 
 // Adds an asset under what is selected in the hierarchy. For a double-click.
 void AddAsset(Editor& ed, const AssetDrop& asset);
+// The same for every built-in asset, as entries of a menu.
+void AddMenuItems(Editor& ed);
 // Adds an asset dropped at a point in the 3D view. It joins the robot or a container when that is what
 // is selected, else it goes to the environment.
 void DropAssetInView(Editor& ed, const AssetDrop& asset, const core::Vec3& ground_pos);

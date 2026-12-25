@@ -273,6 +273,13 @@ int main(int argc, char* argv[]) {
             if (state.graph_focus) state.graph_nodes = {state.project.blueprint.nodes.front().id};
         }
         if (capture_view == "edit" && !state.project.parts.empty()) state.selected = state.project.parts.back().id;
+        if (capture_view == "several") {  // a selection of more than one
+            std::vector<std::string> ids;
+            for (size_t i = 0; i < std::min<size_t>(3, state.project.parts.size()); ++i) ids.push_back(state.project.parts[state.project.parts.size() - 1 - i].id);
+            for (const auto& engine : state.project.engines) if (ids.size() < 5) ids.push_back(engine.id);
+            if (!ids.empty()) state.SelectSeveral(ids, ids.front());
+        }
+        if (capture_view == "search") state.search = "wing";
         if (const auto models = boron::studio::ListModels(state.project.project_dir); capture_view == "model" && !models.empty()) {
             state.pending_model = models.front();
         }

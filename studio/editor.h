@@ -1,12 +1,13 @@
 #pragma once
 
-#include "core/scene_data.h"
+#include "core/scene_ops.h"
 #include "studio/ui/components.h"
 
 #include <cstdint>
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace boron::studio {
@@ -20,7 +21,8 @@ inline constexpr const char* kSelectTerrain = "@terrain";
 inline constexpr const char* kSelectRobot = core::kRobotId;
 
 struct PendingMove {
-    std::string id, parent, before;
+    std::vector<std::string> ids;
+    std::string parent, before;
 };
 
 // Where something new goes in the hierarchy, and in the world.
@@ -39,7 +41,7 @@ public:
     ui::StudioMode mode = ui::StudioMode::Edit;
     WorkspaceView view = WorkspaceView::Scene;
     EditTool tool = EditTool::Move;
-    std::string selected = kSelectEnvironment;
+    std::string selected = kSelectEnvironment;  // of several, the one clicked last
     ui::ToastManager toast;
     std::set<std::string> collapsed;  // hierarchy rows whose children are hidden
     std::string revealed;             // the selection the hierarchy last scrolled to
@@ -47,6 +49,14 @@ public:
     // The NN Blueprint tab has its own selection. Delete and the Inspector follow whichever was clicked last.
     bool graph_focus = false;
     std::vector<int> graph_nodes, graph_links;
+
+    std::string search;               // only hierarchy rows with this in their name are listed
+    bool focus_view = false;          // the 3D view should move to what is selected
+    core::SceneClip copied;
+    std::vector<std::string> cut;     // move when pasted. Replaces `copied`
+    std::vector<std::string> pasted;  // the copies made last. The next ones go beside them, not inside
+
+    bool menu_open = false;           // a menu or window was open in the last frame
 
     std::string drag_over;            // hierarchy row under a drag, and since when
     double drag_over_since = 0;
@@ -65,6 +75,15 @@ public:
 
     // Selects what the user clicked in the scene. New things go under it.
     void Select(const std::string& id);
+    // Several at once. `last` counts as clicked last. Only entities can be selected together.
+    void SelectSeveral(std::vector<std::string> ids, const std::string& last);
+    // Adds one to the selection or takes it out.
+    void ToggleSelected(const std::string& id);
+    bool IsSelected(std::string_view id) const;
+    // The selected entities that exist. Empty for the environment and the terrain.
+    std::vector<std::string> Selection() const;
+    // Where a range that the user selects with Shift begins.
+    const std::string& RangeStart() const { return IsSelected(range_start_) ? range_start_ : selected; }
     // Selects something that was just added under `parent`. The next one goes beside it, not inside it,
     // until the user selects something. A container is filled next, so only containers go beside it.
     void SelectAdded(const std::string& id, const std::string& parent, bool container = false);
@@ -96,6 +115,8 @@ public:
 private:
     void Restore(std::vector<core::ProjectData>& from, std::vector<core::ProjectData>& to);
 
+    std::vector<std::string> several_;  // counts only while `selected` is the last of them
+    std::string range_start_;
     std::string added_, added_under_;
     bool added_container_ = false;
 

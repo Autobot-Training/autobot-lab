@@ -426,6 +426,7 @@ add_executable(boron_studio
     studio/package.cpp
     studio/panels/welcome_panel.cpp
     studio/panels/export_panel.cpp
+    studio/panels/hierarchy_panel.cpp
     studio/panels/scene_panels.cpp
     studio/panels/preview_panel.cpp
     studio/panels/brain_panel.cpp
@@ -553,6 +554,8 @@ if(BUILD_TESTING)
         tests/test_welcome_panel.cpp
         tests/test_workspace.cpp
         tests/test_scene_ops.cpp
+        tests/test_scene_groups.cpp
+        tests/test_hierarchy.cpp
         tests/test_graph.cpp
         tests/test_physics.cpp
         tests/test_training.cpp
@@ -572,6 +575,7 @@ if(BUILD_TESTING)
         studio/package.cpp
         studio/panels/welcome_panel.cpp
         studio/panels/export_panel.cpp
+        studio/panels/hierarchy_panel.cpp
         studio/panels/scene_panels.cpp
         studio/panels/preview_panel.cpp
     studio/panels/brain_panel.cpp

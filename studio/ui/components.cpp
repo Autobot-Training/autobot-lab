@@ -1656,6 +1656,12 @@ bool MenuItem(const char* label, const MenuItemProps& props) {
     return ImGui::MenuItem(label, props.shortcut, props.selected, !props.disabled);
 }
 
+void SubMenu(const char* label, const std::function<void()>& items, bool disabled) {
+    if (!ImGui::BeginMenu(label, !disabled)) return;
+    items();
+    ImGui::EndMenu();
+}
+
 void MenuPopup(const char* id, const std::function<void()>& items) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tokens::SpaceSm, tokens::SpaceSm));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(tokens::SpaceMd, tokens::SpaceSm));
@@ -1893,7 +1899,8 @@ bool HierarchyTreeRow(
     const ImVec4& dot_color,
     bool selected,
     FolderArrow arrow,
-    bool* arrow_clicked) {
+    bool* arrow_clicked,
+    bool faded) {
     const float w = std::max(80.0f, ImGui::GetContentRegionAvail().x);
     constexpr float kRowH = 27.0f;
 
@@ -1922,10 +1929,10 @@ bool HierarchyTreeRow(
 
     const ImVec2 dot_min(p_min.x + pad_left, std::floor(p_min.y + (kRowH - tokens::TreeDotSize) * 0.5f));
     const ImVec2 dot_max(dot_min.x + tokens::TreeDotSize, dot_min.y + tokens::TreeDotSize);
-    dl->AddRectFilled(dot_min, dot_max, ToImU32(dot_color), tokens::RadiusXs);
+    dl->AddRectFilled(dot_min, dot_max, ToImU32(faded ? ImVec4(dot_color.x, dot_color.y, dot_color.z, dot_color.w * 0.4f) : dot_color), tokens::RadiusXs);
 
     const ImVec2 lbl_sz = MeasureText(TextVariant::TreeItem, label);
-    const ImVec4 lbl_col = (selected || hovered) ? tokens::TextPrimary : tokens::TextSecondary;
+    const ImVec4 lbl_col = faded ? tokens::TextDisabled : (selected || hovered) ? tokens::TextPrimary : tokens::TextSecondary;
     DrawTextShadowed(
         dl,
         TextVariant::TreeItem,

@@ -2,15 +2,14 @@
 
 #include "core/air.h"
 #include "core/scene_ops.h"
-#include "studio/panels/content_browser.h"
 #include "studio/panels/device_panel.h"
+#include "studio/panels/hierarchy_panel.h"
 #include "studio/panels/settings_help.h"
 #include "studio/panels/touch_rules_panel.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstring>
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -28,15 +27,6 @@ using core::TriggerKind;
 using core::operator+;
 
 namespace {
-
-ImVec4 TriggerColor(TriggerKind kind) {
-    switch (kind) {
-        case TriggerKind::SpawnPoint: return tokens::NodeInputsPin;
-        case TriggerKind::GoalZone: return tokens::Success;
-        case TriggerKind::KillZone: break;
-    }
-    return tokens::Danger;
-}
 
 template <typename E, size_t N>
 bool EnumSelect(const char* id, const char* label, E* value, const std::array<const char*, N>& names, float width = 130) {
@@ -316,364 +306,45 @@ bool RobotDetails(core::ProjectData& p) {
 }  // namespace
 
 void EntityEdited(Editor& ed) {
-    core::SyncPartner(ed.project, ed.selected, ed.mirror_axis < 0 ? 1 : ed.mirror_axis);
+    const auto tops = core::TopLevelOf(ed.project, ed.Selection());
+    for (const auto& id : tops) {
+        // With both sides selected, each was edited itself.
+        const std::string partner = core::PartnerOf(ed.project, id);
+        if (std::none_of(tops.begin(), tops.end(), [&](const auto& top) { return core::IsWithin(ed.project, partner, top); })) {
+            core::SyncPartner(ed.project, id, ed.mirror_axis < 0 ? 1 : ed.mirror_axis);
+        }
+    }
     ed.Changed();
-}
-
-void RequestMove(Editor& ed, const PendingMove& move) {
-    auto& p = ed.project;
-    if (core::CanMove(p, move.id, move.parent) && core::InRobot(p, move.id) && !core::InRobot(p, move.parent) &&
-        !core::MountsWithin(p, move.id).empty()) {
-        ed.pending_move = move;
-    } else if (core::MoveEntity(p, move.id, move.parent, move.before)) {
-        EntityEdited(ed);
-    }
-}
-
-void RenderMovePrompt(Editor& ed) {
-    if (!ed.pending_move) return;
-    const auto& p = ed.project;
-    const PendingMove move = *ed.pending_move;
-    const auto ref = core::FindEntity(p, move.id);
-    const auto mounts = core::MountsWithin(p, move.id);
-    if (!ref || mounts.empty()) {  // changed meanwhile
-        ed.pending_move.reset();
-        return;
-    }
-    size_t engines = 0;
-    for (const auto& m : mounts) engines += core::FindEntity(p, m)->kind == EntityKind::Engine;
-    const auto count = [](size_t n, const char* noun) { return std::to_string(n) + " " + noun + (n == 1 ? "" : "s"); };
-    const size_t sensors = mounts.size() - engines;
-    const std::string what = !sensors ? count(engines, "engine") : !engines ? count(sensors, "sensor")
-                                      : count(engines, "engine") + " and " + count(sensors, "sensor");
-    bool open = true;
-    ModalCard("##leave_robot", "Take it out of the robot?", &open, 420,
-        [&] {
-            Text(TextVariant::Body, core::EntityName(p, *ref) + " has " + what + ".");
-            Text(TextVariant::Body, TextTone::Secondary, "Engines and sensors only work on the robot. Taking it out removes them.");
-        },
-        [&] {
-            if (Button("Take Out", {.variant = ButtonVariant::Danger})) {
-                if (core::MoveEntity(ed.project, move.id, move.parent, move.before)) EntityEdited(ed);
-                open = false;
-                ImGui::CloseCurrentPopup();
-            }
-            ImGui::SameLine();
-            if (Button("Cancel")) {
-                open = false;
-                ImGui::CloseCurrentPopup();
-            }
-        });
-    if (!open) ed.pending_move.reset();
-}
-
-void DeleteSelected(Editor& ed) {
-    if (core::RemoveEntity(ed.project, ed.selected)) {
-        ed.selected = kSelectEnvironment;
-        ed.Changed();
-    }
 }
 
 namespace {
 
-constexpr const char* kEntityPayload = "BORON_ENTITY";
-
-struct HierarchyRow {
-    std::string id;
-    std::string label;
-    ImVec4 dot;
-    int depth = 0;
-    std::string parent;       // empty at the top of the environment
-    std::string next;         // the sibling below, empty if last
-    std::string first_child;  // empty unless the children are showing
-    FolderArrow arrow = FolderArrow::None;
-};
-
-HierarchyRow EntityRow(const core::ProjectData& p, const std::string& id) {
-    HierarchyRow row;
-    row.id = id;
-    const auto ref = *core::FindEntity(p, id);
-    row.label = core::EntityName(p, ref);
-    switch (ref.kind) {
-        case EntityKind::Container: row.dot = tokens::Warning; break;
-        case EntityKind::Trigger: row.dot = TriggerColor(p.triggers[ref.index].kind); break;
-        case EntityKind::Obstacle: row.dot = tokens::TextDisabled; break;
-        case EntityKind::Robot: row.dot = tokens::AccentHover; break;
-        case EntityKind::Part: row.dot = tokens::TextPrimary; break;
-        case EntityKind::Engine: row.dot = tokens::NodeEnginePin; break;
-        case EntityKind::Sensor: row.dot = tokens::NodeInputsPin; break;
-    }
-    return row;
-}
-
-// Adds the children of `parent`, and theirs, in display order. Returns how many direct ones there are.
-size_t AddRows(const Editor& ed, std::vector<HierarchyRow>& rows, const std::string& parent, int depth) {
-    const auto children = core::ChildrenOf(ed.project, parent);
-    for (size_t i = 0; i < children.size(); ++i) {
-        const size_t at = rows.size();
-        rows.push_back(EntityRow(ed.project, children[i]));
-        rows[at].depth = depth;
-        rows[at].parent = parent;
-        rows[at].next = i + 1 < children.size() ? children[i + 1] : "";
-        if (ed.collapsed.contains(children[i])) {
-            if (!core::ChildrenOf(ed.project, children[i]).empty()) rows[at].arrow = FolderArrow::Closed;
-        } else if (AddRows(ed, rows, children[i], depth + 1) > 0) {
-            rows[at].arrow = FolderArrow::Open;
-            rows[at].first_child = rows[at + 1].id;
-        }
-    }
-    return children.size();
-}
-
-std::vector<HierarchyRow> BuildRows(const Editor& ed) {
-    const auto top = [&](const char* id, std::string label, const ImVec4& dot) {
-        HierarchyRow row;
-        row.id = id;
-        row.label = std::move(label);
-        row.dot = dot;
-        row.arrow = ed.collapsed.contains(id) ? FolderArrow::Closed : FolderArrow::Open;
-        return row;
-    };
-    std::vector<HierarchyRow> rows = {top(kSelectEnvironment, "Environment", tokens::GroupFrozenBorder)};
-    if (rows[0].arrow == FolderArrow::Open) {
-        rows.push_back(top(kSelectTerrain, "Terrain", tokens::GridMajor));
-        rows.back().depth = 1;
-        rows.back().arrow = FolderArrow::None;
-        AddRows(ed, rows, "", 1);
-    }
-    if (ed.project.has_robot) {
-        const size_t robot = rows.size();
-        const std::string& name = ed.project.robot_name;
-        rows.push_back(top(kSelectRobot, name == "Robot" ? name : "Robot " + name, tokens::AccentHover));
-        if (core::ChildrenOf(ed.project, kSelectRobot).empty()) rows[robot].arrow = FolderArrow::None;
-        else if (rows[robot].arrow == FolderArrow::Open) AddRows(ed, rows, kSelectRobot, 1);
-    }
-    return rows;
-}
-
-struct DropSpot {
-    enum class Mark : uint8_t { Before, After, Inside };
-    std::string parent;
-    std::string before;
-    Mark mark = Mark::Inside;
-};
-
-// What is being dragged over the hierarchy: a row of it, or an asset from the Content Browser.
-struct Dragged {
-    std::string id;                  // empty for an asset
-    std::optional<AssetDrop> asset;
-    EntityKind kind;
-
-    bool Fits(const core::ProjectData& p, const std::string& parent) const {
-        return asset ? core::CanHold(p, kind, parent) : core::CanMove(p, id, parent);
-    }
-    const char* PayloadType() const { return asset ? kAssetPayload : kEntityPayload; }
-};
-
-std::optional<Dragged> CurrentDrag(const core::ProjectData& p) {
-    const ImGuiPayload* held = ImGui::GetDragDropPayload();
-    if (held && held->IsDataType(kAssetPayload)) {
-        const auto& asset = *static_cast<const AssetDrop*>(held->Data);
-        return Dragged{{}, asset, AssetKind(asset)};
-    }
-    if (held && held->IsDataType(kEntityPayload)) {
-        const std::string id = static_cast<const char*>(held->Data);
-        if (const auto ref = core::FindEntity(p, id)) return Dragged{id, {}, ref->kind};
-    }
-    return std::nullopt;
-}
-
-// Where it lands when dropped on `row` at `f` (0 = top edge, 1 = bottom edge): above it, below it
-// or inside it. Falls back to a neighbouring choice when the obvious one is not possible.
-std::optional<DropSpot> FindDropSpot(const core::ProjectData& p, const HierarchyRow& row, const Dragged& drag, float f) {
-    using Mark = DropSpot::Mark;
-    std::vector<DropSpot> options;
-    if (drag.kind == EntityKind::Robot) return DropSpot{};  // it has only one place
-    if (row.id == kSelectEnvironment || row.id == kSelectTerrain) {
-        const auto first = core::ChildrenOf(p, "");
-        if (row.id == kSelectTerrain) options = {{"", first.empty() ? "" : first.front(), Mark::After}};
-        else options = {{"", "", Mark::Inside}};
-    } else if (row.id == kSelectRobot) {
-        options = {{kSelectRobot, "", Mark::Inside}};
-        // An engine or sensor needs an object to sit on.
-        if (!p.parts.empty()) options.push_back({core::ParentForNew(p, EntityKind::Engine, kSelectRobot), "", Mark::Inside});
-    } else {
-        const DropSpot above{row.parent, row.id, Mark::Before}, inside{row.id, "", Mark::Inside};
-        const DropSpot below = row.first_child.empty() ? DropSpot{row.parent, row.next, Mark::After}
-                                                       : DropSpot{row.id, row.first_child, Mark::After};
-        if (f < 0.25f) options = {above, inside};
-        else if (f > 0.75f) options = {below, inside};
-        else options = {inside, f < 0.5f ? above : below};
-    }
-    for (const auto& s : options) if (drag.Fits(p, s.parent)) return s;
-    return std::nullopt;
-}
-
-void ShowWhyNot(const Dragged& drag, const std::string& row) {
-    if (drag.id == row && !drag.asset) return;  // still over itself
-    ImGui::SetMouseCursor(ImGuiMouseCursor_NotAllowed);
-    if (drag.kind == EntityKind::Trigger) Tooltip("Triggers go in the Environment, or in a Container there");
-    if (drag.kind >= EntityKind::Engine) Tooltip("Engines and sensors go on an object inside the Robot");
-}
-
-// Carries out a drop. Runs after the rows are drawn.
-void Drop(Editor& ed, const Dragged& drag, const DropSpot& spot) {
-    if (drag.asset) {
-        PlaceAsset(ed, *drag.asset, {spot.parent, spot.before, {}});
-        return;
-    }
-    ed.Select(drag.id);
-    ed.revealed.clear();  // show it in its new place
-    RequestMove(ed, {drag.id, spot.parent, spot.before});
-}
-
-void DrawDropMark(const DropSpot& spot, const HierarchyRow& row, ImVec2 a, ImVec2 b) {
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImU32 color = ToImU32(tokens::AccentHover);
-    if (spot.mark == DropSpot::Mark::Inside) {
-        dl->AddRect(a, b, color, tokens::RadiusSm, 0, 1.5f);
-        return;
-    }
-    const float y = spot.mark == DropSpot::Mark::Before ? a.y : b.y;
-    const int depth = row.depth + (spot.parent == row.id ? 1 : 0);
-    const float x = a.x + 6 + 14.0f * static_cast<float>(depth);
-    dl->AddCircleFilled(ImVec2(x, y), 3, color);
-    dl->AddLine(ImVec2(x, y), ImVec2(b.x, y), color, 2);
+// What several selected things are, and what can be done to all of them.
+void SeveralDetails(Editor& ed, const std::vector<std::string>& ids) {
+    CardBox("##several", std::to_string(ids.size()) + " Selected", [&] {
+        static constexpr std::array<const char*, 7> kNames = {"Containers", "Triggers", "3D Objects", "Robot", "Robot Parts", "Engines", "Sensors"};
+        std::array<int, kNames.size()> counts{};
+        for (const auto& id : ids) ++counts[static_cast<size_t>(core::FindEntity(ed.project, id)->kind)];
+        for (size_t i = 0; i < counts.size(); ++i) if (counts[i]) PropertyValue(kNames[i], std::to_string(counts[i]));
+        Paragraph(TextVariant::Label, TextTone::Disabled, "Move, rotate and scale them together in the 3D view. Select one to change its settings.");
+    });
+    const bool copy = CanCopySelected(ed);
+    const char* why = copy ? nullptr : "A scene holds one Robot";
+    if (Button("Duplicate", {.size = ButtonSize::Sm, .disabled = !copy, .tooltip = why})) DuplicateSelected(ed);
+    ImGui::SameLine();
+    if (Button("Group in Container", {.size = ButtonSize::Sm, .disabled = !copy, .tooltip = why})) GroupSelected(ed);
+    ImGui::SameLine();
+    if (Button("Delete", {.variant = ButtonVariant::Danger, .size = ButtonSize::Sm})) DeleteSelected(ed);
 }
 
 }  // namespace
 
-void RenderHierarchyPanel(Editor& ed) {
-    auto& p = ed.project;
-    PanelHeader("Hierarchy", p.name);
-    const bool locked = ed.mode != StudioMode::Edit;  // look and select only
-    if (locked) ed.renaming.clear();
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(tokens::SpaceMd, tokens::SpaceMd));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 1));
-    ImGui::BeginChild("##tree", ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding);
-
-    // A new selection, for example from the 3D view, opens the rows above it.
-    const bool reveal = ed.selected != ed.revealed;
-    if (reveal) {
-        ed.revealed = ed.selected;
-        if (core::FindEntity(p, ed.selected)) {
-            for (std::string at = core::ParentOf(p, ed.selected); !at.empty(); at = core::ParentOf(p, at)) ed.collapsed.erase(at);
-            ed.collapsed.erase(core::InRobot(p, ed.selected) ? kSelectRobot : kSelectEnvironment);
-        } else if (ed.selected == kSelectTerrain) {
-            ed.collapsed.erase(kSelectEnvironment);
-        }
-    }
-
-    // Changes wait until every row is drawn.
-    std::function<void()> action;
-    bool rename_shown = false;
-    for (const HierarchyRow& row : BuildRows(ed)) {
-        ImGui::PushID(row.id.c_str());
-        const bool renaming = ed.renaming == row.id;
-        if (renaming) ImGui::SetNextItemAllowOverlap();
-        bool toggled = false;
-        if (HierarchyTreeRow("##row", renaming ? "" : row.label, row.depth, row.dot, !ed.graph_focus && ed.selected == row.id, row.arrow, &toggled)) {
-            ed.Select(row.id);
-            ed.revealed = row.id;
-        }
-        if (toggled && !ed.collapsed.erase(row.id)) ed.collapsed.insert(row.id);
-        if (reveal && ed.selected == row.id && !ImGui::IsItemVisible()) ImGui::SetScrollHereY(0.5f);
-        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-        const auto ref = core::FindEntity(p, row.id);
-
-        if (ref && ref->kind != EntityKind::Robot && !renaming && !locked && ImGui::BeginDragDropSource()) {
-            ImGui::SetDragDropPayload(kEntityPayload, row.id.c_str(), row.id.size() + 1);
-            ImGui::TextUnformatted(row.label.c_str());
-            ImGui::EndDragDropSource();
-        }
-        if (ImGui::BeginDragDropTarget()) {
-            if (const auto drag = CurrentDrag(p)) {
-                const float f = (ImGui::GetIO().MousePos.y - a.y) / std::max(1.0f, b.y - a.y);
-                if (const auto spot = FindDropSpot(p, row, *drag, f)) {
-                    if (drag->kind != EntityKind::Robot) DrawDropMark(*spot, row, a, b);
-                    if (ImGui::AcceptDragDropPayload(drag->PayloadType(), ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {
-                        action = [&ed, drag = *drag, spot = *spot] { Drop(ed, drag, spot); };
-                    }
-                } else {
-                    ShowWhyNot(*drag, row.id);
-                }
-                // Resting on a closed row opens it, to reach what is inside.
-                if (ed.drag_over != row.id) {
-                    ed.drag_over = row.id;
-                    ed.drag_over_since = ImGui::GetTime();
-                } else if (row.arrow == FolderArrow::Closed && ImGui::GetTime() - ed.drag_over_since > 0.6) {
-                    ed.collapsed.erase(row.id);
-                }
-            }
-            ImGui::EndDragDropTarget();
-        }
-        if (ref && !locked) ContextMenu("##ctx", [&] {
-            ed.Select(row.id);
-            ed.revealed = row.id;
-            if (MenuItem("Rename")) {
-                action = [&ed, id = row.id, name = core::EntityName(p, *ref)] {
-                    ed.renaming = id;
-                    ed.rename_text = name;
-                    ed.rename_focus = true;
-                };
-            }
-            if (ref->kind >= EntityKind::Part && MenuItem("Mirror")) {
-                action = [&ed, id = row.id] {
-                    const std::string twin = core::MirrorEntity(ed.project, id, ed.mirror_axis < 0 ? 1 : ed.mirror_axis);
-                    if (twin.empty()) {
-                        ed.toast.Show("Already mirrored");
-                    } else {
-                        ed.selected = twin;
-                        ed.Changed();
-                    }
-                };
-            }
-            if (MenuItem("Delete")) action = [&ed] { DeleteSelected(ed); };
-        });
-        if (renaming) {
-            rename_shown = true;
-            const ImVec2 next = ImGui::GetCursorScreenPos();
-            const float x = a.x + HierarchyLabelOffset(row.depth) - 4;  // clear of the dot
-            ImGui::SetCursorScreenPos(ImVec2(x, std::floor((a.y + b.y - ImGui::GetFrameHeight()) * 0.5f)));
-            if (InlineRename("##rename", &ed.rename_text, &ed.rename_focus, std::max(60.0f, b.x - x))) {
-                action = [&ed, id = row.id] {
-                    ed.renaming.clear();
-                    if (core::RenameEntity(ed.project, id, ed.rename_text)) ed.Changed();
-                };
-            }
-            ImGui::SetCursorScreenPos(next);
-        }
-        ImGui::PopID();
-    }
-    if (!rename_shown) ed.renaming.clear();  // its row is gone or hidden
-    // The empty space below the rows is the environment: click to select nothing, drop to add there.
-    if (ImGui::InvisibleButton("##empty", ImVec2(std::max(1.0f, ImGui::GetContentRegionAvail().x), std::max(28.0f, ImGui::GetContentRegionAvail().y)))) {
-        ed.Select(kSelectEnvironment);
-        ed.revealed = kSelectEnvironment;
-    }
-    if (ImGui::BeginDragDropTarget()) {
-        ed.drag_over.clear();
-        if (const auto drag = CurrentDrag(p); drag && drag->Fits(p, "")) {
-            if (ImGui::AcceptDragDropPayload(drag->PayloadType())) action = [&ed, drag = *drag] { Drop(ed, drag, {}); };
-        } else if (drag) {
-            ShowWhyNot(*drag, "");
-        }
-        ImGui::EndDragDropTarget();
-    }
-    // Dragging near the top or bottom scrolls a long list.
-    if (CurrentDrag(p) && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) {
-        const float y = ImGui::GetIO().MousePos.y, top = ImGui::GetWindowPos().y, bottom = top + ImGui::GetWindowSize().y;
-        const float step = 400.0f * ImGui::GetIO().DeltaTime;
-        if (y < top + 24) ImGui::SetScrollY(ImGui::GetScrollY() - step);
-        else if (y > bottom - 24) ImGui::SetScrollY(ImGui::GetScrollY() + step);
-    }
-    ImGui::EndChild();
-    ImGui::PopStyleVar(2);
-    if (action) action();
-}
-
 void RenderDetailsPanel(Editor& ed) {
     auto& p = ed.project;
+    if (const auto ids = ed.Selection(); ids.size() > 1) {
+        SeveralDetails(ed, ids);
+        return;
+    }
     const auto ref = core::FindEntity(p, ed.selected);
     if (!ref) {
         if (ed.selected == kSelectTerrain) TerrainCard(ed);

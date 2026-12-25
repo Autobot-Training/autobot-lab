@@ -1094,24 +1094,25 @@
         <article class="story-card" id="st-hierarchy" data-keywords="hierarchy tree scene environment robot container parts engines sensors">
           <div class="story-hdr">
             <span class="story-title">Scene Hierarchy Tree</span>
-            <span class="story-spec">engines and sensors sit on their object &middot; arrows open and close</span>
+            <span class="story-spec">Cmd/Ctrl- or Shift-click selects several &middot; faded = cut, or only leads to what a search found</span>
           </div>
           <div class="story-stage">
             <div class="panel" style="max-width:290px;">
               <div class="panel-hdr"><span>Hierarchy</span><span class="sub">Forest_RC_Plane</span></div>
+              <div style="padding:8px 8px 0;"><input class="input" placeholder="Search" style="width:100%;"></div>
               <div class="panel-body" id="story-hier">
-                <div class="tree-row" style="padding-left:6px;" onclick="hierSel(this)"><span class="t-arrow">&#9660;</span><span class="t-dot" style="background:#5C768D;"></span>Environment</div>
-                <div class="tree-row" style="padding-left:18px;" onclick="hierSel(this)"><span class="t-arrow"></span><span class="t-dot" style="background:#384150;"></span>Terrain</div>
-                <div class="tree-row" style="padding-left:18px;" onclick="hierSel(this)"><span class="t-arrow"></span><span class="t-dot" style="background:#38B6CC;"></span>Spawn Point A</div>
-                <div class="tree-row" style="padding-left:18px;" onclick="hierSel(this)"><span class="t-arrow"></span><span class="t-dot" style="background:#2EC486;"></span>Goal Zone B</div>
-                <div class="tree-row" style="padding-left:18px;" onclick="hierSel(this)"><span class="t-arrow">&#9654;</span><span class="t-dot" style="background:#E6EAF0;"></span>Trees</div>
-                <div class="tree-row" style="padding-left:6px;" onclick="hierSel(this)"><span class="t-arrow">&#9660;</span><span class="t-dot" style="background:#55A2F6;"></span>Robot RC_Plane_v1</div>
-                <div class="tree-row" style="padding-left:18px;" onclick="hierSel(this)"><span class="t-arrow">&#9660;</span><span class="t-dot" style="background:#E6EAF0;"></span>Fuselage</div>
-                <div class="tree-row" style="padding-left:30px;" onclick="hierSel(this)"><span class="t-arrow">&#9660;</span><span class="t-dot" style="background:#E6EAF0;"></span>Wing_L</div>
-                <div class="tree-row" style="padding-left:42px;" onclick="hierSel(this)"><span class="t-arrow">&#9660;</span><span class="t-dot" style="background:#E6EAF0;"></span>Aileron_L_Flap</div>
-                <div class="tree-row" style="padding-left:54px;" onclick="hierSel(this)"><span class="t-arrow"></span><span class="t-dot" style="background:#EB824B;"></span>Aileron_L</div>
-                <div class="tree-row" style="padding-left:30px;" onclick="hierSel(this)"><span class="t-arrow"></span><span class="t-dot" style="background:#EB824B;"></span>Thruster</div>
-                <div class="tree-row selected" style="padding-left:30px;" onclick="hierSel(this)"><span class="t-arrow"></span><span class="t-dot" style="background:#38B6CC;"></span>Doppler_Radar</div>
+                <div class="tree-row" style="padding-left:6px;" onclick="hierSel(event, this)"><span class="t-arrow">&#9660;</span><span class="t-dot" style="background:#5C768D;"></span>Environment</div>
+                <div class="tree-row" style="padding-left:18px;" onclick="hierSel(event, this)"><span class="t-arrow"></span><span class="t-dot" style="background:#384150;"></span>Terrain</div>
+                <div class="tree-row" style="padding-left:18px;" onclick="hierSel(event, this)"><span class="t-arrow"></span><span class="t-dot" style="background:#38B6CC;"></span>Spawn Point A</div>
+                <div class="tree-row" style="padding-left:18px;opacity:0.5;" onclick="hierSel(event, this)"><span class="t-arrow"></span><span class="t-dot" style="background:#2EC486;"></span>Goal Zone B</div>
+                <div class="tree-row" style="padding-left:18px;" onclick="hierSel(event, this)"><span class="t-arrow">&#9654;</span><span class="t-dot" style="background:#E6EAF0;"></span>Trees</div>
+                <div class="tree-row" style="padding-left:6px;" onclick="hierSel(event, this)"><span class="t-arrow">&#9660;</span><span class="t-dot" style="background:#55A2F6;"></span>Robot RC_Plane_v1</div>
+                <div class="tree-row" style="padding-left:18px;" onclick="hierSel(event, this)"><span class="t-arrow">&#9660;</span><span class="t-dot" style="background:#E6EAF0;"></span>Fuselage</div>
+                <div class="tree-row" style="padding-left:30px;" onclick="hierSel(event, this)"><span class="t-arrow">&#9660;</span><span class="t-dot" style="background:#E6EAF0;"></span>Wing_L</div>
+                <div class="tree-row" style="padding-left:42px;" onclick="hierSel(event, this)"><span class="t-arrow">&#9660;</span><span class="t-dot" style="background:#E6EAF0;"></span>Aileron_L_Flap</div>
+                <div class="tree-row" style="padding-left:54px;" onclick="hierSel(event, this)"><span class="t-arrow"></span><span class="t-dot" style="background:#EB824B;"></span>Aileron_L</div>
+                <div class="tree-row selected" style="padding-left:30px;" onclick="hierSel(event, this)"><span class="t-arrow"></span><span class="t-dot" style="background:#EB824B;"></span>Thruster</div>
+                <div class="tree-row selected" style="padding-left:30px;" onclick="hierSel(event, this)"><span class="t-arrow"></span><span class="t-dot" style="background:#38B6CC;"></span>Doppler_Radar</div>
               </div>
             </div>
           </div>
@@ -2125,7 +2126,16 @@ function segBtnClick(btn) {
   btn.parentElement.querySelectorAll('.btn').forEach(b => b.classList.remove('btn-primary'));
   btn.classList.add('btn-primary');
 }
-function hierSel(row) {
+function hierSel(e, row) {
+  const rows = [...document.querySelectorAll('#story-hier .tree-row')], start = rows.findIndex(r => r.dataset.start);
+  if (e.metaKey || e.ctrlKey) { row.classList.toggle('selected'); return; }
+  if (e.shiftKey && start >= 0) {
+    const at = rows.indexOf(row);
+    rows.forEach((r, i) => r.classList.toggle('selected', i >= Math.min(at, start) && i <= Math.max(at, start)));
+    return;
+  }
+  rows.forEach(r => delete r.dataset.start);
+  row.dataset.start = '1';
   document.querySelectorAll('#story-hier .tree-row').forEach(r => r.classList.remove('selected'));
   row.classList.add('selected');
 }

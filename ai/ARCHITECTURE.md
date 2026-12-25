@@ -82,7 +82,8 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── serializer.h              # Project folder I/O, thumbnail capture, binary heightfield, miniz .brn/.zip packaging
 │   └── panels/                   # Composed strictly from `studio/ui/` reusable primitives
 │       ├── welcome_panel.h       # Project Hub (`#screen-hub`): wrapping project cards, Local/Imported filter, dashed cards, Starter Templates
-│       ├── scene_panels.h        # Edit Mode docks: `.hierarchy` scene tree, `.inspector` property cards & GeomGroup mask, Settings (instances, Physics/Brain Hz, trainer, Reward Tuner)
+│       ├── hierarchy_panel.h     # `.hierarchy` scene tree: selecting several, search, drag, menus, and duplicate / paste / group on the selection
+│       ├── scene_panels.h        # Edit Mode docks: `.inspector` property cards & GeomGroup mask, Settings (instances, Physics/Brain Hz, trainer, Reward Tuner)
 │       ├── content_browser.h     # `#cb-dock`: folder tree, breadcrumbs, search, type filter, Grid/List of built-in and project assets
 │       ├── model_panel.h         # `#import-modal`: how to add an imported model
 │       ├── export_brain_panel.h  # `Export Brain`: which brain, safe powers, result

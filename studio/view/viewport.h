@@ -72,7 +72,7 @@ public:
 private:
     void BeginScene(const core::ProjectData& p, uint64_t revision, int view = 0);
     OrbitCamera WatchCamera(const core::ProjectData& p, const ScenePoses& start) const;
-    void DrawScene(const core::ProjectData& p, const ScenePoses& poses, const std::string& selected);
+    void DrawScene(const core::ProjectData& p, const ScenePoses& poses, const std::vector<std::string>& selection);
     void DrawShape(core::ProxyShape shape, const core::Vec3& half, const glm::mat4& model, const glm::vec4& color, bool translucent = false);
     void Arrow(const glm::vec3& from, const glm::vec3& to, const glm::vec4& color);
     void DrawAir(const core::ProjectData& p, const ScenePoses& poses);
@@ -82,20 +82,33 @@ private:
     bool DrawModel(const core::ProjectData& p, const std::string& relpath, int node, const glm::mat4& model);
     // Move/rotate/scale handles for the selection. True while the mouse is on or holding one.
     bool HandleGizmo(Editor& ed);
+    // One set of handles for everything that is selected.
+    bool HandleGroupGizmo(Editor& ed);
+    // Shows the handles for `m` and changes it. True when it did.
+    bool Manipulate(EditTool tool, glm::mat4& m);
     void HandleCamera(bool hovered);
     // The image of the scene, over the whole window.
     void ShowImage();
     // The invisible widget that takes the mouse. Returns the ray under it while hovered.
     std::optional<Ray> MouseRay(bool* clicked);
     void HandleDrop(Editor& ed, const std::optional<Ray>& ray);
-    // The current view moved to frame `id`, or the default view if there is nothing to frame.
-    OrbitCamera FocusOn(const core::ProjectData& p, const ScenePoses& poses, const std::string& id) const;
+    // The current view moved to frame `ids`, or the default view if there is nothing to frame.
+    OrbitCamera FocusOn(const core::ProjectData& p, const ScenePoses& poses, const std::vector<std::string>& ids) const;
+    OrbitCamera FocusOnOne(const core::ProjectData& p, const ScenePoses& poses, const std::string& id) const;
 
     struct GpuModel {
         std::shared_ptr<const GlbModel> source;
         std::vector<std::vector<MeshId>> meshes;  // [node][primitive]
         std::vector<TextureId> textures;
     };
+
+    struct GroupStart {
+        std::string id;
+        core::Rigid world;
+        core::Vec3 scale;
+    };
+    std::vector<GroupStart> group_start_;  // what is selected, before the handles were dragged
+    glm::mat4 group_from_{1.0f}, group_to_{1.0f};
 
     SceneRenderer renderer_;
     ModelCache models_;

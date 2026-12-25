@@ -7,6 +7,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace boron::core {
@@ -29,6 +30,8 @@ const RobotPart* FindPart(const ProjectData& p, std::string_view id);
 
 // ---- Hierarchy ----
 std::string ParentOf(const ProjectData& p, std::string_view id);
+// True when `id` is `ancestor` or below it.
+bool IsWithin(const ProjectData& p, std::string_view id, std::string_view ancestor);
 // True for the robot and everything inside it.
 bool InRobot(const ProjectData& p, std::string_view id);
 // Ids in display order. An empty parent lists the top of the environment.
@@ -107,5 +110,49 @@ std::string MirrorEntity(ProjectData& p, std::string_view id, int axis);
 
 // Copies pose (mirrored) and hardware specs from `id` to its partner, if it has one.
 void SyncPartner(ProjectData& p, std::string_view id, int axis);
+
+// The other side of a mirrored pair, or empty.
+std::string PartnerOf(const ProjectData& p, std::string_view id);
+
+// ---- Several at once ----
+// Each id once, from top to bottom as the hierarchy lists them. Unknown ones are left out.
+std::vector<std::string> InDisplayOrder(const ProjectData& p, std::span<const std::string> ids);
+// The same without those below another one of `ids`: they go along with it.
+std::vector<std::string> TopLevelOf(const ProjectData& p, std::span<const std::string> ids);
+
+bool CanMoveAll(const ProjectData& p, std::span<const std::string> ids, std::string_view new_parent);
+// MoveEntity for several, which keep their order. Either all move or none.
+bool MoveEntities(ProjectData& p, std::span<const std::string> ids, std::string_view new_parent, std::string_view before = {});
+bool RemoveEntities(ProjectData& p, std::span<const std::string> ids);
+
+// Copied entities with everything inside them. Later changes to the project do not reach them.
+struct SceneClip {
+    struct Top {
+        std::string id, parent;  // in the project they were copied from
+        Rigid world;
+    };
+    std::vector<Top> tops;
+    ProjectData items;           // only the entity lists are used
+    std::vector<std::pair<std::string, std::string>> signals;  // chosen ones: sensor, key
+
+    bool Empty() const { return tops.empty(); }
+};
+// Empty when there is nothing to copy or the robot is among them: a scene holds one.
+SceneClip CopyEntities(const ProjectData& p, std::span<const std::string> ids);
+bool CanPaste(const ProjectData& p, const SceneClip& clip, std::string_view parent);
+// Adds new copies under `parent`, before the sibling `before` (empty = last), and returns the outer ones.
+// Objects keep their place in the world; engines and sensors keep their place on the object. Outside the robot,
+// parts become plain objects without engines and sensors. A pair copied together is a new pair; a copy of one
+// side has no partner. Copied sensors offer the same signals, not wired to anything yet.
+std::vector<std::string> PasteEntities(ProjectData& p, const SceneClip& clip, std::string_view parent, std::string_view before = {});
+// Puts a copy of each right below the original, in the same place.
+std::vector<std::string> DuplicateEntities(ProjectData& p, std::span<const std::string> ids);
+
+// Puts them into a new container where the first one was, and returns it. Empty when that would change what
+// they are fixed to: things in the robot must sit on the same object.
+std::string GroupEntities(ProjectData& p, std::span<const std::string> ids);
+// Replaces every container among `ids` with what is in it, which is returned. Nothing when there is no container
+// or its contents cannot be where it is.
+std::optional<std::vector<std::string>> UngroupEntities(ProjectData& p, std::span<const std::string> ids);
 
 }  // namespace boron::core

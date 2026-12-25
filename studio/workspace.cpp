@@ -7,6 +7,7 @@
 #include "studio/panels/about_panel.h"
 #include "studio/panels/export_panel.h"
 #include "studio/panels/preview_panel.h"
+#include "studio/panels/hierarchy_panel.h"
 #include "studio/panels/scene_panels.h"
 
 #include <ImGuizmo.h>
@@ -226,6 +227,10 @@ void StudioWorkspace::RenderMenus(SDL_Window* window) {
     menu("Edit", [&] {
         if (MenuItem("Undo", {.shortcut = "Cmd/Ctrl+Z", .disabled = !edit || !editor_.CanUndo()})) editor_.Undo();
         if (MenuItem("Redo", {.shortcut = "Cmd/Ctrl+Shift+Z", .disabled = !edit || !editor_.CanRedo()})) editor_.Redo();
+        if (edit && !editor_.graph_focus) {
+            ImGui::Separator();
+            EditMenuItems(editor_);
+        }
     });
     menu("View", [&] {
         if (MenuItem("3D Viewport", {.selected = edit && editor_.view == WorkspaceView::Scene})) show(StudioMode::Edit, WorkspaceView::Scene);
@@ -450,6 +455,7 @@ void StudioWorkspace::RenderInspector() {
     const auto ref = core::FindEntity(editor_.project, editor_.selected);
     // The first tab is about what is selected, the second about the whole project. Their names say so.
     std::string name = editor_.graph_focus ? GraphSelectionName(editor_) : ref ? core::EntityName(editor_.project, *ref) : "";
+    if (!editor_.graph_focus && editor_.Selection().size() > 1) name = "Selection";
     if (name.empty()) name = editor_.graph_focus ? "Blueprint" : editor_.selected == kSelectTerrain ? "Terrain" : "Environment";
     PanelHeader("Inspector", right_tab_ == 0 ? "" : editor_.project.name);
     PaddedScroll(right_tab_ == 0 ? (editor_.graph_focus ? "##node_details" : "##details") : "##settings", [&] {
@@ -634,6 +640,8 @@ void StudioWorkspace::HandleShortcuts() {
     if (editor_.mode != StudioMode::Edit) return;
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z)) editor_.Undo();
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z)) editor_.Redo();
+    const bool in_browser = editor_.view == WorkspaceView::Scene && show_browser_ && browser_.HasKeyFocus();
+    if (!editor_.graph_focus && !export_open_ && !in_browser) HandleSceneKeys(editor_);
 }
 
 void StudioWorkspace::HandleDialogs() {

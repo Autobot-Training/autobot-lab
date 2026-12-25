@@ -1,8 +1,8 @@
 #include "studio/editor.h"
 
-#include "core/scene_ops.h"
 #include "studio/serializer.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace boron::studio {
@@ -32,9 +32,44 @@ void Editor::Recover(core::ProjectData recovered) {
 }
 
 void Editor::Select(const std::string& id) {
-    selected = id;
+    selected = range_start_ = id;
+    several_.clear();
     graph_focus = false;
     added_.clear();
+}
+
+void Editor::SelectSeveral(std::vector<std::string> ids, const std::string& last) {
+    const std::string start = range_start_;
+    std::erase_if(ids, [&](const auto& id) { return id == last || !core::FindEntity(project, id); });
+    Select(last);
+    if (!core::FindEntity(project, last)) return;
+    ids.push_back(last);
+    several_ = std::move(ids);
+    if (IsSelected(start)) range_start_ = start;
+}
+
+void Editor::ToggleSelected(const std::string& id) {
+    auto ids = Selection();
+    if (!core::FindEntity(project, id)) return;
+    if (std::erase(ids, id) == 0) ids.push_back(id);
+    if (ids.empty()) {
+        Select(kSelectEnvironment);
+        return;
+    }
+    const std::string last = ids.back();
+    SelectSeveral(std::move(ids), last);
+    range_start_ = last;
+}
+
+bool Editor::IsSelected(std::string_view id) const {
+    if (id == selected) return true;
+    return !several_.empty() && several_.back() == selected && std::find(several_.begin(), several_.end(), id) != several_.end();
+}
+
+std::vector<std::string> Editor::Selection() const {
+    std::vector<std::string> ids = !several_.empty() && several_.back() == selected ? several_ : std::vector{selected};
+    std::erase_if(ids, [&](const auto& id) { return !core::FindEntity(project, id); });
+    return ids;
 }
 
 void Editor::SelectAdded(const std::string& id, const std::string& parent, bool container) {

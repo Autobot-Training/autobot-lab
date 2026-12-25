@@ -54,6 +54,32 @@ TEST_CASE("Viewport mouse input selects, places, orbits, pans and zooms") {
     ui.ClickAt({450, 580}, draw);
     CHECK(ed.selected == kSelectTerrain);
 
+    // With Shift or Cmd/Ctrl a click adds to the selection or takes out, and a miss changes nothing.
+    ImGui::GetIO().ConfigMacOSXBehaviors = false;
+    const auto far = core::AddObstacle(ed.project, core::ProxyShape::Box, {20, 20, 0});
+    ed.Select(far);
+    for (const ImGuiKey mod : {ImGuiMod_Shift, ImGuiMod_Ctrl}) {
+        ImGui::GetIO().AddKeyEvent(mod, true);
+        ui.ClickAt({450, 300}, draw);
+        CHECK(ed.Selection() == std::vector<std::string>{far, box});
+        ui.ClickAt({450, 580}, draw);
+        CHECK(ed.Selection().size() == 2);
+        ed.Select(far);
+        ImGui::GetIO().AddKeyEvent(mod, false);
+        ui.RunFrame(draw);
+    }
+    // Focus frames all of them.
+    ed.SelectSeveral({box}, far);
+    ed.focus_view = true;
+    for (int i = 0; i < 120; ++i) ui.RunFrame(draw);
+    CHECK(view.camera.target.x == doctest::Approx(10).epsilon(0.05));
+    CHECK(view.camera.distance > 40);
+    core::RemoveEntity(ed.project, far);
+    ed.Select(kSelectTerrain);
+    view.camera.target = {0, 0, 1};
+    view.camera.distance = 15;
+    ui.RunFrame(draw);
+
     ed.tool = EditTool::PlaceTree;
     ui.ClickAt({300, 450}, draw);
     CHECK(ed.project.obstacles.size() == 2);
