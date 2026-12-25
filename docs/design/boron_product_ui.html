@@ -1195,7 +1195,7 @@
             <div class="proj-thumb"><svg width="64" height="64" style="color:var(--text-secondary);" role="img" aria-label="Boron"><use href="#boron-logo"/></svg></div>
             <div class="proj-info">
               <div class="proj-name"><span>Ground Rover Maze</span></div>
-              <div class="proj-desc">Two-wheeled rover among obstacles</div>
+              <div class="proj-desc">Two-wheeled rover in a walled maze</div>
               <div style="display:flex;gap:5px;"><span class="chip">2 Wheels</span><span class="chip">LiDAR</span><span class="chip chip-blue" style="margin-left:auto;">Starter</span></div>
             </div>
           </div>
@@ -1617,7 +1617,7 @@ function touchTable() {
 }
 function rewardCard() {
   const r = (label, v, top) => numRow(label, v, { min: 0, max: top * 100, smin: 0, smax: top });
-  return withHelp(card('Reward Tuner', r('Progress', 1.5, 5) + r('Goal Bonus', 100, 200) + r('Alive', 0, 1) + r('Crash Pen', 35, 100) + r('Clearance', 0.25, 1) + r('Attitude Pen', 0, 1) +
+  return withHelp(card('Reward Tuner', r('Progress', 1.5, 5) + chkRow('Around Objects', false) + r('Goal Bonus', 100, 200) + r('Alive', 0, 1) + r('Crash Pen', 35, 100) + r('Clearance', 0.25, 1) + r('Attitude Pen', 0, 1) +
     r('Effort Pen', 0, 0.2) + r('Smoothness', 0.02, 0.2) + r('Time Pen', 0.01, 0.1) + numRow('Touch Pen', 5, { min: 0, max: 1000, smin: 0, smax: 20 }) + valRow('Touch Rules', '1 changed') + touchTable()));
 }
 
@@ -1777,6 +1777,12 @@ const HELP = [
     "higher": "Heads for the goal more directly.",
     "lower": "Other rewards matter more.",
     "default": "1.5"
+   },
+   {
+    "id": "reward.progress_around",
+    "title": "Around Objects",
+    "text": "Measures Progress along the way around fixed objects instead of straight to the goal. For robots on the ground, in a maze for example. It needs a way from the spawn point to the goal; without one, it stays straight.",
+    "default": "Off"
    },
    {
     "id": "reward.goal_bonus",
@@ -2332,6 +2338,7 @@ const TREE = [
   ['wing_l', 'Wing_L', 2, '#E6EAF0', 'part', 'cube'], ['flap_l', 'Aileron_L_Flap', 3, '#E6EAF0', 'part', 'cube'], ['aileron_l', 'Aileron_L', 4, '#EB824B', 'engine', 'angle'],
   ['wing_r', 'Wing_R', 2, '#E6EAF0', 'part', 'cube'], ['flap_r', 'Aileron_R_Flap', 3, '#E6EAF0', 'part', 'cube'], ['aileron_r', 'Aileron_R', 4, '#EB824B', 'engine', 'angle'],
   ['flap_e', 'Elevator_Flap', 2, '#E6EAF0', 'part', 'cube'], ['elevator', 'Elevator', 3, '#EB824B', 'engine', 'angle'], ['fin', 'Fin', 2, '#E6EAF0', 'part', 'cube'],
+  ['flap_y', 'Rudder_Flap', 3, '#E6EAF0', 'part', 'cube'], ['rudder', 'Rudder', 4, '#EB824B', 'engine', 'angle'],
   ['thruster', 'Thruster', 2, '#EB824B', 'engine', 'rocket'], ['rayfan', 'RayFan_LiDAR', 2, '#38B6CC', 'sensor', 'topology-star-3'], ['doppler', 'Doppler_Radar', 2, '#38B6CC', 'sensor', 'radar'], ['altimeter', 'Altimeter', 2, '#38B6CC', 'sensor', 'arrow-bar-to-down']
 ];
 const treeHidden = new Set(['tree2']), treeLocked = new Set(['goal']), treeProblems = { tree3: 'The model file assets/oak.glb is missing.' };

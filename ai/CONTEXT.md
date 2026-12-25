@@ -26,7 +26,8 @@ The goal is a lightweight, cross-platform (**Linux, macOS, Windows**) native **C
 * **Out of Scope (Phase 2 — leave clean hooks, do not build in v0.1):**
   * Hardware-specific mid-layer translator mapping abstract policies to physical ESCs/servos/PWM or ROS 2 hardware drivers.
   * BYO-API Frontier LLM Supervisor (`llm_panel.h`) operating outside the real-time loop for zero-shot Tier-2 Python reward generation, post-run reflection, and curriculum scaling.
-* **Default v0.1 Starter Archetype:** Simple RC plane (`.glb` model with 1 Nose/Tail Thruster + mirrored Aileron Hinges, Elevator Hinge, Rudder Hinge, and Wing Aero Surfaces) flying through sculpted terrain and cylinder tree proxies with wind, drag, and ray sensors active.
+* **Default v0.1 Starter Archetype:** Simple RC plane (`.glb` model with 1 Nose/Tail Thruster + mirrored Aileron Hinges, Elevator Hinge, Rudder Hinge, and Wing Aero Surfaces) flying through sculpted terrain and cylinder tree proxies with wind, drag, and ray sensors active. Its flaps are servos, and the right aileron follows the left one.
+* **Starters are ready to train:** `CreateNewProjectOnDisk` wires a blueprint (`WireBrain`) and chooses rewards and trainer settings. `tests/test_starters.cpp` checks the robots, the scene and the blueprint, but trains nothing.
 
 ### How This Differs from ROS 2 & MoveIt 2
 | Dimension | ROS 2 | MoveIt 2 | Boron (This Studio) |
@@ -212,7 +213,7 @@ Independent of `imgui-node-editor` headers. The rules live in `core/graph.h` and
 
 ### Tier-1 C++ Stack + Tier-2 Vectorized Python Hook
 1. **Tier 1 (`core/scoring.h`, done):** `Judge` follows one episode and gives points per decision of the brain, from the numbers in the Reward Tuner:
-   * **Progress** per metre closer to the middle of the nearest goal, taken back when it moves away. **Goal Bonus** and **Crash Pen** once.
+   * **Progress** per metre closer to the middle of the nearest goal, taken back when it moves away. With `progress_around` (`Around Objects`) it is measured along the way around fixed objects and kill zones instead of straight, up to the edge of the goal zone (`WayMap`: a map from above, made once per simulation scene, with cells of 0.25 m or more; it knows no ways over or under things and no objects that move). Without a way from the spawn point it stays straight. The network does not see the way, only the points do. **Goal Bonus** and **Crash Pen** once.
    * Per decision: **Alive**, **Time Pen**, **Clearance** (rises to its full value as an object comes nearer than one robot length), **Attitude Pen** (leaning, 1 = upside down, plus spinning, 1 = 10 rad/s), **Effort Pen** (sum of squared power shares) and **Smoothness** (sum of squared changes of the commanded share).
    * Because they count per decision, a higher Brain Rate makes the per-decision ones weigh more.
    * Preview and training use the same `Judge`, so the score in Preview is the one training sees.

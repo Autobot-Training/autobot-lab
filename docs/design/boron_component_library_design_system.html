@@ -1622,7 +1622,7 @@ function touchTable() {
 }
 function rewardCard() {
   const r = (label, v, top) => numRow(label, v, { min: 0, max: top * 100, smin: 0, smax: top });
-  return withHelp(card('Reward Tuner', r('Progress', 1.5, 5) + r('Goal Bonus', 100, 200) + r('Alive', 0, 1) + r('Crash Pen', 35, 100) + r('Clearance', 0.25, 1) + r('Attitude Pen', 0, 1) +
+  return withHelp(card('Reward Tuner', r('Progress', 1.5, 5) + chkRow('Around Objects', false) + r('Goal Bonus', 100, 200) + r('Alive', 0, 1) + r('Crash Pen', 35, 100) + r('Clearance', 0.25, 1) + r('Attitude Pen', 0, 1) +
     r('Effort Pen', 0, 0.2) + r('Smoothness', 0.02, 0.2) + r('Time Pen', 0.01, 0.1) + numRow('Touch Pen', 5, { min: 0, max: 1000, smin: 0, smax: 20 }) + valRow('Touch Rules', '1 changed') + touchTable()));
 }
 
@@ -1782,6 +1782,12 @@ const HELP = [
     "higher": "Heads for the goal more directly.",
     "lower": "Other rewards matter more.",
     "default": "1.5"
+   },
+   {
+    "id": "reward.progress_around",
+    "title": "Around Objects",
+    "text": "Measures Progress along the way around fixed objects instead of straight to the goal. For robots on the ground, in a maze for example. It needs a way from the spawn point to the goal; without one, it stays straight.",
+    "default": "Off"
    },
    {
     "id": "reward.goal_bonus",

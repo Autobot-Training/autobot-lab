@@ -222,6 +222,7 @@ std::shared_ptr<const PreparedScene> PrepareScene(const ProjectData& all, Driver
     scene->project = WithoutHidden(all);
     const ProjectData& p = scene->project;
     if (!CompileScene(p, driver, scene->compiled, out_error)) return nullptr;
+    if (p.rewards.progress_around && p.rewards.progress != 0) scene->ways = WayMap::Build(p);
     for (const Signal& s : ChosenSignals(p)) {
         const auto ref = FindEntity(p, s.source_id);
         size_t size = 1;
@@ -552,6 +553,11 @@ std::optional<float> Simulation::GoalDistance() const {
     float nearest = INFINITY;
     for (const int g : s_->goal_geoms) nearest = std::min(nearest, Length(ToVec(s_->data->geom_xpos + 3 * g) - at));
     return nearest;
+}
+
+std::optional<float> Simulation::WayToGoal() const {
+    const auto& ways = s_->scene->ways;
+    return ways ? ways->Distance(PartPose(0).pos) : GoalDistance();
 }
 
 RobotMotion Simulation::Motion() const {

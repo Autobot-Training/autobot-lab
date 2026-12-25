@@ -26,6 +26,12 @@ core::ProjectData MakeProject(const std::filesystem::path& dir) {
     core::ProjectData p;
     std::string err;
     REQUIRE(studio::CreateNewProjectOnDisk(dir, "Test", core::ProjectTemplateKind::StarterRcPlane, 2, p, err));
+    // The tests click on rows and wire the blueprint themselves: five trees in no group, and nothing connected yet.
+    p.containers.clear();
+    std::erase_if(p.obstacles, [](const auto& o) { return o.id.starts_with("obs_crown"); });
+    for (auto& o : p.obstacles) o.parent_id.clear();
+    p.blueprint = {};
+    core::SetUpRobotNodes(p);
     return p;
 }
 std::filesystem::path TempPath() {
@@ -110,8 +116,9 @@ TEST_CASE("Every asset can be added, inspected, deleted and undone") {
     CHECK(ed.selected == studio::kSelectRobot);
     ed.TickHistory(false);
     ed.Undo();
-    REQUIRE(ed.project.engines.size() == 4);
-    for (int kind = 0; kind < 14; ++kind) {
+    REQUIRE(ed.project.engines.size() == 5);
+    for (int kind = 0; kind < 17; ++kind) {
+        if (kind == 14) continue;  // the Robot, which is there already
         const std::string before = ed.selected;
         ed.Select(studio::kSelectEnvironment);
         studio::AddAsset(ed, {kind, {}});
@@ -121,16 +128,16 @@ TEST_CASE("Every asset can be added, inspected, deleted and undone") {
         ed.TickHistory(false);
     }
     CHECK(ed.project.obstacles.size() == 8);
-    CHECK(ed.project.engines.size() == 7);
-    CHECK(ed.project.sensors.size() == 6);
+    CHECK(ed.project.engines.size() == 8);
+    CHECK(ed.project.sensors.size() == 8);
     const uint64_t rev = ed.Revision();
     ui.RunFrame([&] { studio::RenderSettingsPanel(ed, device); });
     CHECK(ed.Revision() == rev);  // drawing alone must not mark the project changed
     studio::DeleteSelected(ed);
-    CHECK(ed.project.sensors.size() == 5);
+    CHECK(ed.project.sensors.size() == 7);
     ed.TickHistory(false);
     ed.Undo();
-    CHECK(ed.project.sensors.size() == 6);
+    CHECK(ed.project.sensors.size() == 8);
     std::filesystem::remove_all(dir);
 }
 
@@ -768,8 +775,8 @@ TEST_CASE("The Inspector picks which engines the network controls") {
     ed.graph_focus = true;
     ui.RunFrame(draw);
     ui.RunFrame(draw);
-    REQUIRE(ed.project.engines.size() == 4);
-    CHECK(core::NetworkEngines(ed.project).size() == 4);
+    REQUIRE(ed.project.engines.size() == 5);
+    CHECK(core::NetworkEngines(ed.project).size() == 4);  // one aileron follows the other one
     float y = 20;
     for (; y < 200 && !ed.Dirty(); y += 6) ui.ClickAt({275, y}, draw);
     CHECK(ed.Dirty());

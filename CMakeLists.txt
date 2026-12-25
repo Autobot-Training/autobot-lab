@@ -352,6 +352,7 @@ add_library(boron_core STATIC
     core/thread_pool.cpp
     core/episode.cpp
     core/scoring.cpp
+    core/way_map.cpp
     core/robot_pool.cpp
     core/training.cpp
     core/training_changes.cpp
@@ -591,6 +592,8 @@ if(BUILD_TESTING)
         tests/test_limits.cpp
         tests/test_play.cpp
         tests/test_content_browser.cpp
+        tests/test_starters.cpp
+        tests/test_way_map.cpp
         tests/test_settings_help.cpp
         studio/app_config.cpp
         studio/serializer.cpp

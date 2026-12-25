@@ -66,6 +66,7 @@ SettingValues SettingValuesOf(const core::ProjectData& p) {
         {Word("setting.gamma"), num(t.gamma)},
         {Word("setting.entropy"), num(t.entropy_coef)},
         {Word("setting.progress"), num(r.progress)},
+        {Word("setting.progress_around"), on(r.progress_around)},
         {Word("setting.goal_bonus"), num(r.goal_bonus)},
         {Word("setting.alive"), num(r.alive)},
         {Word("setting.crash"), num(r.crash_penalty)},

@@ -265,6 +265,7 @@ struct BlueprintGraph {
 
 struct RewardSettings {
     float progress = 1.5f;
+    bool progress_around = false;    // measured along the way around fixed objects instead of straight, see WayMap
     float goal_bonus = 100.0f;
     float alive = 0.0f;
     float time_penalty = 0.01f;

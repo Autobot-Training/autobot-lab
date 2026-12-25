@@ -46,7 +46,7 @@ const std::map<std::string_view, std::string_view> kLabels = {
     {"value_coef", "setting.value_weight"}, {"checkpoint_every", "setting.checkpoint_every"}, {"mass", "field.mass"},
     {"grip", "field.grip"}, {"shape", "field.shape"}, {"kind", "field.kind"}, {"scale", "field.scale"}, {"axis", "field.axis"},
     {"damping", "field.damping"}, {"friction", "field.friction"}, {"max_force", "field.max_force"}, {"max_range", "field.max_range"},
-    {"dropout", "field.dropout"}, {"area", "field.area"}, {"gravity", "field.gravity"}, {"progress", "setting.progress"},
+    {"dropout", "field.dropout"}, {"area", "field.area"}, {"gravity", "field.gravity"}, {"progress", "setting.progress"}, {"progress_around", "setting.progress_around"},
     {"goal_bonus", "setting.goal_bonus"}, {"alive", "setting.alive"}, {"clearance", "setting.clearance"},
     {"optimizer", "setting.optimizer"}, {"batch_size", "setting.batch_size"}, {"epochs", "setting.epochs"}, {"gamma", "setting.gamma"}};
 

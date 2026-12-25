@@ -49,6 +49,12 @@ inline ProjectData Rover(const fs::path& dir, float episode_seconds) {
     std::string err;
     REQUIRE_MESSAGE(studio::CreateNewProjectOnDisk(dir, "Rover", ProjectTemplateKind::GroundRoverMaze, 2, p, err), err);
     p.sim.max_episode_sec = episode_seconds;
+    // The tests build their own network, and compare with what a project usually starts with.
+    p.blueprint = {};
+    SetUpRobotNodes(p);
+    p.rewards = {};
+    p.trainer = {};
+    p.sim.brain_hz = 50;
     return p;
 }
 

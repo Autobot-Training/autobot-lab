@@ -552,6 +552,7 @@ void RenderSettingsPanel(Editor& ed, DevicePanel& device) {
     CardBox("##rew", Word("card.rewards"), [&] {
         auto& r = p.rewards;
         c |= PropertyNumber("prog", Word("setting.progress"), &r.progress, {.max = 500, .slider_max = 5});
+        c |= PropertyToggle("around", Word("setting.progress_around"), &r.progress_around);
         c |= PropertyNumber("goal", Word("setting.goal_bonus"), &r.goal_bonus, {.max = 20000, .slider_max = 200});
         c |= PropertyNumber("alive", Word("setting.alive"), &r.alive, {.max = 100, .slider_max = 1});
         c |= PropertyNumber("crash", Word("setting.crash"), &r.crash_penalty, {.max = 10000, .slider_max = 100});

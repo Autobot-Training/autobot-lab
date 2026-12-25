@@ -49,8 +49,8 @@ quit
 ## 1. Projects
 | # | Who | Do | Must happen |
 | :--- | :--- | :--- | :--- |
-| 1.1 Q | C | `+ New Project`, `Ground Rover Maze`, name it, check `Target:`, `Create Project` | The suggested name follows the template. Opens in Edit Mode with rover, trees, spawn point and goal |
-| 1.2 Q | C | Move a tree, `Ctrl+S`, `File > Close Project`, open it again from `Recent Projects` | `File:` goes from `Unsaved changes` to `Saved`; the tree, the camera and the selection are as before |
+| 1.1 Q | C | `+ New Project`, `Ground Rover Maze`, name it, check `Target:`, `Create Project` | The suggested name follows the template. Opens in Edit Mode with a rover in a walled maze, spawn point and goal |
+| 1.2 Q | C | Move a wall, `Ctrl+S`, `File > Close Project`, open it again from `Recent Projects` | `File:` goes from `Unsaved changes` to `Saved`; the wall, the camera and the selection are as before |
 | 1.3 | C | Change something, then close the project | Asks to save. `Cancel` stays, `Don't Save` leaves the file as it was |
 | 1.4 | C | `File > Export .brn Package...`, then `Import .brn Package` on the Welcome screen | The imported project looks the same, models included |
 | 1.5 | C | `Import Environment` and `Import Robot Rig` from another project | Only that half is replaced; one `Ctrl+Z` takes it back |
@@ -61,7 +61,7 @@ quit
 | :--- | :--- | :--- | :--- |
 | 2.1 Q | C | Select a row, `Ctrl+D`, `F2` and a new name, `Delete`, then `Ctrl+Z` until all is back | Each action is one undo step, and nothing else changes |
 | 2.2 | C | Ctrl-click and Shift-click rows, drag them into a `Container` | All go along, in order, and stay in the same place in the world |
-| 2.3 | C | Hide a tree with the eye, open Preview | The tree is gone there too. Undo brings it back |
+| 2.3 | C | Hide a wall with the eye, open Preview | The wall is gone there too. Undo brings it back |
 | 2.4 | C | Lock an object, click it in the 3D view | The click goes through it; the Hierarchy still selects it |
 | 2.5 | C | Double-click a tile, then drag one into the 3D view | Added under the selected row; the dragged one lands where it was dropped |
 | 2.6 | C | Drag an engine onto the `Environment` | Refused, with a tooltip that says why |
@@ -78,7 +78,7 @@ quit
 | 3.6 | C | `Min Power` 0 and `Max Power` 50, drive it in Preview | Pushes only forward, half as strong |
 | 3.7 | C | `Max Speed` on a wheel, full power in Preview | The robot stops getting faster at that speed |
 | 3.8 | U | Orbit, pan, zoom and place parts by hand | Smooth, and nothing jumps |
-| 3.9 Q | C | Add an `Object_Tracker` to the robot, choose a tree in `Follows`, open Preview and drive | A line goes to the tree; the Live panel shows its distance and direction, and both change |
+| 3.9 Q | C | Add an `Object_Tracker` to the robot, choose a wall in `Follows`, open Preview and drive | A line goes to the wall; the Live panel shows its distance and direction, and both change |
 | 3.10 | C | Add a `Depth_Grid`, `Columns` 16, `Rows` 12, open Preview in front of a wall or tree | Its frame shows in the 3D view; the Live panel shows a picture with the near things bright |
 | 3.11 | C | A hinge with limits: `Brain Sets` `Angle` | `Min Power` and `Max Power` disappear, and a line explains it |
 | 3.12 | C | Two engines: `Follows` the first, `Follows With` -100 %, open Preview, move the first | The second moves the other way, its own slider is grey, and the Blueprint counts one output |
@@ -86,7 +86,8 @@ quit
 ## 4. Blueprint
 | # | Who | Do | Must happen |
 | :--- | :--- | :--- | :--- |
-| 4.1 Q | C | Drag from the dot at the right of the `State & Sensors` header to empty space, choose `Linear`, set `Outputs` to the number of engines, connect it to `Engine Outputs` | The problem count disappears |
+| 4.0 Q | C | Open the `Blueprint` of a new project from a starter | It is wired already, with no problems, and can be compiled |
+| 4.1 Q | C | Delete the last `Linear` node. Drag from the dot at the right of the `State & Sensors` header to empty space, choose `Linear`, set `Outputs` to the number of engines, connect it to `Engine Outputs` | The problem count disappears |
 | 4.2 | C | Set `Outputs` to another number | Red border and `!`; the Inspector says which number it needs. `Validate Graph` goes there |
 | 4.3 Q | C | `Compile to PyTorch` | `The network works with PyTorch ...`, and the code is shown |
 | 4.4 | C | Untick an engine in `Engine Outputs` | It gets `Fixed Power` and the size of the network's output changes |
@@ -95,18 +96,18 @@ quit
 ## 5. Preview
 | # | Who | Do | Must happen |
 | :--- | :--- | :--- | :--- |
-| 5.1 Q | C | Open `Preview`, drag both motor sliders to 50 % | The robot stands on the ground, then drives without tipping over; score, sensors and speed change |
+| 5.1 Q | C | Open `Preview`, drag both motor sliders to 50 % | The robot stands on the ground, then drives without tipping over, until it hits a wall; score, sensors and speed change |
 | 5.2 | C | `Pause`, `0.25x`, `Reset`, `Rays`, `Forces`, `Follow` | Each does what it says; `Reset` goes back to the start |
 | 5.3 Q | C | Go `Train` → `Preview` → `Edit` → `Preview` | The ground is visible every time |
-| 5.4 | C | `Aerial RC Flight`: thruster at full power | It gets faster, and the lift arrows grow |
+| 5.4 | C | `Aerial RC Flight`: thruster at full power, then move `Aileron_L`, `Elevator` and `Rudder` | It gets faster and the lift arrows grow; each flap goes to its angle and steers, and the right aileron goes the other way than the left one |
 | 5.5 | C | Give a part no weight, open Preview | Stops and says which part; `Show in Edit Mode` goes there |
 
 ## 6. Training
-Use the rover with 4.1 done. 20 to 30 seconds are enough: this checks that it runs, not that it drives well.
+Use a new rover project; its blueprint is ready. 20 to 30 seconds are enough: this checks that it runs, not that it drives well.
 
 | # | Who | Do | Must happen |
 | :--- | :--- | :--- | :--- |
-| 6.1 | C | Open `Train` before the blueprint is finished | `The blueprint is not finished`, and `Start Training` is greyed out |
+| 6.1 | C | Delete the wire to `Engine Outputs`, open `Train` | `The blueprint is not finished`, and `Start Training` is greyed out |
 | 6.2 Q | C | `Start Training`, wait 15 s | Episodes, curves and `Last Checkpoint` go up; the robots move in their views |
 | 6.3 Q | C | `Pause`, wait, `Resume` | The time and episodes stand still, then go on. Both buttons stay in place |
 | 6.4 | C | `Robots on Screen` 1, 2, 4, 8, choose another robot, `Best Lately`, `Hold`, `4x` | The views change, the training does not |
@@ -166,5 +167,6 @@ Newest first. Keep the last ten.
 
 | Date | System | Round | Result |
 | :--- | :--- | :--- | :--- |
+| 2026-12-26 | macOS 27 | 1.1 (both starters), 3.9 to 3.11, 4.0, 5.1, 5.4 | Passed. 3.10 with the usual 8 x 8 grid, 3.11 by looking at the servos of the plane, 4.0 without compiling, 5.4 without power and only the ailerons (power and the other flaps in the automatic tests). Nothing was trained |
 | 2026-12-25 | macOS 27 | 1.1, 5.1, 6.3, 6.6, 8.1, 10.3 | Passed, after the fixes for what the run below found. 10.3 with an open list; a field being edited only in the automatic tests |
 | 2026-12-25 | macOS 27 | Quick, 8, 9 | Passed, with 3.1 only for moving (`E` and `R` not run). Also passed: 6.1, 6.7 (with a moved tree). 8 and 9 all passed. Everything else: not run |

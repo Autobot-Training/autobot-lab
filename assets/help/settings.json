@@ -120,6 +120,10 @@
         "lower": "Other rewards matter more."
       },
       {
+        "title": "setting.progress_around",
+        "text": "Measures Progress along the way around fixed objects instead of straight to the goal. For robots on the ground, in a maze for example. It needs a way from the spawn point to the goal; without one, it stays straight."
+      },
+      {
         "title": "setting.goal_bonus",
         "text": "Points given once, for touching the goal.",
         "higher": "Finishing matters more.",

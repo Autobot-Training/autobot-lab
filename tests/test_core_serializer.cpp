@@ -43,7 +43,7 @@ TEST_CASE("Core BuildInfo and Project Serializer round-trip cleanly") {
     CHECK(loaded.sim.parallel_instances == 8u);
     CHECK(loaded.sim.physics_hz == 500u);
     CHECK(loaded.sim.brain_hz == 50u);
-    CHECK(loaded.engines.size() == 4u);
+    CHECK(loaded.engines.size() == 5u);
     CHECK(loaded.sensors.size() == 2u);
     CHECK(loaded.terrain_heights.size() == 128u * 128u);
 

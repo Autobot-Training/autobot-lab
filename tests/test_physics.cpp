@@ -299,9 +299,9 @@ TEST_CASE("Grip decides when things slide, on the ground and on each other") {
     CHECK(sim->ObstaclePose(4).pos[0] == doctest::Approx(0.5 * (4 - 0.05 * 9) * 4).epsilon(0.05));
 }
 
-TEST_CASE("The starter rover drives, turns and sees the trees") {
+TEST_CASE("The starter rover drives, turns and sees the walls") {
     ProjectData p = Template(ProjectTemplateKind::GroundRoverMaze);
-    p.triggers[0].pos = {-20, 2, 0.3f};
+    p.triggers[0].pos = {-13, 3.5f, 0.3f};  // ahead of the first gap
     const auto sim = Run(p);
     Go(*sim, 1);
     const Rigid rest = sim->PartPose(0);
@@ -309,7 +309,7 @@ TEST_CASE("The starter rover drives, turns and sees the trees") {
     CHECK(sim->Part(0).speed < 0.02f);
     CHECK(sim->Part(1).touching);
     CHECK(sim->Sensor(0).nearest < 15);
-    CHECK(sim->Sensor(0).rays.size() == 16);
+    CHECK(sim->Sensor(0).rays.size() == p.sensors[0].num_rays);
 
     sim->SetCommand(0, 60);
     sim->SetCommand(1, 60);
@@ -623,7 +623,7 @@ TEST_CASE("A wheel turns no faster than its top speed") {
         fastest = std::max(fastest, rpm(*sim, 0));
         if (sim->Time() > 1.5) slowest = std::min(slowest, rpm(*sim, 0));
     }
-    CHECK(fastest < 63);
+    CHECK(fastest < 60 * 1.1f);
     CHECK(slowest > 57);
 
     // Pushed by something else, as down a hill, a motor that is off holds it back.

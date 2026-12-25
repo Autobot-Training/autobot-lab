@@ -17,7 +17,7 @@ struct Points {
 };
 
 // Follows one episode: gives points with the project's reward settings and says when it is over.
-//   Progress     per metre closer to the nearest goal, taken back when it moves away
+//   Progress     per metre closer to the nearest goal, straight or around objects, taken back when it moves away
 //   Goal Bonus   once, for touching the goal
 //   Alive        per decision
 //   Crash        once

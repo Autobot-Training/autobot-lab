@@ -120,7 +120,7 @@ TEST_CASE("Wheels, balls and legs may touch the ground, the body may not") {
     }
     // Something fixed to a wheel moves with it.
     p.robot_pose.rot_deg = {180, 0, 0};
-    CHECK(CrashWithoutDriving(p).find("Chassis touched the ground") == 0);
+    CHECK(CrashWithoutDriving(p).find("LiDAR_Tower touched the ground") == 0);
     p.robot_pose.rot_deg = {0, 0, 0};
     p.parts[3].roll = RollKind::None;
     CHECK(CrashWithoutDriving(p).find("Caster touched the ground") == 0);
@@ -135,8 +135,8 @@ TEST_CASE("The user decides for every part what touching does") {
         for (const auto& r : TouchRulesOf(p)) out += r.ground == TouchRule::Allowed ? 'a' : r.ground == TouchRule::LosePoints ? 'l' : 'c';
         return out;
     };
-    // Chassis, two wheels on motors and a rolling caster.
-    CHECK(rules() == "caaa");
+    // Chassis, two wheels on motors, a rolling caster, and what is fixed to the chassis.
+    CHECK(rules() == "caaaccc");
     CHECK(ChosenTouchRules(p) == 0);
     CHECK_FALSE(UsesTouchPenalty(p));
     p.sim.max_episode_sec = 2;
@@ -146,7 +146,7 @@ TEST_CASE("The user decides for every part what touching does") {
     CHECK(CrashWithoutDriving(p).find(p.parts[1].name + " touched the ground") == 0);
     p.parts[1].touch_ground = TouchRule::Automatic;
     p.parts[3].roll = RollKind::None;
-    CHECK(rules() == "caac");
+    CHECK(rules() == "caacccc");
     p.parts[3].touch_ground = TouchRule::Allowed;
     CHECK(CrashWithoutDriving(p).empty());
 
@@ -282,7 +282,9 @@ TEST_CASE("Many robots are scored like one, and the totals add up") {
     ProjectData p = Template(ProjectTemplateKind::GroundRoverMaze);
     p.sim.max_episode_sec = 2;
     p.triggers[1].pos = p.triggers[0].pos;
-    p.triggers[1].pos[0] += 4;  // the goal, close by
+    p.triggers[1].pos[0] += 4;  // the goal, close by and straight ahead
+    p.triggers[0].half_extents = {0, 0, 0};
+    p.triggers[0].yaw_jitter_deg = 0;
     std::string err;
     const auto pool = RobotPool::Create(p, 4, 2, err);
     REQUIRE_MESSAGE(pool, err);

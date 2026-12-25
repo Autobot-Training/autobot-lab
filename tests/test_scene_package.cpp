@@ -170,18 +170,19 @@ TEST_CASE("Environment and robot rig import from another project") {
     REQUIRE(studio::SaveProjectToDisk(plane, err));
 
     const int layer = core::AddNode(rover.blueprint, core::NodeType::Linear, {0, 0});
+    const size_t nodes = rover.blueprint.nodes.size(), walls = rover.obstacles.size();
     REQUIRE(core::FindSignalPin(rover, "sens_front_rayfan", "reading"));
 
     REQUIRE_MESSAGE(studio::ImportRobotRigFrom(plane.project_dir, rover, err), err);
     CHECK(rover.parts.size() == plane.parts.size());
-    CHECK(rover.engines.size() == 4);
+    CHECK(rover.engines.size() == 5);
     CHECK(rover.parts[0].glb_relpath == "assets/bot_2.glb");  // the rover's own bot.glb is kept
     CHECK(fs::exists(tmp.path / "rover/assets/bot_2.glb"));
     CHECK(core::FindNode(rover.blueprint, layer));
-    CHECK(rover.blueprint.nodes.size() == 3);
+    CHECK(rover.blueprint.nodes.size() == nodes);
     CHECK(!core::FindSignalPin(rover, "sens_front_rayfan", "reading"));
     CHECK(core::FindSignalPin(rover, "sens_nose_rayfan", "reading"));
-    CHECK(rover.obstacles.size() == 25);  // environment untouched
+    CHECK(rover.obstacles.size() == walls);  // environment untouched
 
     REQUIRE_MESSAGE(studio::ImportEnvironmentFrom(plane.project_dir, rover, err), err);
     CHECK(rover.obstacles.size() == plane.obstacles.size());
@@ -233,13 +234,13 @@ TEST_CASE("The hierarchy survives save, export and import, and joins another pro
     REQUIRE(studio::CreateNewProjectOnDisk(tmp.path / "b", "B", core::ProjectTemplateKind::GroundRoverMaze, 4, other, err));
     for (int i = 0; i < 3; ++i) core::AddContainer(other, other.parts.front().id);
     REQUIRE_MESSAGE(studio::ImportEnvironmentFrom(p.project_dir, other, err), err);
-    CHECK(other.containers.size() == 5);
+    CHECK(other.containers.size() == 6);  // the three, and those of the plane's trees
     const auto grove_b = core::ParentOf(other, tree);
     CHECK(!core::InRobot(other, grove_b));
     CHECK(!core::ParentOf(other, grove_b).empty());
     for (size_t i = 0; i < 3; ++i) CHECK(core::EntityFrame(other, tree)->pos[i] == doctest::Approx(tree_at[i]).epsilon(1e-3));
     REQUIRE_MESSAGE(studio::ImportRobotRigFrom(p.project_dir, other, err), err);
-    CHECK(other.containers.size() == 3);
+    CHECK(other.containers.size() == 4);
     const auto rack_b = core::ParentOf(other, other.sensors.back().id);
     CHECK(core::InRobot(other, rack_b));
     CHECK(core::OwningPart(other, rack_b)->id == other.parts.front().id);

@@ -3,6 +3,7 @@
 #include "core/air.h"
 #include "core/episode.h"
 #include "core/scene_compiler.h"
+#include "core/way_map.h"
 
 #include <cstdint>
 #include <memory>
@@ -73,6 +74,7 @@ struct PreparedScene {
         size_t size = 1;
     };
     std::vector<Input> inputs;   // of the network, in order
+    std::shared_ptr<const WayMap> ways;  // for the Progress reward, when it goes around objects and there is a way
 };
 // Null when the scene cannot run; `out_error` then says why.
 // `project` in it is without the hidden things.
@@ -125,6 +127,8 @@ public:
     // How many parts touch something that costs them points.
     int CostlyTouches() const;
     std::optional<float> GoalDistance() const;     // from its first part to the goal's middle, m
+    // What the Progress reward counts: the same, or the way around objects. Nothing where the robot cannot go on.
+    std::optional<float> WayToGoal() const;
     RobotMotion Motion() const;
     // 0 = no object within one robot length, 1 = touching one. Leaves out parts that may touch objects.
     float Crowding() const;

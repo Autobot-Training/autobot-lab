@@ -33,7 +33,7 @@ Points& Points::operator+=(const Points& b) {
 
 void Judge::Start(const Simulation& sim) {
     *this = {};
-    goal_distance_ = sim.GoalDistance();
+    goal_distance_ = sim.WayToGoal();
     const ProjectData& p = sim.Scene().project;
     for (size_t i = 0; i < p.engines.size(); ++i) {
         commands_.push_back(sim.PowerShare(i).command);
@@ -56,9 +56,11 @@ Points Judge::Decide(const Simulation& sim, bool stable) {
     if (!stable) {
         event_ = RobotEvent{.end = EpisodeEnd::Unstable};
     } else {
-        const std::optional<float> distance = sim.GoalDistance();
-        if (distance && goal_distance_) now.progress = r.progress * (*goal_distance_ - *distance);
-        goal_distance_ = distance;
+        // Where it is not known, the next place that is counts from the last one.
+        if (const auto distance = sim.WayToGoal()) {
+            if (goal_distance_) now.progress = r.progress * (*goal_distance_ - *distance);
+            goal_distance_ = distance;
+        }
         const RobotMotion motion = sim.Motion();
         now.attitude = -r.attitude_penalty * (motion.lean + std::min(1.0f, motion.spin / 10));
         for (size_t i = 0; i < p.engines.size(); ++i) {

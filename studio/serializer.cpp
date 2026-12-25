@@ -8,6 +8,9 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <initializer_list>
+#include <map>
+#include <utility>
 
 namespace boron::studio {
 
@@ -78,14 +81,77 @@ core::EngineMount MakeEngine(
     return e;
 }
 
-void AddTree(core::ProjectData& p, float x, float y, float ground_z) {
+// A group that keeps the Hierarchy short. It stands at 0, 0, 0, so what is in it keeps its place.
+std::string AddGroup(core::ProjectData& p, const char* id, const char* name) {
+    core::Container c;
+    c.id = id;
+    c.name = name;
+    p.containers.push_back(std::move(c));
+    return id;
+}
+
+// A trunk of 6 m on the ground, with a crown that belongs to it.
+void AddTree(core::ProjectData& p, const std::string& group, int number, float x, float y) {
+    const std::string n = std::to_string(number);
+    core::Obstacle trunk;
+    trunk.id = "obs_" + n;
+    trunk.name = "Tree_" + n;
+    trunk.parent_id = group;
+    trunk.half_extents = {0.25f, 0.25f, 3.0f};
+    trunk.transform.pos = {x, y, core::TerrainHeightAt(p, x, y) + 2.9f};
+    core::Obstacle crown;
+    crown.id = "obs_crown_" + n;
+    crown.name = "Crown_" + n;
+    crown.parent_id = trunk.id;
+    crown.shape = core::ProxyShape::Sphere;
+    const float radius = number % 2 ? 1.6f : 1.3f;
+    crown.half_extents = {radius, radius, radius};
+    crown.transform.pos = {0, 0, 3.0f};
+    p.obstacles.push_back(std::move(trunk));
+    p.obstacles.push_back(std::move(crown));
+}
+
+// A wall that stands on flat ground.
+void AddWall(core::ProjectData& p, const std::string& group, float x, float y, float half_x, float half_y) {
     core::Obstacle o;
     const std::string n = std::to_string(p.obstacles.size() + 1);
     o.id = "obs_" + n;
-    o.name = "Tree_" + n;
-    o.half_extents = {0.4f, 0.4f, 3.0f};
-    o.transform.pos = {x, y, ground_z + 3.0f};
+    o.name = "Wall_" + n;
+    o.parent_id = group;
+    o.shape = core::ProxyShape::Box;
+    o.half_extents = {half_x, half_y, 0.5f};
+    o.transform.pos = {x, y, 0.5f};
     p.obstacles.push_back(std::move(o));
+}
+
+// A network that is ready to train: what it reads, two layers of 64, and one value for every engine it controls.
+void WireBrain(core::ProjectData& p, std::initializer_list<std::pair<const char*, const char*>> signals) {
+    for (const auto& [source, key] : signals) core::AddSignal(p, source, key);
+    auto& g = p.blueprint;
+    const auto pin_of = [&](int node, core::PinKind kind) {
+        for (const auto& pin : g.pins) if (pin.node_id == node && pin.kind == kind) return pin.id;
+        return 0;
+    };
+    int from = core::AllSignalsPin(g);
+    const auto add = [&](core::NodeType type, float size = 0) {
+        const int id = core::AddNode(g, type, {0, 0});
+        if (size > 0) core::FindNode(g, id)->params["out_features"] = size;
+        core::Connect(g, from, pin_of(id, core::PinKind::Input));
+        from = pin_of(id, core::PinKind::Output);
+    };
+    add(core::NodeType::RunningNorm);
+    for (int layer = 0; layer < 2; ++layer) {
+        add(core::NodeType::Linear, 64);
+        add(core::NodeType::Activation);
+    }
+    add(core::NodeType::Linear, static_cast<float>(core::NetworkEngines(p).size()));
+    std::map<int, std::array<float, 2>> sizes;
+    for (const auto& node : g.nodes) {
+        if (node.type == core::NodeType::EngineOutput) core::Connect(g, from, pin_of(node.id, core::PinKind::Input));
+        const auto rows = std::count_if(g.pins.begin(), g.pins.end(), [&](const auto& pin) { return pin.node_id == node.id; });
+        sizes[node.id] = {node.type == core::NodeType::RobotInput ? 260.0f : 150.0f, 40 + 19 * static_cast<float>(rows)};
+    }
+    core::ArrangeNodes(g, sizes);
 }
 
 void SetAero(core::RobotPart& p, float area, core::Vec3 normal) {
@@ -114,21 +180,33 @@ void ApplyTemplate(core::ProjectTemplateKind kind, core::ProjectData& p) {
 
         const core::Vec3 up = {0, 0, 1};
         p.parts = {
-            MakePart("part_fuselage", "Fuselage", core::kRobotId, {0, 0, 0}, {0.55f, 0.06f, 0.07f}, 0.9f),
+            MakePart("part_fuselage", "Fuselage", core::kRobotId, {0, 0, 0}, {0.42f, 0.06f, 0.07f}, 0.64f),
             MakePart("part_wing_l", "Wing_L", "part_fuselage", {0.06f, 0.42f, 0.05f}, {0.12f, 0.36f, 0.01f}, 0.15f),
             MakePart("part_wing_r", "Wing_R", "part_fuselage", {0.06f, -0.42f, 0.05f}, {0.12f, 0.36f, 0.01f}, 0.15f),
             MakePart("part_aileron_l", "Aileron_L_Flap", "part_wing_l", {-0.15f, 0.12f, 0}, {0.03f, 0.2f, 0.006f}, 0.02f),
             MakePart("part_aileron_r", "Aileron_R_Flap", "part_wing_r", {-0.15f, -0.12f, 0}, {0.03f, 0.2f, 0.006f}, 0.02f),
-            MakePart("part_elevator", "Elevator_Flap", "part_fuselage", {-0.6f, 0, 0.02f}, {0.06f, 0.24f, 0.006f}, 0.05f),
+            MakePart("part_elevator", "Elevator_Flap", "part_fuselage", {-0.6f, 0, 0.02f}, {0.04f, 0.24f, 0.006f}, 0.03f),
             MakePart("part_fin", "Fin", "part_fuselage", {-0.5f, 0, 0.16f}, {0.07f, 0.006f, 0.1f}, 0.03f),
+            MakePart("part_rudder", "Rudder_Flap", "part_fin", {-0.1f, 0, 0.02f}, {0.03f, 0.005f, 0.08f}, 0.015f),
+            MakePart("part_nose", "Nose", "part_fuselage", {0.46f, 0, 0}, {0.068f, 0.068f, 0.068f}, 0.1f),
+            MakePart("part_propeller", "Propeller", "part_nose", {0.072f, 0, 0}, {0.005f, 0.14f, 0.012f}, 0.01f),
+            MakePart("part_canopy", "Canopy", "part_fuselage", {0.23f, 0, 0.065f}, {0.04f, 0.04f, 0.07f}, 0.02f),
+            MakePart("part_tail_boom", "Tail_Boom", "part_fuselage", {-0.45f, 0, 0.02f}, {0.12f, 0.03f, 0.035f}, 0.1f),
+            MakePart("part_stabilizer", "Stabilizer", "part_tail_boom", {-0.07f, 0, 0}, {0.038f, 0.24f, 0.006f}, 0.03f),
         };
+        p.parts[0].proxy_center = {0.04f, 0, 0};
+        p.parts[8].shape = core::ProxyShape::Sphere;
+        p.parts[10].shape = core::ProxyShape::Capsule;
+        p.parts[10].transform.rot_deg = {0, 90, 0};
         SetAero(p.parts[1], 0.17f, up);
         SetAero(p.parts[2], 0.17f, up);
         p.parts[1].aero.cl0 = p.parts[2].aero.cl0 = 0.25f;
         SetAero(p.parts[3], 0.024f, up);
         SetAero(p.parts[4], 0.024f, up);
-        SetAero(p.parts[5], 0.058f, up);
+        SetAero(p.parts[5], 0.038f, up);
+        SetAero(p.parts[12], 0.036f, up);
         SetAero(p.parts[6], 0.028f, {0, 1, 0});
+        SetAero(p.parts[7], 0.012f, {0, 1, 0});
         p.parts[1].symmetry_partner_id = "part_wing_r";
         p.parts[2].symmetry_partner_id = "part_wing_l";
         p.parts[3].symmetry_partner_id = "part_aileron_r";
@@ -142,8 +220,14 @@ void ApplyTemplate(core::ProjectTemplateKind kind, core::ProjectData& p) {
             MakeEngine("eng_aileron_r", "Aileron_R", EngineKind::Hinge, "part_aileron_r",
                        {0.03f, 0, 0}, {0, 1, 0}, 4.5f, 0.03f, 25),
             MakeEngine("eng_elevator", "Elevator", EngineKind::Hinge, "part_elevator",
-                       {0.06f, 0, 0}, {0, 1, 0}, 5.0f, 0.03f, 25),
+                       {0.04f, 0, 0}, {0, 1, 0}, 5.0f, 0.03f, 25),
+            MakeEngine("eng_rudder", "Rudder", EngineKind::Hinge, "part_rudder",
+                       {0.03f, 0, 0}, {0, 0, 1}, 3.0f, 0.03f, 25),
         };
+        // Servos, as in a real one. The right aileron goes up when the left one goes down.
+        for (size_t i = 1; i < p.engines.size(); ++i) p.engines[i].to_position = true;
+        p.engines[2].follows_id = "eng_aileron_l";
+        p.engines[2].follow_share = -100;
         p.engines[1].symmetry_partner_id = "eng_aileron_r";
         p.engines[2].symmetry_partner_id = "eng_aileron_l";
 
@@ -151,7 +235,7 @@ void ApplyTemplate(core::ProjectTemplateKind kind, core::ProjectData& p) {
         fan.id = "sens_nose_rayfan";
         fan.name = "Nose_RayFan";
         fan.part_id = "part_fuselage";
-        fan.pos = {0.56f, 0, 0};
+        fan.pos = {0.57f, 0, 0};
         fan.num_rays = 21;
         fan.max_range = 50.0f;
         core::SensorMount alt;
@@ -165,8 +249,10 @@ void ApplyTemplate(core::ProjectTemplateKind kind, core::ProjectData& p) {
         alt.max_range = 30.0f;
         p.sensors = {fan, alt};
 
+        const std::string trees = AddGroup(p, "con_trees", "Trees");
+        int number = 0;
         for (const auto& [x, y] : {std::pair{-15.f, 6.f}, {-4.f, -7.f}, {8.f, 4.f}, {18.f, -5.f}, {28.f, 8.f}}) {
-            AddTree(p, x, y, 0.0f);
+            AddTree(p, trees, ++number, x, y);
         }
         return;
     }
@@ -179,13 +265,34 @@ void ApplyTemplate(core::ProjectTemplateKind kind, core::ProjectData& p) {
     if (kind == core::ProjectTemplateKind::GroundRoverMaze) {
         p.template_id = "ground_rover_maze";
         p.robot_name = "Rover_v1";
-        p.triggers[0].pos[2] = 0.3f;
+        p.triggers = {
+            MakeTrigger("spawn_a", "Spawn Point A", TriggerKind::SpawnPoint, {-11.5f, 0, 0.3f}, {0.8f, 3, 0.1f}),
+            MakeTrigger("goal_b", "Goal Zone B", TriggerKind::GoalZone, {11.5f, 0, 0.5f}, {1, 1, 0.5f}),
+        };
+        p.triggers[0].yaw_jitter_deg = 45;
+        p.sim.brain_hz = 20;
+        p.sim.max_episode_sec = 40;
+        // Getting closer has to be worth more than the risk of a crash, or it learns to stand still. Walls are always
+        // near here, so staying away from them costs nothing.
+        p.rewards.progress = 5;
+        p.rewards.progress_around = true;
+        p.rewards.crash_penalty = 10;
+        p.rewards.time_penalty = 0.05f;
+        p.rewards.clearance = 0;
+        p.trainer.batch_size = 4096;
+        p.trainer.mini_batch = 256;
+        p.trainer.epochs = 5;
+        p.trainer.learning_rate = 1e-3f;
         p.parts = {
-            MakePart("part_chassis", "Chassis", core::kRobotId, {0, 0, 0}, {0.3f, 0.2f, 0.07f}, 4.0f),
+            MakePart("part_chassis", "Chassis", core::kRobotId, {0, 0, 0}, {0.3f, 0.2f, 0.07f}, 3.4f),
             MakePart("part_wheel_l", "Wheel_L", "part_chassis", {0.12f, 0.25f, -0.05f}, {0.12f, 0.12f, 0.03f}, 0.4f),
             MakePart("part_wheel_r", "Wheel_R", "part_chassis", {0.12f, -0.25f, -0.05f}, {0.12f, 0.12f, 0.03f}, 0.4f),
             MakePart("part_caster", "Caster", "part_chassis", {-0.22f, 0, -0.11f}, {0.06f, 0.06f, 0.06f}, 0.2f),
+            MakePart("part_bumper", "Bumper", "part_chassis", {0.32f, 0, -0.03f}, {0.02f, 0.19f, 0.03f}, 0.1f),
+            MakePart("part_deck", "Top_Deck", "part_chassis", {-0.04f, 0, 0.09f}, {0.2f, 0.15f, 0.02f}, 0.4f),
+            MakePart("part_lidar", "LiDAR_Tower", "part_deck", {0.13f, 0, 0.05f}, {0.05f, 0.05f, 0.03f}, 0.1f),
         };
+        p.parts[6].shape = core::ProxyShape::Cylinder;
         for (int i : {1, 2}) {
             p.parts[i].shape = core::ProxyShape::Cylinder;
             p.parts[i].transform.rot_deg = {90, 0, 0};
@@ -208,27 +315,22 @@ void ApplyTemplate(core::ProjectTemplateKind kind, core::ProjectData& p) {
         core::SensorMount fan;
         fan.id = "sens_front_rayfan";
         fan.name = "RayFan_LiDAR";
-        fan.part_id = "part_chassis";
-        fan.pos = {0.3f, 0, 0.08f};
+        fan.part_id = "part_lidar";
+        fan.pos = {0.05f, 0, 0.01f};
         fan.max_range = 35.0f;
         fan.update_hz = 40;
-        core::SensorMount alt;
-        alt.id = "sens_chassis_alt";
-        alt.name = "Altimeter";
-        alt.kind = core::SensorKind::Altimeter;
-        alt.part_id = "part_chassis";
-        alt.pos = {0, 0, -0.07f};
-        alt.rot_deg = {0, 90, 0};
-        alt.num_rays = 1;
-        alt.max_range = 10.0f;
-        alt.update_hz = 40;
-        p.sensors = {fan, alt};
+        p.sensors = {fan};
 
-        for (int row = 0; row < 5; ++row) {
-            for (int col = -2; col <= 2; ++col) {
-                AddTree(p, -12.0f + 6.0f * static_cast<float>(row),
-                        4.0f * static_cast<float>(col) + (row % 2 ? 2.0f : 0.0f), 0.0f);
-            }
+        // Between the start and the goal stand four walls. Each has its gap at the other side than the one before.
+        const std::string walls = AddGroup(p, "con_walls", "Walls");
+        constexpr float kLong = 14, kWide = 5, kThin = 0.15f, kGap = 3;
+        AddWall(p, walls, 0, kWide, kLong, kThin);
+        AddWall(p, walls, 0, -kWide, kLong, kThin);
+        AddWall(p, walls, -kLong, 0, kThin, kWide);
+        AddWall(p, walls, kLong, 0, kThin, kWide);
+        for (int i = 0; i < 4; ++i) {
+            const float side = i % 2 ? 1.0f : -1.0f;
+            AddWall(p, walls, -7.5f + 5 * static_cast<float>(i), side * 0.5f * kGap, kThin, kWide - 0.5f * kGap);
         }
         return;
     }
@@ -308,6 +410,12 @@ bool CreateNewProjectOnDisk(
     ApplyTemplate(template_kind, proj);
     proj.has_robot = !proj.parts.empty();
     core::SetUpRobotNodes(proj);
+    if (template_kind == core::ProjectTemplateKind::StarterRcPlane) {
+        WireBrain(proj, {{core::kRobotId, "goal_dir"}, {core::kRobotId, "goal_dist"}, {"part_fuselage", "velocity"}, {"part_fuselage", "gyro"}, {"part_fuselage", "gravity_dir"}});
+    }
+    if (template_kind == core::ProjectTemplateKind::GroundRoverMaze) {
+        WireBrain(proj, {{core::kRobotId, "goal_dir"}, {core::kRobotId, "goal_dist"}, {"part_chassis", "velocity"}, {"part_chassis", "gyro"}});
+    }
     if (proj.has_robot) proj.robot_pose.pos = core::SpawnPose(proj).pos;
 
     if (!SaveProjectToDisk(proj, out_error)) {
