@@ -235,6 +235,18 @@ TEST_CASE("Damaged recordings and scenes are not shown") {
     CHECK_FALSE(broken.Error().empty());
 }
 
+TEST_CASE("Watching nothing yet leaves no file behind") {
+    const TempFolder dir;
+    fs::create_directories(dir.path);
+    const fs::path before = fs::current_path();
+    fs::current_path(dir.path);  // where a file without a folder would end up
+    WatchSession watch;
+    watch.SetViews(1);
+    watch.Advance(0.1);
+    fs::current_path(before);
+    CHECK(fs::is_empty(dir.path));
+}
+
 TEST_CASE("Train mode shows the robots, enlarges one, and gives Edit Mode its camera back") {
     const TempFolder dir;
     const ConfigFolder settings(dir.path / "config");

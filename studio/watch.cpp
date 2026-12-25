@@ -76,7 +76,7 @@ void WatchSession::Seek(size_t view, double seconds) {
 
 void WatchSession::AskForRecordings() {
     const auto now = Clock::now();
-    if (!training_.Active() || now < next_ask_) return;
+    if (training_.folder.empty() || !training_.Active() || now < next_ask_) return;  // without a folder, nothing was opened yet
     next_ask_ = now + kAskEvery;
     std::vector<uint32_t> ids;
     for (const View& v : views_) ids.push_back(v.id);
