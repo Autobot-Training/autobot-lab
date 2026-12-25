@@ -322,8 +322,25 @@ TEST_CASE("Train mode shows the robots, enlarges one, and gives Edit Mode its ca
     io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
     ui.RunRootFrame(frame);
 
-    ws.State().mode = studio::ui::StudioMode::Edit;
-    ui.RunRootFrame(frame);
+    // Clicked in the top bar, no frame shows a mode that is not ready: the ground stays, and so does the camera of
+    // Edit Mode.
+    const auto top_bar = [&](float x, studio::ui::StudioMode mode) {
+        ui.ClickAtRoot({x, 20}, frame);
+        REQUIRE(ws.State().mode == mode);
+        ui.RunRootFrame(frame);
+        ui.RunRootFrame(frame);
+        CHECK(ws.View().ShowsTerrainOf(p));
+    };
+    for (int i = 0; i < 2; ++i) {
+        top_bar(715, studio::ui::StudioMode::Preview);
+        CHECK(ws.Preview().Started());
+        for (int k = 0; k < 30; ++k) ui.RunRootFrame(frame);
+        ws.View().camera.target.x += 20;  // followed the robot there
+        top_bar(782, studio::ui::StudioMode::Train);
+    }
+
+    top_bar(650, studio::ui::StudioMode::Edit);
+    CHECK(ws.View().camera.target.x == before.target.x);
     CHECK(ws.View().camera.yaw == before.yaw);
     CHECK(ws.View().camera.distance == before.distance);
     studio::AppConfigManager again;

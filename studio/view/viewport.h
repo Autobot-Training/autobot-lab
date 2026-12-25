@@ -52,6 +52,8 @@ public:
     // Whether lift, drag and wind are drawn in Preview.
     bool show_forces = true;
     // Whether Edit Mode shows an icon above every engine and sensor.
+    // Whether the ground on screen is that of `p`. For tests.
+    bool ShowsTerrainOf(const core::ProjectData& p) const { return terrain_cache_ == p.terrain_heights; }
     bool show_icons = true;
     // Where the icon of an engine or sensor was in the last frame of Edit Mode.
     std::optional<ImVec2> IconAt(std::string_view id) const;
@@ -74,6 +76,7 @@ public:
     // Starts from this view instead of framing the robot.
     void StartAt(const OrbitCamera& view) {
         camera = view;
+        glide_.Stop();  // a move that still goes on would take it away again
         framed_ = true;
     }
 

@@ -99,7 +99,6 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
         BrowseForModel(window);
     }
     OpenPendingModel();
-    UpdatePreview();
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->Pos);
@@ -118,6 +117,7 @@ void StudioWorkspace::Render(SDL_Window* window, std::string_view gpu_driver) {
 
     if (editor_.mode != StudioMode::Train) train_.Update(editor_, false);
     RenderMenuBar(window, gpu_driver);
+    UpdatePreview();  // after the last place that changes the mode, so that no frame shows a mode that is not ready
 
     const float body_h = std::max(120.0f, vp->Size.y - tokens::MenuBarHeight - tokens::StatusBarHeight);
     ImGui::SetCursorScreenPos(ImVec2(vp->Pos.x, vp->Pos.y + tokens::MenuBarHeight));
@@ -320,13 +320,13 @@ void StudioWorkspace::RenderEditMode(SDL_Window* window) {
 void StudioWorkspace::UpdatePreview() {
     if (watching_ && editor_.mode != StudioMode::Train) {
         watching_ = false;
-        viewport_.camera = edit_camera_;
+        viewport_.StartAt(edit_camera_);
     }
     if (editor_.mode != StudioMode::Preview) {
         if (preview_.Started()) {
             preview_.Stop();
             brain_.Leave();
-            viewport_.camera = edit_camera_;
+            viewport_.StartAt(edit_camera_);
         }
         return;
     }

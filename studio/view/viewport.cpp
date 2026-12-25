@@ -83,7 +83,9 @@ Viewport::Viewport(SDL_GPUDevice* device) : renderer_(device) {
 void Viewport::BeginScene(const core::ProjectData& p, uint64_t revision, int view) {
     origin_ = ImGui::GetWindowPos();
     size_ = ImGui::GetWindowSize();
-    if (terrain_ == 0 || (revision != terrain_revision_ && terrain_cache_ != p.terrain_heights)) {
+    // Comparing the heights takes time, so only when something may have changed.
+    const bool other_size = terrain_cache_.size() != p.terrain_heights.size();
+    if (terrain_ == 0 || other_size || (revision != terrain_revision_ && terrain_cache_ != p.terrain_heights)) {
         renderer_.Release(terrain_);
         renderer_.Release(grid_);
         terrain_ = renderer_.Upload(MakeTerrain(p));

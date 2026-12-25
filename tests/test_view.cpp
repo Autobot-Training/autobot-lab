@@ -150,3 +150,18 @@ TEST_CASE("A camera glide turns the short way round") {
     CHECK(cam.yaw == to.yaw);
     CHECK(!glide.Active());
 }
+
+TEST_CASE("The ground is drawn again after a moment without one") {
+    tests::HeadlessUiHarness ui(ImVec2(900, 600));
+    core::ProjectData p;
+    p.terrain_width = p.terrain_height = 65;
+    p.terrain_heights.assign(65 * 65, 0.0f);
+    Editor ed(p);
+    Viewport view(nullptr);
+    ui.RunFrame([&] { view.WatchFrame(p, uint64_t{1} << 63, EditPoses(p), 0); });
+    CHECK(view.ShowsTerrainOf(p));
+    const core::ProjectData empty;
+    ui.RunFrame([&] { view.PreviewFrame(ed, empty, {}); });
+    ui.RunFrame([&] { view.PreviewFrame(ed, p, EditPoses(p)); });  // the project itself has not changed
+    CHECK(view.ShowsTerrainOf(p));
+}
