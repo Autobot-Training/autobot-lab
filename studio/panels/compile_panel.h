@@ -19,6 +19,8 @@ public:
     void Open(const core::ProjectData& p);
     bool IsOpen() const noexcept { return open_; }
     void Render(AppConfigManager& config);
+    // False too when nothing can be tried: a problem in the blueprint, or no Python.
+    bool Running() const { return job_ && !job_->done; }
     // The finished test, or null.
     const core::NetworkTest* Result() const { return job_ && job_->done ? &job_->result : nullptr; }
 

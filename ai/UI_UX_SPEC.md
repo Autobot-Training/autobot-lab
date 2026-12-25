@@ -31,7 +31,7 @@ These apply to every screen, panel and dialog in `studio/`:
     * Not in it: names saved in projects, file formats, generated code, the files of an exported brain, and what is written to logs.
 
 **Older code that does not follow these yet.** Fix it when you work on that screen, and do not copy it:
-* Only the texts of `Connect Brain`, why a brain does not fit, project changes, training checks, blueprint and physics problems and how an episode ended are in `en.json` so far. Next: export, messages and file errors; buttons and labels last.
+* Only the texts of `Connect Brain`, why a brain does not fit, project changes, training checks, blueprint and physics problems and how an episode ended are in `en.json` so far. The rest waits until it is needed: export, messages and file errors, what the Python scripts say, and buttons and labels last.
 * Some gaps are off the scale (such as 3, 10, 14, 16 and 20), mostly on the Welcome screen.
 * Viewport tools, Content Browser arrows and the blueprint zoom buttons use letters or symbols instead of icons.
 * The Content Browser list, "Unsaved changes", "Unsaved Changes Found" and "Take it out of the robot?" prompts, and centred empty messages are built by hand.

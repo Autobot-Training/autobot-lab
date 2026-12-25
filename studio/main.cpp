@@ -392,7 +392,7 @@ int main(int argc, char* argv[]) {
             }
         } else {
             workspace->Render(window, gpu_driver);
-            while (capture_view == "compile" && rendered_frames > 0 && !workspace->Compile().Result()) SDL_Delay(20);
+            while (capture_view == "compile" && workspace->Compile().Running()) SDL_Delay(20);
             while (capture_view == "exportbrain" && workspace->ExportBrain().Exporter().Running()) SDL_Delay(20);
             while (capture_view == "settings" && workspace->Device().Tester().Running()) SDL_Delay(20);
             if (capture_view == "train" && rendered_frames == 0) {  // wait for recordings, then show a moment of them
