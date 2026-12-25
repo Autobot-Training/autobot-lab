@@ -698,7 +698,10 @@ void WelcomePanel::RenderNewProjectModal(
 
             std::array<std::string_view, kStarterTemplates.size()> titles;
             std::transform(kStarterTemplates.begin(), kStarterTemplates.end(), titles.begin(), [](const auto& t) { return Word(t.title); });
-            ui::FilterPills("modal_tpl_pills", titles, &new_template_idx_);
+            const std::string_view suggested = kStarterTemplates[static_cast<size_t>(new_template_idx_)].project_name;
+            if (ui::FilterPills("modal_tpl_pills", titles, &new_template_idx_) && suggested == new_project_name_.data()) {
+                CopyStringToBuffer(kStarterTemplates[static_cast<size_t>(new_template_idx_)].project_name, new_project_name_);
+            }
 
             if (!modal_error_.empty()) {
                 ui::Gap(ui::tokens::SpaceMd);
@@ -775,6 +778,10 @@ void WelcomePanel::RenderRenameModal() {
         [&] {
             if (ui::InlineRename("##rename_project", &rename_text_, &rename_focus_, -1.0f)) {
                 apply = ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
+                if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+                    rename_open_ = false;
+                    ImGui::CloseCurrentPopup();
+                }
             }
             if (!rename_error_.empty()) {
                 ui::Gap(ui::tokens::SpaceMd);

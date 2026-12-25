@@ -311,8 +311,8 @@ TEST_CASE("The starter rover drives, turns and sees the trees") {
     CHECK(sim->Sensor(0).nearest < 15);
     CHECK(sim->Sensor(0).rays.size() == 16);
 
-    sim->SetCommand(0, 30);
-    sim->SetCommand(1, 30);
+    sim->SetCommand(0, 60);
+    sim->SetCommand(1, 60);
     Go(*sim, 2);
     const Vec3 moved = sim->PartPose(0).pos - rest.pos;
     MESSAGE("forward: ", moved[0], " m, sideways ", moved[1], " m, speed ", sim->Part(0).speed);
@@ -322,8 +322,8 @@ TEST_CASE("The starter rover drives, turns and sees the trees") {
     sim->Reset();
     CHECK(sim->Engine(0).command == 0);
     Go(*sim, 1);
-    sim->SetCommand(0, 10);  // a little power is enough, since the caster slides
-    sim->SetCommand(1, 10);
+    sim->SetCommand(0, 40);  // a little power is enough, since the caster slides
+    sim->SetCommand(1, 40);
     Go(*sim, 2);
     CHECK(sim->Part(0).speed > 1);
 
@@ -336,6 +336,25 @@ TEST_CASE("The starter rover drives, turns and sees the trees") {
     MESSAGE("turned to ", ahead[0], ", ", ahead[1], " tilt ", ahead[2]);
     CHECK(std::abs(ahead[2]) < 0.2f);
     CHECK((sim->PartPose(0).pos[2]) < 0.4f);
+}
+
+TEST_CASE("The starter rover stays on its wheels, however it is driven") {
+    ProjectData p = Template(ProjectTemplateKind::GroundRoverMaze);
+    p.obstacles.clear();
+    using Drive = std::array<float, 2>;  // left and right, one second each
+    for (const auto& drive : std::vector<std::vector<Drive>>{{{50, 50}}, {{50, 0}, {50, 50}}, {{100, 100}}, {{-100, -100}}, {{100, 100}, {-100, -100}}, {{100, -100}}, {{100, 0}}}) {
+        CAPTURE(drive[0][0]);
+        CAPTURE(drive.back()[1]);
+        const auto sim = Run(p);
+        Go(*sim, 1);
+        float upright = 1;
+        for (int tenth = 0; tenth < 40; ++tenth) {
+            for (size_t i : {0, 1}) sim->SetCommand(i, drive[(tenth / 10) % drive.size()][i]);
+            Go(*sim, 0.1);
+            upright = std::min(upright, (sim->PartPose(0).rot * Vec3{0, 0, 1})[2]);
+        }
+        CHECK(upright > 0.99f);
+    }
 }
 
 TEST_CASE("The starter plane runs without breaking down") {
@@ -579,7 +598,7 @@ TEST_CASE("A wheel turns no faster than its top speed") {
         Go(*sim, seconds);
         return sim;
     };
-    const float power = 20;
+    const float power = 80;
     const float freely = rpm(*drive(power, 2), 0);
     REQUIRE(freely > 120);
 
@@ -593,8 +612,8 @@ TEST_CASE("A wheel turns no faster than its top speed") {
     // One turn a second takes the robot one wheel around.
     const float radius = p.parts[1].half_extents[0];
     CHECK(ahead->Part(0).speed == doctest::Approx(2 * 3.14159f * radius).epsilon(0.08));
-    // At its top speed only what the friction takes is left of the force.
-    CHECK(std::abs(ahead->Engine(0).force) < 0.1f * p.engines[0].max_force);
+    // At its top speed only what the friction and the sliding caster take is left of the force.
+    CHECK(std::abs(ahead->Engine(0).force) < 0.35f * p.engines[0].max_force);
     // It never gets there faster than before, or shakes on the way.
     auto sim = Run(p);
     for (size_t i = 0; i < 2; ++i) sim->SetCommand(i, 100);

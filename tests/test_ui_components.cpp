@@ -319,6 +319,55 @@ TEST_CASE("Cards, Panels, Inspector Sliders, Scrubber, Modals, and Toasts work e
     }
 }
 
+TEST_CASE("Esc closes a modal, but first what is open or edited in it") {
+    HeadlessUiHarness ui(ImVec2(800, 600));
+    bool open = true, menu = false, menu_open = false;
+    char text[32] = "";
+    ImVec2 field;
+    const auto frame = [&] {
+        ui.RunFrame([&] {
+            ModalCard("##esc", "Title", &open, 400, [&] {
+                TextField("##field", "", text, sizeof(text), 200);
+                field = ImVec2((ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) / 2, (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) / 2);
+                if (std::exchange(menu, false)) ImGui::OpenPopup("menu");
+                menu_open = ImGui::BeginPopup("menu");
+                if (menu_open) {
+                    ImGui::TextUnformatted("One");
+                    ImGui::EndPopup();
+                }
+            }, {});
+        });
+    };
+    const auto escape = [&] {
+        for (const bool down : {true, false}) {
+            ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, down);
+            frame();
+        }
+        frame();
+    };
+    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;  // as in the app
+    for (int i = 0; i < 3; ++i) frame();
+
+    menu = true;
+    for (int i = 0; i < 3; ++i) frame();
+    REQUIRE(menu_open);
+    escape();
+    CHECK_FALSE(menu_open);
+    CHECK(open);
+
+    ImGui::GetIO().AddMousePosEvent(field.x, field.y);
+    frame();
+    for (const bool down : {true, false}) {
+        ImGui::GetIO().AddMouseButtonEvent(0, down);
+        frame();
+    }
+    REQUIRE(ImGui::IsAnyItemActive());
+    escape();
+    CHECK(open);
+    escape();
+    CHECK_FALSE(open);
+}
+
 TEST_CASE("Every asset type has an icon that draws something") {
     HeadlessUiHarness ui(ImVec2(400, 300));
     unsigned char* px = nullptr;

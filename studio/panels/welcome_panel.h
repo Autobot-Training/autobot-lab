@@ -41,6 +41,7 @@ public:
     // Asks for a new name for a recent project.
     void OpenRenameModal(const RecentProjectEntry& entry);
     bool IsRenameModalOpen() const noexcept { return rename_open_; }
+    const char* NewProjectName() const noexcept { return new_project_name_.data(); }
     bool IsNewProjectModalOpen() const noexcept { return new_modal_open_; }
 
     void ShowSettings() noexcept { active_section_ = SidebarSection::Settings; }

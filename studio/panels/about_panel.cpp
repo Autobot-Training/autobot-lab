@@ -32,10 +32,6 @@ void RenderAbout(bool* open, const core::BuildInfo& info) {
         PropertyValue(Word("field.physics"), "MuJoCo " + std::string(core::PhysicsVersion()));
         PropertyValue(Word("about.learning"), "PyTorch");
         PropertyValue(Word("about.interface"), "SDL, Dear ImGui, Tabler Icons");
-        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-            *open = false;
-            ImGui::CloseCurrentPopup();
-        }
     });
 }
 

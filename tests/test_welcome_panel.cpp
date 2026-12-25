@@ -296,3 +296,34 @@ TEST_CASE("Items in a wrap layout keep their size and move to the next line") {
     // Different sizes: the next line starts below the tallest.
     check(200, {{50, 20}, {100, 80}, {60, 20}, {30, 20}}, {{0, 0}, {60, 0}, {0, 90}, {70, 90}});
 }
+
+TEST_CASE("The suggested project name follows the template until the user types one") {
+    using namespace boron;
+    tests::HeadlessUiHarness ui(ImVec2(1240.0f, 760.0f));
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const std::filesystem::path root = std::filesystem::temp_directory_path() / ("boron_hub_name_" + std::to_string(stamp));
+    SetEnvPortable("BORON_CONFIG_DIR", root.string());
+    studio::AppConfigManager config;
+    studio::WelcomePanel hub(config, core::GetBuildInfo());
+    const auto draw = [&] { CHECK(!hub.Render(nullptr, "headless").has_value()); };
+    const auto click = [&](float x, float y) {  // from the middle of the window
+        ui.ClickAtRoot(ImVec2(620 + x, 380 + y), draw);
+        ui.RunRootFrame(draw);
+    };
+    ui.RunRootFrame(draw);
+    click(-502, 269);  // + New Project
+    for (int i = 0; i < 4; ++i) ui.RunRootFrame(draw);
+    CHECK(std::string(hub.NewProjectName()) == "RC_Plane_Forest_A_to_B");
+    click(-104, 110);
+    CHECK(std::string(hub.NewProjectName()) == "Ground_Rover_Maze");
+
+    click(0, -65);
+    REQUIRE(ImGui::GetIO().WantTextInput);
+    ImGui::GetIO().AddInputCharactersUTF8("2");
+    ui.RunRootFrame(draw);
+    const std::string typed = hub.NewProjectName();
+    CHECK(typed != "Ground_Rover_Maze");
+    click(18, 110);
+    CHECK(hub.NewProjectName() == typed);
+    std::filesystem::remove_all(root);
+}

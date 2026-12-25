@@ -194,12 +194,13 @@ void ApplyTemplate(core::ProjectTemplateKind kind, core::ProjectData& p) {
         p.parts[3].roll = core::RollKind::Free;
         p.parts[1].symmetry_partner_id = "part_wheel_r";
         p.parts[2].symmetry_partner_id = "part_wheel_l";
+        // More torque than this tips it over when it goes from full power forward to full power back.
         // Wheels are rolled 90 degrees about X, so local -Z is the chassis +Y axle direction.
         p.engines = {
             MakeEngine("eng_wheel_l", "DriveWheel_L", EngineKind::Hinge, "part_wheel_l",
-                       {0, 0, 0}, {0, 0, -1}, 12.0f, 0.04f, 0),
+                       {0, 0, 0}, {0, 0, -1}, 1.5f, 0.04f, 0),
             MakeEngine("eng_wheel_r", "DriveWheel_R", EngineKind::Hinge, "part_wheel_r",
-                       {0, 0, 0}, {0, 0, -1}, 12.0f, 0.04f, 0),
+                       {0, 0, 0}, {0, 0, -1}, 1.5f, 0.04f, 0),
         };
         p.engines[0].symmetry_partner_id = "eng_wheel_r";
         p.engines[1].symmetry_partner_id = "eng_wheel_l";

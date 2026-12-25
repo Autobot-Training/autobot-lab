@@ -58,7 +58,7 @@ void AddModelDialog::Render(Editor& ed) {
             char buf[96];
             std::snprintf(buf, sizeof(buf), "%.3g x %.3g x %.3g m", size.x, size.y, size.z);
             PropertyValue(Word("model.file"), std::filesystem::path(relpath_).filename().string());
-            PropertyValue(Word("model.contents"), Say("model.contents_value", {{"meshes", model_->nodes.size()}, {"triangles", model_->triangles}}));
+            PropertyValue(Word("model.contents"), Say("model.contents_value", {{"count", model_->nodes.size()}, {"triangles", model_->triangles}}));
 
             const std::array<const char*, 3> kUnitNames = {Word("model.metres"), Word("model.centimetres"), Word("model.millimetres")};
             PropertySelect("unit", Word("model.units"), &unit, kUnitNames, 170);

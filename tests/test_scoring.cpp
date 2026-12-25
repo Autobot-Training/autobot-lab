@@ -289,11 +289,11 @@ TEST_CASE("Many robots are scored like one, and the totals add up") {
     Run single(p);
     single.sim->Reset(RobotPool::Seed(2, 1));
     single.judge.Start(*single.sim);
-    single.sim->SetCommand(0, 40);
-    single.sim->SetCommand(1, 40);
+    single.sim->SetCommand(0, 100);
+    single.sim->SetCommand(1, 100);
     const uint32_t ids[] = {2};
     std::vector<float> actions(8, 0.0f);
-    actions[2] = actions[3] = 0.4f;
+    actions[2] = actions[3] = 1.0f;
     float reward = 0;
     while (!single.judge.Over()) {
         const float expected = single.Decision().Total();

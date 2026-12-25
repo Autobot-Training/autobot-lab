@@ -828,7 +828,10 @@
     "interface": "Interface"
   },
   "model": {
-    "contents_value": "{meshes} meshes, {triangles} triangles",
+    "contents_value": {
+      "one": "{count} mesh, {triangles} triangles",
+      "other": "{count} meshes, {triangles} triangles"
+    },
     "title": "Add 3D Model",
     "file": "File",
     "contents": "Contents",

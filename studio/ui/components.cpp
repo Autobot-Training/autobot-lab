@@ -366,12 +366,20 @@ std::string ShortLabel(std::string_view label, const LabelLimit& limit) {
     return std::string(label.substr(0, at)) + "..." + std::string(end);
 }
 
+namespace {
+constexpr ImVec2 ButtonPadding(ButtonSize size) { return size == ButtonSize::Sm ? ImVec2(8.0f, 3.0f) : ImVec2(10.0f, 5.0f); }
+}  // namespace
+
+float ButtonWidth(const char* label, ButtonSize size) {
+    return MeasureText(TextVariant::Control, VisibleLabelText(label)).x + ButtonPadding(size).x * 2.0f;
+}
+
 bool Button(const char* label, const ButtonProps& props) {
     const std::string_view whole = VisibleLabelText(label);
     const std::string visible = ShortLabel(whole, props.limit);
     const ImVec2 text_sz = MeasureText(TextVariant::Control, visible);
 
-    const ImVec2 pad = (props.size == ButtonSize::Sm) ? ImVec2(8.0f, 3.0f) : ImVec2(10.0f, 5.0f);
+    const ImVec2 pad = ButtonPadding(props.size);
     float btn_w = props.width;
     if (btn_w < 0.0f) {
         btn_w = std::max(16.0f, ImGui::GetContentRegionAvail().x);
@@ -1123,7 +1131,10 @@ void ModalCard(
         ImGui::PopStyleColor();
         ImGui::PopStyleVar(2);
 
-        if (WindowHeader(title, width)) {
+        // Esc closes it like x, but first what is open or being edited in it.
+        const ImGuiID busy = ImGui::GetID("##busy");
+        const bool escape = ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::GetStateStorage()->GetBool(busy);
+        if (WindowHeader(title, width) || escape) {
             if (is_open) *is_open = false;
             ImGui::CloseCurrentPopup();
         }
@@ -1154,6 +1165,7 @@ void ModalCard(
             ImGui::PopStyleVar();
         }
 
+        ImGui::GetStateStorage()->SetBool(busy, ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) || ImGui::IsAnyItemActive());
         ImGui::EndPopup();
     } else {
         ImGui::PopStyleColor();

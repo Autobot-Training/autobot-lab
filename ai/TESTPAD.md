@@ -49,7 +49,7 @@ quit
 ## 1. Projects
 | # | Who | Do | Must happen |
 | :--- | :--- | :--- | :--- |
-| 1.1 Q | C | `+ New Project`, `Ground Rover Maze`, name it, check `Target:`, `Create Project` | Opens in Edit Mode with rover, trees, spawn point and goal |
+| 1.1 Q | C | `+ New Project`, `Ground Rover Maze`, name it, check `Target:`, `Create Project` | The suggested name follows the template. Opens in Edit Mode with rover, trees, spawn point and goal |
 | 1.2 Q | C | Move a tree, `Ctrl+S`, `File > Close Project`, open it again from `Recent Projects` | `File:` goes from `Unsaved changes` to `Saved`; the tree, the camera and the selection are as before |
 | 1.3 | C | Change something, then close the project | Asks to save. `Cancel` stays, `Don't Save` leaves the file as it was |
 | 1.4 | C | `File > Export .brn Package...`, then `Import .brn Package` on the Welcome screen | The imported project looks the same, models included |
@@ -91,7 +91,7 @@ quit
 ## 5. Preview
 | # | Who | Do | Must happen |
 | :--- | :--- | :--- | :--- |
-| 5.1 Q | C | Open `Preview`, drag both motor sliders to 50 % | The robot stands on the ground, then drives; score, sensors and speed change |
+| 5.1 Q | C | Open `Preview`, drag both motor sliders to 50 % | The robot stands on the ground, then drives without tipping over; score, sensors and speed change |
 | 5.2 | C | `Pause`, `0.25x`, `Reset`, `Rays`, `Forces`, `Follow` | Each does what it says; `Reset` goes back to the start |
 | 5.3 Q | C | Go `Train` → `Preview` → `Edit` → `Preview` | The ground is visible every time |
 | 5.4 | C | `Aerial RC Flight`: thruster at full power | It gets faster, and the lift arrows grow |
@@ -104,7 +104,7 @@ Use the rover with 4.1 done. 20 to 30 seconds are enough: this checks that it ru
 | :--- | :--- | :--- | :--- |
 | 6.1 | C | Open `Train` before the blueprint is finished | `The blueprint is not finished`, and `Start Training` is greyed out |
 | 6.2 Q | C | `Start Training`, wait 15 s | Episodes, curves and `Last Checkpoint` go up; the robots move in their views |
-| 6.3 Q | C | `Pause`, wait, `Resume` | The time and episodes stand still, then go on |
+| 6.3 Q | C | `Pause`, wait, `Resume` | The time and episodes stand still, then go on. Both buttons stay in place |
 | 6.4 | C | `Robots on Screen` 1, 2, 4, 8, choose another robot, `Best Lately`, `Hold`, `4x` | The views change, the training does not |
 | 6.5 Q | C | While it trains: `File > Close Project`, then quit Boron and start it again | Still under `Trainings in the Background` with more episodes; `Watch` opens it |
 | 6.6 Q | C | `Stop`, then `Go On` | Goes on from the last checkpoint, not from zero |
@@ -151,18 +151,16 @@ With a project on the small test disk. Fill the disk with a file (`dd if=/dev/ze
 | :--- | :--- | :--- | :--- |
 | 10.1 | C | Pictures of every screen at 1280 × 800 and 1920 × 1080 | No cut-off or overlapping text |
 | 10.2 | C | Compare with `docs/design/boron_product_ui.html` | The same, apart from the known differences in `ai/UI_UX_SPEC.md` |
-| 10.3 | U | The system's own windows: open a folder, pick a file, drop a file on the window | They open, and the choice arrives |
+| 10.3 | C | Press `Esc` in a dialog, also with a list open or a field being edited | Closes the list or ends the editing first, then the dialog |
+| 10.4 | U | The system's own windows: open a folder, pick a file, drop a file on the window | They open, and the choice arrives |
 
 ## Known and left as they are
-* `Esc` does not close dialogs such as `Add 3D Model`.
-* `Pause` and `Resume` are not in the same place: a row above them goes away, so the button moves up.
-* `Add 3D Model` says `1 meshes`.
-* The rover template tips over when both motors go to 50 % at once.
-* `New Project` keeps the suggested plane name when another template is chosen.
+* Rover projects made before 2026-12-26 keep their strong motors (`Max Torque` 12) and can tip over. New ones have 1.5.
 
 ## Last runs
 Newest first. Keep the last ten.
 
 | Date | System | Round | Result |
 | :--- | :--- | :--- | :--- |
+| 2026-12-25 | macOS 27 | 1.1, 5.1, 6.3, 6.6, 8.1, 10.3 | Passed, after the fixes for what the run below found. 10.3 with an open list; a field being edited only in the automatic tests |
 | 2026-12-25 | macOS 27 | Quick, 8, 9 | Passed, with 3.1 only for moving (`E` and `R` not run). Also passed: 6.1, 6.7 (with a moved tree). 8 and 9 all passed. Everything else: not run |

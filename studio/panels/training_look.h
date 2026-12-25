@@ -23,7 +23,7 @@ std::string TrainingLabel(core::TrainingState state);
 
 // Time, episodes, scores and goals, as rows.
 void TrainingNumbers(const core::TrainingStatus& status);
-void SpeedRow(const core::TrainingStatus& status);  // nothing unless it runs
+void SpeedRow(const core::TrainingStatus& status);  // nothing once it has ended
 
 // "Pause" or "Resume", and "Stop". `asked` is the command on its way, until the training has done it.
 // Returns what was clicked.

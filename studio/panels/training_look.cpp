@@ -59,7 +59,8 @@ void TrainingNumbers(const core::TrainingStatus& s) {
 }
 
 void SpeedRow(const core::TrainingStatus& s) {
-    if (s.state != TrainingState::Running) return;
+    if (s.state > TrainingState::Paused) return;
+    if (s.state != TrainingState::Running) return PropertyValue(Word("field.speed"), "-");  // so that the buttons below stay in place
     char text[48];
     std::snprintf(text, sizeof(text), "%.0f", s.times_real_time);
     PropertyValue(Word("field.speed"), Say("common.real_time", {{"times", text}}));
@@ -68,17 +69,25 @@ void SpeedRow(const core::TrainingStatus& s) {
 std::optional<TrainingCommand> TrainingButtons(TrainingState state, std::optional<TrainingCommand> asked, ButtonSize size) {
     std::optional<TrainingCommand> clicked;
     const bool stopping = asked == TrainingCommand::Stop;
+    // As wide as the longest text each one can have, so that they stay in place while they change.
+    const auto widest = [&](std::initializer_list<const char*> texts) {
+        float width = 0;
+        for (const char* text : texts) width = std::max(width, ui::ButtonWidth(text, size));
+        return width;
+    };
+    const float first = widest({Word("common.pause"), Word("training.pausing"), Word("training.resume")});
+    const float second = widest({Word("training.stop"), Word("training.saving")});
     ControlRow("##training_actions", {
         [&] {
             if (state == TrainingState::Paused) {
-                if (Button(Word("training.resume"), {.variant = ButtonVariant::Primary, .size = size, .disabled = asked.has_value()})) clicked = TrainingCommand::Run;
+                if (Button(Word("training.resume"), {.variant = ButtonVariant::Primary, .size = size, .disabled = asked.has_value(), .width = first})) clicked = TrainingCommand::Run;
             } else if (Button(asked == TrainingCommand::Pause ? Word("training.pausing") : Word("common.pause"),
-                              {.size = size, .disabled = asked.has_value() || state == TrainingState::Starting})) {
+                              {.size = size, .disabled = asked.has_value() || state == TrainingState::Starting, .width = first})) {
                 clicked = TrainingCommand::Pause;
             }
         },
         [&] {
-            if (Button(stopping ? Word("training.saving") : Word("training.stop"), {.variant = ButtonVariant::Danger, .size = size, .disabled = stopping,
+            if (Button(stopping ? Word("training.saving") : Word("training.stop"), {.variant = ButtonVariant::Danger, .size = size, .disabled = stopping, .width = second,
                                                          .tooltip = Word("training.stop_tip")})) clicked = TrainingCommand::Stop;
         }});
     return clicked;

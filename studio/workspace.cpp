@@ -660,7 +660,10 @@ void StudioWorkspace::RenderRecovery() {
 }
 
 void StudioWorkspace::HandleShortcuts() {
-    if (autosave_.Found() || confirm_open_ || model_dialog_.IsOpen() || editor_.pending_move) return;
+    if (autosave_.Found() || confirm_open_ || model_dialog_.IsOpen() || editor_.pending_move) {
+        editor_.menu_open = true;  // the Esc that closes it is not for the scene
+        return;
+    }
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_S)) editor_.Save();
     if (ImGui::GetIO().WantTextInput) return;
     if (editor_.mode == StudioMode::Preview && ImGui::IsKeyChordPressed(ImGuiKey_P)) preview_.playing = !preview_.playing;

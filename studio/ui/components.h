@@ -91,6 +91,7 @@ struct ButtonProps {
 };
 
 bool Button(const char* label, const ButtonProps& props = {});
+float ButtonWidth(const char* label, ButtonSize size = ButtonSize::Md);  // how wide it is by itself
 bool PrimaryButton(const char* label, ButtonSize size = ButtonSize::Md, float width = 0.0f, bool disabled = false);
 bool ToggleButton(const char* label, bool* active, ButtonSize size = ButtonSize::Md, bool disabled = false);
 // `short_glyph` is a letter, or the name of an icon.
