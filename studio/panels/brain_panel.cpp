@@ -1,5 +1,6 @@
 #include "studio/panels/brain_panel.h"
 
+#include "core/brain_connections.h"
 #include "studio/panels/training_look.h"
 #include "studio/ui/components.h"
 
@@ -21,6 +22,20 @@ void BrainChoice::Refresh(const core::ProjectData& p, bool now) {
     project_ = p.project_dir;
     next_ = time + std::chrono::seconds(2);
     brains_ = core::FindBrains(project_);
+    if (const BrainFile* chosen = Chosen()) {
+        std::error_code ec;
+        const auto changed = std::filesystem::last_write_time(core::WiresFile(chosen->Run()), ec);
+        if (const auto wires_time = ec ? std::filesystem::file_time_type{} : changed; wires_time != wires_time_) {
+            wires_time_ = wires_time;
+            Recheck();
+        }
+    }
+}
+
+void BrainChoice::Connect(const Editor& ed, const std::filesystem::path& trainings, ConnectBrainPanel& panel) const {
+    const BrainFile* chosen = Chosen();
+    if (!chosen) return;
+    if (auto trained = core::TrainedProjectOf(*chosen, ed.project.project_dir, trainings)) panel.Open(ed.project, *chosen, std::move(*trained));
 }
 
 const BrainFile* BrainChoice::Chosen() const {
@@ -54,6 +69,7 @@ const core::BrainNet* BrainChoice::Net(const Editor& ed, const std::filesystem::
         problem_.clear();
         checked_.clear();
         net_.reset();
+        can_connect_ = false;
         return nullptr;
     }
     if (checked_ != chosen->file || revision_ != ed.Revision()) {
@@ -61,6 +77,7 @@ const core::BrainNet* BrainChoice::Net(const Editor& ed, const std::filesystem::
         revision_ = ed.Revision();
         problem_.clear();
         net_ = core::NetOfBrain(*chosen, ed.project, trainings, problem_);
+        can_connect_ = net_ ? net_->known : core::TrainedProjectOf(*chosen, ed.project.project_dir, trainings).has_value();
     }
     return net_ ? &*net_ : nullptr;
 }
@@ -82,7 +99,7 @@ void BrainPanel::Update(const Editor& ed, PreviewSession& session, AppConfigMana
     const auto* python = config.Python().Active();
     if (!python) return;
     auto started = core::Brain::Start(python->path, brain->file, *net, 1, config.Python().Folder(), error_);
-    if (started) session.Drive(std::move(started));
+    if (started) session.Drive(std::move(started), &net->robot);
 }
 
 void BrainPanel::StartTest(const Editor& ed, AppConfigManager& config) {
@@ -92,7 +109,7 @@ void BrainPanel::StartTest(const Editor& ed, AppConfigManager& config) {
     if (!brain || !net || !python) return;
     tested_ = brain->file;
     tested_revision_ = ed.Revision();
-    test_.Start(ed.project, python->path, brain->file, *net, config.Python().Folder());
+    test_.Start(net->robot, python->path, brain->file, *net, config.Python().Folder());
 }
 
 void BrainPanel::Results(const core::SuccessResult& r) {
@@ -111,6 +128,12 @@ void BrainPanel::Results(const core::SuccessResult& r) {
 void BrainPanel::Render(Editor& ed, PreviewSession& session, AppConfigManager& config) {
     const core::BrainNet* net = choice_.Net(ed, config.TrainingsDir());
     const bool python = config.Python().Active() != nullptr;
+    const auto connect = [&] { choice_.Connect(ed, config.TrainingsDir(), connect_); };
+    // An error about the brain, and the window where that can be put right.
+    const auto problem = [&](const std::string& text) {
+        if (!choice_.CanConnect()) Notice(NoticeTone::Error, text);
+        else if (NoticeButton("##problem", NoticeTone::Error, text, "Connect Brain...")) connect();
+    };
     CardBox("##driver", "Who Drives", [&] {
         static constexpr std::array<std::string_view, 2> kDrivers = {"Me", "Brain"};
         int driver = want_brain_ ? 1 : 0;
@@ -132,18 +155,30 @@ void BrainPanel::Render(Editor& ed, PreviewSession& session, AppConfigManager& c
         }
         Gap(tokens::SpaceXs);
         if (!net) {
-            Notice(NoticeTone::Error, choice_.Problem());
+            problem(choice_.Problem());
         } else if (!python) {
             Notice(NoticeTone::Warning, config.Python().Finding() ? "Looking for a Python with PyTorch..." : "The brain needs a Python with PyTorch. You can set one up in Train Mode.");
             if (!config.Python().Finding()) train("Open Train Mode");
         } else if (!error_.empty()) {
-            Notice(NoticeTone::Error, "The brain stopped: " + error_);
+            problem("The brain stopped: " + error_);
             Gap(tokens::SpaceXs);
             if (Button("Try Again", {.size = ButtonSize::Sm})) error_.clear();
         } else {
             Text(TextVariant::Label, TextTone::Secondary, session.BrainReady() ? "It does what it learned, without trying things out." : "Waking up the brain...");
+            if (choice_.CanConnect()) {
+                Gap(tokens::SpaceXs);
+                if (Button("Connect...", {.size = ButtonSize::Sm, .tooltip = "Choose what the brain controls and reads on this robot"})) connect();
+            }
         }
     });
+    connect_.Render(ed);
+    if (connect_.TakeConnected()) {
+        choice_.Recheck();
+        error_.clear();
+        test_.Cancel();
+        session.Drive(nullptr);
+        return;
+    }
     if (!want_brain_ || !net || !python) return;
     CardBox("##success", "Success Test", [&] {
         if (test_.Running()) {

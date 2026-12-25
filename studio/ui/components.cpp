@@ -1446,15 +1446,68 @@ bool ColorSelect(const char* id, int* current_index, std::span<const ColorOption
         for (int i = 0; i < static_cast<int>(options.size()); ++i) {
             const ColorOption& o = options[static_cast<size_t>(i)];
             ImGui::PushStyleColor(ImGuiCol_Text, o.color);
+            ImGui::PushID(i);  // two options may have the same text
             if (ImGui::Selectable(std::string(o.text).c_str(), i == *current_index) && i != *current_index) {
                 *current_index = i;
                 changed = true;
             }
+            ImGui::PopID();
             ImGui::PopStyleColor();
         }
         ImGui::EndCombo();
     }
     if (font) ImGui::PopFont();
+    return changed;
+}
+
+namespace {
+// Where the columns of a MatchRow start, and how wide the list is.
+struct MatchColumns {
+    float arrow, choice, choice_w, status;
+};
+MatchColumns MatchColumnsOf(float w) {
+    constexpr float kArrow = 26, kStatus = 118;
+    const float name = std::floor((w - kArrow - kStatus) * 0.46f);
+    return {name, name + kArrow, w - kStatus - name - kArrow, w - kStatus + tokens::SpaceLg};
+}
+}  // namespace
+
+void MatchHeader(std::string_view name, std::string_view choice) {
+    const MatchColumns at = MatchColumnsOf(ImGui::GetContentRegionAvail().x);
+    const float x = ImGui::GetCursorPosX();
+    Text(TextVariant::Label, TextTone::Secondary, name);
+    ImGui::SameLine(x + at.choice);
+    Text(TextVariant::Label, TextTone::Secondary, choice);
+}
+
+bool MatchRow(const char* id, const MatchRowProps& props, int* current_index, std::span<const std::string> options) {
+    if (!current_index || options.empty()) return false;
+    ImGui::PushID(id);
+    const MatchColumns at = MatchColumnsOf(ImGui::GetContentRegionAvail().x);
+    const float x = ImGui::GetCursorPosX();
+    ImGui::BeginGroup();
+    ShortText(TextVariant::Body, TextTone::Primary, props.name, at.arrow);
+    ShortText(TextVariant::Label, TextTone::Secondary, props.detail, at.arrow);
+    ImGui::EndGroup();
+    ImGui::SameLine(x + at.choice);
+    ImGui::BeginGroup();
+    std::vector<ColorOption> choices;
+    for (const auto& o : options) choices.push_back({o, tokens::TextPrimary});
+    choices.front().color = tokens::TextSecondary;
+    const bool changed = ColorSelect("##choice", current_index, choices, at.choice_w);
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    if (!props.reason.empty()) {
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + at.choice_w);
+        TextColored(TextVariant::Label, props.color, props.reason);
+        ImGui::PopTextWrapPos();
+    }
+    ImGui::EndGroup();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float mid = std::floor((a.y + b.y) * 0.5f);
+    DrawIcon(dl, "arrow-right", ImVec2(a.x - 13, mid), 14, tokens::TextSecondary);
+    const ImVec2 size = MeasureText(TextVariant::Label, props.status);
+    DrawTextShadowed(dl, TextVariant::Label, ImVec2(a.x - at.choice + at.status, std::floor(mid - size.y * 0.5f)), props.color, props.status, false);
+    ImGui::PopID();
     return changed;
 }
 
@@ -2279,28 +2332,53 @@ void ProgressBar(float share) {
     ImGui::Dummy(ImVec2(width, kHeight));
 }
 
-void Notice(NoticeTone tone, std::string_view message) {
+namespace {
+// Draws the box over the last item, which must have the size of NoticeSize().
+constexpr float kNoticePad = 10.0f, kNoticePadY = 7.0f;
+
+ImVec2 NoticeSize(std::string_view message, std::string_view action) {
     const float w = std::max(100.0f, ImGui::GetContentRegionAvail().x);
     ImFont* font = ResolveFont(TextVariant::MonoValue);
     if (font) ImGui::PushFont(font);
-    const float wrap = w - 20.0f;
-    const float h = ImGui::CalcTextSize(message.data(), message.data() + message.size(), false, wrap).y + 14.0f;
+    float h = ImGui::CalcTextSize(message.data(), message.data() + message.size(), false, w - 2 * kNoticePad).y + 2 * kNoticePadY;
+    if (font) ImGui::PopFont();
+    if (!action.empty()) h += MeasureText(TextVariant::Label, action).y + tokens::SpaceXs;
+    return ImVec2(w, h);
+}
 
-    const ImVec2 p_min = ImGui::GetCursorScreenPos();
-    const ImVec2 p_max(p_min.x + w, p_min.y + h);
-    ImGui::Dummy(ImVec2(w, h));
-
+void DrawNotice(NoticeTone tone, std::string_view message, std::string_view action, bool lit) {
+    const ImVec2 p_min = ImGui::GetItemRectMin(), p_max = ImGui::GetItemRectMax();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     struct Look { ImVec4 fill, border, text; };
     const Look look = tone == NoticeTone::Ok      ? Look{tokens::BannerOkFill, tokens::Success, tokens::Success}
                     : tone == NoticeTone::Warning ? Look{tokens::BannerWarningFill, tokens::Warning, tokens::Warning}
                                                   : Look{tokens::CodeErrorFill, tokens::Danger, tokens::BannerErrorText};
-
     dl->AddRectFilled(p_min, p_max, ToImU32(look.fill), tokens::RadiusSm);
-    dl->AddRect(p_min, p_max, ToImU32(look.border), tokens::RadiusSm);
-    dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(p_min.x + 10.0f, std::floor(p_min.y + 7.0f)), ToImU32(look.text),
-                message.data(), message.data() + message.size(), wrap);
+    dl->AddRect(p_min, p_max, ToImU32(look.border), tokens::RadiusSm, 0, lit ? 2.0f : 1.0f);
+    ImFont* font = ResolveFont(TextVariant::MonoValue);
+    if (font) ImGui::PushFont(font);
+    dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(p_min.x + kNoticePad, std::floor(p_min.y + kNoticePadY)), ToImU32(look.text),
+                message.data(), message.data() + message.size(), p_max.x - p_min.x - 2 * kNoticePad);
     if (font) ImGui::PopFont();
+    if (action.empty()) return;
+    const ImVec2 size = MeasureText(TextVariant::Label, action), at(p_min.x + kNoticePad, std::floor(p_max.y - kNoticePadY - size.y));
+    const ImVec4 color = lit ? tokens::TextPrimary : look.text;
+    DrawTextShadowed(dl, TextVariant::Label, at, color, action, false);
+    dl->AddLine(ImVec2(at.x, at.y + size.y), ImVec2(at.x + size.x, at.y + size.y), ToImU32(color));
+}
+}  // namespace
+
+void Notice(NoticeTone tone, std::string_view message) {
+    ImGui::Dummy(NoticeSize(message, {}));
+    DrawNotice(tone, message, {}, false);
+}
+
+bool NoticeButton(const char* id, NoticeTone tone, std::string_view message, std::string_view action) {
+    const bool clicked = ImGui::InvisibleButton(id, NoticeSize(message, action));
+    const bool lit = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+    if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    DrawNotice(tone, message, action, lit);
+    return clicked;
 }
 
 void TrainLockBanner(std::string_view message, const std::function<void()>& right_actions) {

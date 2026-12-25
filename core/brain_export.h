@@ -32,7 +32,7 @@ struct BrainExport {
 std::optional<std::string> WriteManifest(const ProjectData& p, std::string& out_error);
 
 // Writes a new folder in the project's "exports". It only appears once the exported files have decided like the
-// brain in `file`. `net` must come from NetOfBrain() with the same `p`. Takes a few seconds.
+// brain in `file`. `p` is the robot of `net`. Takes a few seconds.
 std::optional<BrainExport> ExportBrain(const ProjectData& p, const std::filesystem::path& python, const std::filesystem::path& file, const BrainNet& net,
                                        const std::atomic<bool>& cancel, std::string& out_error);
 

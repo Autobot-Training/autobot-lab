@@ -215,9 +215,10 @@ std::string NetworkMisfit(const ProjectData& all_trained, const ProjectData& all
     const ProjectData &trained = *active_trained, &now = *active_now;
     std::vector<std::string> why;
     const auto engines_before = NetworkEngines(trained), engines_now = NetworkEngines(now);
-    const auto has_engine = [](const auto& all, const std::string& id) { return std::any_of(all.begin(), all.end(), [&](const auto* e) { return e->id == id; }); };
-    for (const auto* e : engines_now) if (!has_engine(engines_before, e->id)) why.push_back("it cannot control " + e->name);
-    for (const auto* e : engines_before) if (!has_engine(engines_now, e->id)) why.push_back("it still controls " + e->name);
+    // A new engine may get the id of a deleted one.
+    const auto has_engine = [](const auto& all, const EngineMount& like) { return std::any_of(all.begin(), all.end(), [&](const auto* e) { return e->id == like.id && e->kind == like.kind; }); };
+    for (const auto* e : engines_now) if (!has_engine(engines_before, *e)) why.push_back("it cannot control " + e->name);
+    for (const auto* e : engines_before) if (!has_engine(engines_now, *e)) why.push_back("it still controls " + e->name);
 
     const auto signals_before = ChosenSignals(trained), signals_now = ChosenSignals(now);
     const auto find = [](const std::vector<Signal>& all, const Signal& s) {

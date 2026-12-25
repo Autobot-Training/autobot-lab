@@ -34,8 +34,8 @@ public:
 
     // Lets a brain drive, or the user again with null. The robot goes on from where it is. Time waits until the
     // brain is ready, and whenever it needs longer than usual. When an episode ends, the next one starts by itself
-    // after a moment, from another place around the spawn point.
-    void Drive(std::unique_ptr<core::Brain> brain);
+    // after a moment, from another place around the spawn point. `robot` is BrainNet::robot; null = the project itself.
+    void Drive(std::unique_ptr<core::Brain> brain, const core::ProjectData* robot = nullptr);
     bool BrainDrives() const noexcept { return brain_ != nullptr; }
     bool BrainReady() const noexcept { return brain_ && brain_ready_; }
     // Why the brain stopped since the last call. The user is then driving again.
@@ -63,7 +63,7 @@ private:
     void Sample();
     void Begin(uint32_t start);
     bool Decide();                      // false = the brain is not done yet, or has just stopped
-    void ChangeDriver(core::Driver driver);
+    void ChangeDriver(core::Driver driver, const core::ProjectData& robot);
 
     core::ProjectData project_;
     std::unique_ptr<core::Simulation> sim_;

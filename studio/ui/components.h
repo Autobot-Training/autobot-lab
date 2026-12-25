@@ -262,6 +262,18 @@ struct ColorOption {
 };
 bool ColorSelect(const char* id, int* current_index, std::span<const ColorOption> options, float width);
 
+// What takes the place of something else: its name and `detail`, an arrow, a list to choose from, and how well that
+// fits, with the reason below the list. Rows of one list line up. The first option stands for no choice.
+struct MatchRowProps {
+    std::string_view name, detail;
+    std::string_view status;
+    std::string_view reason = {};
+    ImVec4 color = tokens::Success;       // of the status and the reason
+};
+bool MatchRow(const char* id, const MatchRowProps& props, int* current_index, std::span<const std::string> options);
+// Column titles above such rows.
+void MatchHeader(std::string_view name, std::string_view choice);
+
 void PropertyValue(
     std::string_view label,
     std::string_view mono_value,
@@ -433,6 +445,8 @@ enum class NoticeTone : uint8_t { Ok, Warning, Error };
 void ProgressBar(float share);
 // A message that stays until its reason is gone. Long ones wrap.
 void Notice(NoticeTone tone, std::string_view message);
+// The same with a way out: the whole box can be clicked, and `action` below the message says what that does.
+bool NoticeButton(const char* id, NoticeTone tone, std::string_view message, std::string_view action);
 void TrainLockBanner(std::string_view message, const std::function<void()>& right_actions = nullptr);
 
 // Multi-stop reward gradient timeline track with draggable needle (lines 760-780, 1524-1526)

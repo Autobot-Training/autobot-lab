@@ -347,6 +347,7 @@ add_library(boron_core STATIC
     core/robot_pool.cpp
     core/training.cpp
     core/training_changes.cpp
+    core/brain_connections.cpp
     core/touch_rules.cpp
     core/device.cpp
     core/speed_test.cpp
@@ -430,6 +431,7 @@ add_executable(boron_studio
     studio/panels/scene_panels.cpp
     studio/panels/preview_panel.cpp
     studio/panels/brain_panel.cpp
+    studio/panels/connect_brain_panel.cpp
     studio/panels/export_brain_panel.cpp
     studio/panels/blueprint_panel.cpp
     studio/panels/content_browser.cpp
@@ -562,6 +564,7 @@ if(BUILD_TESTING)
         tests/test_training.cpp
         tests/test_watching.cpp
         tests/test_brain.cpp
+        tests/test_brain_connections.cpp
         tests/test_air.cpp
         tests/test_autosave.cpp
         tests/test_scoring.cpp
@@ -580,6 +583,7 @@ if(BUILD_TESTING)
         studio/panels/scene_panels.cpp
         studio/panels/preview_panel.cpp
     studio/panels/brain_panel.cpp
+    studio/panels/connect_brain_panel.cpp
     studio/panels/export_brain_panel.cpp
         studio/panels/blueprint_panel.cpp
         studio/panels/content_browser.cpp

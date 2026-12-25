@@ -24,12 +24,13 @@ public:
     const core::BrainExporter& Exporter() const noexcept { return exporter_; }
 
 private:
-    void SafePowers(Editor& ed);
+    void SafePowers(Editor& ed, const core::BrainNet& net);
     void Outcome(Editor& ed);
 
     bool open_ = false;
     bool show_powers_ = false;         // the slider of every engine
     BrainChoice choice_;
+    ConnectBrainPanel connect_;
     core::BrainExporter exporter_;
     uint64_t exported_revision_ = 0;   // the project may change while it runs or afterwards
     PythonPanel pythons_;              // shown when none is ready

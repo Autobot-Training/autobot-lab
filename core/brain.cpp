@@ -1,6 +1,7 @@
 #include "core/brain.h"
 
 #include "brain_data.h"
+#include "core/brain_connections.h"
 #include "core/file_io.h"
 #include "core/progress.h"
 #include "core/project_files.h"
@@ -149,20 +150,33 @@ bool KeepTrainedProject(const ProjectData& p, const fs::path& run, std::string& 
     return WriteProjectFiles(p, run / "trained", out_error);
 }
 
+std::optional<ProjectData> TrainedProjectOf(const BrainFile& brain, const std::string& project_dir, const fs::path& trainings) {
+    ProjectData out;
+    std::string ignored;
+    if (ReadProjectFiles(brain.Run() / "trained" / "project.json", out, ignored)) return out;
+    const auto t = ReadTraining(TrainingFolder(trainings, project_dir));
+    return t && fs::path(t->options.run) == brain.Run() ? TrainedProject(*t, ignored) : std::nullopt;
+}
+
 std::optional<BrainNet> NetOfBrain(const BrainFile& brain, const ProjectData& now, const fs::path& trainings, std::string& out_error) {
     BrainNet out;
-    std::string ignored;
-    out.known = ReadProjectFiles(brain.Run() / "trained" / "project.json", out.trained, ignored);
-    if (!out.known) {
-        if (const auto t = ReadTraining(TrainingFolder(trainings, now.project_dir)); t && fs::path(t->options.run) == brain.Run()) {
-            if (auto trained = TrainedProject(*t, ignored)) {
-                out.trained = std::move(*trained);
-                out.known = true;
-            }
-        }
+    if (auto trained = TrainedProjectOf(brain, now.project_dir, trainings)) {
+        out.trained = std::move(*trained);
+        out.known = true;
     }
-    if (!out.known) out.trained = now;
-    else if (!(out_error = NetworkMisfit(out.trained, now)).empty()) return std::nullopt;
+    std::optional<ConnectedRobot> connected;
+    if (out.known) {
+        if (const auto wires = LoadWires(brain.Run(), out.trained); !wires.empty()) connected = ConnectRobot(out.trained, now, wires);
+        if (!connected && !(out_error = NetworkMisfit(out.trained, now)).empty()) return std::nullopt;
+    } else {
+        out.trained = now;
+    }
+    if (connected) {
+        out.robot = std::move(connected->project);
+        out.engine_order = std::move(connected->engine_order);
+    } else {
+        out.robot = now;
+    }
     auto net = WriteTorchCode(out.trained, out_error);
     if (!net) {
         out_error += out_error.ends_with('.') ? "" : ".";
@@ -177,6 +191,7 @@ std::unique_ptr<Brain> Brain::Start(const fs::path& python, const fs::path& file
     out->robots_ = std::max(1u, robots);
     out->inputs_ = static_cast<size_t>(net.net.inputs);
     out->actions_.assign(out->robots_ * static_cast<size_t>(net.net.outputs), 0.0f);
+    if (net.engine_order.size() == static_cast<size_t>(net.net.outputs)) out->engine_order_ = net.engine_order;
     out->folder_ = ScratchFolder::Make(folder, out_error);
     if (!out->folder_) return nullptr;
     const fs::path& at = out->folder_->Path();
@@ -203,7 +218,15 @@ bool Brain::Ask(std::span<const float> observations, std::span<const float> fres
     return worker_->Write(message_.data(), message_.size() * sizeof(float));
 }
 
-Worker::Got Brain::Answer(double seconds) { return worker_->Read(actions_.data(), actions_.size() * sizeof(float), seconds); }
+Worker::Got Brain::Answer(double seconds) {
+    if (engine_order_.empty()) return worker_->Read(actions_.data(), actions_.size() * sizeof(float), seconds);
+    answer_.resize(actions_.size());
+    const auto got = worker_->Read(answer_.data(), answer_.size() * sizeof(float), seconds);
+    if (got != Worker::Got::All) return got;
+    const size_t engines = engine_order_.size();
+    for (size_t i = 0; i < answer_.size(); ++i) actions_[i / engines * engines + engine_order_[i % engines]] = answer_[i];
+    return got;
+}
 
 std::string Brain::Error() const {
     std::string text, ignored;

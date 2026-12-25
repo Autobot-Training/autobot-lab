@@ -54,9 +54,9 @@ void PreviewSession::Begin(uint32_t start) {
     next_sample_ = 0;
 }
 
-void PreviewSession::ChangeDriver(core::Driver driver) {
+void PreviewSession::ChangeDriver(core::Driver driver, const core::ProjectData& robot) {
     std::string error;
-    auto next = core::Simulation::Create(sim_->Scene().project, driver, error);
+    auto next = core::Simulation::Create(robot, driver, error);
     if (!next) {
         brain_.reset();
         brain_error_ = "The physics could not start: " + error;
@@ -66,16 +66,15 @@ void PreviewSession::ChangeDriver(core::Driver driver) {
     sim_ = std::move(next);
 }
 
-void PreviewSession::Drive(std::unique_ptr<core::Brain> brain) {
+void PreviewSession::Drive(std::unique_ptr<core::Brain> brain, const core::ProjectData* robot) {
     if (!sim_ || (!brain && !brain_)) return;
-    const bool same = brain && brain_;
     brain_ = std::move(brain);
     brain_error_.clear();
     brain_ready_ = asked_ = outdated_ = false;
     fresh_ = true;
     steps_ = 0;
     over_for_ = 0;
-    if (!same) ChangeDriver(brain_ ? core::Driver::Network : core::Driver::Hand);
+    ChangeDriver(brain_ ? core::Driver::Network : core::Driver::Hand, brain_ && robot ? *robot : project_);
     if (!brain_) return;
     const auto& p = sim_->Scene().project;
     brain_engines_.clear();
@@ -83,7 +82,7 @@ void PreviewSession::Drive(std::unique_ptr<core::Brain> brain) {
     perceived_.resize(sim_->ObservationSize());
     if (brain_->Inputs() == perceived_.size() && brain_->Actions().size() == brain_engines_.size()) return;
     brain_.reset();
-    ChangeDriver(core::Driver::Hand);
+    ChangeDriver(core::Driver::Hand, project_);
     brain_error_ = "The brain does not fit the robot.";
 }
 
@@ -93,7 +92,7 @@ bool PreviewSession::Decide() {
         if (got == Got::Ended) {
             const std::string error = brain_->Error();
             brain_.reset();
-            ChangeDriver(core::Driver::Hand);
+            ChangeDriver(core::Driver::Hand, project_);
             brain_error_ = error;
         }
         return got == Got::All;

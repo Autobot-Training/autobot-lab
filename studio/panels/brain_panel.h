@@ -3,6 +3,7 @@
 #include "core/success_test.h"
 #include "studio/app_config.h"
 #include "studio/editor.h"
+#include "studio/panels/connect_brain_panel.h"
 #include "studio/preview.h"
 
 #include <chrono>
@@ -27,6 +28,11 @@ public:
     // Whether the chosen one can drive the robot as it is now. Null with a `problem`, which is empty without a brain.
     const core::BrainNet* Net(const Editor& ed, const std::filesystem::path& trainings);
     const std::string& Problem() const noexcept { return problem_; }
+    // Whether it is known what the chosen one learned with, so that it can be connected by hand. After Net().
+    bool CanConnect() const noexcept { return can_connect_; }
+    // Opens the window to connect the chosen one.
+    void Connect(const Editor& ed, const std::filesystem::path& trainings, ConnectBrainPanel& panel) const;
+    void Recheck() { checked_.clear(); }  // after it was connected
 
 private:
     std::vector<core::BrainFile> brains_;
@@ -36,6 +42,8 @@ private:
     uint64_t revision_ = 0;
     std::optional<core::BrainNet> net_;
     std::string problem_;
+    bool can_connect_ = false;
+    std::filesystem::file_time_type wires_time_{};  // of the connections, which the other list may have changed
     std::chrono::steady_clock::time_point next_{};
 };
 
@@ -53,11 +61,13 @@ public:
     void StartTest(const Editor& ed, AppConfigManager& config);
     const core::SuccessTester& Test() const noexcept { return test_; }
     const std::string& Error() const noexcept { return error_; }
+    ConnectBrainPanel& Connections() noexcept { return connect_; }
 
 private:
     void Results(const core::SuccessResult& r);
 
     BrainChoice choice_;
+    ConnectBrainPanel connect_;
     bool want_brain_ = false;
     std::string error_;                   // why the brain stopped; it is not started again until the user says so
     core::SuccessTester test_;

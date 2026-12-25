@@ -49,6 +49,7 @@ These apply to every screen, panel and dialog in `studio/`:
 | **Add 3D Model dialog** | `#import-modal` | `studio/panels/model_panel.h` |
 | **Package, Export & Reuse dialog** | `#export-modal`, `.tree-box`, `.exp-grid`, `.reuse-item` | `studio/panels/export_panel.h`, `studio/package.h` |
 | **Export Brain dialog** | `#brain-modal` | `studio/panels/export_brain_panel.h` |
+| **Connect Brain dialog** | `#connect-modal` | `studio/panels/connect_brain_panel.h` |
 | **Node code and reward script dialogs** | `#code-modal`, `#reward-modal`, `.code-shell`, `.banner-err`, `.banner-ok` | planned |
 
 ### B. Component library sections
@@ -162,6 +163,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * `ui::ShortText(variant, tone, text, max_w)` — one line, shortened to a width, with the full text as tooltip.
    * `ui::PropertyString`, `ui::PropertyInputText`, `ui::PropertySelect`, `ui::PropertyVec3`, `ui::PropertyToggle`, `ui::PropertyValue` — label with a mono `.input`/`select`/read-only `.row` controls.
    * `ui::WithRowHelp(help, rows)` — `.help-btn`: a question mark behind the label of every row that has a help text.
+   * `ui::MatchRow(id, props, &index, options)` with `ui::MatchHeader` — `.match-row`: what takes the place of something else. Name and detail, an arrow, a list, and how well the choice fits, with the reason below the list.
    * `ui::ChoiceRow(id, props)` — `.choice-row`: one of several things to choose from, with a radio dot, a second line and a chip. Ones that cannot be chosen are greyed out, with the reason as tooltip.
    * `ui::ActionRow(id, props, actions)` — `.action-row`: title, chip and a second line, with buttons on the right.
    * `ui::Paragraph(variant, tone, text)` — text that wraps at the panel's edge.
@@ -182,6 +184,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * `ui::PlaybackBar(id, &seconds, total)` — `.playback`: how far a recording has played, as a thin line to click or drag.
    * `ui::GridFor(count, area)` — columns and rows for equal views, so each is as large as possible.
    * `ui::BlueprintPinDot(pin_color, is_error)` — `9x9` `.pin-dot`.
+   * `ui::NoticeButton(id, tone, message, action)` — `.banner-link`: a notice that can be clicked anywhere, when one window solves it. `action` names that window, such as `Connect Brain...`.
    * `ui::Notice(tone, message)` — `Ok` (green), `Warning` (amber) or `Error` (red): `.banner-ok` / `.banner-warn` / `.banner-err`. The one component for messages that stay until their reason is gone. A warning leaves the choice to the user; an error means it cannot work.
    * `ui::TrainLockBanner(...)`, `ui::ScrubberTrack(...)`, `ui::StatusBar(...)`, and `ui::ToastManager`.
 
@@ -274,6 +277,7 @@ All Studio views assemble exclusively from these tested building blocks:
      * The brain only does what it learned, without the random tries of training. The motor sliders then show what it does and cannot be dragged.
      * Time waits while the brain wakes up. When its episode ends, the next one starts after a moment from another place around the spawn point. `Reset` goes back to the middle.
      * A notice says why when there is no brain, no Python, or the brain does not fit the robot any more (the same check as `Go On`). When it stops by itself, the user is driving again and gets `Try Again`.
+     * An error about the brain can be clicked anywhere and opens `Connect Brain`. While the brain drives, `Connect...` does the same.
    * **`Success Test`:** 100 episodes from different starts, always the same ones, so brains can be compared. It runs in the background and shows how often the goal was reached and how the other episodes ended. A changed scene or another brain clears the result.
    * **Live panel:** `Motors` has one slider per engine. Hinges and pistons with limits go to a position; wheels and thrusters get a share of their force; `Release All` sets them back. `Sensors` lists the nearest distance of each sensor. Below is the selected engine, sensor or part (otherwise the whole robot) with a plot of the last 5 s, and a polar scope for `RayFan` and `DopplerRadar`.
    * A thruster shows an arrow, 1 m long at full power. A yellow cross marks where a ray hit.
@@ -300,8 +304,13 @@ All Studio views assemble exclusively from these tested building blocks:
 8. **Package, Export & Reuse dialog (`#export-modal`):** Project folder tree, `Studio Package` (`.brn`), `Native MuJoCo` (`.mjz`) and `Standalone Brain` export, and `Import Environment` / `Import Robot Rig` from another project.
 9. **Export Brain dialog (`#brain-modal`):** Opens from the export dialog and from `File`. A list to choose the brain, and one line that says what happens when a sensor fails, such as `If a sensor fails: all engines off`. `Change` opens `Safe Power` below it, with one slider per engine that the network controls, 0 % at first, saved in the project.
    * A brain that does not fit the robot says why and cannot be exported. Without a Python, the usual list to choose one appears.
+   * That notice opens `Connect Brain` too. A connected brain is exported with its connections.
    * A warning always reminds of low power and an emergency stop.
    * The result names the folder and says separately whether `PyTorch` and `ONNX` were checked. Never call a file checked that nothing has run. Changing the robot or the brain clears the result.
+10. **Connect Brain dialog (`#connect-modal`):** Which engine and signal of this robot takes the place of each one that the brain learned with. The brain's list is fixed on the left, the user chooses on the right.
+   * Boron fills in what is clear: the same thing, then the same name, then the only one that fits. Signals follow the engine they came from. `Match Again` goes back to that.
+   * `OK`, `Check This` (Boron chose it), `Different` (works, but not like in training) or `Cannot Connect`, always with the reason. `Connect` needs every row filled and none blocked.
+   * Below the rows is the summary, and what is different about the whole robot: its weight, the decisions per second, engines that the brain does not know.
 
 ### Known differences between the design files and the rest of the plan
 These are not decided. Keep the plan as written until they are.

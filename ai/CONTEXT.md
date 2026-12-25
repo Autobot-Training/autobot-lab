@@ -151,6 +151,9 @@ Real flight/robot controllers run inner physics continuously while neural polici
 * Checkpoints go into the project, `checkpoints/<date and time>/`: the newest 10, `best.pt` and `progress.csv`. A training that starts from nothing gets a new folder.
 * **Going on** (`core/training_changes.h`): the project is compared with the training's copy.
   * Another network does not fit the old brain. Then only the training's copy can go on, or a new brain starts. Names do not count.
+  * To drive in Preview, for the success test and for exports, a brain can be **connected** instead (`core/brain_connections.h`). It then runs with the network it was trained with, whatever the open blueprint says. The connections are kept in `checkpoints/<date and time>/connections.json`, for all brains of that training. When they lead nowhere any more, the plain comparison decides again.
+  * Blocked: another kind of engine or sensor, another number of values, something missing (no made-up readings), one engine used twice. Everything else is a warning.
+  * Ids can be used again after something was deleted, so an engine must also have the same kind to count as the same.
   * Other robot parts, rewards, scene or learning settings are allowed and listed for the user.
   * Unless only learning settings changed, `TrainingOptions::rules` goes up. The learner sees that the checkpoint has other rules, renames `best.pt` to `best_until_<update>.pt`, starts the best score anew and measures the size of rewards again.
 * SAC is in the settings but not built; `CheckTraining()` refuses it.

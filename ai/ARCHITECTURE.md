@@ -47,6 +47,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │   ├── robot_pool.h              # Many robots of one scene at once, with IDs, episodes and recordings (threads: thread_pool.h, format: episode.h)
 │   ├── training.h                # The background training: starting, finding, commanding and watching it, and its main loop
 │   ├── brain.h                  # Trained brains of a project: find them, check whether they fit, let one decide
+│   ├── brain_connections.h      # Lets a brain drive another robot: what takes the place of what it learned with
 │   ├── brain_export.h           # A trained brain as a folder that runs without Boron
 │   ├── success_test.h           # 100 episodes with a brain, and how they ended
 │   ├── touch_rules.h             # What touching the ground or an object does, for every part
@@ -92,6 +93,7 @@ A standalone, cross-platform (**Linux, macOS, Windows**) native C++20 desktop ap
 │       ├── reward_panel.h        # `#reward-modal`: Tier-2 Custom Python Reward script editor & live term breakdown preview
 │       ├── train_panel.h         # Train Mode, right: checks, start, pause, stop, go on, curves
 │       ├── about_panel.h         # Help > About Boron
+│       ├── connect_brain_panel.h # `Connect Brain`: matches engines and signals
 │       ├── brain_panel.h         # Preview: who drives, which brain, and its success test
 │       ├── touch_rules_panel.h   # Touch rules: the table in the Reward Tuner and the card of one part
 │       ├── watch_view.h          # Train Mode, middle: 1 to 8 robots side by side

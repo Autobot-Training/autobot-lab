@@ -1,4 +1,5 @@
 #include "core/brain.h"
+#include "core/brain_connections.h"
 #include "core/brain_export.h"
 #include "core/file_io.h"
 #include "core/learner.h"
@@ -428,6 +429,133 @@ TEST_CASE("Preview offers the brains of the project, drives with one and tests i
         ui.RunRootFrame(draw);
         CHECK_FALSE(ws.Preview().Started());
     }
+    if (before) setenv("BORON_CONFIG_DIR", old.c_str(), 1);
+    else unsetenv("BORON_CONFIG_DIR");
+}
+
+TEST_CASE("After an engine was replaced, a connected brain decides exactly as before") {
+    const Trained* t = TrainedPuck();
+    if (!t) return;
+    std::string err;
+    const auto brains = FindBrains(t->p.project_dir);
+    const fs::path trainings = t->dir.Trainings(), run = brains[0].Run();
+    struct Cleanup {
+        fs::path file;
+        ~Cleanup() { std::error_code ec; fs::remove(file, ec); }
+    } cleanup{WiresFile(run)};
+
+    // The pusher ahead is taken away and an identical one added, which is then the last engine.
+    ProjectData p = t->p;
+    const EngineMount old = p.engines[0];
+    REQUIRE(RemoveEntity(p, old.id));
+    AddEngine(p, old.kind, old.part_id);
+    const std::string id = "new_engine";  // it could get the old id again
+    p.engines.back() = old;
+    p.engines.back().id = id;
+    p.engines.back().name = "New Thruster";
+    p.engines.back().safe_power = 40;
+    CHECK_FALSE(NetOfBrain(brains[0], p, trainings, err));
+    const auto trained = TrainedProjectOf(brains[0], p.project_dir, trainings);
+    REQUIRE(trained);
+    REQUIRE(SaveWires(run, *trained, SuggestWires(*trained, p), err));
+    const auto net = NetOfBrain(brains[0], p, trainings, err);
+    REQUIRE_MESSAGE(net, err);
+    REQUIRE(net->engine_order == std::vector<size_t>{1, 0});
+
+    const auto before = Wake(*t, t->p, brains[0], 2), after = Wake(*t, p, brains[0], 2);
+    const std::vector<float> seen = {1, 0, 0, 3, 0.5f, 0, 0, 0, -1, 0, 1, 0, 0, 0}, fresh = {1, 1};
+    for (const auto* b : {before.get(), after.get()}) {
+        REQUIRE(const_cast<Brain*>(b)->Ready(30) == Worker::Got::All);
+        REQUIRE(const_cast<Brain*>(b)->Ask(seen, fresh));
+        REQUIRE(const_cast<Brain*>(b)->Answer(5) == Worker::Got::All);
+    }
+    for (size_t r = 0; r < 2; ++r) {
+        CHECK(before->Actions()[2 * r] == after->Actions()[2 * r + 1]);
+        CHECK(before->Actions()[2 * r + 1] == after->Actions()[2 * r]);
+    }
+
+    SuccessTester tester;
+    tester.Start(net->robot, TorchPython(), brains[0].file, *net, t->dir.path / "work");
+    CHECK(WaitFor([&] { return !tester.Running(); }, 60));
+    REQUIRE_MESSAGE(tester.Result(), tester.Error());
+    CHECK(tester.Result()->Count(EpisodeEnd::Goal) > 90);
+
+    // The exported files list the engines in the order of the brain.
+    BrainExporter exporter;
+    exporter.Start(net->robot, TorchPython(), brains[0].file, *net);
+    CHECK(WaitFor([&] { return !exporter.Running(); }, 60));
+    REQUIRE_MESSAGE(exporter.Result(), exporter.Error());
+    std::string text;
+    REQUIRE(ReadFile(exporter.Result()->folder / "io_manifest.json", text, err));
+    const auto manifest = nlohmann::json::parse(text);
+    CHECK(manifest["outputs"][0]["name"] == "New Thruster");
+    CHECK(manifest["outputs"][0]["safe_power"] == 0.4);
+    CHECK(manifest["outputs"][1]["name"] == t->p.engines[1].name);
+    fs::remove_all(exporter.Result()->folder);
+
+    // Undo brings the old engine back: the connections lead nowhere, and it fits by itself.
+    const auto undone = NetOfBrain(brains[0], t->p, trainings, err);
+    REQUIRE_MESSAGE(undone, err);
+    CHECK(undone->engine_order.empty());
+}
+
+TEST_CASE("The error in Preview opens Connect Brain, and then the brain drives") {
+    const Trained* t = TrainedPuck();
+    if (!t) return;
+    const TempFolder dir;
+    const char* before = std::getenv("BORON_CONFIG_DIR");
+    const std::string old = before ? before : "";
+    setenv("BORON_CONFIG_DIR", dir.path.c_str(), 1);
+    const fs::path wires = WiresFile(t->run);
+    {
+        tests::HeadlessUiHarness ui(ImVec2(1440, 880));
+        studio::AppConfigManager config;
+        config.Python().Find();
+        config.Python().Wait();
+        ProjectData p = t->p;
+        const EngineMount gone = p.engines[0];
+        REQUIRE(RemoveEntity(p, gone.id));
+        AddEngine(p, gone.kind, gone.part_id);
+        const std::string id = "new_engine";
+        p.engines.back() = gone;
+        p.engines.back().id = id;
+        studio::StudioWorkspace ws(p, config, GetBuildInfo());
+        const auto draw = [&] { ws.Render(nullptr, "headless"); };
+        auto& ed = ws.State();
+        ed.mode = studio::ui::StudioMode::Preview;
+        ws.Brain().LetBrainDrive(true);
+        for (int i = 0; i < 3; ++i) ui.RunRootFrame(draw);
+        CHECK(ws.Brain().Choice().Problem().find("does not fit") != std::string::npos);
+        CHECK(ws.Brain().Choice().CanConnect());
+        auto& window = ws.Brain().Connections();
+        // From the bottom of the right column up, until the box is hit.
+        auto& io = ImGui::GetIO();
+        for (float y = 820; y > 60 && !window.IsOpen(); y -= 12) {
+            io.AddMousePosEvent(1300, y);
+            ui.RunRootFrame(draw);
+            io.AddMouseButtonEvent(0, true);
+            ui.RunRootFrame(draw);
+            io.AddMouseButtonEvent(0, false);
+            ui.RunRootFrame(draw);
+        }
+        REQUIRE(window.IsOpen());
+        ui.RunRootFrame(draw);
+        CHECK(window.Ready());
+        CHECK(window.Wires()[0].to == id);
+        window.Choose(ed.project, 0, ed.project.engines[0].id);  // the other one is taken
+        ui.RunRootFrame(draw);
+        CHECK_FALSE(window.Ready());
+        CHECK_FALSE(window.Connect());
+        window.MatchAgain(ed.project);
+        CHECK(window.Connect());
+        CHECK(WaitFor([&] { ui.RunRootFrame(draw); return ws.Preview().BrainReady(); }, 60));
+        CHECK(ws.Brain().Error().empty());
+        CHECK(fs::exists(wires));
+        // Opened again, it shows what was kept.
+        ws.Brain().Choice().Connect(ed, config.TrainingsDir(), window);
+        for (const auto& c : window.Checks()) CHECK_MESSAGE(c.state == WireCheck::State::Ok, c.text);
+    }
+    fs::remove(wires);
     if (before) setenv("BORON_CONFIG_DIR", old.c_str(), 1);
     else unsetenv("BORON_CONFIG_DIR");
 }

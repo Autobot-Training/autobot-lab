@@ -114,7 +114,7 @@ int main(int argc, char* argv[]) {
     bool smoke_test = false;
     std::string cli_project_path;
     std::string capture_path;  // --capture out.bmp: render a few hidden frames, save the last one, exit
-    std::string capture_view;  // --view edit|list|settings|help|model|preview|brain|exportbrain|safepower|train|blueprint|export, or a folder such as Content/Sensors
+    std::string capture_view;  // --view edit|list|settings|help|model|preview|brain|connect|exportbrain|safepower|train|blueprint|export, or a folder such as Content/Sensors
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--smoke-test") == 0) {
@@ -266,6 +266,12 @@ int main(int argc, char* argv[]) {
         if (capture_view == "brain") {
             state.mode = StudioMode::Preview;
             workspace->Brain().LetBrainDrive(true);
+        }
+        if (capture_view == "connect") {
+            state.mode = StudioMode::Preview;
+            workspace->Brain().LetBrainDrive(true);
+            workspace->Brain().Choice().Refresh(state.project);
+            workspace->Brain().Choice().Connect(state, app_config.TrainingsDir(), workspace->Brain().Connections());
         }
         if (capture_view == "blueprint") {
             state.view = WorkspaceView::Blueprint;

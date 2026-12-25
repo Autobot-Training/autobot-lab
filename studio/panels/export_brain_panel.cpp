@@ -1,9 +1,10 @@
 #include "studio/panels/export_brain_panel.h"
 
 #include "core/graph.h"
-#include "core/scene_ops.h"
 #include "studio/file_dialogs.h"
 #include "studio/ui/components.h"
+
+#include <algorithm>
 
 namespace boron::studio {
 
@@ -23,7 +24,7 @@ void ExportBrainPanel::Start(const Editor& ed, AppConfigManager& config) {
     const auto* python = config.Python().Active();
     if (!brain || !net || !python) return;
     exported_revision_ = ed.Revision();
-    exporter_.Start(ed.project, python->path, brain->file, *net);
+    exporter_.Start(net->robot, python->path, brain->file, *net);
 }
 
 std::string SafePowerText(const core::ProjectData& p) {
@@ -37,9 +38,9 @@ std::string SafePowerText(const core::ProjectData& p) {
     return std::to_string(on) + " of " + std::to_string(all) + (on == 1 ? " engines keeps running" : " engines keep running");
 }
 
-void ExportBrainPanel::SafePowers(Editor& ed) {
+void ExportBrainPanel::SafePowers(Editor& ed, const core::BrainNet& net) {
     ControlRow("##safe", {
-        [&] { Text(TextVariant::Label, "If a sensor fails: " + SafePowerText(ed.project)); },
+        [&] { Text(TextVariant::Label, "If a sensor fails: " + SafePowerText(net.robot)); },
         [&] { if (Button(show_powers_ ? "Hide" : "Change", {.size = ButtonSize::Sm})) show_powers_ = !show_powers_; },
     });
     if (!show_powers_) return;
@@ -47,8 +48,9 @@ void ExportBrainPanel::SafePowers(Editor& ed) {
     CardBox("##powers", "Safe Power", [&] {
         Paragraph(TextVariant::Label, TextTone::Secondary, "What each engine does when a sensor fails. Zero is not always safe: a drone would fall.");
         Gap(tokens::SpaceXs);
+        const auto controlled = core::NetworkEngines(net.robot);
         for (auto& e : ed.project.engines) {
-            if (!e.in_network || core::IsHidden(ed.project, e.id)) continue;
+            if (std::none_of(controlled.begin(), controlled.end(), [&](const auto* c) { return c->id == e.id; })) continue;
             ImGui::PushID(e.id.c_str());
             if (PropertyNumber("##power", e.name, &e.safe_power, {.min = -100, .max = 100, .slider_min = -100, .slider_max = 100, .unit = "%"})) ed.Changed();
             ImGui::PopID();
@@ -96,9 +98,15 @@ void ExportBrainPanel::Render(Editor& ed, AppConfigManager& config) {
         ImGui::BeginDisabled(running);
         if (choice_.Select("##brain")) exporter_.Cancel();
         Gap(tokens::SpaceXs);
-        if (net) SafePowers(ed);
-        else Notice(NoticeTone::Error, choice_.Problem());
+        if (net) SafePowers(ed, *net);
+        else if (!choice_.CanConnect()) Notice(NoticeTone::Error, choice_.Problem());
+        else if (NoticeButton("##problem", NoticeTone::Error, choice_.Problem(), "Connect Brain...")) choice_.Connect(ed, config.TrainingsDir(), connect_);
         ImGui::EndDisabled();
+        connect_.Render(ed);
+        if (connect_.TakeConnected()) {
+            choice_.Recheck();  // `net` is of no use any more
+            return;
+        }
         if (!net) return;
         Gap(tokens::SpaceXs);
         if (!python) {

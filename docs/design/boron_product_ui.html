@@ -623,6 +623,16 @@
   .syn-bi { color: var(--code-bi); }
   .syn-num { color: var(--code-num); }
   .syn-cmt { color: var(--code-cmt); }
+  .banner-link { cursor: pointer; }
+  .banner-link:hover { box-shadow: 0 0 0 1px var(--danger); }
+  .banner-link u { display: block; width: max-content; margin-top: 4px; font-family: var(--font-sans, inherit); }
+  .banner-link:hover u { color: var(--text-primary); }
+  .match-row, .match-hdr { display: grid; grid-template-columns: minmax(0, 0.46fr) 14px minmax(0, 0.54fr) 100px; gap: 6px; padding: 4px 0; font-size: 12px; align-items: start; }
+  .match-hdr { font-size: 11px; color: var(--text-secondary); padding-top: 8px; }
+  .match-row small { display: block; font-size: 11px; color: var(--text-secondary); }
+  .match-row svg { width: 14px; height: 14px; margin-top: 5px; color: var(--text-secondary); }
+  .match-row select { width: 100%; }
+  .match-row .st { font-size: 11px; padding: 6px 0 0 6px; white-space: nowrap; }
   .banner-err { margin-top: 8px; padding: 7px 10px; background: var(--code-err); border: 1px solid var(--danger); border-radius: 3px; font-family: var(--font-mono); font-size: 11px; color: #FFB6B6; }
   .help-btn { flex: none; width: 16px; height: 16px; margin-left: 6px; padding: 0; vertical-align: -3px; border: 0; background: none; color: var(--text-disabled); cursor: pointer; }
   .help-btn svg { width: 16px; height: 16px; display: block; }
@@ -1419,6 +1429,21 @@ class Policy(nn.Module):
   </div>
 </div>
 
+<div class="backdrop" id="connect-modal">
+  <div class="modal-card" style="width:680px;">
+    <div class="modal-hdr">
+      <span>Connect Brain</span>
+      <button class="btn btn-sm" onclick="closeModals()">x</button>
+    </div>
+    <div class="modal-body" id="connect-body"></div>
+    <div class="modal-ftr" style="justify-content:flex-start;gap:8px;">
+      <button class="btn btn-primary" id="connect-go" onclick="connectBrain()">Connect</button>
+      <button class="btn" onclick="matchAgain()">Match Again</button>
+      <button class="btn" onclick="closeModals()">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <div class="backdrop" id="brain-modal">
   <div class="modal-card" style="width:620px;">
     <div class="modal-hdr">
@@ -2130,15 +2155,67 @@ function toast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
 }
 
+// ===================== CONNECT BRAIN =====================
+// What the brain learned with on the left, what takes its place on the right (core/brain_connections.h).
+let brainFits = false;
+const CN_ENGINES = { Aileron_L: ['Hinge', 4.5], Aileron_R: ['Hinge', 4.5], Elevator: ['Hinge', 5], 'New Thruster': ['Thruster', 28], 'Tail Thruster': ['Thruster', 56] };
+const CN_SIGNALS = { 'Goal Direction': ['goal', 3], 'Fuselage Velocity': ['velocity', 3], 'Fuselage Turn Rate': ['gyro', 3], Nose_RayFan: ['reading', 32], Side_RayFan: ['reading', 16], 'New Thruster Current Force': ['force', 1], 'Tail Thruster Current Force': ['force', 1] };
+const CN_ROWS = [
+  { e: 1, name: 'Nose_Thruster', kind: 'Thruster', n: 28, first: 'New Thruster', guess: 1 }, { e: 1, name: 'Aileron_L', kind: 'Hinge', n: 4.5, first: 'Aileron_L' },
+  { e: 1, name: 'Aileron_R', kind: 'Hinge', n: 4.5, first: 'Aileron_R' }, { e: 1, name: 'Elevator', kind: 'Hinge', n: 5, first: 'Elevator' },
+  { name: 'Goal Direction', kind: 'goal', n: 3, first: 'Goal Direction' }, { name: 'Fuselage Velocity', kind: 'velocity', n: 3, first: 'Fuselage Velocity' },
+  { name: 'Fuselage Turn Rate', kind: 'gyro', n: 3, first: 'Fuselage Turn Rate' }, { name: 'Nose_RayFan', kind: 'reading', n: 32, first: 'Nose_RayFan' },
+  { name: 'Nose_Thruster Current Force', kind: 'force', n: 1, first: 'New Thruster Current Force', guess: 1 },
+];
+function openConnectModal() { matchAgain(); document.getElementById('connect-modal').classList.add('open'); }
+function matchAgain() { CN_ROWS.forEach(r => { r.to = r.first; r.seen = !r.guess; }); renderConnect(); }
+function connectCheck(r) {
+  if (!r.to) return ['Not Connected', '#FFB6B6', 'Choose what takes its place'];
+  const t = (r.e ? CN_ENGINES : CN_SIGNALS)[r.to];
+  if (r.e && t[0] !== r.kind) return ['Cannot Connect', '#FFB6B6', 'This is a ' + t[0] + ', the brain expects a ' + r.kind];
+  if (!r.e && t[1] !== r.n) return ['Cannot Connect', '#FFB6B6', 'It gives ' + t[1] + ' values, the brain expects ' + r.n];
+  const twin = CN_ROWS.find(o => o !== r && o.e === r.e && o.to === r.to);
+  if (twin && r.e) return ['Cannot Connect', '#FFB6B6', 'Already used for ' + twin.name];
+  if (r.e && t[1] !== r.n) return ['Different', 'var(--warning)', 'Max force is ' + t[1] + ' N, trained with ' + r.n + ' N'];
+  return r.seen ? ['OK', 'var(--success)', ''] : ['Check This', 'var(--accent)', 'Boron chose this. Is it right?'];
+}
+function chooseConnect(i, to) {
+  CN_ROWS[i].to = to; CN_ROWS[i].seen = true;
+  const force = CN_ROWS[CN_ROWS.length - 1];
+  if (i === 0 && CN_SIGNALS[to + ' Current Force']) { force.to = to + ' Current Force'; force.seen = true; }
+  renderConnect();
+}
+function renderConnect() {
+  const checks = CN_ROWS.map(connectCheck), blocked = checks.filter(c => c[1] === '#FFB6B6').length;
+  const rows = engines => CN_ROWS.map((r, i) => {
+    if (!!r.e !== engines) return '';
+    const names = Object.keys(r.e ? CN_ENGINES : CN_SIGNALS).filter(n => r.e || CN_SIGNALS[n][0] === r.kind), c = checks[i];
+    return '<div class="match-row"><div>' + r.name + '<small>' + (r.e ? r.kind + ', ' + r.n + (r.kind === 'Hinge' ? ' Nm' : ' N') : r.n + (r.n === 1 ? ' value' : ' values')) + '</small></div>' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l14 0"/><path d="M13 18l6 -6"/><path d="M13 6l6 6"/></svg>' +
+      '<div><select class="input" onchange="chooseConnect(' + i + ', this.value)"><option value="">Choose...</option>' + names.map(n => '<option' + (n === r.to ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>' +
+      (c[2] ? '<small style="color:' + c[1] + ';">' + c[2] + '</small>' : '') + '</div><span class="st" style="color:' + c[1] + ';">' + c[0] + '</span></div>';
+  }).join('');
+  const different = checks.some(c => c[0] === 'Different');
+  document.getElementById('connect-body').innerHTML = valRow('Brain', 'Best: +112.4') + valRow('Robot', 'Forest_RC_Plane') +
+    '<div class="match-hdr"><span>The brain controls</span><span></span><span>Engine on your robot</span></div>' + rows(true) +
+    '<div class="match-hdr"><span>The brain reads</span><span></span><span>Signal on your robot</span></div>' + rows(false) +
+    (blocked ? '<div class="banner-err">' + blocked + (blocked === 1 ? ' row needs' : ' rows need') + ' another choice.</div>'
+      : different ? '<div class="notice-warn">The brain can run, but may drive differently than in training. Run the success test.</div>'
+      : '<div class="notice-ok">Everything fits.</div>');
+  document.getElementById('connect-go').disabled = blocked > 0;
+}
+function connectBrain() { brainFits = true; testDone = 0; closeModals(); renderDriver(); toast('The brain is connected'); }
+
 // ===================== WHO DRIVES IN PREVIEW =====================
 let driver = 'brain', testDone = 87, testTimer;
 function renderDriver() {
   const brain = driver === 'brain';
   document.getElementById('driver-card').innerHTML = '<div class="card-title"><span>Who Drives</span></div><div class="filter-bar" style="width:max-content;">' +
     [['me', 'Me'], ['brain', 'Brain']].map(d => '<button class="filter-pill' + (d[0] === driver ? ' active' : '') + '" onclick="driver=\'' + d[0] + '\'; renderDriver()">' + d[1] + '</button>').join('') + '</div>' +
-    (brain ? '<div style="margin-top:7px;">' + selRow('Brain', ['Best: +112.4', 'Newest: +104.9', 'Update 180: +98.2', 'Best, 2026-12-20 14:05: +61.0']) + '</div><div style="font-size:11px;color:var(--text-secondary);">It does what it learned, without trying things out.</div>' : '');
+    (brain ? '<div style="margin-top:7px;">' + selRow('Brain', ['Best: +112.4', 'Newest: +104.9', 'Update 180: +98.2', 'Best, 2026-12-20 14:05: +61.0']) + '</div>' + (brainFits ? '<div style="font-size:11px;color:var(--text-secondary);margin-bottom:6px;">It does what it learned, without trying things out.</div><button class="btn btn-sm" onclick="openConnectModal()">Connect...</button>'
+      : '<div class="banner-err banner-link" onclick="openConnectModal()">The old brain does not fit: it cannot control New Thruster, it still controls Nose_Thruster.<u>Connect Brain...</u></div>') : '');
   const card = document.getElementById('success-card');
-  card.style.display = brain ? '' : 'none';
+  card.style.display = brain && brainFits ? '' : 'none';
   card.innerHTML = '<div class="card-title"><span>Success Test</span></div>' + (testTimer
     ? '<div style="font-size:11px;color:var(--text-secondary);">Episode ' + testDone + ' of 100...</div><div style="height:6px;border-radius:3px;background:var(--bg-viewport);margin:6px 0;"><div style="height:6px;border-radius:3px;background:var(--accent);width:' + testDone + '%;"></div></div><button class="btn btn-sm" onclick="endTest(0)">Cancel</button>'
     : (testDone ? '<div class="notice-ok">Reached the goal 87 of 100 times.</div>' + valRow('Hit an Object', '9') + valRow('Ran Out of Time', '4') + valRow('Average Score', '+101.8') : '<div style="font-size:11px;color:var(--text-secondary);margin-bottom:6px;">Runs 100 episodes from different starts, as fast as this computer can.</div>') +

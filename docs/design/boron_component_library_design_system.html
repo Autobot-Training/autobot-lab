@@ -559,6 +559,16 @@
   .syn-str { color: var(--code-str); }
   .syn-num { color: var(--code-num); }
   .syn-cmt { color: var(--code-cmt); }
+  .banner-link { cursor: pointer; }
+  .banner-link:hover { box-shadow: 0 0 0 1px var(--danger); }
+  .banner-link u { display: block; width: max-content; margin-top: 4px; font-family: var(--font-sans, inherit); }
+  .banner-link:hover u { color: var(--text-primary); }
+  .match-row, .match-hdr { display: grid; grid-template-columns: minmax(0, 0.46fr) 14px minmax(0, 0.54fr) 100px; gap: 6px; padding: 4px 0; font-size: 12px; align-items: start; }
+  .match-hdr { font-size: 11px; color: var(--text-secondary); padding-top: 8px; }
+  .match-row small { display: block; font-size: 11px; color: var(--text-secondary); }
+  .match-row svg { width: 14px; height: 14px; margin-top: 5px; color: var(--text-secondary); }
+  .match-row select { width: 100%; }
+  .match-row .st { font-size: 11px; padding: 6px 0 0 6px; white-space: nowrap; }
   .banner-err { margin-top: 8px; padding: 7px 10px; background: var(--code-err); border: 1px solid var(--danger); border-radius: 3px; font-family: var(--font-mono); font-size: 11px; color: #FFB6B6; }
   .help-btn { flex: none; width: 16px; height: 16px; margin-left: 6px; padding: 0; vertical-align: -3px; border: 0; background: none; color: var(--text-disabled); cursor: pointer; }
   .help-btn svg { width: 16px; height: 16px; display: block; }
@@ -1030,6 +1040,16 @@
           <div class="choice-row"><span class="choice-dot"></span><div style="flex:1;"><div><span class="choice-title">Python 3.12.8</span><span class="choice-soft">PyTorch 2.9.1</span></div><div class="choice-soft">~/miniconda3/envs/robots/bin/python3.12</div></div><span class="chip chip-amber">Not Tested</span></div>
           <div class="choice-row off"><span class="choice-dot"></span><div style="flex:1;"><div><span class="choice-title">Python 3.14.3</span><span class="choice-soft">No PyTorch</span></div><div class="choice-soft">/opt/homebrew/opt/python@3.14/bin/python3.14</div></div><span class="chip">PyTorch Missing</span></div>
           <div class="choice-row"><span class="choice-dot"></span><div style="flex:1;"><div><span class="choice-title">Boron&#39;s Own Copy</span><span class="choice-soft">PyTorch included</span></div><div class="choice-soft">Kept apart from every other Python on this computer</div></div><span class="chip">Not Set Up</span></div>
+          </div>
+        </article>
+
+        <article class="story-card" id="st-match-row" data-keywords="match row connect brain error notice clickable">
+          <div class="story-hdr"><span class="story-title">Match Rows &amp; Clickable Notice</span><span class="story-spec">.match-row / .banner-link</span></div>
+          <div class="story-stage" style="display:block;">
+          <div class="banner-err banner-link" style="margin:0 0 8px;">The old brain does not fit: it still controls Nose_Thruster.<u>Connect Brain...</u></div>
+          <div class="match-hdr"><span>The brain controls</span><span></span><span>Engine on your robot</span></div>
+          <div class="match-row"><div>Aileron_L<small>Hinge, 4.5 Nm</small></div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l14 0"/><path d="M13 18l6 -6"/><path d="M13 6l6 6"/></svg><div><select class="input"><option>Aileron_L</option></select></div><span class="st" style="color:var(--success);">OK</span></div>
+          <div class="match-row"><div>Nose_Thruster<small>Thruster, 28 N</small></div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l14 0"/><path d="M13 18l6 -6"/><path d="M13 6l6 6"/></svg><div><select class="input"><option>New Thruster</option></select><small style="color:var(--warning);">Max force is 56 N, trained with 28 N</small></div><span class="st" style="color:var(--warning);">Different</span></div>
           </div>
         </article>
 

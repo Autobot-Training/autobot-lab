@@ -162,8 +162,15 @@ std::optional<std::string> WriteManifest(const ProjectData& all, std::string& ou
     return out.dump(2, ' ', false, ordered_json::error_handler_t::replace) + "\n";
 }
 
-std::optional<BrainExport> ExportBrain(const ProjectData& p, const fs::path& python, const fs::path& file, const BrainNet& net, const std::atomic<bool>& cancel,
+std::optional<BrainExport> ExportBrain(const ProjectData& robot, const fs::path& python, const fs::path& file, const BrainNet& net, const std::atomic<bool>& cancel,
                                        std::string& out_error) {
+    // The files list the engines in the order of the brain's outputs.
+    ProjectData p = robot;
+    if (const auto engines = NetworkEngines(robot); !net.engine_order.empty() && net.engine_order.size() == engines.size()) {
+        p.engines.clear();
+        for (const size_t i : net.engine_order) p.engines.push_back(*engines[i]);
+        for (const auto& e : robot.engines) if (std::find(engines.begin(), engines.end(), &e) == engines.end()) p.engines.push_back(e);
+    }
     // The same network as in `net`, but with the names of today.
     const auto code = WriteTorchCode(p, out_error);
     if (!code) return std::nullopt;
