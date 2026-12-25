@@ -2193,7 +2193,7 @@ function renderConnect() {
     return '<div class="match-row"><div>' + r.name + '<small>' + (r.e ? r.kind + ', ' + r.n + (r.kind === 'Hinge' ? ' Nm' : ' N') : r.n + (r.n === 1 ? ' value' : ' values')) + '</small></div>' +
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l14 0"/><path d="M13 18l6 -6"/><path d="M13 6l6 6"/></svg>' +
       '<div><select class="input" onchange="chooseConnect(' + i + ', this.value)"><option value="">Choose...</option>' + names.map(n => '<option' + (n === r.to ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>' +
-      (c[2] ? '<small style="color:' + c[1] + ';">' + c[2] + '</small>' : '') + '</div><span class="st" style="color:' + c[1] + ';">' + c[0] + '</span></div>';
+      (c[2] && c[1] === '#FFB6B6' ? '<small style="color:' + c[1] + ';">' + c[2] + '</small>' : '') + '</div><span class="st" title="' + c[2] + '" style="color:' + c[1] + ';">' + c[0] + (c[2] && c[1] !== '#FFB6B6' ? ' <span style="color:var(--text-disabled);">(?)</span>' : '') + '</span></div>';
   }).join('');
   const different = checks.some(c => c[0] === 'Different');
   document.getElementById('connect-body').innerHTML = valRow('Brain', 'Best: +112.4') + valRow('Robot', 'Forest_RC_Plane') +

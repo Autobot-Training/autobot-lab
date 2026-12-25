@@ -1507,7 +1507,15 @@ bool MatchRow(const char* id, const MatchRowProps& props, int* current_index, st
     const float mid = std::floor((a.y + b.y) * 0.5f);
     DrawIcon(dl, "arrow-right", ImVec2(a.x - 13, mid), 14, tokens::TextSecondary);
     const ImVec2 size = MeasureText(TextVariant::Label, props.status);
-    DrawTextShadowed(dl, TextVariant::Label, ImVec2(a.x - at.choice + at.status, std::floor(mid - size.y * 0.5f)), props.color, props.status, false);
+    const ImVec2 status(a.x - at.choice + at.status, std::floor(mid - size.y * 0.5f));
+    DrawTextShadowed(dl, TextVariant::Label, status, props.color, props.status, false);
+    if (!props.tip.empty()) {
+        constexpr float kMark = 14;
+        const float mark = status.x + size.x + tokens::SpaceXs + kMark * 0.5f;
+        const bool hovered = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(ImVec2(status.x, a.y), ImVec2(mark + kMark * 0.5f, b.y));
+        DrawIcon(dl, "help-circle", ImVec2(mark, mid), kMark, hovered ? tokens::AccentHover : tokens::TextDisabled);
+        if (hovered) Tooltip(std::string(props.tip).c_str());
+    }
     ImGui::PopID();
     return changed;
 }

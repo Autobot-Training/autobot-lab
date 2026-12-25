@@ -263,11 +263,12 @@ struct ColorOption {
 bool ColorSelect(const char* id, int* current_index, std::span<const ColorOption> options, float width);
 
 // What takes the place of something else: its name and `detail`, an arrow, a list to choose from, and how well that
-// fits, with the reason below the list. Rows of one list line up. The first option stands for no choice.
+// fits, with the reason below the list, or in a tooltip of the status when it can wait. Rows of one list line up. The first option stands for no choice.
 struct MatchRowProps {
     std::string_view name, detail;
     std::string_view status;
     std::string_view reason = {};
+    std::string_view tip = {};
     ImVec4 color = tokens::Success;       // of the status and the reason
 };
 bool MatchRow(const char* id, const MatchRowProps& props, int* current_index, std::span<const std::string> options);

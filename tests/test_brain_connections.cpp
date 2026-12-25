@@ -188,6 +188,27 @@ TEST_CASE("What cannot work is blocked, what is only different is a warning") {
     now.robot_pose.rot_deg = {0, 0, 90};
     for (const auto& c : CheckWires(trained, now, SuggestWires(trained, now))) CHECK_MESSAGE(c.state == State::Ok, c.text);
 
+    // A small move, or a slower sensor, can be read but is no warning. What Boron chose keeps its question.
+    now = trained;
+    const auto box = BoundsOf(trained, kRobotId);
+    REQUIRE(box);
+    const Vec3 size = box->hi - box->lo;
+    const float longest = std::max({size[0], size[1], size[2]});
+    now.engines[0].pos[0] += 0.09f * longest;
+    now.sensors[0].update_hz /= 2;
+    auto small = CheckWires(trained, now, SuggestWires(trained, now));
+    CHECK(small[0].state == State::Ok);
+    CHECK(small[0].text.starts_with("Sits "));
+    CHECK(small[rays].state == State::Ok);
+    CHECK(small[rays].text.starts_with("Measures "));
+    auto guess = SuggestWires(trained, now);
+    guess[0].guessed = true;
+    CHECK(CheckWires(trained, now, guess)[0].state == State::Guessed);
+    CHECK(CheckWires(trained, now, guess)[0].text.starts_with("Boron chose this. Is it right?\nSits "));
+    now.engines[0].pos[0] = trained.engines[0].pos[0] + 0.12f * longest;
+    CHECK(CheckWires(trained, now, SuggestWires(trained, now))[0].state == State::Different);
+    now = trained;
+
     // Another kind of engine that got the id of the old one.
     now.engines[0].kind = EngineKind::Hinge;
     CHECK(NetworkMisfit(trained, now).find("it still controls") != std::string::npos);
@@ -230,7 +251,7 @@ TEST_CASE("A notice with a way out can be clicked anywhere, and a match row choo
             clicks += NoticeButton("##n", NoticeTone::Error, "The old brain does not fit.", "Connect Brain...");
             a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
             MatchHeader("The brain controls", "Engine on your robot");
-            MatchRow("row", {.name = "Nose", .detail = "Thruster, 10 N", .status = "Different", .reason = "Max force is 20 N, trained with 10 N"}, &at, options);
+            MatchRow("row", {.name = "Nose", .detail = "Thruster, 10 N", .status = "Different", .tip = "Max force is 20 N, trained with 10 N"}, &at, options);
             row_a = ImGui::GetItemRectMin(), row_b = ImGui::GetItemRectMax();
         });
     };
@@ -251,4 +272,14 @@ TEST_CASE("A notice with a way out can be clicked anywhere, and a match row choo
     click(ImVec2(b.x - 4, b.y + 4));
     CHECK(clicks == 2);
     CHECK(row_b.x > row_a.x + 100);
+    // The numbers appear when the mouse is on the status, not on the list beside it.
+    const auto tip_at = [&](float x) {
+        ImGui::GetIO().AddMousePosEvent(x, (row_a.y + row_b.y) * 0.5f);
+        frame();
+        frame();
+        const ImGuiWindow* tip = ImGui::FindWindowByName("##Tooltip_00");
+        return tip && tip->Active;
+    };
+    CHECK_FALSE(tip_at(row_b.x - 40));
+    CHECK(tip_at(row_b.x + tokens::SpaceLg + 10));
 }

@@ -50,7 +50,7 @@ struct WireCheck {
         Different,           // works, but not like in training
         Blocked,             // the brain cannot run like this
     } state = State::Ok;
-    std::string text;        // why, empty when Ok
+    std::string text;        // why. When Ok: small differences, mostly empty
 };
 std::vector<WireCheck> CheckWires(const ProjectData& trained, const ProjectData& now, std::span<const BrainWire> wires);
 // What else is not like in training, as sentences: the weight, the decisions per second, engines the brain does not know.

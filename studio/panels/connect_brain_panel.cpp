@@ -71,7 +71,10 @@ void ConnectBrainPanel::Rows(const core::ProjectData& now, bool engines) {
                                        : none                            ? "connect_brain.status.not_connected"
                                                                          : "connect_brain.status.cannot_connect");
         const ImVec4 color = check.state == State::Ok ? tokens::Success : check.state == State::Guessed ? tokens::Accent : check.state == State::Different ? tokens::Warning : tokens::BannerErrorText;
-        if (MatchRow(std::to_string(i).c_str(), {.name = slots_[i].name, .detail = slots_[i].detail, .status = status, .reason = check.text, .color = color}, &at, options)) {
+        // Only what the user has to solve is always there.
+        const bool blocked = check.state == State::Blocked;
+        const std::string_view reason = blocked ? check.text : "", tip = blocked ? "" : check.text;
+        if (MatchRow(std::to_string(i).c_str(), {.name = slots_[i].name, .detail = slots_[i].detail, .status = status, .reason = reason, .tip = tip, .color = color}, &at, options)) {
             Choose(now, i, at == 0 ? std::string() : targets_[i][static_cast<size_t>(at) - 1].id);
         }
     }

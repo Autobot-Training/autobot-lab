@@ -168,7 +168,7 @@ All Studio views assemble exclusively from these tested building blocks:
    * `ui::ShortText(variant, tone, text, max_w)` — one line, shortened to a width, with the full text as tooltip.
    * `ui::PropertyString`, `ui::PropertyInputText`, `ui::PropertySelect`, `ui::PropertyVec3`, `ui::PropertyToggle`, `ui::PropertyValue` — label with a mono `.input`/`select`/read-only `.row` controls.
    * `ui::WithRowHelp(help, rows)` — `.help-btn`: a question mark behind the label of every row that has a help text.
-   * `ui::MatchRow(id, props, &index, options)` with `ui::MatchHeader` — `.match-row`: what takes the place of something else. Name and detail, an arrow, a list, and how well the choice fits, with the reason below the list.
+   * `ui::MatchRow(id, props, &index, options)` with `ui::MatchHeader` — `.match-row`: what takes the place of something else. Name and detail, an arrow, a list, and how well the choice fits. `reason` stands below the list, `tip` appears on hovering over the status.
    * `ui::ChoiceRow(id, props)` — `.choice-row`: one of several things to choose from, with a radio dot, a second line and a chip. Ones that cannot be chosen are greyed out, with the reason as tooltip.
    * `ui::ActionRow(id, props, actions)` — `.action-row`: title, chip and a second line, with buttons on the right.
    * `ui::Paragraph(variant, tone, text)` — text that wraps at the panel's edge.
@@ -314,7 +314,9 @@ All Studio views assemble exclusively from these tested building blocks:
    * The result names the folder and says separately whether `PyTorch` and `ONNX` were checked. Never call a file checked that nothing has run. Changing the robot or the brain clears the result.
 10. **Connect Brain dialog (`#connect-modal`):** Which engine and signal of this robot takes the place of each one that the brain learned with. The brain's list is fixed on the left, the user chooses on the right.
    * Boron fills in what is clear: the same thing, then the same name, then the only one that fits. Signals follow the engine they came from. `Match Again` goes back to that.
-   * `OK`, `Check This` (Boron chose it), `Different` (works, but not like in training) or `Cannot Connect`, always with the reason. `Connect` needs every row filled and none blocked.
+   * `OK`, `Check This` (Boron chose it), `Different` (works, but not like in training), `Not Connected` or `Cannot Connect`. Only the last two show their reason below the list; the others show it on hovering over the status, which then has a question mark.
+   * Small differences do not make a row `Different`: a place that moved by at most 10 % of the longest side of the robot, and how often a sensor measures. They are only in the tooltip.
+   * `Connect` needs every row filled and none blocked.
    * Below the rows is the summary, and what is different about the whole robot: its weight, the decisions per second, engines that the brain does not know.
 
 ### Known differences between the design files and the rest of the plan
